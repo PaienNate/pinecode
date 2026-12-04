@@ -1,12 +1,23 @@
 import type { Rpc } from "@opencode/schema/rpc"
-import type { make, RequestOptions } from "./generated/client.js"
-import { isRpcError, isRpcInternalError } from "./generated/types.js"
-import type { EventSubscribeOutput, LocationGetInput, RpcCallInput } from "./generated/types.js"
+import type { RequestOptions } from "./client.js"
+import type { OpenCodeClient } from "../contract/support.js"
+import type { RpcCallData, V2Event } from "../contract/types.gen.js"
 
-type RpcEvent = Extract<EventSubscribeOutput, { type: `rpc.${string}` }>
+type RpcEvent = Extract<V2Event, { type: `rpc.${string}` }>
+
+/** A method call the server rejected, which rpc reports as a value rather than a throw. */
+type RpcFailure = { readonly type: string; readonly message: string; readonly data?: unknown }
+
+const isRpcFailure = (value: unknown): value is RpcFailure =>
+  typeof value === "object" &&
+  value !== null &&
+  "_tag" in value &&
+  (value["_tag"] === "RpcError" || value["_tag"] === "RpcInternalError") &&
+  "type" in value &&
+  "message" in value
 
 export interface RpcCallOptions extends RequestOptions {
-  readonly location?: LocationGetInput["location"]
+  readonly location?: RpcCallData["query"] extends { location?: infer L } | undefined ? L : never
 }
 
 export type RpcArguments<Input, Options> = unknown extends Input
@@ -51,8 +62,8 @@ export interface RpcApi<Options = RpcCallOptions> {
 }
 
 export function makeRpc(
-  raw: ReturnType<typeof make>,
-  events: { subscribe(options?: Pick<RequestOptions, "signal">): AsyncIterable<EventSubscribeOutput> },
+  raw: Pick<OpenCodeClient, "rpc">,
+  events: { subscribe(options?: Pick<RequestOptions, "signal">): AsyncIterable<V2Event> },
 ): RpcApi {
   return (definition) => {
     const subscribe = (
@@ -99,20 +110,19 @@ export function makeRpc(
           name,
           async (input: unknown, options?: RpcCallOptions) => {
             try {
-              const result = await raw.rpc.call(
-                {
-                  rpcID: definition.id,
-                  method: name,
-                  // SAFETY: The method schema defines the accepted input; this assertion bridges it to the generic JSON transport.
-                  // oxlint-disable-next-line typescript-eslint/no-unsafe-type-assertion
-                  input: input as RpcCallInput["input"],
-                  location: options?.location,
-                },
-                { signal: options?.signal, headers: options?.headers },
-              )
+              // The adapter takes one flat input object rather than the two
+              // arguments the generated client wanted.
+              const result = await raw.rpc.call({
+                rpcID: definition.id,
+                method: name,
+                // SAFETY: The method schema defines the accepted input; this assertion bridges it to the generic JSON transport.
+                // oxlint-disable-next-line typescript-eslint/no-unsafe-type-assertion
+                input: input as never,
+                location: options?.location,
+              })
               return result.output
             } catch (error) {
-              if (!isRpcError(error) && !isRpcInternalError(error)) throw error
+              if (!isRpcFailure(error)) throw error
               throw error.data === undefined
                 ? { type: error.type, message: error.message }
                 : { type: error.type, message: error.message, data: error.data }

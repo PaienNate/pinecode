@@ -81,11 +81,15 @@ export function split(route: Route, input: Record<string, unknown>) {
  * A 204 (the contract's "no content" answer) resolves to undefined, which the
  * adapter types as the operation's response type.
  */
-export async function call<T>(route: Route, input: Record<string, unknown> = {}): Promise<T> {
+export async function call<T>(
+	route: Route,
+	input: Record<string, unknown> = {},
+	options: { headers?: HeadersInit; signal?: AbortSignal } = {},
+): Promise<T> {
 	const fn = (sdk as unknown as Record<string, (options: unknown) => Promise<Result<T>>>)[route.op]
 	if (!fn) throw new ContractError(route.op, `no generated function named ${route.op}`)
 
-	const result = await fn(split(route, input))
+	const result = await fn({ ...split(route, input), headers: options.headers, signal: options.signal })
 	if (result.error !== undefined) {
 		throw new ContractError(route.op, result.error, result.response?.status)
 	}

@@ -23,6 +23,8 @@ export type ApiConfig = {
 	baseUrl?: string
 	/** Headers sent with every request, such as an authorization token. */
 	headers?: Record<string, string>
+	/** Transport override, for a caller that supplies its own fetch. */
+	fetch?: typeof globalThis.fetch
 }
 
 /**
@@ -35,6 +37,7 @@ export function createApi(config: ApiConfig = {}): ContractApi {
 	client.setConfig({
 		baseUrl: config.baseUrl ?? "",
 		headers: config.headers,
+		fetch: config.fetch,
 	})
 
 	const api: Record<string, unknown> = {}
@@ -45,8 +48,10 @@ export function createApi(config: ApiConfig = {}): ContractApi {
 			if (typeof node[part] !== "object" || node[part] === null) node[part] = {}
 			node = node[part] as Record<string, unknown>
 		}
-		node[parts[parts.length - 1]] = (input?: unknown) =>
-			call(route, (input ?? {}) as Record<string, unknown>)
+		node[parts[parts.length - 1]] = (
+			input?: unknown,
+			options?: { headers?: HeadersInit; signal?: AbortSignal },
+		) => call(route, (input ?? {}) as Record<string, unknown>, options)
 	}
 
 	return api as unknown as ContractApi
