@@ -407,7 +407,7 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
 
     if (query === undefined || signal.aborted) return directories.slice(0, 5)
 
-    const files = await sdk.api.file
+    const files = await sdk.api.fs
       .find(
         {
           location: current,

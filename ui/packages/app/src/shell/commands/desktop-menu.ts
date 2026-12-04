@@ -194,12 +194,6 @@ export const DESKTOP_MENU: DesktopMenu[] = [
         command: "sidebar.toggle",
         accelerator: { macos: "Shift+Cmd+B" },
       },
-      {
-        type: "item",
-        labelKey: "desktop.menu.toggleTerminal",
-        command: "terminal.toggle",
-        accelerator: { macos: "Ctrl+`" },
-      },
       { type: "separator" },
       { type: "item", labelKey: "desktop.menu.reload", action: "view.reload", role: "reload" },
       {

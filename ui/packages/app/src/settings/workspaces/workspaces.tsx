@@ -218,7 +218,7 @@ export const SettingsWorkspaces: Component<{
       loadSessions([directory], signal),
       // A worktree's repository lives in the project's checkout. Without it git can't read the worktree, and both
       // reads above come back empty instead of failing.
-      serverSDK.api.file.list({ location: { directory }, path: target.projectWorktree }, { signal }).then(
+      serverSDK.api.fs.list({ location: { directory }, path: target.projectWorktree }, { signal }).then(
         () => true,
         (error) => {
           if (isFileNotFoundError(error)) return false

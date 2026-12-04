@@ -65,7 +65,7 @@ export const { use: useFile, provider: FileProvider, context: FileContext } = cr
     const tree = createFileTreeStore({
       normalizeDir: path.normalizeDir,
       list: (dir) =>
-        serverSDK.api.file.list({ path: dir, location: { directory: scope() } }).then((x) =>
+        serverSDK.api.fs.list({ path: dir, location: { directory: scope() } }).then((x) =>
           x.data.map((entry) => ({
             ...entry,
             name: getFilename(entry.path),
@@ -228,7 +228,7 @@ export const { use: useFile, provider: FileProvider, context: FileContext } = cr
     // for a response, and its body may take as long as it needs.
     const read = (file: string, request: { path: string; location: { directory: string } }, signal: AbortSignal) => {
       const download = () =>
-        serverSDK.api.file.read(request, { signal }).then((data) => fileContentFromBytes(file, data))
+        serverSDK.api.fs.read(request, { signal }).then((data) => fileContentFromBytes(file, data))
 
       const url = streamedKinds.has(artifactKind(file))
         ? fileStreamUrl(serverSDK.http, { path: request.path, directory: request.location.directory })
@@ -294,14 +294,14 @@ export const { use: useFile, provider: FileProvider, context: FileContext } = cr
 
       const parent = /[\\/]/.test(file) ? getDirectory(file) : undefined
 
-      return serverSDK.api.file.list({ path: parent, location: { directory: scope() } }).then(
+      return serverSDK.api.fs.list({ path: parent, location: { directory: scope() } }).then(
         (x) => x.data.some((entry) => entry.type === "file" && getFilename(entry.path) === getFilename(file)),
         () => false,
       )
     }
 
     const search = (query: string, dirs: "true" | "false", options?: { limit?: number; signal?: AbortSignal }) =>
-      serverSDK.api.file
+      serverSDK.api.fs
         .find(
           {
             location: { directory: sdk().directory },
@@ -346,14 +346,14 @@ export const { use: useFile, provider: FileProvider, context: FileContext } = cr
       const file = path.normalize(input)
 
       if (!file || path.absolute(file)) return
-      void serverSDK.api.experimental.file.watch({ path: file, location: { directory: scope() } }).catch(() => {})
+      void serverSDK.api.experimental.fs.watch({ path: file, location: { directory: scope() } }).catch(() => {})
     }
 
     const unwatch = (input: string) => {
       const file = path.normalize(input)
 
       if (!file || path.absolute(file)) return
-      void serverSDK.api.experimental.file.unwatch({ path: file, location: { directory: scope() } }).catch(() => {})
+      void serverSDK.api.experimental.fs.unwatch({ path: file, location: { directory: scope() } }).catch(() => {})
     }
 
     createEffect(() => {

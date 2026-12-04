@@ -28,7 +28,7 @@ export async function readLocalImage(
   const absolute = drive || path.startsWith("/")
 
   // Scope absolute images to their parent, including files outside the project.
-  const bytes = await api.file.read(
+  const bytes = await api.fs.read(
     {
       path: absolute ? getFilename(path) : path,
       location: { directory: absolute ? getDirectory(path) : directory },

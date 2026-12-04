@@ -12,10 +12,19 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "noEmit": true,
-    "lib": ["es2023", "dom", "dom.iterable"],
+    "lib": [
+      "es2023",
+      "dom",
+      "dom.iterable"
+    ],
     "strict": true,
-    "types": ["vite/client", "bun"]
+    "types": [
+      "vite/client",
+      "bun"
+    ]
   },
-  "include": ["src"],
-  "exclude": ["src/**/*.lab.tsx"]
+  "include": [
+    "src"
+  ],
+  "exclude": []
 }

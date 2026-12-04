@@ -10,5 +10,5 @@
     "emitDeclarationOnly": true
   },
   "include": ["src"],
-  "exclude": ["**/*.lab.tsx", "**/*.test.*", "**/*.mdx"]
+  "exclude": ["**/*.test.*", "**/*.mdx"]
 }

@@ -1,6 +1,6 @@
 # Built-in GUI plugins
 
-Built-in features of the desktop and web app, each behind the GUI plugin SDK, `@opencode/plugin/gui` in `packages/plugin/src/gui/`. The window host lives in `packages/app/src/runtime/plugin/`, the main-process host in `packages/desktop/src/main/plugin/`. [README.md](README.md) is the author guide: it explains every rule below, with diagrams and source-checked code from the shipping plugins, and walks through `src/pairing/`. These are the rules.
+Built-in features of the web app, each behind the GUI plugin SDK, `@opencode/plugin/gui` in `packages/plugin/src/gui/`. The window host lives in `packages/app/src/runtime/plugin/`. [README.md](README.md) is the author guide: it explains every rule below, with diagrams and source-checked code from the shipping plugins. These are the rules.
 
 ## Structure
 
@@ -18,7 +18,7 @@ Built-in features of the desktop and web app, each behind the GUI plugin SDK, `@
 - Artwork that only one plugin shows belongs to that plugin, not to the app's icon catalog: keep the SVG file in `src/<id>/icons/`, declare it in `Plugin.define({ icons })` with a `?raw` import, and name it with `ctx.icons.<name>`. Draw it with `currentColor` on the 16px grid. Animate it only with SVG animation elements, with the resting drawing as the first frame: the host holds that frame under reduced motion. Do not add a render function or CSS to an SDK field for an icon.
 - The APIs the host always provides are context properties (`ctx.layout`, `ctx.sessions`, `ctx.storage`, `ctx.desktop`, …; in main `ctx.storage`, `ctx.windows`, `ctx.serverEndpoints`, …). `usePlugin<typeof definition>()` returns the same context in components. Registries and contracts stay tokens: `ctx.add(Registry, item)`, `ctx.provide(Contract, impl)`; main provides Ipcs with `ctx.provide(Ipc, impl)`.
 - Fonts follow the Fonts section of `packages/app/AGENTS.md`. Terminal-rendered output uses `ctx.appearance.font("mono")` (the terminal font); other UI uses the code and UI font CSS variables. Never bundle font files or write literal families, except for documents that carry their own fonts (Office, font previews).
-- Never import `@opencode/app`, `@opencode/desktop`, or `@/` paths. Import CSS with `?inline` and contribute it through `ctx.add(Style, css)`. No module-level state: keep state inside `setup`. `bun run lint` enforces these rules.
+- Never import `@opencode/app` or `@/` paths. Import CSS with `?inline` and contribute it through `ctx.add(Style, css)`. No module-level state: keep state inside `setup`. `bun run lint` enforces these rules.
 - Never call `crypto.randomUUID()` directly in window code; use `uuid()` from `@opencode/util/uuid` so plain HTTP LAN origins keep working (see the Insecure Origins section of `packages/app/AGENTS.md`).
 - `bun run lint:changed` must pass before you finish: every file you add or edit has no oxlint problem at all, including the warn-level anti-slop rules (`unknown` parameters and returns, unchecked type assertions, widened types, unsafe dictionaries, missing spacing). Touching a file means leaving the whole file clean, older warnings included. Fix the code; suppress only with a `SAFETY:` comment that states a real checked invariant.
 
@@ -84,7 +84,7 @@ Read [You Might Not Need an Effect](https://react.dev/learn/you-might-not-need-a
 - Don't destructure props; read `props.x` so the getter stays reactive (`splitProps` when you must). Call signals when passing them as JSX props. Use `<Show>` and `<For>`, not `&&` and `.map`, in JSX.
 - Use `createStore` for objects and collections, `createSignal` for single values.
 - Async data goes through `createLatest`, a resource, or a guarded promise that ignores stale results, under the Suspense rules below, never an effect that fetches and then sets.
-- Lifecycles follow the State Machines section of `packages/app/AGENTS.md`: one union, a pure `transition`, selectors for the UI, and a driver whose results carry attempt ids. Keep the machine state in the plugin's store, not in module state. Precedents: `src/terminal/machine.ts`, `src/wsl/machine.ts`, `src/updater/machine.ts`.
+- Lifecycles follow the State Machines section of `packages/app/AGENTS.md`: one union, a pure `transition`, selectors for the UI, and a driver whose results carry attempt ids. Keep the machine state in the plugin's store, not in module state. Precedents: `packages/app/src/composer/machine.ts`, `packages/ui/src/hooks/list-machine.ts`.
 
 ## Performance
 
@@ -111,6 +111,6 @@ Read [You Might Not Need an Effect](https://react.dev/learn/you-might-not-need-a
 - Unit-test pure logic that carries a contract: path and security checks, storage migration, protocol parsing.
 - UI behavior is proven by the app e2e keeper suites in `packages/app/e2e/regression/`. Do not add unit tests that repeat them.
 - Test a main-process entry through its `Ipc` contract with real inputs, not through Electron mocks.
-- The hosts own their contracts, so a plugin does not test them again: main storage in `packages/desktop/src/main/plugin/storage.test.ts`, the real window host in `packages/app/component-tests/plugin-host.spec.ts`, and the built-in graph in `packages/app/component-tests/plugin-graph.spec.ts`.
+- The host owns its contract, so a plugin does not test it again.
 - For lifetime and ordering contracts, drive the race the user hits: a reload during async setup, a rejection that beats its event, a store that loads late (the e2e fixtures can hold desktop storage reads), an Ipc that goes away and returns.
-- The real window host runs only in the component tests (`packages/app/component-tests/plugin-*.spec.ts`, with `plugin-host.fixture.tsx`); they include the graph matrix, which boots the built-ins with each one disabled in turn. Run them with `PLAYWRIGHT_LAB_PORT=3294 bunx playwright test --config playwright.components.config.ts plugin-` from `packages/app`.
+- The window host is exercised through the app itself; a plugin does not stand up its own host harness.

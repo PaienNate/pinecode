@@ -19,5 +19,5 @@
     "strict": true,
     "types": ["vite/client", "bun"]
   },
-  "exclude": ["**/*.lab.tsx", "**/*.mdx"]
+  "exclude": ["**/*.mdx"]
 }

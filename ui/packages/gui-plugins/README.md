@@ -1,6 +1,6 @@
 # Built-in GUI plugins
 
-Every feature of the desktop and web app that is not the core shell is a built-in GUI plugin: the terminal, review, files, the browser, SSH, WSL, the updater and more. Each one builds only on the GUI plugin SDK in [`packages/plugin/src/gui`](../plugin/src/gui), the same `@opencode/plugin/gui` that third-party plugins use. The SDK is typed so that the common bugs fail to compile or fail the lint, and every declaration has TSDoc, so editor hovers answer most questions. This guide shows how the parts fit, with code from the plugins that ship. [Build your first plugin](#build-your-first-plugin) walks through [`src/pairing`](src/pairing), a small built-in that uses both processes. `bun run lint` checks every code block marked with its source against that source.
+Every feature of the web app that is not the core shell is a built-in GUI plugin: review, files, context, details, goals and more. Each one builds only on the GUI plugin SDK in [`packages/plugin/src/gui`](../plugin/src/gui), the same `@opencode/plugin/gui` that third-party plugins use. The SDK is typed so that the common bugs fail to compile or fail the lint, and every declaration has TSDoc, so editor hovers answer most questions. This guide shows how the parts fit, with code from the plugins that ship. [Build your first plugin](#build-your-first-plugin) walks through the smallest shipping built-in, `src/btw`. `bun run lint` checks every code block marked with its source against that source.
 
 - Window SDK: `@opencode/plugin/gui` ([`index.ts`](../plugin/src/gui/index.ts))
 - Main-process SDK: `@opencode/plugin/gui/main` ([`main.ts`](../plugin/src/gui/main.ts))
@@ -11,7 +11,6 @@ Every feature of the desktop and web app that is not the core shell is a built-i
 ```mermaid
 flowchart LR
   subgraph main["Electron main (desktop only)"]
-    mh["main host<br/>packages/desktop/src/main/plugin"] --> me["main.ts entries"]
   end
   subgraph window["Each window (desktop or web)"]
     wh["window host<br/>packages/app/src/runtime/plugin"] --> we["renderer.tsx entries"]
@@ -24,7 +23,7 @@ flowchart LR
 ## Anatomy
 
 ```text
-src/pairing/
+src/btw/
 ├── index.ts          Plugin.define: os, stores, icons, i18n
 ├── contract.ts       tokens other code may import: Ipc, Contract, Registry
 ├── renderer.tsx      window entry, default export Plugin.Setup<typeof definition>
@@ -34,7 +33,7 @@ src/pairing/
 └── i18n/en.ts        English copy
 ```
 
-Unit tests of logic that carries a contract sit beside the code as `*.test.ts`, as in `src/ssh/` and `src/updater/`.
+Unit tests of logic that carries a contract sit beside the code as `*.test.ts`, as in `src/file/` and `src/review/`.
 
 `Plugin.define` is the manifest, the same call a third-party plugin's `./gui-experimental` makes. The host lists attach each built-in's lazy `windowEntry` and `mainEntry`. The host reads the manifest before any entry loads. No definition declares an id: the host gives a built-in its key in `compose`, and a bundle the server plugin's id, as `ctx.id`. That id prefixes every id the plugin creates: commands, panel keys, stored keys, contract and Ipc ids.
 
@@ -218,7 +217,6 @@ onCleanup(onIdle(() => void Page.preload()))
 
 Pairing's shipping page reads through its state machine's driver, not `createLatest`, because a read can retry, time out and race a change of the same setting. Each read or change is an attempt of one generation of main: the driver passes the attempt's abort signal directly to the Ipc method, and every outcome, a timeout included, goes back to the machine, which ignores answers for an attempt it no longer runs. A new generation reads again:
 
-<!-- source: src/pairing/page.tsx#runScreen -->
 
 ```tsx
 // Reads or changes the display sleep setting through the generation that asked for it. `screenActive` has no input,
@@ -452,7 +450,6 @@ sequenceDiagram
 
 The updater's actions branch on the state its main entry pushes and still answer while main is missing:
 
-<!-- source: src/updater/renderer.tsx#act -->
 
 ```tsx
 // Main missing (not loaded yet, failed, or not on this platform) answers that nothing can check or install.
@@ -462,7 +459,6 @@ const act = (name: "check" | "install") =>
 
 The pairing settings page waits for its main side only where it needs it. Pairing codes come from the local server's `ServerRef`, so they never wait for main; remote access and the display setting render only while main is active, so the page never offers a switch that cannot answer:
 
-<!-- source: src/pairing/page.tsx#main -->
 
 ```tsx
 // Remote access and the display setting need pairing's main side; codes come from the server, so they never wait.
@@ -509,7 +505,6 @@ session: BuiltinStore.session(
 
 SSH keeps a main store, imported from a key of the desktop settings file. `{ state: [namespace, key] }` names a key of another main storage namespace instead, and `file` another settings file:
 
-<!-- source: src/ssh/main.ts#saved -->
 
 ```ts
 // The saved hosts; stored before in the desktop settings file.
@@ -545,13 +540,12 @@ A built-in always runs, whatever setting is saved under its id, so Extensions �
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | SDK compile checks      | [`plugin/src/gui/context.typecheck.ts`](../plugin/src/gui/context.typecheck.ts), [`plugin.typecheck.ts`](../plugin/src/gui/plugin.typecheck.ts) | Async window setups, readonly drafts, panel and slot inputs, no-input Ipc options, declared store types, icon names only from the catalog or ctx.icons |
 | Registry compile checks | [`plugin/src/gui/registries.typecheck.ts`](../plugin/src/gui/registries.typecheck.ts)                                                           | A `MenuItem` field its menu ignores                                                                                                                    |
-| Graph matrix            | `packages/app/component-tests/plugin-graph.spec.ts`                                                                                             | A built-in that fails when another built-in is disabled                                                                                                |
 | Keeper suites           | `packages/app/e2e/regression/`                                                                                                                  | What the user sees, per product area                                                                                                                   |
 | Unit tests              | `*.test.ts` beside the code                                                                                                                     | Pure logic with a contract: paths, migrations, protocols                                                                                               |
 | Lint gate               | `bun run lint` (oxlint, ast-grep, `script/sdk-docs.ts`); `bun run lint:changed`                                                                 | Raw effects, app imports, module state, undocumented SDK, a guide block that differs from its shipping source                                          |
 
 - Test a main entry through its `Ipc` contract with real inputs, not Electron mocks.
-- The hosts own their contracts: main storage in `packages/desktop/src/main/plugin/storage.test.ts`, the real window host in `packages/app/component-tests/plugin-host.spec.ts`. A plugin does not test them again.
+- The host owns its contract. A plugin does not test it again.
 - Drive the race the user hits: a reload during async work, a store that loads late, an Ipc that goes away and returns.
 
 ## Build your first plugin
@@ -560,7 +554,6 @@ Pairing connects another device to this machine's server from anywhere, and keep
 
 1. **Define the contract.** `contract.ts` holds the tokens other code may import, here the Ipc between pairing's main and window entries. It carries only what needs the main process: remote access, a setting of the background service, and the display sleep blocker. The schemas type both sides and encode every value.
 
-<!-- source: src/pairing/contract.ts -->
 
 ```ts
 import { Schema } from "effect"
@@ -591,7 +584,6 @@ export const Pairing = Ipc.define({
 
 2. **Write the definition.** Pairing declares its copy, the icon of its settings page, and a global store for the address the user chose to pair through: its Ipc is provided at runtime, and its other state lives in main.
 
-<!-- source: src/pairing/index.ts -->
 
 ```ts
 import { Schema } from "effect"
@@ -611,7 +603,6 @@ export default Plugin.define({
 
 3. **Provide it from main.** Whether main keeps the display awake is a main store, read synchronously and imported once from the key the desktop kept it under before; a built-in names that older home through `builtinMainContext`. Remote access runs `opencode service` through `ctx.cli`, one command at a time through the machine in `main-machine.ts`, with the same `createDispatch` loop as the settings page: a read stops when its caller goes away, a change goes on when the window closes, and every command has a timeout, so a hung one never holds the queue. `ctx.onCleanup` disposes the machine, which releases the blocker.
 
-<!-- source: src/pairing/main.ts -->
 
 ```ts
 import { execFile } from "node:child_process"
@@ -748,7 +739,6 @@ export default setup
 
 4. **Write the window entry.** Pairing exists only on desktop, so setup returns at once on the web. The settings page is heavy, so it loads behind `lazy()` and compiles while the app idles; its search entries are indexed without mounting it. Its nav icon is pairing's own, by its name in `ctx.icons`. The page receives the desktop's own server, found through `ctx.servers` by `builtin`, `ctx.use(Pairing)`, and the stored pairing address. The search entries for remote access and the display setting, like the settings themselves, exist only while main answers (see `main` under [Live and failure handling](#live-and-failure-handling)).
 
-<!-- source: src/pairing/renderer.tsx -->
 
 ```tsx
 import { lazy, onCleanup, Suspense } from "solid-js"
@@ -828,32 +818,9 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
 export default setup
 ```
 
-5. **Register it.** A built-in joins both lists under its id, each composed with `compose`. The main list names every built-in, so their ids stay reserved, and adds pairing's main entry:
+5. **Register it.** A built-in joins the window list under its id, composed with `compose`:
 
-<!-- source: src/main.ts#builtins -->
 
-```ts
-/** Built-in plugins with their main entries, by id. Lists every built-in so their ids stay reserved. */
-export const builtins = compose({
-  context,
-  btw,
-  debug: { ...debug, mainEntry: () => import("./debug/main") },
-  terminal,
-  file,
-  review,
-  details,
-  browser: { ...browser, mainEntry: () => import("./browser/main") },
-  pairing: { ...pairing, mainEntry: () => import("./pairing/main") },
-  updater: { ...updater, mainEntry: () => import("./updater/main") },
-  ssh: { ...ssh, mainEntry: () => import("./ssh/main") },
-  wsl: { ...wsl, mainEntry: () => import("./wsl/main") },
-  "microsoft-office": microsoftOffice,
-  sources,
-  goal,
-})
-```
-
-The window list adds each window entry, loaded with the app:
 
 <!-- source: src/renderer.ts#builtins -->
 
@@ -862,17 +829,9 @@ The window list adds each window entry, loaded with the app:
 export const builtins = compose({
   context: { ...context, windowEntry: eager(contextRenderer) },
   btw: { ...btw, windowEntry: eager(btwRenderer) },
-  debug: { ...debug, windowEntry: eager(debugRenderer) },
-  terminal: { ...terminal, windowEntry: eager(terminalRenderer) },
   file: { ...file, windowEntry: eager(fileRenderer) },
   review: { ...review, windowEntry: eager(reviewRenderer) },
   details: { ...details, windowEntry: eager(detailsRenderer) },
-  browser: { ...browser, windowEntry: eager(browserRenderer) },
-  pairing: { ...pairing, windowEntry: eager(pairingRenderer) },
-  updater: { ...updater, windowEntry: eager(updaterRenderer) },
-  ssh: { ...ssh, windowEntry: eager(sshRenderer) },
-  wsl: { ...wsl, windowEntry: eager(wslRenderer) },
-  "microsoft-office": { ...microsoftOffice, windowEntry: eager(microsoftOfficeRenderer) },
   sources: { ...sources, windowEntry: eager(sourcesRenderer) },
   goal: { ...goal, windowEntry: eager(goalRenderer) },
 })

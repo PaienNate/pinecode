@@ -425,7 +425,7 @@ export async function listPickerDirectory(
   directory: string,
   signal?: AbortSignal,
 ) {
-  const result = await sdk.api.file.list({ location, path: directory }, { signal })
+  const result = await sdk.api.fs.list({ location, path: directory }, { signal })
 
   return result.data.map((entry) => {
     const absolute = pickerAbsolutePath(entry.path, result.location.directory)
@@ -544,7 +544,7 @@ export function createDirectorySearch(args: {
       const results =
         relative === undefined
           ? []
-          : await args.sdk.api.file
+          : await args.sdk.api.fs
               .find(
                 { location, query: joinPickerPath(relative, query), type: "directory", limit: 50 },
                 { signal: options?.signal },

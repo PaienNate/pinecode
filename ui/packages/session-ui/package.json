@@ -47,7 +47,6 @@
     "./sources/panel": "./src/sources/sources-panel.tsx",
     "./sources/title": "./src/sources/sources-title.tsx",
     "./styles": "./src/styles/index.css",
-    "./lab": "./src/lab/index.ts",
     "./tools/ansi": "./src/tools/ansi.ts",
     "./tools/shell-output": "./src/tools/shell-output.ts",
     "./v2/*.css": "./src/v2/components/*.css",
@@ -56,18 +55,14 @@
   "scripts": {
     "typecheck": "bun check --no-script -b",
     "typecheck:tsc": "tsc -b",
-    "test": "bun test src --only-failures",
-    "test:components": "playwright test --config playwright.components.config.ts",
-    "test:components:ui": "playwright test --config playwright.components.config.ts --ui"
+    "test": "bun test src --only-failures"
   },
   "devDependencies": {
     "@happy-dom/global-registrator": "20.0.11",
-    "@playwright/test": "catalog:",
     "@tsconfig/node22": "catalog:",
     "@types/bun": "catalog:",
     "@typescript/native": "catalog:",
-    "vite": "catalog:",
-    "vite-plugin-solid": "catalog:"
+    "vite": "catalog:"
   },
   "dependencies": {
     "@kitlangton/solid-motion": "0.2.2",
@@ -84,7 +79,6 @@
     "diff": "catalog:",
     "effect": "catalog:",
     "dompurify": "3.4.17",
-    "marked": "catalog:",
     "pele": "1.7.0",
     "solid-js": "catalog:"
   }
