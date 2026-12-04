@@ -290,8 +290,13 @@ export function createNewSessionComposerAdapter(props: {
     id,
     directory,
     handoff: server.ctx.handoff.forSession(id),
-    api: serverSDK.api.session,
-    file: serverSDK.api.file,
+    // The contract nests the two switches under `switch`; the composer calls them by their flat names.
+    api: {
+      ...serverSDK.api.session,
+      switchAgent: serverSDK.api.session.switch.agent,
+      switchModel: serverSDK.api.session.switch.model,
+    },
+    file: serverSDK.api.fs,
     data,
     current: () => data.session.get(id),
     admitted: (messageID) => data.session.input.has(id, messageID) || !!data.session.message.get(id, messageID),

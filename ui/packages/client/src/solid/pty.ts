@@ -62,7 +62,7 @@ export type PersistentPtyConnectInput = {
 export function createPersistentPtyClient(api: OpenCodeClient, options: PtyClientOptions) {
   return {
     async connect(input: PersistentPtyConnectInput) {
-      const token = await api.experimental.persistentPty.connectToken({
+      const token = await api.experimental.persistent.pty.connect.token({
         ptyID: input.ptyID,
         "x-opencode-ticket": "1",
       })

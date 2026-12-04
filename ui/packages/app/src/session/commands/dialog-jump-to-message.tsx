@@ -116,7 +116,7 @@ export function DialogJumpToMessage(props: {
     let cursor: string | undefined
 
     do {
-      const page = await sdk.api.message.list(
+      const page = await sdk.api.session.message.list(
         { sessionID: id, type: "user", limit: 200, cursor },
         { signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]) },
       )

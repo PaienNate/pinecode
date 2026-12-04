@@ -26,7 +26,7 @@ export async function prepare(file: string, info: Info, timeout: number) {
       auth: info.password === undefined ? undefined : { type: "basic", username: "opencode", password: info.password },
     }),
   })
-  const handoff = await client.experimental.persistentPty
+  const handoff = await client.experimental.persistent.pty
     .handoff({ signal: AbortSignal.timeout(timeout) })
     .then(parse)
     .catch(async (cause: unknown) => {
@@ -34,7 +34,7 @@ export async function prepare(file: string, info: Info, timeout: number) {
       const concurrent = await read(file)
       if (concurrent !== undefined && concurrent.expiresAt > Date.now() && same(concurrent.source, info)) return
       console.warn("Background service cannot hand off persistent terminals; shutting them down before replacement", cause)
-      await client.experimental.persistentPty.shutdown({ signal: AbortSignal.timeout(timeout) }).catch(() => {})
+      await client.experimental.persistent.pty.shutdown({ signal: AbortSignal.timeout(timeout) }).catch(() => {})
       return null
     })
   if (handoff === undefined) return

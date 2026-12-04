@@ -55,10 +55,9 @@ export type Definition<S extends Stores = Stores, I extends Icons = Icons> = Dec
 }
 
 /**
- * Defines a plugin's GUI, the default export of its `./gui-experimental` bundle, as `Plugin.define` from
- * `@opencode/plugin` and `@opencode/plugin/tui` define its server and terminal halves. It declares no id: the host
- * assigns the server plugin's (`ctx.id`). The window setup's `ctx.stores` and `ctx.icons` are typed from the declared
- * stores and icons.
+ * Defines a plugin's GUI, the default export of its `./gui-experimental` bundle. It declares no id: the host
+ * assigns one (`ctx.id`). The window setup's `ctx.stores` and `ctx.icons` are typed from the declared stores and
+ * icons.
  *
  * @param plugin - The declarations and at least one setup.
  * @returns The same object.

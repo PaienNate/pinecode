@@ -18,7 +18,6 @@ const modules = {
   "@opencode/plugin/rpc": () => import("@opencode/plugin/rpc"),
   "@opencode/schema/rpc": () => import("@opencode/schema/rpc"),
   "@opencode/client": () => import("@opencode/client"),
-  "@opencode/client/effect": () => import("@opencode/client/effect"),
   "@opencode/client/solid": () => import("@opencode/client/solid"),
   "solid-js": () => import("solid-js"),
   "solid-js/web": () => import("solid-js/web"),

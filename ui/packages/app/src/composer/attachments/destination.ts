@@ -30,7 +30,7 @@ export function useAttachmentDestination(controls: Accessor<ComposerControls>) {
 
       // One directory per upload keeps the original filename without collisions; the server
       // normalizes the separators and returns the resolved path.
-      const written = await api.experimental.file.write(
+      const written = await api.experimental.fs.write(
         {
           location: { directory: location().directory },
           path: `${info.paths.tmp}/uploads/${uuid()}/${file.name}`,
@@ -72,7 +72,7 @@ function progressFetch(report: (loaded: number) => void): typeof globalThis.fetc
       xhr.addEventListener("error", () => reject(new TypeError("Upload failed")))
       xhr.addEventListener("abort", () => reject(new DOMException("Upload aborted", "AbortError")))
       signal?.addEventListener("abort", () => xhr.abort(), { once: true })
-      // SAFETY: only `experimental.file.write` uses this fetch, and its body is the File it was given.
+      // SAFETY: only `experimental.fs.write` uses this fetch, and its body is the File it was given.
       xhr.send((init?.body ?? null) as XMLHttpRequestBodyInit | null)
     })
 

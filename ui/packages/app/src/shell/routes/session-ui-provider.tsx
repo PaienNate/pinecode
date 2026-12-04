@@ -236,7 +236,10 @@ export function SessionUIProvider(
 
     return {
       state: cache.state,
-      load: (input: TurnDiffInput) => cache.load(input, (signal) => serverSDK.api.session.diff(input, { signal })),
+      load: (input: TurnDiffInput) =>
+        cache.load(input, (signal) =>
+          serverSDK.api.session.diff(input, { signal }).then((response) => response.data),
+        ),
     }
   })
 

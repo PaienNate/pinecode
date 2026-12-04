@@ -298,7 +298,9 @@ export function createSessionQueue(input: {
     // Like a queued edit, an original the server delivered meanwhile keeps the edit draft instead of sending twice.
     const pending = await server.api.session.inbox.list({ sessionID: input.sessionID })
 
-    if (!pending.some((item) => item.id === operation.original && item.type === "user" && item.delivery === "queue"))
+    if (
+      !pending.data.some((item) => item.id === operation.original && item.type === "user" && item.delivery === "queue")
+    )
       throw new Error("Queued prompt was delivered before the edit")
     signal.throwIfAborted()
     const background = input.background()
@@ -330,7 +332,7 @@ export function createSessionQueue(input: {
     const pending = await server.api.session.inbox.list({ sessionID: input.sessionID })
     signal.throwIfAborted()
 
-    if (pending.some((item) => item.delivery === "queue" && item.type !== "user"))
+    if (pending.data.some((item) => item.delivery === "queue" && item.type !== "user"))
       throw new Error("Queued control items block reordering")
     const current = pending.filter((item): item is QueuedPrompt => item.type === "user" && item.delivery === "queue")
     const ordered = inboxIDs ? inboxIDs.flatMap((id) => current.filter((item) => item.id === id)) : current

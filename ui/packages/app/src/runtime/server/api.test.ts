@@ -40,8 +40,8 @@ test("only message and inbox reads ask for media refs, so other cross-origin req
     }) as typeof fetch,
   })
 
-  await api.message.list({ sessionID: "ses_1" })
-  await api.message.list({ sessionID: "ses_1" }, { mediaRefs: false, headers: { "X-Trace": "1" } })
+  await api.session.message.list({ sessionID: "ses_1" })
+  await api.session.message.list({ sessionID: "ses_1" }, { mediaRefs: false, headers: { "X-Trace": "1" } })
   await api.session.message.get({ sessionID: "ses_1", messageID: "msg_1" })
   await api.session.inbox.list({ sessionID: "ses_1" }, { headers: { "X-Trace": "1" } })
   await api.session.list()

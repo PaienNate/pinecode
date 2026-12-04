@@ -5,9 +5,91 @@
 // generated with, and the client built on that SDK. Nothing here mirrors the
 // OpenCode client this repository used to carry.
 
+import type {
+	IntegrationCommandConnectResponseBody,
+	IntegrationOauthConnectResponseBody,
+	LocationGetData,
+	LocationPublicInfo,
+	ProjectUpdateRequestBody,
+	PromptAgentAttachment,
+	PromptFileAttachment,
+	PromptSkillAttachment,
+	SessionListData,
+	SessionPermissionReplyRequestBody,
+	SessionFormCancelData,
+	SessionFormReplyData,
+	SessionPromptRequestBody,
+} from "../heyapi/types.gen"
+
 export * from "../heyapi/types.gen"
 export { OpenCode } from "./client.js"
+export * from "./errors.js"
 export { mediaHashFromUri, withMediaRefs, type MediaRequestOptions } from "./media.js"
 export type { ClientOptions, RequestOptions } from "./client.js"
+
+// Names the app still uses that the generated contract spells differently.
+// Each is a projection of one contract type, not a second definition.
+export type { OpenCodeEvent } from "@opencode/protocol/groups/event"
+
+/**
+ * Where a prompt attachment's bytes come from.
+ *
+ * The contract publishes `Prompt.FileSource` as a union but no operation reaches
+ * it as a component, so the generator emits `unknown` for `source`; these are its
+ * two branches in Go.
+ */
+export type PromptFileSource = { readonly type: "inline" } | { readonly type: "uri"; readonly uri: string }
+
+/** A prompt attachment: a file, an agent or a skill. */
+export type PromptAttachment = PromptFileAttachment | PromptAgentAttachment | PromptSkillAttachment
+
+/**
+ * The flat input of a form reply: the path ids the adapter pulls out, plus the
+ * reply body it sends.
+ */
+export type SessionFormReplyInput = SessionFormReplyData["path"] & SessionFormReplyData["body"]
+/** The flat input that cancels a form: the path ids plus the optional `message` query. */
+export type SessionFormCancelInput = SessionFormCancelData["path"] & NonNullable<SessionFormCancelData["query"]>
+/** The body of `session.prompt`. */
+export type SessionPromptInput = SessionPromptData["path"] & SessionPromptRequestBody
+/** The body of `project.update`. */
+export type ProjectUpdateInput = ProjectUpdateData["path"] & ProjectUpdateRequestBody
+/** The 200 answer of `integration.oauth.connect`. */
+export type IntegrationOauthConnectOutput = IntegrationOauthConnectResponseBody
+/** The 200 answer of `integration.command.connect`. */
+export type IntegrationCommandConnectOutput = IntegrationCommandConnectResponseBody
+/** The path of `experimental.persistent.pty.connectToken`. */
+export type ExperimentalPersistentPtyConnectTokenInput = { readonly ptyID: string }
+
+/**
+ * A Location the client refers to, which carries the workspace when one is open.
+ *
+ * The contract publishes `Location.Ref` for this but no operation reaches it as a
+ * component, so the generator never emits the type; it mirrors the Go struct.
+ */
+export type LocationRef = { readonly directory: string; readonly workspaceID?: string }
+/** The 200 answer of `location.get`. */
+export type LocationGetOutput = LocationPublicInfo
+/** The query of `location.get`. */
+export type LocationGetInput = { location?: { directory?: string } }
+/** The query of `session.list`. */
+export type SessionListInput = NonNullable<SessionListData["query"]>
+/** The body of `session.permission.reply`. */
+export type PermissionReplyInput = SessionPermissionReplyData["path"] & SessionPermissionReplyRequestBody
+
+/**
+ * One piece of a tool's output.
+ *
+ * The contract publishes `Tool.Content` as a union but no operation reaches it,
+ * so the generator never emits it; these two shapes are its branches in Go.
+ */
+export type ToolTextContent = { readonly type: "text"; readonly text: string }
+export type ToolFileContent = {
+	readonly type: "file"
+	readonly mime: string
+	readonly name?: string
+	readonly uri: string
+}
+export type ToolContent = ToolTextContent | ToolFileContent
 
 export type OpenCodeClient = ReturnType<(typeof import("./client.js"))["make"]>

@@ -47,8 +47,13 @@ export function createActiveComposerAdapter(input: {
       id,
       directory: location().directory,
       handoff,
-      api: server.api.session,
-      file: server.api.file,
+      // The contract nests the two switches under `switch`; the composer calls them by their flat names.
+      api: {
+        ...server.api.session,
+        switchAgent: server.api.session.switch.agent,
+        switchModel: server.api.session.switch.model,
+      },
+      file: server.api.fs,
       data,
       current: () => data.session.get(id),
       admitted: (messageID) => data.session.input.has(id, messageID) || !!data.session.message.get(id, messageID),

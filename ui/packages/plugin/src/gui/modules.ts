@@ -14,7 +14,6 @@ export const pluginSharedModules = [
   "@opencode/plugin/rpc",
   "@opencode/schema/rpc",
   "@opencode/client",
-  "@opencode/client/effect",
 ] as const
 
 /**

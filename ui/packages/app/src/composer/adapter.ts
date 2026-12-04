@@ -86,11 +86,11 @@ export type ComposerSession = {
       input: Parameters<ServerSDK["api"]["session"]["shell"]>[0],
     ) => ReturnType<ServerSDK["api"]["session"]["shell"]>
     switchAgent: (
-      input: Parameters<ServerSDK["api"]["session"]["switchAgent"]>[0],
-    ) => ReturnType<ServerSDK["api"]["session"]["switchAgent"]>
+      input: Parameters<ServerSDK["api"]["session"]["switch"]["agent"]>[0],
+    ) => ReturnType<ServerSDK["api"]["session"]["switch"]["agent"]>
     switchModel: (
-      input: Parameters<ServerSDK["api"]["session"]["switchModel"]>[0],
-    ) => ReturnType<ServerSDK["api"]["session"]["switchModel"]>
+      input: Parameters<ServerSDK["api"]["session"]["switch"]["model"]>[0],
+    ) => ReturnType<ServerSDK["api"]["session"]["switch"]["model"]>
     revert: {
       commit: (
         input: Parameters<ServerSDK["api"]["session"]["revert"]["commit"]>[0],
@@ -99,7 +99,7 @@ export type ComposerSession = {
   }
   file: {
     list: (
-      input: Parameters<ServerSDK["api"]["file"]["list"]>[0],
+      input: Parameters<ServerSDK["api"]["fs"]["list"]>[0],
     ) => Promise<{ data: readonly { path: string }[] }>
   }
   data: {

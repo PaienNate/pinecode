@@ -1868,7 +1868,7 @@ export function createData(config: CreateDataInput) {
               if ((deletedAt.get(sessionID) ?? 0) > started) return
               // Events can overtake this HTTP response on a remote connection.
               // Reconcile them before an older snapshot can resurrect delivered input.
-              const current = new Map(snapshot.map((item) => [item.id, item]))
+              const current = new Map(snapshot.data.map((item) => [item.id, item]))
               updates.forEach((item, id) => {
                 if (item === undefined) current.delete(id)
                 else if (typeof item === "string") {
@@ -1985,7 +1985,7 @@ export function createData(config: CreateDataInput) {
         // settles so its older response cannot resurrect a queued row.
         const observed = new Set<string>()
         const request = sendAdmission(input.sessionID, async () => {
-          if (input.model) await api().session.switchModel({ sessionID: input.sessionID, model: input.model })
+          if (input.model) await api().session.switch.model({ sessionID: input.sessionID, model: input.model })
           return api().session.compact({ sessionID: input.sessionID, id })
         })
           .then((item) => {
@@ -2149,7 +2149,7 @@ export function createData(config: CreateDataInput) {
               )
             }
             const newest = await api()
-              .message.list({
+              .session.message.list({
                 sessionID,
                 limit: config.initialMessageLimit?.() ?? messagePageLimit,
                 order: "desc",
@@ -2164,7 +2164,7 @@ export function createData(config: CreateDataInput) {
             for (const limit of bridgePageLimits) {
               const next = pages.at(-1)?.cursor.next
               if (!next || !apart(history(), read())) break
-              pages.push(await api().message.list({ sessionID, limit, cursor: next }).catch(evictMissing))
+              pages.push(await api().session.message.list({ sessionID, limit, cursor: next }).catch(evictMissing))
               if ((deletedAt.get(sessionID) ?? 0) > started) return
             }
             const fetched = read().map(stored)
@@ -2255,7 +2255,7 @@ export function createData(config: CreateDataInput) {
             const fetched: SessionMessageInfo[] = []
             let next: string | undefined = cursor
             do {
-              const response = await api().message.list(
+              const response = await api().session.message.list(
                 {
                   sessionID,
                   limit: options?.all ? 200 : messagePageLimit,
@@ -2305,9 +2305,9 @@ export function createData(config: CreateDataInput) {
         sync(sessionID: string) {
           return sync.run(`session.permission:${sessionID}`, async () => {
             const started = deletionEpoch
-            const list = await api().permission.list({ sessionID }).catch(evictMissing)
+            const list = await api().session.permission.list({ sessionID }).catch(evictMissing)
             if ((deletedAt.get(sessionID) ?? 0) > started) return
-            setStore("session", "permission", sessionID, list)
+            setStore("session", "permission", sessionID, list.data)
           })
         },
         invalidate(sessionID: string) {
@@ -2357,7 +2357,7 @@ export function createData(config: CreateDataInput) {
             const started = deletionEpoch
             const list = await api().session.form.list({ sessionID }).catch(evictMissing)
             if ((deletedAt.get(sessionID) ?? 0) > started) return
-            setStore("session", "form", sessionID, list)
+            setStore("session", "form", sessionID, list.data)
           })
         },
         invalidate(sessionID: string, ref?: LocationRef) {
@@ -2397,7 +2397,7 @@ export function createData(config: CreateDataInput) {
         },
         sync(projectID: string) {
           return sync.run(`project.permission:${projectID}`, async () => {
-            setStore("project", "permission", projectID, await api().permission.saved.list({ projectID }))
+            setStore("project", "permission", projectID, (await api().permission.saved.list({ projectID })).data)
           })
         },
         invalidate(projectID: string) {
@@ -2441,7 +2441,7 @@ export function createData(config: CreateDataInput) {
             })
           if (jobUpdates.get(sessionID) !== updates) return
           jobUpdates.delete(sessionID)
-          const listed = new Map(list.map((job) => [job.id, job]))
+          const listed = new Map(list.data.map((job) => [job.id, job]))
           const next = new Map(listed)
           updates.forEach((info, id) => {
             if (!info) return next.delete(id)
