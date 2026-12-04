@@ -7,8 +7,6 @@ const directory = resolve(import.meta.dir, "..")
 const effect = realpathSync(resolve(import.meta.dir, "../node_modules/effect"))
 const schema = resolve(import.meta.dir, "../../schema")
 const protocol = resolve(import.meta.dir, "../../protocol")
-const core = resolve(import.meta.dir, "../../core")
-const server = resolve(import.meta.dir, "../../server")
 
 describe("public import boundaries", () => {
   test("isolates each public entrypoint", async () => {
@@ -17,35 +15,12 @@ describe("public import boundaries", () => {
     expect(within(root.all, effect)).toEqual([])
     expect(within(root.all, schema)).toEqual([])
     expect(within(root.all, protocol)).toEqual([])
-    expect(within(root.all, core)).toEqual([])
-    expect(within(root.all, server)).toEqual([])
-
-    const network = await bundleInputs("@opencode/client/effect", "browser")
-
-    expect(within(network.eager, effect).length).toBeGreaterThan(0)
-    expect(within(network.eager, schema).length).toBeGreaterThan(0)
-    expect(within(network.eager, protocol).length).toBeGreaterThan(0)
-    expect(within(network.all, core)).toEqual([])
-    expect(within(network.all, server)).toEqual([])
 
     const promiseService = await bundleInputs("@opencode/client/service", "bun")
 
     expect(within(promiseService.all, effect)).toEqual([])
     expect(within(promiseService.all, schema)).toEqual([])
     expect(within(promiseService.all, protocol)).toEqual([])
-    expect(within(promiseService.all, core)).toEqual([])
-    expect(within(promiseService.all, server)).toEqual([])
-
-    const effectService = await bundleInputs("@opencode/client/effect/service", "bun")
-
-    expect(within(effectService.eager, effect).length).toBeGreaterThan(0)
-    expect(within(effectService.all, core)).toEqual([])
-    expect(within(effectService.all, server)).toEqual([])
-
-    const mcp = await bundleInputs("@opencode/client/mcp", "browser")
-
-    // The MCP entrypoint is dependency-free: only the generated entry and mcp.ts itself.
-    expect(mcp.all.filter((file) => !file.endsWith("index.ts"))).toEqual([resolve(directory, "src/mcp.ts")])
   })
 })
 

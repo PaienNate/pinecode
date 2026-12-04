@@ -6,6 +6,7 @@
 // here once instead of in every call site.
 
 import * as sdk from "../heyapi/sdk.gen"
+import { ClientError } from "../client-error.js"
 import type { Route } from "./routes.gen"
 
 /** What the fetch client resolves to; `error` is set for non-2xx answers. */
@@ -89,9 +90,26 @@ export async function call<T>(
 	const fn = (sdk as unknown as Record<string, (options: unknown) => Promise<Result<T>>>)[route.op]
 	if (!fn) throw new ContractError(route.op, `no generated function named ${route.op}`)
 
-	const result = await fn({ ...split(route, input), headers: options.headers, signal: options.signal })
+	let result: Result<T>
+	try {
+		result = await fn({ ...split(route, input), headers: options.headers, signal: options.signal })
+	} catch (cause) {
+		if (cause instanceof ClientError) throw cause
+		// The request never produced an answer: DNS, connection refused, an aborted fetch.
+		throw new ClientError("Transport", { cause })
+	}
 	if (result.error !== undefined) {
 		throw new ContractError(route.op, result.error, result.response?.status)
 	}
+
+	// The contract answers a single value inside `{ data }`; a page keeps its
+	// cursor beside `data` and callers read both, so only the single-value
+	// envelope is unwrapped here. Doing it once, in the transport, keeps every
+	// call site working with the payload rather than the wrapper.
+	if (route.unwrap) {
+		const wrapped = result.data as { data?: unknown } | undefined
+		return wrapped?.data as T
+	}
+
 	return result.data as T
 }

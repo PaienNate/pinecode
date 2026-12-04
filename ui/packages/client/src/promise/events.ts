@@ -3,7 +3,7 @@
 // Every other operation is request/response, which the adapter expresses. The
 // stream is the one call it cannot, so the reading of frames lives here.
 
-import type { V2Event } from "../contract/types.gen"
+import type { OpenCodeEvent } from "@opencode/protocol/groups/event"
 
 export type EventStreamConfig = {
 	readonly baseUrl?: string
@@ -24,7 +24,7 @@ export async function* subscribeEvents(
 	config: EventStreamConfig,
 	signal: AbortSignal,
 	onActivity: () => void,
-): AsyncGenerator<V2Event> {
+): AsyncGenerator<OpenCodeEvent> {
 	const base = config.baseUrl || globalThis.location?.origin || ""
 	const url = new URL("api/event", base.endsWith("/") ? base : `${base}/`)
 	const send = config.fetch ?? globalThis.fetch
@@ -69,7 +69,7 @@ function parseFrame(frame: string) {
 
 	try {
 		const value = JSON.parse(data.join("\n")) as { type?: unknown }
-		return typeof value.type === "string" ? (value as V2Event) : undefined
+		return typeof value.type === "string" ? (value as OpenCodeEvent) : undefined
 	} catch {
 		return undefined
 	}

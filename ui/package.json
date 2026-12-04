@@ -10,11 +10,10 @@
     "build": "pnpm -C packages/app build",
     "preview": "pnpm -C packages/app serve",
     "typecheck": "pnpm -C packages/app typecheck:tsc",
-    "generate:go": "cd .. && go run ./cmd/gencontract",
-    "generate:contract": "cd .. && go run ./cmd/dumpopenapi",
+    "generate:contract": "cd .. && go run . --dump-openapi",
     "generate:api": "pnpm dlx @hey-api/openapi-ts@0.64.0 -i openapi.huma.json -o packages/client/src/heyapi -c @hey-api/client-fetch",
-    "generate:adapter": "cd .. && go run ./cmd/genadapter",
-    "generate": "pnpm run generate:go && pnpm run generate:contract && pnpm run generate:api && pnpm run generate:adapter"
+    "generate:adapter": "cd .. && go run . --gen-adapter",
+    "generate": "pnpm run generate:contract && pnpm run generate:api && pnpm run generate:adapter"
   },
   "workspaces": {
     "packages": [
@@ -83,8 +82,7 @@
       "@sentry/vite-plugin": "5.4.0",
       "solid-js": "1.9.17",
       "solid-sonner": "0.3.1",
-      "vite-plugin-solid": "2.11.10",
-      "@lydell/node-pty": "1.2.0-beta.12"
+      "vite-plugin-solid": "2.11.10"
     }
   },
   "dependencies": {

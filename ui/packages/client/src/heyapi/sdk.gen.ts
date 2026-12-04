@@ -538,6 +538,12 @@ export const mcpResourceCatalog = <ThrowOnError extends boolean = false>(options
  */
 export const modelList = <ThrowOnError extends boolean = false>(options?: Options<ModelListData, ThrowOnError>) => {
     return (options?.client ?? _heyApiClient).get<ModelListResponse, ModelListError, ThrowOnError>({
+        querySerializer: {
+            array: {
+                explode: false,
+                style: 'form'
+            }
+        },
         url: '/api/model',
         ...options
     });

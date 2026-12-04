@@ -9,14 +9,14 @@ export type AgentInfo = {
     mode: string;
     model?: ModelRef;
     name: string;
-    permissions: Array<PermissionRule> | null;
+    permissions: Array<PermissionRule>;
     request: ProviderRequest;
     steps?: number;
     system?: string;
 };
 
 export type AgentListResponseBody = {
-    data: Array<AgentInfo> | null;
+    data: Array<AgentInfo>;
     location: LocationPublicRef;
 };
 
@@ -26,8 +26,220 @@ export type CommandInfo = {
 };
 
 export type CommandListResponseBody = {
-    data: Array<CommandInfo> | null;
+    data: Array<CommandInfo>;
     location: LocationPublicRef;
+};
+
+export type ConfigAgentEncoded = {
+    color?: string;
+    description?: string;
+    disabled?: boolean;
+    hidden?: boolean;
+    mode?: string;
+    model?: unknown;
+    permissions?: Array<PermissionRule>;
+    request?: ConfigAgentEncodedRequest;
+    steps?: number;
+    system?: string;
+};
+
+export type ConfigAgentEncodedRequest = {
+    body?: {};
+    headers?: {
+        [key: string]: string;
+    };
+};
+
+export type ConfigCommandEncoded = {
+    agent?: string;
+    description?: string;
+    model?: unknown;
+    subagent?: boolean;
+    subtask?: boolean;
+    template: string;
+};
+
+export type ConfigDirectoryEncoded = {
+    path: string;
+    type: 'directory';
+};
+
+export type ConfigDocumentEncoded = {
+    info: ConfigInfoEncoded;
+    path?: string;
+    type: 'document';
+};
+
+export type ConfigEntry = ConfigDocumentEncoded | ConfigDirectoryEncoded;
+
+export type ConfigInfoEncoded = {
+    $schema?: string;
+    agents?: {
+        [key: string]: ConfigAgentEncoded;
+    };
+    automations?: boolean;
+    commands?: {
+        [key: string]: ConfigCommandEncoded;
+    };
+    compaction?: ConfigInfoEncodedCompaction;
+    default_agent?: string;
+    enterprise?: ConfigInfoEncodedEnterprise;
+    experimental?: ConfigInfoEncodedExperimental;
+    formatter?: unknown;
+    instructions?: Array<string>;
+    lsp?: unknown;
+    mcp?: ConfigInfoEncodedMcp;
+    media?: ConfigInfoEncodedMedia;
+    model?: unknown;
+    permissions?: Array<PermissionRule>;
+    plugins?: Array<unknown>;
+    policies?: Array<ConfigInfoEncodedPoliciesItem>;
+    providers?: {
+        [key: string]: ConfigProviderEncoded;
+    };
+    references?: {};
+    share?: string;
+    shell?: string;
+    skills?: Array<string>;
+    snapshots?: boolean;
+    timezone?: string;
+    tool_output?: ConfigInfoEncodedToolOutput;
+    update?: string;
+    username?: string;
+    warming?: unknown;
+    watcher?: ConfigInfoEncodedWatcher;
+    websearch?: unknown;
+    worktree?: ConfigWorktree;
+};
+
+export type ConfigInfoEncodedCompaction = {
+    auto?: boolean;
+    background?: boolean;
+    buffer?: unknown;
+    keep?: ConfigInfoEncodedCompactionKeep;
+};
+
+export type ConfigInfoEncodedCompactionKeep = {
+    tokens?: number;
+};
+
+export type ConfigInfoEncodedEnterprise = {
+    url?: string;
+};
+
+export type ConfigInfoEncodedExperimental = {
+    all_flags?: boolean;
+    artifacts?: boolean;
+    browser_stream_tunnel?: boolean;
+    codemode_agents?: boolean;
+    codemode_vm?: boolean;
+    compaction_jobs?: boolean;
+    console_watches?: boolean;
+    full_codemode?: boolean;
+    google_ai_plan?: boolean;
+    home_memory?: boolean;
+    image_generate?: unknown;
+    location_idle_timeout?: unknown;
+    machines?: boolean;
+    mcp_skills?: boolean;
+    media_blob?: boolean;
+    model_speeds?: boolean;
+    opencode_api?: boolean;
+    part_rows?: boolean;
+    policies?: Array<ConfigInfoEncodedExperimentalPoliciesItem>;
+    portable_shell_scanner?: boolean;
+    project_overlay?: boolean;
+    sqlite_fts?: boolean;
+    subagent_depth?: number;
+    todo?: boolean;
+    video_generate?: unknown;
+};
+
+export type ConfigInfoEncodedExperimentalPoliciesItem = {
+    action: string;
+    effect: string;
+    resource: string;
+};
+
+export type ConfigInfoEncodedMcp = {
+    servers?: {};
+    timeout?: ConfigInfoEncodedMcpTimeout;
+};
+
+export type ConfigInfoEncodedMcpTimeout = {
+    catalog?: number;
+    execution?: number;
+    startup?: number;
+};
+
+export type ConfigInfoEncodedMedia = {
+    image?: ConfigInfoEncodedMediaImage;
+};
+
+export type ConfigInfoEncodedMediaImage = {
+    auto_resize?: boolean;
+    max_base64_bytes?: number;
+    max_height?: number;
+    max_width?: number;
+};
+
+export type ConfigInfoEncodedPoliciesItem = {
+    action: string;
+    effect: string;
+    resource: string;
+};
+
+export type ConfigInfoEncodedToolOutput = {
+    max_bytes?: number;
+    max_lines?: number;
+};
+
+export type ConfigInfoEncodedWatcher = {
+    ignore?: Array<string>;
+};
+
+export type ConfigModelCapabilities = {
+    freeform?: Array<string>;
+    input?: Array<string>;
+    output?: Array<string>;
+    reasoning?: unknown;
+    temperature?: boolean;
+    tools?: boolean;
+};
+
+export type ConfigModelEncoded = {
+    body?: {};
+    capabilities?: ConfigModelCapabilities;
+    compatibility?: ModelCompatibility;
+    cost?: unknown;
+    disabled?: boolean;
+    family?: string;
+    headers?: {
+        [key: string]: string;
+    };
+    limit?: ConfigModelEncodedLimit;
+    modelID?: string;
+    name?: string;
+    package?: string;
+    releaseDate?: string;
+    settings?: unknown;
+    type?: unknown;
+    variants?: Array<ConfigModelEncodedVariantsItem>;
+};
+
+export type ConfigModelEncodedLimit = {
+    context?: number;
+    input?: number;
+    output?: number;
+};
+
+export type ConfigModelEncodedVariantsItem = {
+    body?: {};
+    headers?: {
+        [key: string]: string;
+    };
+    id: string;
+    settings?: unknown;
 };
 
 export type ConfigPatch = {
@@ -43,10 +255,52 @@ export type ConfigPatchAgentsTitle = {
     model?: string;
 };
 
+export type ConfigProviderEncoded = {
+    body?: {};
+    canonical?: string;
+    compatibility?: ProviderCompatibility;
+    env?: Array<string>;
+    headers?: {
+        [key: string]: string;
+    };
+    models?: {
+        [key: string]: ConfigModelEncoded;
+    };
+    name?: string;
+    package?: string;
+    settings?: unknown;
+};
+
 export type ConfigShellOption = {
     acceptable: boolean;
     name: string;
     path: string;
+};
+
+export type ConfigWorktree = {
+    directory: string;
+};
+
+export type ConnectionCredentialInfo = {
+    id: string;
+    label: string;
+    method: string;
+    status?: ConnectionStatus;
+    type: 'credential';
+};
+
+export type ConnectionEnvInfo = {
+    name: string;
+    status?: ConnectionStatus;
+    type: 'env';
+};
+
+export type ConnectionInfo = ConnectionCredentialInfo | ConnectionEnvInfo;
+
+export type ConnectionStatus = {
+    message: string;
+    status: string;
+    url?: string;
 };
 
 export type CredentialUpdateRequestBody = {
@@ -90,7 +344,7 @@ export type ErrorModel = {
     /**
      * Optional list of individual error details
      */
-    errors?: Array<ErrorDetail> | null;
+    errors?: Array<ErrorDetail>;
     /**
      * A URI reference that identifies the specific occurrence of the problem.
      */
@@ -130,7 +384,7 @@ export type ExperimentalFsWriteResponseBody = {
 };
 
 export type ExperimentalJobListResponseBody = {
-    data: Array<unknown> | null;
+    data: Array<JobInfo>;
 };
 
 export type ExperimentalPersistentPtyConnectTokenResponseBody = {
@@ -146,7 +400,7 @@ export type ExperimentalPersistentPtyHandoffResponseBody = {
 };
 
 export type ExperimentalPersistentPtyListResponseBody = {
-    data: Array<PersistentPtyInfo> | null;
+    data: Array<PersistentPtyInfo>;
 };
 
 export type ExperimentalPersistentPtySnapshotResponseBody = {
@@ -180,30 +434,122 @@ export type FileSystemWrite = {
     path: string;
 };
 
+export type FormBooleanField = {
+    default?: boolean;
+    description?: string;
+    hidden?: boolean;
+    key: string;
+    required?: boolean;
+    title?: string;
+    type: 'boolean';
+    when?: Array<FormWhen>;
+};
+
+export type FormExternalField = {
+    description?: string;
+    key: string;
+    title?: string;
+    type: 'external';
+    url: string;
+};
+
+export type FormField = FormStringField | FormNumberField | FormIntegerField | FormBooleanField | FormMultiselectField | FormExternalField;
+
 export type FormInfo = {
-    fields: Array<unknown> | null;
+    fields: Array<FormField>;
     id: string;
     metadata?: {};
     sessionID: string;
     title: string;
 };
 
+export type FormIntegerField = {
+    default?: unknown;
+    description?: string;
+    hidden?: boolean;
+    key: string;
+    maximum?: unknown;
+    minimum?: unknown;
+    required?: boolean;
+    title?: string;
+    type: 'integer';
+    when?: Array<FormWhen>;
+};
+
 export type FormListResponseBody = {
-    data: Array<FormInfo> | null;
+    data: Array<FormInfo>;
     location: LocationPublicRef;
+};
+
+export type FormMultiselectField = {
+    custom?: boolean;
+    default?: Array<string>;
+    description?: string;
+    hidden?: boolean;
+    key: string;
+    maxItems?: number;
+    minItems?: number;
+    options: Array<FormOption>;
+    required?: boolean;
+    title?: string;
+    type: 'multiselect';
+    when?: Array<FormWhen>;
+};
+
+export type FormNumberField = {
+    default?: unknown;
+    description?: string;
+    hidden?: boolean;
+    key: string;
+    maximum?: unknown;
+    minimum?: unknown;
+    required?: boolean;
+    title?: string;
+    type: 'number';
+    when?: Array<FormWhen>;
+};
+
+export type FormOption = {
+    description?: string;
+    label: string;
+    value: string;
 };
 
 export type FormReply = {
     answer: {};
 };
 
+export type FormStringField = {
+    custom?: boolean;
+    default?: string;
+    description?: string;
+    format?: string;
+    hidden?: boolean;
+    key: string;
+    maxLength?: number;
+    minLength?: number;
+    options?: Array<FormOption>;
+    pattern?: string;
+    placeholder?: string;
+    required?: boolean;
+    title?: string;
+    type: 'string';
+    when?: Array<FormWhen>;
+};
+
+export type FormWhen = {
+    key: string;
+    op: string;
+    value: unknown;
+};
+
 export type FsFindResponseBody = {
-    data: Array<FileSystemEntry> | null;
+    data: Array<FileSystemEntry>;
     location: LocationPublicRef;
 };
 
 export type FsListResponseBody = {
-    data: Array<FileSystemEntry> | null;
+    data: Array<FileSystemEntry>;
     location: LocationPublicRef;
 };
 
@@ -241,6 +587,13 @@ export type IntegrationCommandConnectResponseBody = {
     location: LocationPublicRef;
 };
 
+export type IntegrationCommandMethod = {
+    command: Array<string>;
+    id: string;
+    label: string;
+    type: 'command';
+};
+
 export type IntegrationCommandStatusResponseBody = {
     data: unknown;
     location: LocationPublicRef;
@@ -258,22 +611,49 @@ export type IntegrationConnectKeyRequestBody = {
     label?: string;
 };
 
+export type IntegrationEnvMethod = {
+    names: Array<string>;
+    type: 'env';
+};
+
+export type IntegrationExternalMethod = {
+    form?: Array<FormField>;
+    id: string;
+    label: string;
+    type: 'external';
+};
+
 export type IntegrationGetResponseBody = {
     data: IntegrationInfo;
     location: LocationPublicRef;
 };
 
 export type IntegrationInfo = {
-    connections: Array<unknown> | null;
+    connections: Array<ConnectionInfo>;
     id: string;
     metadata?: {};
-    methods: Array<unknown> | null;
+    methods: Array<IntegrationMethod>;
     name: string;
 };
 
+export type IntegrationKeyMethod = {
+    form?: Array<FormField>;
+    label?: string;
+    type: 'key';
+};
+
 export type IntegrationListResponseBody = {
-    data: Array<IntegrationInfo> | null;
+    data: Array<IntegrationInfo>;
     location: LocationPublicRef;
+};
+
+export type IntegrationMethod = IntegrationOAuthMethod | IntegrationCommandMethod | IntegrationKeyMethod | IntegrationExternalMethod | IntegrationEnvMethod;
+
+export type IntegrationOAuthMethod = {
+    form?: Array<FormField>;
+    id: string;
+    label: string;
+    type: 'oauth';
 };
 
 export type IntegrationOauthCompleteRequestBody = {
@@ -296,6 +676,66 @@ export type IntegrationOauthStatusResponseBody = {
     location: LocationPublicRef;
 };
 
+export type JobCodeMode = {
+    id: string;
+    kind: string;
+    sessionID: string;
+    status: string;
+    time: JobTime;
+    title?: string;
+};
+
+export type JobImage = {
+    id: string;
+    kind: string;
+    model: string;
+    path: string;
+    sessionID: string;
+    status: string;
+    time: JobTime;
+    title?: string;
+};
+
+export type JobInfo = JobShell | JobSubagent | JobImage | JobVideo | JobCodeMode;
+
+export type JobShell = {
+    command: string;
+    id: string;
+    kind: string;
+    sessionID: string;
+    shellID: string;
+    status: string;
+    time: JobTime;
+    title?: string;
+};
+
+export type JobSubagent = {
+    agent: string;
+    childSessionID: string;
+    description: string;
+    id: string;
+    kind: string;
+    sessionID: string;
+    status: string;
+    time: JobTime;
+    title?: string;
+};
+
+export type JobTime = {
+    completed?: number;
+    started: number;
+};
+
+export type JobVideo = {
+    id: string;
+    kind: string;
+    path: string;
+    sessionID: string;
+    status: string;
+    time: JobTime;
+    title?: string;
+};
+
 export type LocationPublicInfo = {
     directory: string;
     project: LocationPublicInfoProject;
@@ -312,7 +752,7 @@ export type LocationPublicRef = {
 };
 
 export type McpListResponseBody = {
-    data: Array<McpServer> | null;
+    data: Array<McpServer>;
     location: LocationPublicRef;
 };
 
@@ -325,8 +765,8 @@ export type McpResource = {
 };
 
 export type McpResourceCatalog = {
-    resources: Array<McpResource> | null;
-    templates: Array<McpResourceTemplate> | null;
+    resources: Array<McpResource>;
+    templates: Array<McpResourceTemplate>;
 };
 
 export type McpResourceCatalogResponseBody = {
@@ -350,9 +790,9 @@ export type McpServer = {
 };
 
 export type ModelCapabilities = {
-    freeform?: Array<string> | null;
-    input: Array<string> | null;
-    output: Array<string> | null;
+    freeform?: Array<string>;
+    input: Array<string>;
+    output: Array<string>;
     temperature?: boolean;
     tools: boolean;
 };
@@ -395,7 +835,7 @@ export type ModelInfo = {
     canonical?: string;
     capabilities: ModelCapabilities;
     compatibility?: ModelCompatibility;
-    cost: Array<ModelCost> | null;
+    cost: Array<ModelCost>;
     enabled: boolean;
     experimental?: ModelInfoExperimental;
     family?: string;
@@ -412,7 +852,7 @@ export type ModelInfo = {
     status: string;
     time: ModelInfoTime;
     type?: unknown;
-    variants: Array<ModelVariant> | null;
+    variants: Array<ModelVariant>;
 };
 
 export type ModelInfoExperimental = {
@@ -430,7 +870,7 @@ export type ModelInfoTime = {
 };
 
 export type ModelListResponseBody = {
-    data: Array<ModelInfo> | null;
+    data: Array<ModelInfo>;
     location: LocationPublicRef;
 };
 
@@ -469,14 +909,14 @@ export type PermissionRequest = {
     id: string;
     message?: string;
     metadata?: {};
-    resources: Array<string> | null;
-    save?: Array<string> | null;
+    resources: Array<string>;
+    save?: Array<string>;
     sessionID: string;
     source?: PermissionSource;
 };
 
 export type PermissionRequestListResponseBody = {
-    data: Array<PermissionRequest> | null;
+    data: Array<PermissionRequest>;
     location: LocationPublicRef;
 };
 
@@ -500,7 +940,7 @@ export type PermissionSavedInfoTime = {
 };
 
 export type PermissionSavedListResponseBody = {
-    data: Array<PermissionSavedInfo> | null;
+    data: Array<PermissionSavedInfo>;
 };
 
 export type PermissionSource = {
@@ -510,7 +950,7 @@ export type PermissionSource = {
 };
 
 export type PersistentPtyCreateInput = {
-    args: Array<string> | null;
+    args: Array<string>;
     command?: string;
     cwd?: string;
     env: {
@@ -533,7 +973,7 @@ export type PersistentPtyHandoff = {
 };
 
 export type PersistentPtyInfo = {
-    args: Array<string> | null;
+    args: Array<string>;
     command: string;
     cwd: string;
     exitCode?: number;
@@ -586,7 +1026,7 @@ export type PluginCheckRequestBody = {
 };
 
 export type PluginCheckResponseBody = {
-    data: Array<PluginInfo> | null;
+    data: Array<PluginInfo>;
     location: LocationPublicRef;
 };
 
@@ -605,12 +1045,12 @@ export type PluginInfo = {
 };
 
 export type PluginListResponseBody = {
-    data: Array<PluginInfo> | null;
+    data: Array<PluginInfo>;
     location: LocationPublicRef;
 };
 
 export type PluginUpdateRequestBody = {
-    targets: Array<string> | null;
+    targets: Array<string>;
 };
 
 export type Project = {
@@ -619,7 +1059,7 @@ export type Project = {
     icon?: ProjectIcon;
     id: string;
     name?: string;
-    sandboxes: Array<string> | null;
+    sandboxes: Array<string>;
     time: ProjectTime;
     vcs?: string;
 };
@@ -707,7 +1147,7 @@ export type ProviderCreateRequestBody = {
     defaultModel?: string;
     displayName?: string;
     enabled?: boolean;
-    models?: Array<ProviderModel> | null;
+    models?: Array<ProviderModel>;
     name: string;
     type: string;
 };
@@ -729,7 +1169,7 @@ export type ProviderInfo = {
     };
     id: string;
     integrationID?: string;
-    models?: Array<ProviderModel> | null;
+    models?: Array<ProviderModel>;
     name: string;
     package: string;
     settings?: unknown;
@@ -738,7 +1178,7 @@ export type ProviderInfo = {
 };
 
 export type ProviderListResponseBody = {
-    data: Array<ProviderInfo> | null;
+    data: Array<ProviderInfo>;
     location: LocationPublicRef;
 };
 
@@ -761,7 +1201,7 @@ export type ProviderUpdateRequestBody = {
     defaultModel?: string;
     displayName?: string;
     enabled?: boolean;
-    models?: Array<ProviderModel> | null;
+    models?: Array<ProviderModel>;
     name?: string;
     type?: string;
 };
@@ -775,18 +1215,31 @@ export type PtyTicketConnectToken = {
     ticket: string;
 };
 
+export type ReferenceGitSource = {
+    branch?: string;
+    repository: string;
+    type: 'git';
+};
+
 export type ReferenceInfo = {
     description?: string;
     hidden?: boolean;
     name: string;
     path: string;
-    source: unknown;
+    source: ReferenceSource;
 };
 
 export type ReferenceListResponseBody = {
-    data: Array<ReferenceInfo> | null;
+    data: Array<ReferenceInfo>;
     location: LocationPublicRef;
 };
+
+export type ReferenceLocalSource = {
+    path: string;
+    type: 'local';
+};
+
+export type ReferenceSource = ReferenceLocalSource | ReferenceGitSource;
 
 export type RpcInput = {
     input?: unknown;
@@ -801,7 +1254,7 @@ export type ServerInfo = {
     hostname?: string;
     paths: ServerInfoPaths;
     pid: number;
-    urls: Array<string> | null;
+    urls: Array<string>;
     version: string;
 };
 
@@ -818,11 +1271,11 @@ export type SessionActiveResponseBody = {
 };
 
 export type SessionCommandRequestBody = {
-    agents?: Array<PromptAgentAttachment> | null;
+    agents?: Array<PromptAgentAttachment>;
     delivery?: string;
-    files?: Array<PromptInputFileAttachment> | null;
+    files?: Array<PromptInputFileAttachment>;
     name: string;
-    skills?: Array<PromptInputSkillAttachment> | null;
+    skills?: Array<PromptInputSkillAttachment>;
     text: string;
 };
 
@@ -851,7 +1304,7 @@ export type SessionCreateResponseBody = {
 };
 
 export type SessionDiffResponseBody = {
-    data: Array<FileDiffInfo> | null;
+    data: Array<FileDiffInfo>;
 };
 
 export type SessionForkRequestBody = {
@@ -863,7 +1316,7 @@ export type SessionForkResponseBody = {
 };
 
 export type SessionFormListResponseBody = {
-    data: Array<FormInfo> | null;
+    data: Array<FormInfo>;
 };
 
 export type SessionGenerateRequestBody = {
@@ -890,15 +1343,55 @@ export type SessionInboxCompaction = {
     payload: unknown;
     sessionID: string;
     time: SessionInboxCompactionTime;
-    type: string;
+    type: 'compaction';
 };
 
 export type SessionInboxCompactionTime = {
     created: number;
 };
 
+export type SessionInboxInfo = SessionInboxUser | SessionInboxSynthetic | SessionInboxCompaction | SessionInboxMove;
+
 export type SessionInboxListResponseBody = {
-    data: Array<unknown> | null;
+    data: Array<SessionInboxInfo>;
+};
+
+export type SessionInboxMove = {
+    delivery: string;
+    id: string;
+    payload: SessionInboxMovePayload;
+    sessionID: string;
+    time: SessionInboxMoveTime;
+    type: 'move';
+};
+
+export type SessionInboxMovePayload = {
+    location: LocationPublicRef;
+    projectID: string;
+    subpath?: string;
+};
+
+export type SessionInboxMoveTime = {
+    created: number;
+};
+
+export type SessionInboxSynthetic = {
+    delivery: string;
+    id: string;
+    payload: SessionInboxSyntheticPayload;
+    sessionID: string;
+    time: SessionInboxSyntheticTime;
+    type: 'synthetic';
+};
+
+export type SessionInboxSyntheticPayload = {
+    description?: string;
+    metadata?: {};
+    text: string;
+};
+
+export type SessionInboxSyntheticTime = {
+    created: number;
 };
 
 export type SessionInboxUpdateRequestBody = {
@@ -911,14 +1404,14 @@ export type SessionInboxUser = {
     payload: SessionInboxUserPayload;
     sessionID: string;
     time: SessionInboxUserTime;
-    type: string;
+    type: 'user';
 };
 
 export type SessionInboxUserPayload = {
-    agents?: Array<PromptAgentAttachment> | null;
-    files?: Array<PromptFileAttachment> | null;
+    agents?: Array<PromptAgentAttachment>;
+    files?: Array<PromptFileAttachment>;
     metadata?: {};
-    skills?: Array<PromptSkillAttachment> | null;
+    skills?: Array<PromptSkillAttachment>;
     text: string;
 };
 
@@ -963,13 +1456,277 @@ export type SessionInterruptResponse = {
     interrupted: boolean;
 };
 
+export type SessionMessageAgentSelected = {
+    agent: string;
+    id: string;
+    metadata?: {};
+    previous?: string;
+    time: SessionMessageAgentSelectedTime;
+    type: 'agent-switched';
+};
+
+export type SessionMessageAgentSelectedTime = {
+    created: number;
+};
+
+export type SessionMessageAssistant = {
+    agent: string;
+    content: Array<SessionMessageAssistantContent>;
+    cost?: number;
+    error?: SessionStructuredError;
+    finish?: string;
+    id: string;
+    metadata?: {};
+    model: ModelRef;
+    native?: {};
+    rawFinish?: string;
+    retry?: SessionMessageAssistantRetry;
+    snapshot?: SessionMessageAssistantSnapshot;
+    time: SessionMessageAssistantTime;
+    tokens?: TokenUsageInfo;
+    type: 'assistant';
+};
+
+export type SessionMessageAssistantContent = SessionMessageAssistantText | SessionMessageAssistantReasoning | SessionMessageAssistantTool;
+
+export type SessionMessageAssistantReasoning = {
+    native?: {};
+    text: string;
+    time?: SessionMessageAssistantReasoningTime;
+    type: 'reasoning';
+};
+
+export type SessionMessageAssistantReasoningTime = {
+    completed?: number;
+    created: number;
+};
+
+export type SessionMessageAssistantRetry = {
+    at: number;
+    attempt: number;
+    error: SessionStructuredError;
+};
+
+export type SessionMessageAssistantSnapshot = {
+    end?: string;
+    files?: Array<string>;
+    start?: string;
+};
+
+export type SessionMessageAssistantText = {
+    native?: {};
+    text: string;
+    type: 'text';
+};
+
+export type SessionMessageAssistantTime = {
+    completed?: number;
+    created: number;
+    firstToken?: number;
+    streamed?: number;
+};
+
+export type SessionMessageAssistantTool = {
+    executed?: boolean;
+    id: string;
+    name: string;
+    native?: {};
+    state: unknown;
+    time: SessionMessageAssistantToolTime;
+    type: 'tool';
+};
+
+export type SessionMessageAssistantToolTime = {
+    completed?: number;
+    created: number;
+    ran?: number;
+};
+
+export type SessionMessageCompaction = SessionMessageCompactionRunning | SessionMessageCompactionCompleted | SessionMessageCompactionFailed;
+
+export type SessionMessageCompactionCompleted = {
+    cost?: number;
+    id: string;
+    metadata?: {};
+    model?: ModelRef;
+    native?: {};
+    reason: string;
+    status: string;
+    summary: string;
+    time: SessionMessageCompactionCompletedTime;
+    tokens?: TokenUsageInfo;
+    type: 'compaction';
+};
+
+export type SessionMessageCompactionCompletedTime = {
+    created: number;
+};
+
+export type SessionMessageCompactionFailed = {
+    cost?: number;
+    error: SessionStructuredError;
+    id: string;
+    metadata?: {};
+    reason: string;
+    status: string;
+    time: SessionMessageCompactionFailedTime;
+    tokens?: TokenUsageInfo;
+    type: 'compaction';
+};
+
+export type SessionMessageCompactionFailedTime = {
+    created: number;
+};
+
+export type SessionMessageCompactionRunning = {
+    id: string;
+    metadata?: {};
+    reason: string;
+    status: string;
+    summary: string;
+    time: SessionMessageCompactionRunningTime;
+    type: 'compaction';
+};
+
+export type SessionMessageCompactionRunningTime = {
+    created: number;
+};
+
 export type SessionMessageGetResponseBody = {
-    data: unknown;
+    data: SessionMessageInfo;
+};
+
+export type SessionMessageIdle = {
+    error?: SessionStructuredError;
+    id: string;
+    metadata?: {};
+    outcome: string;
+    time: SessionMessageIdleTime;
+    type: 'idle';
+};
+
+export type SessionMessageIdleTime = {
+    created: number;
+};
+
+export type SessionMessageInfo = SessionMessageAgentSelected | SessionMessageModelSelected | SessionMessageLocationSwitched | SessionMessageUser | SessionMessageSynthetic | SessionMessageSystem | SessionMessageSkill | SessionMessageShell | SessionMessageAssistant | SessionMessageCompaction | SessionMessageIdle;
+
+export type SessionMessageLocationSwitched = {
+    id: string;
+    location: LocationPublicRef;
+    metadata?: {};
+    previous?: SessionMessageLocationSwitchedPrevious;
+    projectID?: string;
+    subpath?: string;
+    time: SessionMessageLocationSwitchedTime;
+    type: 'location-switched';
+};
+
+export type SessionMessageLocationSwitchedPrevious = {
+    location: LocationPublicRef;
+    projectID?: string;
+    subpath?: string;
+};
+
+export type SessionMessageLocationSwitchedTime = {
+    created: number;
+};
+
+export type SessionMessageModelSelected = {
+    id: string;
+    metadata?: {};
+    model: ModelRef;
+    previous?: ModelRef;
+    time: SessionMessageModelSelectedTime;
+    type: 'model-switched';
+};
+
+export type SessionMessageModelSelectedTime = {
+    created: number;
+};
+
+export type SessionMessageShell = {
+    command: string;
+    exit?: unknown;
+    id: string;
+    metadata?: {};
+    output?: SessionMessageShellOutput;
+    shellID: string;
+    status: string;
+    time: SessionMessageShellTime;
+    type: 'shell';
+};
+
+export type SessionMessageShellOutput = {
+    cursor: number;
+    output: string;
+    size: number;
+    truncated: boolean;
+};
+
+export type SessionMessageShellTime = {
+    completed?: number;
+    created: number;
+};
+
+export type SessionMessageSkill = {
+    id: string;
+    metadata?: {};
+    name: string;
+    skill: string;
+    text: string;
+    time: SessionMessageSkillTime;
+    type: 'skill';
+};
+
+export type SessionMessageSkillTime = {
+    created: number;
+};
+
+export type SessionMessageSynthetic = {
+    description?: string;
+    id: string;
+    metadata?: {};
+    text: string;
+    time: SessionMessageSyntheticTime;
+    type: 'synthetic';
+};
+
+export type SessionMessageSyntheticTime = {
+    created: number;
+};
+
+export type SessionMessageSystem = {
+    description?: string;
+    id: string;
+    metadata?: {};
+    text: string;
+    time: SessionMessageSystemTime;
+    type: 'system';
+};
+
+export type SessionMessageSystemTime = {
+    created: number;
+};
+
+export type SessionMessageUser = {
+    agents?: Array<PromptAgentAttachment>;
+    files?: Array<PromptFileAttachment>;
+    id: string;
+    metadata?: {};
+    skills?: Array<PromptSkillAttachment>;
+    text: string;
+    time: SessionMessageUserTime;
+    type: 'user';
+};
+
+export type SessionMessageUserTime = {
+    created: number;
 };
 
 export type SessionMessagesResponse = {
     cursor: SessionMessagesResponseCursor;
-    data: Array<unknown> | null;
+    data: Array<SessionMessageInfo>;
 };
 
 export type SessionMessagesResponseCursor = {
@@ -983,7 +1740,7 @@ export type SessionMoveRequestBody = {
 };
 
 export type SessionPermissionListResponseBody = {
-    data: Array<PermissionRequest> | null;
+    data: Array<PermissionRequest>;
 };
 
 export type SessionPermissionReplyRequestBody = {
@@ -992,13 +1749,13 @@ export type SessionPermissionReplyRequestBody = {
 };
 
 export type SessionPromptRequestBody = {
-    agents?: Array<PromptAgentAttachment> | null;
+    agents?: Array<PromptAgentAttachment>;
     delivery?: string;
-    files?: Array<PromptInputFileAttachment> | null;
+    files?: Array<PromptInputFileAttachment>;
     id?: string;
     metadata?: {};
     resume?: boolean;
-    skills?: Array<PromptInputSkillAttachment> | null;
+    skills?: Array<PromptInputSkillAttachment>;
     text: string;
 };
 
@@ -1007,7 +1764,7 @@ export type SessionPromptResponseBody = {
 };
 
 export type SessionRevert = {
-    files?: Array<FileDiffInfo> | null;
+    files?: Array<FileDiffInfo>;
     messageID: string;
     partID?: string;
     snapshot?: string;
@@ -1025,6 +1782,18 @@ export type SessionRevertStageResponseBody = {
 export type SessionShellRequestBody = {
     command: string;
     id?: string;
+};
+
+export type SessionStructuredError = {
+    message: string;
+    response?: SessionStructuredErrorResponse;
+    retryAfterMs?: number;
+    status?: number;
+    type: string;
+};
+
+export type SessionStructuredErrorResponse = {
+    body: string;
 };
 
 export type SessionSwitchAgentRequestBody = {
@@ -1048,7 +1817,7 @@ export type SessionViewRequestBody = {
 
 export type SessionsResponse = {
     cursor: SessionsResponseCursor;
-    data: Array<SessionInfo> | null;
+    data: Array<SessionInfo>;
 };
 
 export type SessionsResponseCursor = {
@@ -1081,7 +1850,7 @@ export type ShellInfoTime = {
 };
 
 export type ShellListResponseBody = {
-    data: Array<ShellInfo> | null;
+    data: Array<ShellInfo>;
     location: LocationPublicRef;
 };
 
@@ -1107,7 +1876,7 @@ export type SkillInfo = {
 };
 
 export type SkillListResponseBody = {
-    data: Array<SkillInfo> | null;
+    data: Array<SkillInfo>;
     location: LocationPublicRef;
 };
 
@@ -1128,14 +1897,14 @@ export type UsageLimitsBudget = {
     id: string;
     inputPriceAtLeast?: number;
     limit: number;
-    models: Array<UsageLimitsBudgetModel> | null;
+    models: Array<UsageLimitsBudgetModel>;
     per: string;
     picked: boolean;
     resetsAt: number;
     scope: string;
     shared: boolean;
     spent: number;
-    vendors: Array<string> | null;
+    vendors: Array<string>;
 };
 
 export type UsageLimitsBudgetModel = {
@@ -1152,7 +1921,7 @@ export type UsageLimitsGo = {
 };
 
 export type UsageLimitsInfo = {
-    budgets: Array<UsageLimitsBudget> | null;
+    budgets: Array<UsageLimitsBudget>;
     go?: UsageLimitsGo;
     workspace: UsageLimitsInfoWorkspace;
 };
@@ -1175,12 +1944,12 @@ export type VcsBranch = {
 };
 
 export type VcsBranchListResponseBody = {
-    data: Array<string> | null;
+    data: Array<string>;
     location: LocationPublicRef;
 };
 
 export type VcsDiffResponseBody = {
-    data: Array<FileDiffInfo> | null;
+    data: Array<FileDiffInfo>;
     location: LocationPublicRef;
 };
 
@@ -1202,7 +1971,7 @@ export type VcsInfo = {
 };
 
 export type VcsStatusResponseBody = {
-    data: Array<VcsFileStatus> | null;
+    data: Array<VcsFileStatus>;
     location: LocationPublicRef;
 };
 
@@ -1212,7 +1981,7 @@ export type WebSearchProvider = {
 };
 
 export type WebsearchProvidersResponseBody = {
-    data: Array<WebSearchProvider> | null;
+    data: Array<WebSearchProvider>;
     location: LocationPublicRef;
 };
 
@@ -1319,7 +2088,7 @@ export type ConfigGetResponses = {
     /**
      * OK
      */
-    200: Array<unknown> | null;
+    200: Array<ConfigEntry>;
 };
 
 export type ConfigGetResponse = ConfigGetResponses[keyof ConfigGetResponses];
@@ -1344,7 +2113,7 @@ export type ConfigShellsResponses = {
     /**
      * OK
      */
-    200: Array<ConfigShellOption> | null;
+    200: Array<ConfigShellOption>;
 };
 
 export type ConfigShellsResponse = ConfigShellsResponses[keyof ConfigShellsResponses];
@@ -2636,7 +3405,7 @@ export type ModelListData = {
     path?: never;
     query?: {
         'location[directory]'?: string;
-        types?: Array<string> | null;
+        types?: Array<string>;
     };
     url: '/api/model';
 };
@@ -2841,7 +3610,7 @@ export type ProjectListResponses = {
     /**
      * OK
      */
-    200: Array<Project> | null;
+    200: Array<Project>;
 };
 
 export type ProjectListResponse = ProjectListResponses[keyof ProjectListResponses];
@@ -3001,7 +3770,7 @@ export type ProviderModelsResponses = {
     /**
      * OK
      */
-    200: Array<ModelInfo> | null;
+    200: Array<ModelInfo>;
 };
 
 export type ProviderModelsResponse = ProviderModelsResponses[keyof ProviderModelsResponses];
@@ -4309,7 +5078,7 @@ export type WorktreeListResponses = {
     /**
      * OK
      */
-    200: Array<WorktreeDirectory> | null;
+    200: Array<WorktreeDirectory>;
 };
 
 export type WorktreeListResponse = WorktreeListResponses[keyof WorktreeListResponses];
