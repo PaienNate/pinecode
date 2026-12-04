@@ -626,16 +626,24 @@ func streamAssistantResponse(
 		case "text_start", "text_delta", "text_end",
 			"thinking_start", "thinking_delta", "thinking_end",
 			"toolcall_start", "toolcall_delta", "toolcall_end":
-			if partial != nil && event.Partial != nil {
+			if partial == nil {
+				continue
+			}
+			if event.Partial != nil {
 				partial = event.Partial
 				currentContext.Messages[len(currentContext.Messages)-1] = *partial
-				if err := emit(AgentEvent{
-					Type:                  EventMessageUpdate,
-					AssistantMessageEvent: &event,
-					Message:               *partial,
-				}); err != nil {
-					return AssistantMessage{}, err
-				}
+			}
+			// A delta is the first thing a reader sees, so it is forwarded even
+			// though the adapter restates the whole message only at the start. The
+			// current partial rides along so a subscriber can resolve a block by
+			// its index without holding the message itself.
+			event.Partial = partial
+			if err := emit(AgentEvent{
+				Type:                  EventMessageUpdate,
+				AssistantMessageEvent: &event,
+				Message:               *partial,
+			}); err != nil {
+				return AssistantMessage{}, err
 			}
 		case "done", "error":
 			final, err := finalMessage(event, partial, config)
