@@ -1,0 +1,57 @@
+package tooling
+
+// Env is what a tool call may read about the turn it runs in.
+//
+// Only CWD is always set. Every other field is optional and nil when the surface
+// does not provide it, so a tool must check before use; a capability the surface
+// lacks degrades instead of failing the call.
+type Env struct {
+	// CWD is the session working directory. Relative tool paths resolve here.
+	CWD string
+
+	// SessionDir is the persisted session bundle (<root>/<id>/) when disk
+	// persistence is on. Search tools hide its parent so another session's
+	// transcript cannot leak into this one's context.
+	SessionDir string
+
+	// Confined is set for a turn whose reads stay inside CWD: a tool that walks
+	// the tree does not follow symbolic links out of it.
+	Confined bool
+
+	// AttachImage hands the model a picture together with the result of the
+	// running call. Nil where no agent runs the call, and read then refuses the
+	// file as binary.
+	AttachImage func(name, mimeType string, data []byte) error
+
+	// ImageRefusal says why the session cannot take a picture now - its model
+	// does not read images - or nil when it can. Nil where no refusal applies.
+	ImageRefusal func() error
+
+	// ToolCallID names the call this environment belongs to, when the surface
+	// tracks one.
+	ToolCallID string
+
+	// LoadSkillBody returns a catalogued skill's full instructions. `available`
+	// names every skill the session has when the asked-for one is missing, so the
+	// model can correct itself instead of guessing.
+	LoadSkillBody func(name string) (body string, available []string, found bool)
+
+	// OutputLineLimits caps how many lines each tool result or error may
+	// contribute to the model's context, keyed by tool name; the empty-string key
+	// carries the default applied to unlisted tools. A positive value also
+	// activates the hard byte ceiling. Nil or 0 disables both.
+	OutputLineLimits map[string]int
+}
+
+// OutputLineLimit returns the effective line ceiling for a tool: its own entry
+// when present, otherwise the default (empty-string) entry. 0 disables all
+// output limiting for that tool.
+func (e *Env) OutputLineLimit(tool string) int {
+	if e == nil || e.OutputLineLimits == nil {
+		return 0
+	}
+	if value, ok := e.OutputLineLimits[tool]; ok {
+		return value
+	}
+	return e.OutputLineLimits[""]
+}
