@@ -47,9 +47,11 @@ func (d Deps) sessionSwitchModel(in any) (any, error) {
 	}
 
 	contract.PublishTypedEvent("session.model.selected", map[string]any{
-		"sessionID":  sessionID,
-		"modelID":    req.Body.Model.ID,
-		"providerID": string(req.Body.Model.ProviderID),
+		"sessionID": sessionID,
+		// The client stores this straight into a "model-switched" timeline entry
+		// and reads model.providerID from it, so the event carries the whole
+		// reference rather than the two halves of it.
+		"model": req.Body.Model,
 	})
 
 	return &contract.SessionSwitchModelResponse{}, nil
