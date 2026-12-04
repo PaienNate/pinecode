@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -23,6 +22,7 @@ import (
 	"auth/internal/tooling"
 	"auth/internal/tools"
 	"auth/model"
+	"auth/utils"
 	"auth/service/provider"
 	"auth/service/session"
 )
@@ -75,15 +75,7 @@ func systemPromptFor(loadout []piagent.AgentTool, skillCatalog string) string {
 // reader add their own, and a later root replaces an earlier skill of the same
 // name.
 func skillRoots(cwd string) []string {
-	roots := make([]string, 0, 2)
-	if home := strings.TrimSpace(os.Getenv("CODDY_HOME")); home != "" {
-		roots = append(roots, filepath.Join(home, "skills"))
-	}
-	if strings.TrimSpace(cwd) != "" {
-		roots = append(roots, filepath.Join(cwd, ".coddy", "skills"))
-	}
-
-	return roots
+	return utils.Current().Agent.SkillRoots(cwd)
 }
 
 // sessionPrompt runs a turn: it replays the log, calls the model, and appends

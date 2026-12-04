@@ -140,14 +140,6 @@ func (d Deps) serverInfo() (any, error) {
 }
 
 // configGet answers with an empty document for now. The UI treats a missing
-// configuration as "use defaults", which is what this server does until the
-// SQLite-backed settings land.
-func (d Deps) configGet() (any, error) {
-	out := &contract.ConfigGetResponse{}
-	out.Body = []contract.ConfigEntry{}
-	return out, nil
-}
-
 func (d Deps) agentList(in any) (any, error) {
 	dir, err := d.resolve(requestedDirectory(in))
 	if err != nil {

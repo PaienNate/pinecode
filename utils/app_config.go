@@ -10,11 +10,32 @@ import (
 	"github.com/knadh/koanf/providers/structs"
 	"github.com/knadh/koanf/v2"
 	yamlv3 "gopkg.in/yaml.v3"
+
+	"auth/internal/agentconfig"
 )
 
 var configStore = koanf.New(".")
 
+// currentConfig is the configuration this process loaded, kept so a handler deep
+// in the API reads the same values without threading them through every call.
+var currentConfig *AppConfig
+
+// Current returns the configuration this process loaded, or the defaults before
+// a load has happened, as in a test or a tool that runs without the server.
+func Current() *AppConfig {
+	if currentConfig != nil {
+		return currentConfig
+	}
+	defaults := defaultConfig()
+
+	return &defaults
+}
+
 type AppConfig struct {
+	// Agent is the agent half of the file: tools, models, permissions. It is a
+	// separate section so server settings and agent settings never collide.
+	Agent agentconfig.Config `json:"agent" yaml:"agent"`
+
 	ServeAt string `json:"serveAt" yaml:"serveAt"`
 
 	DSN        string `json:"dsn" yaml:"dsn"`
@@ -114,6 +135,7 @@ func getEnv(name, defaultValue string) string {
 
 func defaultConfig() AppConfig {
 	return AppConfig{
+		Agent:      agentconfig.Default(),
 		ServeAt:    ":4007",
 		DSN:        "./data/auth.db",
 		DBLogLevel: 2,
@@ -198,6 +220,7 @@ func ReadConfig() (*AppConfig, error) {
 	if err := configStore.Unmarshal("", &config); err != nil {
 		return nil, fmt.Errorf("unmarshal config failed: %w", err)
 	}
+	currentConfig = &config
 
 	if dsn := getEnv("DSN", ""); dsn != "" {
 		config.DSN = dsn

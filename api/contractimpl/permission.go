@@ -2,16 +2,17 @@ package contractimpl
 
 import (
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"gorm.io/gorm"
 
 	"auth/api/contract"
+	"auth/internal/agentconfig"
 	"auth/internal/config"
 	"auth/internal/permission"
 	"auth/model"
+	"auth/utils"
 )
 
 // permissions holds the calls waiting for the reader's answer.
@@ -231,13 +232,13 @@ func readPermissionMode() string {
 		return mode
 	}
 
-	home := strings.TrimSpace(os.Getenv("CODDY_HOME"))
-	if home == "" {
-		if userHome, err := os.UserHomeDir(); err == nil {
-			home = filepath.Join(userHome, ".coddy")
-		}
+	// The agent section is the authority now. The separate permission-mode.json
+	// is still read so an install that predates it keeps the choice it made.
+	agent := utils.Current().Agent
+	if strings.TrimSpace(agent.Experimental.PermissionMode) != "" {
+		return agent.PermissionMode()
 	}
-	if mode := config.ReadDefaultPermissionMode(home); mode != "" {
+	if mode := config.ReadDefaultPermissionMode(agentconfig.Home()); mode != "" {
 		return mode
 	}
 
