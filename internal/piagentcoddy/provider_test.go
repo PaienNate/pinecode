@@ -14,6 +14,9 @@ import (
 	"auth/internal/piagent"
 )
 
+// testModel is the model every streamed answer is attributed to.
+var testModel = piagent.ModelRef{ID: "deepseek-flash", Provider: "prv_test", API: "deepseek"}
+
 // fakeProvider replays prepared chunks, which is how a test controls exactly
 // what coddy's layer reports.
 type fakeProvider struct {
@@ -145,7 +148,7 @@ func TestStreamEmitsTheToolCallSequence(t *testing.T) {
 		},
 	}
 
-	events, final := drain(t, newStream(context.Background(), provider, nil, nil, piagent.StreamOptions{}))
+	events, final := drain(t, newStream(context.Background(), provider, testModel, nil, nil, piagent.StreamOptions{}))
 	types := eventTypes(events)
 
 	want := []string{
@@ -169,6 +172,9 @@ func TestStreamEmitsTheToolCallSequence(t *testing.T) {
 	if final.Usage.Input != 292 || final.Usage.Output != 96 {
 		t.Fatalf("usage = %+v", final.Usage)
 	}
+	if final.Model != "deepseek-flash" || final.Provider != "prv_test" {
+		t.Fatalf("model = %q provider = %q, want the model that answered", final.Model, final.Provider)
+	}
 }
 
 // Reasoning arrives as deltas with no start event, so the adapter has to open
@@ -191,7 +197,7 @@ func TestStreamEmitsThinkingAndTextBlocks(t *testing.T) {
 		},
 	}
 
-	events, final := drain(t, newStream(context.Background(), provider, nil, nil, piagent.StreamOptions{}))
+	events, final := drain(t, newStream(context.Background(), provider, testModel, nil, nil, piagent.StreamOptions{}))
 	types := eventTypes(events)
 
 	want := []string{
@@ -232,7 +238,7 @@ func TestStreamEmitsThinkingAndTextBlocks(t *testing.T) {
 func TestStreamReportsAProviderFailure(t *testing.T) {
 	provider := &fakeProvider{err: errors.New("provider is down")}
 
-	s := newStream(context.Background(), provider, nil, nil, piagent.StreamOptions{})
+	s := newStream(context.Background(), provider, testModel, nil, nil, piagent.StreamOptions{})
 	defer s.Close()
 
 	var lastErr error
@@ -257,7 +263,7 @@ func TestStreamEndsWhenTheContextIsCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	provider := &fakeProvider{block: true}
 
-	s := newStream(ctx, provider, nil, nil, piagent.StreamOptions{})
+	s := newStream(ctx, provider, testModel, nil, nil, piagent.StreamOptions{})
 	defer s.Close()
 
 	cancel()
