@@ -66,12 +66,11 @@ cd ui && pnpm generate
 
 依次执行：
 
-1. `generate:go` — `cmd/gencontract`：`ui/openapi.json` → `api/contract/`（Go DTO、110 个操作、按领域分文件）
-2. `generate:contract` — `cmd/dumpopenapi`：Go 实际服务 → `ui/openapi.huma.json`
-3. `generate:api` — heyapi：`ui/openapi.huma.json` → `packages/client/src/heyapi/`
-4. `generate:adapter` — `cmd/genadapter`：文档参数 + UI 客户端命名 → `packages/client/src/heyapi-adapter/routes.gen.ts`
+1. `generate:contract` — `go run . --dump-openapi`：Go 服务实际注册的操作 → `ui/openapi.huma.json`
+2. `generate:api` — heyapi：`ui/openapi.huma.json` → `packages/client/src/heyapi/`
+3. `generate:adapter` — `go run . --gen-adapter`：从 operationId 派生命名 + 文档参数 → `packages/client/src/heyapi-adapter/routes.gen.ts`
 
-生成的 Go 文件与 `routes.gen.ts` 都标了 `DO NOT EDIT`；手写代码只在 `api/contract/contract.go`、`api/contractimpl/`、`heyapi-adapter/{call,index}.ts`。
+Go 侧的契约类型（`api/contract/`）是权威，不再由代码生成：改它就是改契约。只有 `routes.gen.ts` 和 heyapi 的输出标了 `DO NOT EDIT`，手写代码在 `api/contract/contract.go`、`api/contractimpl/`、`heyapi-adapter/{call,index}.ts`。
 
 ## 注意
 

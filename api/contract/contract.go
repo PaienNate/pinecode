@@ -1,11 +1,11 @@
 // Package contract holds the wire types the web UI expects and the dispatcher
 // that serves them.
 //
-// The types in schemas_gen.go, ops_*.go and features_gen.go are generated from
-// ui/openapi.json by cmd/gencontract; hand-written code must not live in those
-// files. Everything here is the small adaptor between huma's typed handler
-// signature and one flat dispatcher, so a feature can be implemented one
-// operation at a time without touching the generated code.
+// The types in schemas.go, ops_*.go and features.go are the authority: the web
+// UI's TypeScript client is generated from the document this package serves
+// (go run . --dump-openapi), so editing them is editing the contract. Everything
+// here is the small adaptor between huma's typed handler signature and one flat
+// dispatcher, so a feature can be implemented one operation at a time.
 package contract
 
 import (

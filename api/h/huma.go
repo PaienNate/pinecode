@@ -12,13 +12,18 @@ import (
 )
 
 // NewConfig builds the huma configuration shared by the running server and by
-// cmd/dumpopenapi. Keeping one constructor means the served API and the
-// generated document cannot drift apart.
+// the document dump (go run . --dump-openapi). Keeping one constructor means the
+// served API and the generated document cannot drift apart.
 func NewConfig(title, version string) huma.Config {
+	// huma 默认把每个切片都标成可空（type: ["array","null"]），而契约里的数组
+	// 字段没有一个是可空的。不关掉它，生成的客户端会把每个列表都当成可能为
+	// null，于是调用方到处要补判空。
+	huma.DefaultArrayNullable = false
+
 	cfg := huma.DefaultConfig(title, version)
 	// huma 默认的 schema-link 钩子会给每个响应体注入 $schema 字段并加 Link 头，
-	// 这会让实际输出与前端的契约（ui/openapi.json）不一致。关掉它，保证线上
-	// 形状与契约逐字段相同，heyapi 生成的客户端也不会多出额外字段。
+	// 这会让实际输出与前端的契约不一致。关掉它，保证线上形状与契约逐字段相同，
+	// heyapi 生成的客户端也不会多出额外字段。
 	cfg.CreateHooks = nil
 	return cfg
 }

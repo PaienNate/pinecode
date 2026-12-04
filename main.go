@@ -8,6 +8,8 @@ import (
 	"github.com/jessevdk/go-flags"
 
 	"auth/api"
+	"auth/internal/apidump"
+	"auth/internal/routegen"
 	"auth/model"
 	"auth/service/attachment"
 	"auth/utils"
@@ -21,8 +23,10 @@ func main() {
 
 func run() error {
 	var opts struct {
-		Install   bool `short:"i" long:"install" description:"安装为系统服务"`
-		Uninstall bool `long:"uninstall" description:"删除系统服务"`
+		Install     bool `short:"i" long:"install" description:"安装为系统服务"`
+		Uninstall   bool `long:"uninstall" description:"删除系统服务"`
+		DumpOpenAPI bool `long:"dump-openapi" description:"导出服务端实际服务的 OpenAPI 文档到 ui/openapi.huma.json 后退出"`
+		GenAdapter  bool `long:"gen-adapter" description:"从 ui/openapi.huma.json 生成 UI 路由表后退出"`
 	}
 
 	_, err := flags.ParseArgs(&opts, os.Args)
@@ -38,6 +42,14 @@ func run() error {
 	if opts.Uninstall {
 		serviceInstall(false)
 		return nil
+	}
+
+	if opts.DumpOpenAPI {
+		return apidump.Run(apidump.DefaultOut, apidump.DefaultDir)
+	}
+
+	if opts.GenAdapter {
+		return routegen.Run(routegen.DefaultDoc, routegen.DefaultTypes, routegen.DefaultOut)
 	}
 
 	config, err := utils.ReadConfig()
