@@ -1,7 +1,9 @@
 package contractimpl
 
 import (
+	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"auth/api/contract"
@@ -15,6 +17,74 @@ import (
 // the agent's under `agent:`. Nothing else is read, so what this returns is what
 // `config.get` reports.
 const configFilePath = "./data/config.yaml"
+
+// loginShellsFile is the host's list of shells that may be a login shell.
+const loginShellsFile = "/etc/shells"
+
+// terminalShells are shells a command may run in even though they are not
+// registered as login shells.
+var terminalShells = []string{"/bin/fish", "/usr/bin/fish", "/bin/nu", "/usr/bin/nu", "/usr/bin/pwsh"}
+
+// configShells lists the shells a reader may pick.
+//
+// `acceptable` says whether the host would accept it as a login shell; the UI
+// shows the rest as terminal-only, because a shell the host does not accept for
+// login still runs a command fine.
+func (d Deps) configShells(in any) (any, error) {
+	out := &contract.ConfigShellsResponse{}
+	out.Body = availableShells()
+
+	return out, nil
+}
+
+// availableShells reads the host's shells and keeps the ones that exist.
+func availableShells() []contract.ConfigShellOption {
+	seen := map[string]bool{}
+	options := make([]contract.ConfigShellOption, 0, 8)
+
+	add := func(path string, acceptable bool) {
+		path = strings.TrimSpace(path)
+		if path == "" || seen[path] {
+			return
+		}
+		info, err := os.Stat(path)
+		if err != nil || info.IsDir() {
+			return
+		}
+		seen[path] = true
+		options = append(options, contract.ConfigShellOption{
+			Name:       filepath.Base(path),
+			Path:       path,
+			Acceptable: acceptable,
+		})
+	}
+
+	if raw, err := os.ReadFile(loginShellsFile); err == nil {
+		for _, line := range strings.Split(string(raw), "\n") {
+			line = strings.TrimSpace(line)
+			if line == "" || strings.HasPrefix(line, "#") {
+				continue
+			}
+			add(line, true)
+		}
+	}
+	for _, path := range terminalShells {
+		add(path, false)
+	}
+	// The shell the session would run with is always offered, so a configured
+	// path outside /etc/shells is not silently dropped from the picker.
+	add(strings.TrimSpace(agentConfig().Shell.Command), false)
+
+	sort.Slice(options, func(i, j int) bool {
+		if options[i].Acceptable != options[j].Acceptable {
+			return options[i].Acceptable
+		}
+
+		return options[i].Path < options[j].Path
+	})
+
+	return options
+}
 
 // configGet reports the configuration in effect.
 //
@@ -61,6 +131,24 @@ func (d Deps) configGet() (any, error) {
 		info.Compaction = &contract.ConfigInfoEncodedCompaction{Auto: auto}
 	}
 
+	// The settings pages read the title model back from here, so an agent entry
+	// that names a model is reported as one.
+	if len(agent.Agents) > 0 {
+		agents := make(map[string]contract.ConfigAgentEncoded, len(agent.Agents))
+		for name, entry := range agent.Agents {
+			encoded := contract.ConfigAgentEncoded{}
+			if entry.Description != "" {
+				description := entry.Description
+				encoded.Description = &description
+			}
+			if entry.Model != "" {
+				encoded.Model = entry.Model
+			}
+			agents[name] = encoded
+		}
+		info.Agents = agents
+	}
+
 	path, err := filepath.Abs(configFilePath)
 	if err == nil {
 		absolute := contract.AbsolutePath(path)
@@ -77,6 +165,58 @@ func (d Deps) configGet() (any, error) {
 	}
 
 	return out, nil
+}
+
+// experimentalConfigUpdate applies a patch to ./data/config.yaml.
+//
+// A patch names one side: the general settings page sends `shell` alone and the
+// model page sends `agents` alone. Inside the named side a null clears the value,
+// which is what those pages send when a field is emptied.
+func (d Deps) experimentalConfigUpdate(in any) (any, error) {
+	req, ok := in.(*contract.ExperimentalConfigUpdateRequest)
+	if !ok {
+		return nil, humaBadRequest("invalid config patch")
+	}
+
+	cfg := utils.Current()
+	changed := false
+
+	if req.Body.Agents != nil {
+		entry := cfg.Agent.Agents["title"]
+		if req.Body.Agents.Title != nil && req.Body.Agents.Title.Model != nil {
+			entry.Model = strings.TrimSpace(string(*req.Body.Agents.Title.Model))
+		} else {
+			entry.Model = ""
+		}
+		if cfg.Agent.Agents == nil {
+			cfg.Agent.Agents = map[string]agentconfig.Agent{}
+		}
+		cfg.Agent.Agents["title"] = entry
+		changed = true
+	}
+
+	if req.Body.Shell != nil {
+		cfg.Agent.Shell.Command = strings.TrimSpace(*req.Body.Shell)
+		changed = true
+	} else if req.Body.Agents == nil {
+		// A patch that names neither side is a shell patch that cleared it.
+		cfg.Agent.Shell.Command = ""
+		changed = true
+	}
+
+	if !changed {
+		return &contract.ExperimentalConfigUpdateResponse{}, nil
+	}
+
+	if err := utils.WriteConfig(cfg); err != nil {
+		return nil, err
+	}
+
+	// The write is the whole reload: every reader takes the values from the one
+	// struct this process keeps, so the next turn already runs with them.
+	contract.PublishTypedEvent("config.updated", map[string]any{})
+
+	return &contract.ExperimentalConfigUpdateResponse{}, nil
 }
 
 // variantPtr keeps an unset variant out of the payload.

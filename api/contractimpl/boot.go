@@ -81,6 +81,10 @@ func New(d Deps) contract.Handler {
 			return d.sessionPermissionReply(in)
 		case "config.get":
 			return d.configGet()
+		case "config.shells":
+			return d.configShells(in)
+		case "experimental.config.update":
+			return d.experimentalConfigUpdate(in)
 		case "model.list":
 			return d.modelList(in)
 		case "provider.list":
