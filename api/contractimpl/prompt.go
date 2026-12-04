@@ -2,6 +2,8 @@ package contractimpl
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -120,8 +122,11 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 		}
 
 		if err := session.Append(db, sessionID, session.Entry{
-			Type:   "message",
-			Data:   json.RawMessage(encoded),
+			// The client's message schema requires the msg_ prefix; an entry id
+			// (ent_...) fails its decode and leaves it with null.
+			ID:      newMessageID(),
+			Type:    "message",
+			Data:    json.RawMessage(encoded),
 			Created: time.Now().UnixMilli(),
 		}); err != nil {
 			appendErrors = append(appendErrors, err)
@@ -229,6 +234,11 @@ func pickProviderModel(rows []model.ProviderModel, sessionModel string) (model.P
 		if modelID == "" {
 			modelID = selected.ID
 		}
+		// The picker and the stored row may spell the model as
+		// "providerID/modelID"; the provider wants the bare name.
+		if slash := strings.LastIndex(modelID, "/"); slash >= 0 {
+			modelID = modelID[slash+1:]
+		}
 		if modelID == "" {
 			modelID = row.DefaultModel
 		}
@@ -244,4 +254,16 @@ func pickProviderModel(rows []model.ProviderModel, sessionModel string) (model.P
 	}
 
 	return model.ProviderModel{}, "", errors.New("no model available: add a provider and pick a model in settings")
+}
+
+// newMessageID mints the id of one stored message.
+//
+// The transcript's schema keys on the msg_ prefix, and the entry store's own ids
+// are generic, so the prompt assigns the message id itself.
+func newMessageID() string {
+	buf := make([]byte, 8)
+	if _, err := rand.Read(buf); err != nil {
+		return fmt.Sprintf("msg_%d", time.Now().UnixNano())
+	}
+	return "msg_" + hex.EncodeToString(buf)
 }

@@ -1,6 +1,7 @@
 package contractimpl
 
 import (
+	"strings"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -94,18 +95,25 @@ func projectMessage(payload map[string]any, row model.SessionEntryModel, out *[]
 	switch role {
 	case "user":
 		*out = append(*out, contract.SessionMessageUser{
-			ID:   contract.SessionMessageID(row.ID),
+			ID:   messageID(row.ID),
 			Type: "user",
 			Text: flattenText(payload["content"]),
 			Time: contract.SessionMessageUserTime{Created: created},
 		})
 
 	case "assistant":
+		// Every turn runs on the one agent this server offers, so an entry that
+		// does not name one still resolves in the UI.
+		agent := stringOf(payload["agent"])
+		if agent == "" {
+			agent = string(defaultAgent().ID)
+		}
+
 		message := &contract.SessionMessageAssistant{
-			ID:      contract.SessionMessageID(row.ID),
+			ID:      messageID(row.ID),
 			Type:    "assistant",
 			Model:   modelFromPayload(payload),
-			Agent:   contract.AgentID(stringOf(payload["agent"])),
+			Agent:   contract.AgentID(agent),
 			Content: []any{},
 			Time:    contract.SessionMessageAssistantTime{Created: created},
 		}
@@ -217,7 +225,7 @@ func projectBashExecution(payload map[string]any, row model.SessionEntryModel, o
 	}
 
 	message := contract.SessionMessageShell{
-		ID:      contract.SessionMessageID(row.ID),
+		ID:      messageID(row.ID),
 		Type:    "shell",
 		Command: stringOf(payload["command"]),
 		ShellID: contract.ShellID(row.ID),
@@ -274,6 +282,15 @@ func flattenText(content any) string {
 
 // modelFromPayload reads the model a turn ran on.
 func modelFromPayload(payload map[string]any) contract.ModelRef {
+	// pi stores the model as a plain id with the provider beside it; an older
+	// entry may still carry the nested {id, providerID} shape.
+	if id, ok := payload["model"].(string); ok {
+		return contract.ModelRef{
+			ID:         id,
+			ProviderID: contract.ProviderID(stringOf(payload["provider"])),
+		}
+	}
+
 	model, _ := payload["model"].(map[string]any)
 	if model == nil {
 		return contract.ModelRef{}
@@ -302,3 +319,15 @@ func stringOf(value any) string {
 }
 
 func boolPtr(value bool) *bool { return &value }
+
+// messageID renders a row id as a message id.
+//
+// The transcript's schema keys on the msg_ prefix. Rows written before the
+// prompt assigned one still carry the entry store's ent_ id, and rewriting it
+// here keeps an existing conversation readable instead of failing its decode.
+func messageID(rowID string) contract.SessionMessageID {
+	if strings.HasPrefix(rowID, "msg_") {
+		return contract.SessionMessageID(rowID)
+	}
+	return contract.SessionMessageID("msg_" + strings.TrimPrefix(rowID, "ent_"))
+}

@@ -51,7 +51,7 @@ func NewStreamFn(resolve Resolver) piagent.StreamFn {
 			return nil, err
 		}
 
-		return newStream(ctx, provider, converted, ToLLMTools(opts.Tools), opts), nil
+		return newStream(ctx, provider, model, converted, ToLLMTools(opts.Tools), opts), nil
 	}
 }
 
@@ -203,18 +203,18 @@ type stream struct {
 }
 
 // newStream starts the provider call in the background.
-func newStream(parent context.Context, provider llm.Provider, messages []llm.Message, tools []llm.ToolDefinition, opts piagent.StreamOptions) *stream {
+func newStream(parent context.Context, provider llm.Provider, model piagent.ModelRef, messages []llm.Message, tools []llm.ToolDefinition, opts piagent.StreamOptions) *stream {
 	ctx, cancel := context.WithCancel(parent)
 	s := &stream{ctx: ctx, cancel: cancel, items: make(chan item, 64)}
-	go s.run(provider, messages, tools, opts)
+	go s.run(provider, model, messages, tools, opts)
 	return s
 }
 
 // run drives coddy's Stream and translates what it reports.
-func (s *stream) run(provider llm.Provider, messages []llm.Message, tools []llm.ToolDefinition, opts piagent.StreamOptions) {
+func (s *stream) run(provider llm.Provider, model piagent.ModelRef, messages []llm.Message, tools []llm.ToolDefinition, opts piagent.StreamOptions) {
 	defer close(s.items)
 
-	builder := newBuilder(s.send)
+	builder := newBuilder(model, s.send)
 
 	response, err := provider.Stream(s.ctx, messages, tools, builder.chunk)
 	if err != nil {
@@ -291,7 +291,8 @@ const (
 // call, so the starts and ends are synthesized here, and the end carries what
 // was accumulated.
 type builder struct {
-	send func(item) bool
+	model piagent.ModelRef
+	send  func(item) bool
 
 	partial piagent.AssistantMessage
 	kind    blockKind
@@ -299,8 +300,8 @@ type builder struct {
 	started bool
 }
 
-func newBuilder(send func(item) bool) *builder {
-	return &builder{send: send, partial: piagent.AssistantMessage{StopReason: piagent.StopPending}}
+func newBuilder(model piagent.ModelRef, send func(item) bool) *builder {
+	return &builder{model: model, send: send, partial: piagent.AssistantMessage{StopReason: piagent.StopPending}}
 }
 
 // chunk handles one streamed chunk.
@@ -390,6 +391,10 @@ func (b *builder) message(response *llm.Response) piagent.AssistantMessage {
 	message := piagent.AssistantMessage{
 		StopReason: toStopReason(response.StopReason),
 		Usage:      toUsage(response),
+		// The client renders which model answered, so the response names it.
+		Model:    b.model.ID,
+		Provider: b.model.Provider,
+		API:      b.model.API,
 	}
 
 	if response.Reasoning != "" {
