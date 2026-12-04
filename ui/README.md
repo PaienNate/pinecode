@@ -125,26 +125,18 @@ Authorization: Basic base64("opencode:" + password)
 
 ```
 packages/
-├── app/            前端主体（Solid.js，15.1 万行，957 个源文件）
-├── ui/             设计系统（80 个组件）
+├── app/            前端主体（Solid.js，Vite 单入口）
+├── ui/             设计系统
 ├── session-ui/     会话时间线 / 消息渲染 / markdown / diff
-├── client/         HTTP 客户端（从 protocol 生成）
+├── client/         heyapi 生成的客户端 + 薄层（heyapi、heyapi-adapter、promise、solid）
 ├── schema/         共享类型（Effect Schema）
-├── protocol/       API 契约源头 + 上游完整 openapi.json（参考用）
-├── gui-plugins/    前端插件渲染器（终端 / 文件 / Office 预览等）
-├── plugin/         插件运行时（只用到 /gui/* 子路径）
-├── plugin-browser/
+├── protocol/       Effect HttpApi 定义（现只剩事件联合 groups/event.ts）
+├── gui-plugins/    内置面板（文件 / 评审 / 上下文 / 详情 / 目标 等）
+├── plugin/         面板 SDK（只剩 /gui/* 子路径）
 ├── patchmark/      markdown 流式解析
-├── util/
-├── theme/          仅为满足依赖解析（type-only）
-├── ai/             仅为满足依赖解析（type-only，test 目录已删）
-├── httpapi-codegen/ 仅 dev（重新生成 client 用）
-├── http-recorder/   仅 dev
-└── desktop/        只有 4 个图标文件（构建期 vite.icons 需要）
-openapi.json        裁剪后的 API 契约 ← 交给后端团队的就是这个
+└── util/
+openapi.huma.json   服务端实际服务的契约 ← 客户端由它生成
 ```
-
----
 
 ## 产物规模
 

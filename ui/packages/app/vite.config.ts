@@ -1,9 +1,52 @@
-import { sentryVitePlugin } from "@sentry/vite-plugin"
+import { readFileSync } from "node:fs"
+import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
-import { defineConfig, type Plugin, type UserConfig } from "vite"
-import desktopPlugin, { channel } from "./vite.js"
-import { icons } from "./vite.icons"
-import { serviceWorker } from "./vite.pwa"
+
+import { sentryVitePlugin } from "@sentry/vite-plugin"
+import tailwindcss from "@tailwindcss/vite"
+import { defineConfig, type Plugin, type PluginOption, type UserConfig } from "vite"
+import solid from "vite-plugin-solid"
+
+// The app is built for the root by default; `vite build --base=/opencode/` serves it under that path. A base without
+// its trailing slash would reach `import.meta.env.BASE_URL` as is and glue paths onto it.
+const basePath: Plugin = {
+  name: "opencode-app:base-path",
+  config(config) {
+    if (config.base?.startsWith("/") && !config.base.endsWith("/")) return { base: `${config.base}/` }
+  },
+}
+
+// The markdown worker imports these directly, so they are served unbundled to keep worker startup stable.
+const workerDeps = ["@pierre/highlights", "marked"]
+
+/** @type {import("rolldown").Plugin} */
+const bundleNestedWorkerDeps = {
+  name: "opencode-app:bundle-nested-worker-deps",
+  resolveId(id: string, importer: string | undefined) {
+    if (!importer || !importer.includes("node_modules")) return
+    if (!workerDeps.some((dep) => id === dep || id.startsWith(`${dep}/`))) return
+
+    try {
+      return createRequire(importer).resolve(id)
+    } catch {
+      return
+    }
+  },
+}
+
+// Tailwind 4.3.3 expects a server that Vite's bundled dev hook does not provide.
+const tailwind = tailwindcss() as PluginOption[]
+const tailwindGenerate = tailwind.find((plugin) => plugin && (plugin as Plugin).name === "@tailwindcss/vite:generate:serve") as
+  | (Plugin & { hotUpdate?: (context: { server?: unknown }) => unknown })
+  | undefined
+const tailwindHotUpdate = tailwindGenerate?.hotUpdate
+
+if (tailwindGenerate && typeof tailwindHotUpdate === "function") {
+  tailwindGenerate.hotUpdate = function (context) {
+    if (!context.server) return
+    return tailwindHotUpdate.call(this, context)
+  }
+}
 
 const sentry =
   process.env.SENTRY_AUTH_TOKEN && process.env.SENTRY_ORG && process.env.SENTRY_PROJECT
@@ -22,44 +65,25 @@ const sentry =
       })
     : false
 
-// The app is built for the root by default; `vite build --base=/opencode/` serves it under that path. A base without
-// its trailing slash would reach `import.meta.env.BASE_URL` and `%BASE_URL%` as is and glue paths onto it.
-const basePath: Plugin = {
-  name: "opencode-app:base-path",
-  config(config) {
-    if (config.base?.startsWith("/") && !config.base.endsWith("/")) return { base: `${config.base}/` }
-  },
-}
-
-// The e2e build also emits the fixture pages the tests open beside the app.
-const testFixtureInput = [
-  "index.html",
-  "e2e/utils/settings-wsl.html",
-  "e2e/utils/app-direction.html",
-  "e2e/utils/windows-menu.html",
-]
-
 const build: UserConfig["build"] = { assetsDir: "_assets", target: "esnext", sourcemap: true }
 
-if (process.env.VITE_OPENCODE_TEST_FIXTURES === "1") build.rolldownOptions = { input: testFixtureInput }
-
 export default defineConfig({
-  // SAFETY: the plugins are typed against the different Vite versions their packages depend on, but all of them only
-  // use hooks this Vite runs.
-  plugins: [
-    basePath,
-    desktopPlugin,
-    icons(channel),
-    serviceWorker(fileURLToPath(new URL("./dist", import.meta.url))),
-    sentry,
-  ] as any,
+  plugins: [basePath, bundleNestedWorkerDeps, ...tailwind, solid(), sentry] as PluginOption[],
+  resolve: {
+    alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
+  },
+  define: {
+    // Feature gating reads this; one channel is enough for a self-hosted web app.
+    "import.meta.env.VITE_OPENCODE_CHANNEL": JSON.stringify(process.env.OPENCODE_CHANNEL ?? "dev"),
+  },
+  worker: { format: "es" },
+  optimizeDeps: { exclude: [...workerDeps] },
   server: {
     host: "0.0.0.0",
     allowedHosts: true,
     port: 3000,
-    // The browser only ever talks to the dev server. /api is reverse-proxied to
-    // the Go backend, the way the built app reaches it behind one origin, so a
-    // request is never cross-origin and CORS never enters the picture.
+    // The browser only ever talks to the dev server. /api is reverse-proxied to the Go backend, the way the built app
+    // reaches it behind one origin, so a request is never cross-origin and CORS never enters the picture.
     proxy: {
       "/api": {
         target: process.env.PINECODE_BACKEND ?? "http://127.0.0.1:4007",
