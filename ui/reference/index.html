@@ -1,0 +1,1255 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title></title>
+  <link rel="stylesheet" href="/assets/tailwind.min.css">
+  <script src="/assets/vue.global.prod.js"></script>
+  <style>
+    [v-cloak] { display: none; }
+    .spinner {
+      border: 3px solid #e2e8f0;
+      border-top-color: #4f46e5;
+      border-radius: 9999px;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen antialiased">
+  <div id="app" v-cloak class="min-h-screen flex flex-col">
+    <!-- 悬浮消息提示 -->
+    <div v-if="message" aria-live="polite"
+      class="fixed top-4 right-4 z-[60] max-w-sm w-[calc(100%-2rem)]">
+      <div :class="['flex items-start gap-3 px-4 py-3 rounded-xl shadow-lg border bg-white text-sm', messageType === 'error' ? 'border-red-200 text-red-700' : 'border-emerald-200 text-emerald-800']">
+        <span :class="['mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-bold', messageType === 'error' ? 'bg-red-100 text-red-600' : 'bg-emerald-100 text-emerald-700']">
+          {{ messageType === 'error' ? '!' : '✓' }}
+        </span>
+        <span class="flex-1 leading-5 break-words">{{ message }}</span>
+        <button type="button" @click="clearMessage" aria-label="关闭提示"
+          class="text-slate-400 hover:text-slate-600 text-base leading-none px-1">×</button>
+      </div>
+    </div>
+
+    <!-- 顶部导航栏 -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+      <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
+        <a href="/" class="flex items-center gap-2.5 min-w-0">
+          <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+            </svg>
+          </span>
+          <span class="text-base font-semibold tracking-tight text-slate-900 truncate">{{ siteTitle || 'Auth Service' }}</span>
+        </a>
+
+        <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+          <template v-if="!initializing && !user">
+            <button type="button" @click="view = 'signin'"
+              :class="['px-3.5 py-1.5 rounded-lg text-sm font-medium transition', view === 'signin' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100']">
+              登录
+            </button>
+            <button v-if="registerOpen" type="button" @click="view = 'signup'"
+              :class="['px-3.5 py-1.5 rounded-lg text-sm font-medium transition', view === 'signup' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100']">
+              注册
+            </button>
+          </template>
+          <template v-else-if="user">
+            <span class="hidden sm:inline text-sm text-slate-600 max-w-[140px] truncate">{{ user.nickname || user.username }}</span>
+            <button type="button" @click="logout"
+              class="px-3 py-1.5 rounded-lg text-sm font-medium text-slate-600 hover:text-red-600 hover:bg-red-50 transition">
+              退出
+            </button>
+          </template>
+        </div>
+      </div>
+    </header>
+
+    <!-- 主内容区 -->
+    <main :class="['flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8', (!user || initializing) ? 'flex items-center justify-center py-10 pb-20 sm:pb-28' : 'py-8 sm:py-10']">
+      <!-- 初始化加载态，避免已登录闪烁 -->
+      <div v-if="initializing" class="w-full max-w-md bg-white border border-slate-200/80 rounded-xl shadow-sm p-10 text-center">
+        <div class="spinner w-8 h-8 mx-auto mb-3"></div>
+        <p class="text-sm text-slate-500">正在加载账号状态...</p>
+      </div>
+
+      <!-- 未登录：登录 / 注册卡片 -->
+      <div v-else-if="!user" class="w-full max-w-md">
+        <div class="bg-white border border-slate-200/80 rounded-xl shadow-sm p-6 sm:p-8">
+          <h2 class="text-xl font-semibold tracking-tight text-slate-900 text-center mb-6">{{ view === 'signup' && registerOpen ? '注册' : '登录' }}</h2>
+
+          <!-- 登录表单 -->
+          <form v-if="view === 'signin'" @submit.prevent="signin" class="space-y-4">
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1.5" for="signin-username">用户名或邮箱</label>
+              <input v-model="signinForm.username" id="signin-username" type="text" required autocomplete="username"
+                class="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg transition focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 placeholder:text-slate-400"
+                placeholder="请输入用户名或邮箱">
+            </div>
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label class="block text-sm font-medium text-slate-700" for="signin-password">密码</label>
+                <a v-if="emailConfig.enabled" href="/reset-password.html"
+                  class="text-xs font-medium text-indigo-600 hover:text-indigo-700">忘记密码？</a>
+              </div>
+              <div class="relative">
+                <input v-model="signinForm.password" id="signin-password" :type="showPwd.signin ? 'text' : 'password'" required autocomplete="current-password"
+                  class="w-full px-3.5 py-2 pr-10 text-sm bg-white border border-slate-300 rounded-lg transition focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 placeholder:text-slate-400"
+                  placeholder="请输入密码">
+                <button type="button" @click="showPwd.signin = !showPwd.signin" :aria-label="showPwd.signin ? '隐藏密码' : '显示密码'" :title="showPwd.signin ? '隐藏密码' : '显示密码'"
+                  class="absolute inset-y-0 right-0 px-3 inline-flex items-center text-slate-400 hover:text-slate-600 transition">
+                  <svg v-if="showPwd.signin" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                  </svg>
+                  <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- 图形验证码 -->
+            <div v-if="captchaConfig.loginEnabled">
+              <label class="block text-sm font-medium text-slate-700 mb-1.5" for="signin-captcha">验证码</label>
+              <div class="flex gap-2">
+                <input v-model="signinForm.captcha" id="signin-captcha" type="text" required
+                  class="flex-1 min-w-0 px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg transition focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 placeholder:text-slate-400"
+                  placeholder="请输入验证码">
+                <img v-if="signinCaptcha.data" :src="signinCaptcha.data" @click="refreshSigninCaptcha"
+                  class="h-10 w-28 object-cover cursor-pointer rounded-lg border border-slate-200 shrink-0" title="点击刷新验证码" alt="验证码">
+                <button v-else type="button" @click="refreshSigninCaptcha"
+                  class="px-3 py-2 text-xs font-medium text-indigo-600 border border-slate-300 rounded-lg hover:bg-slate-50 shrink-0">
+                  获取验证码
+                </button>
+              </div>
+            </div>
+
+            <button type="submit" :disabled="authLoading"
+              class="w-full py-2.5 px-4 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 transition disabled:opacity-50">
+              {{ authLoading ? '登录中...' : '登录' }}
+            </button>
+
+            <!-- 第三方 OAuth 登录 -->
+            <div v-if="oauthProviders.length > 0" class="pt-4">
+              <div class="relative mb-4">
+                <div class="absolute inset-0 flex items-center">
+                  <div class="w-full border-t border-slate-200"></div>
+                </div>
+                <div class="relative flex justify-center text-xs">
+                  <span class="px-2.5 bg-white text-slate-400">或使用第三方登录</span>
+                </div>
+              </div>
+              <div class="flex flex-wrap justify-center gap-2.5">
+                <button v-for="provider in oauthProviders" :key="provider" type="button" @click="oauthLogin(provider)"
+                  class="flex-1 min-w-[110px] px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition">
+                  {{ provider === 'github' ? 'GitHub' : provider === 'google' ? 'Google' : provider }}
+                </button>
+              </div>
+            </div>
+          </form>
+
+          <!-- 注册表单 -->
+          <form v-else-if="view === 'signup' && registerOpen" @submit.prevent="signup" class="space-y-4">
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1.5" for="signup-username">用户名</label>
+              <input v-model="signupForm.username" id="signup-username" type="text" required autocomplete="username"
+                class="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg transition focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 placeholder:text-slate-400"
+                placeholder="请输入用户名（2-50 个字符）">
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1.5" for="signup-password">密码</label>
+              <div class="relative">
+                <input v-model="signupForm.password" id="signup-password" :type="showPwd.signup ? 'text' : 'password'" required minlength="8" autocomplete="new-password"
+                  class="w-full px-3.5 py-2 pr-10 text-sm bg-white border border-slate-300 rounded-lg transition focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 placeholder:text-slate-400"
+                  placeholder="至少 8 个字符">
+                <button type="button" @click="showPwd.signup = !showPwd.signup" :aria-label="showPwd.signup ? '隐藏密码' : '显示密码'" :title="showPwd.signup ? '隐藏密码' : '显示密码'"
+                  class="absolute inset-y-0 right-0 px-3 inline-flex items-center text-slate-400 hover:text-slate-600 transition">
+                  <svg v-if="showPwd.signup" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                  </svg>
+                  <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1.5" for="signup-confirm">确认密码</label>
+              <input v-model="signupForm.confirmPassword" id="signup-confirm" :type="showPwd.signup ? 'text' : 'password'" required minlength="8" autocomplete="new-password"
+                class="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg transition focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 placeholder:text-slate-400"
+                placeholder="请再次输入密码">
+            </div>
+
+            <!-- 邮箱注册 -->
+            <template v-if="emailConfig.emailVerifyRequired">
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1.5" for="signup-email">邮箱</label>
+                <input v-model="signupForm.email" id="signup-email" type="email" required
+                  class="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg transition focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 placeholder:text-slate-400"
+                  placeholder="请输入邮箱">
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1.5" for="signup-email-code">邮箱验证码</label>
+                <div class="flex gap-2">
+                  <input v-model="signupForm.emailCode" id="signup-email-code" type="text" required
+                    class="flex-1 min-w-0 px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg transition focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 placeholder:text-slate-400"
+                    placeholder="请输入邮箱验证码">
+                  <button type="button" @click="sendSignupEmailCode"
+                    :disabled="emailCodeSending || signupEmailCodeCooldown > 0"
+                    class="px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition disabled:opacity-50 shrink-0">
+                    {{ emailCodeSending ? '发送中...' : (signupEmailCodeCooldown > 0 ? signupEmailCodeCooldown + 's' : '发送验证码') }}
+                  </button>
+                </div>
+              </div>
+            </template>
+
+            <!-- 图形验证码 -->
+            <div v-if="captchaConfig.registerEnabled">
+              <label class="block text-sm font-medium text-slate-700 mb-1.5" for="signup-captcha">验证码</label>
+              <div class="flex gap-2">
+                <input v-model="signupForm.captcha" id="signup-captcha" type="text" required
+                  class="flex-1 min-w-0 px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg transition focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 placeholder:text-slate-400"
+                  placeholder="请输入验证码">
+                <img v-if="signupCaptcha.data" :src="signupCaptcha.data" @click="refreshSignupCaptcha"
+                  class="h-10 w-28 object-cover cursor-pointer rounded-lg border border-slate-200 shrink-0" title="点击刷新验证码" alt="验证码">
+                <button v-else type="button" @click="refreshSignupCaptcha"
+                  class="px-3 py-2 text-xs font-medium text-indigo-600 border border-slate-300 rounded-lg hover:bg-slate-50 shrink-0">
+                  获取验证码
+                </button>
+              </div>
+            </div>
+
+            <button type="submit" :disabled="authLoading"
+              class="w-full py-2.5 px-4 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 transition disabled:opacity-50">
+              {{ authLoading ? '注册中...' : '创建账号' }}
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <!-- 已登录：分区个人中心 -->
+      <div v-else class="max-w-3xl mx-auto space-y-6">
+        <!-- 用户概览卡片 -->
+        <section class="bg-white border border-slate-200/80 rounded-xl shadow-sm p-6">
+          <div class="flex flex-col sm:flex-row sm:items-center gap-4">
+            <div class="w-16 h-16 rounded-full bg-indigo-50 border border-indigo-100 flex items-center justify-center text-2xl font-semibold text-indigo-600 shrink-0 overflow-hidden">
+              <img v-if="isSafeHTTPURL(user.avatar)" :src="user.avatar" alt="avatar" class="w-full h-full object-cover">
+              <span v-else>{{ (user.nickname || user.username).charAt(0).toUpperCase() }}</span>
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <h2 class="text-xl font-semibold text-slate-900 truncate">{{ user.nickname || user.username }}</h2>
+                <span v-if="user.isAdmin" class="px-2 py-0.5 text-xs font-medium rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">管理员</span>
+              </div>
+              <p class="text-sm text-slate-500 mt-0.5">@{{ user.username }}</p>
+              <div class="flex flex-wrap items-center gap-2 mt-2 text-xs text-slate-500">
+                <span>邮箱：{{ user.email || '未绑定' }}</span>
+                <span v-if="user.email && user.emailVerified" class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">已验证</span>
+                <span v-else-if="user.email" class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-medium">未验证</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 分区 Tab -->
+        <div class="border-b border-slate-200 overflow-x-auto">
+          <nav class="-mb-px flex gap-6">
+            <button type="button" @click="accountTab = 'profile'"
+              :class="['whitespace-nowrap py-3 text-sm font-medium border-b-2 transition', accountTab === 'profile' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300']">
+              个人资料
+            </button>
+            <button type="button" @click="accountTab = 'security'"
+              :class="['whitespace-nowrap py-3 text-sm font-medium border-b-2 transition', accountTab === 'security' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300']">
+              账号安全
+            </button>
+            <button type="button" @click="accountTab = 'oauth'"
+              :class="['whitespace-nowrap py-3 text-sm font-medium border-b-2 transition', accountTab === 'oauth' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300']">
+              开发者应用
+              <span v-if="oauthClients.length" class="ml-1.5 px-1.5 py-0.5 text-xs rounded-full bg-slate-100 text-slate-600">{{ oauthClients.length }}</span>
+            </button>
+          </nav>
+        </div>
+
+        <!-- Tab 1: 个人资料 -->
+        <section v-show="accountTab === 'profile'" class="bg-white border border-slate-200/80 rounded-xl shadow-sm p-6">
+          <h3 class="text-base font-semibold text-slate-900 mb-1">基本资料</h3>
+          <p class="text-xs text-slate-500 mb-5">更新您的显示昵称和头像链接。</p>
+          <form @submit.prevent="updateProfile" class="space-y-4 max-w-lg">
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1.5" for="profile-nickname">昵称</label>
+              <input v-model="profileForm.nickname" id="profile-nickname" type="text"
+                class="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg transition focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 placeholder:text-slate-400"
+                placeholder="设置显示昵称">
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1.5" for="profile-avatar">头像 URL</label>
+              <div class="flex items-center gap-3">
+                <input v-model="profileForm.avatar" id="profile-avatar" type="text"
+                  class="flex-1 min-w-0 px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg transition focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 placeholder:text-slate-400"
+                  placeholder="https://example.com/avatar.png">
+                <div class="w-10 h-10 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-xs text-slate-400 shrink-0 overflow-hidden">
+                  <img v-if="isSafeHTTPURL(profileForm.avatar)" :src="profileForm.avatar" alt="预览" class="w-full h-full object-cover">
+                  <span v-else>预览</span>
+                </div>
+              </div>
+              <p class="text-xs text-slate-500 mt-1.5">支持 HTTP/HTTPS 图片链接，留空则显示用户名首字母。</p>
+            </div>
+            <div class="pt-1">
+              <button type="submit" :disabled="profileLoading"
+                class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition disabled:opacity-50">
+                {{ profileLoading ? '保存中...' : '保存资料' }}
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <!-- Tab 2: 账号安全（邮箱绑定 + 修改密码） -->
+        <div v-show="accountTab === 'security'" class="space-y-6">
+          <section v-if="emailConfig.enabled" class="bg-white border border-slate-200/80 rounded-xl shadow-sm p-6">
+            <h3 class="text-base font-semibold text-slate-900 mb-1">邮箱绑定</h3>
+            <p class="text-xs text-slate-500 mb-5">绑定邮箱后可用于接收验证码和找回密码。</p>
+            <form @submit.prevent="bindEmail" class="space-y-4 max-w-lg">
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1.5" for="bind-email">邮箱地址</label>
+                <input v-model="emailBindForm.email" id="bind-email" type="email" required
+                  class="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg transition focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 placeholder:text-slate-400"
+                  placeholder="请输入要绑定的邮箱">
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1.5" for="bind-email-code">邮箱验证码</label>
+                <div class="flex gap-2">
+                  <input v-model="emailBindForm.code" id="bind-email-code" type="text" required
+                    class="flex-1 min-w-0 px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg transition focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 placeholder:text-slate-400"
+                    placeholder="请输入 6 位验证码">
+                  <button type="button" @click="sendEmailBindCode"
+                    :disabled="emailBindSending || emailBindCooldown > 0"
+                    class="px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition disabled:opacity-50 shrink-0">
+                    {{ emailBindSending ? '发送中...' : (emailBindCooldown > 0 ? emailBindCooldown + 's' : '发送验证码') }}
+                  </button>
+                </div>
+              </div>
+              <div class="pt-1">
+                <button type="submit" :disabled="emailBindLoading"
+                  class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition disabled:opacity-50">
+                  {{ emailBindLoading ? '保存中...' : (user.email ? '更新邮箱' : '绑定邮箱') }}
+                </button>
+              </div>
+            </form>
+          </section>
+
+          <section class="bg-white border border-slate-200/80 rounded-xl shadow-sm p-6">
+            <h3 class="text-base font-semibold text-slate-900 mb-1">修改密码</h3>
+            <p class="text-xs text-slate-500 mb-5">修改密码后将自动签发新的登录凭证。</p>
+            <form @submit.prevent="changePassword" class="space-y-4 max-w-lg">
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1.5" for="old-pwd">当前密码</label>
+                <div class="relative">
+                  <input v-model="passwordForm.oldPassword" id="old-pwd" :type="showPwd.old ? 'text' : 'password'" required autocomplete="current-password"
+                    class="w-full px-3.5 py-2 pr-10 text-sm bg-white border border-slate-300 rounded-lg transition focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 placeholder:text-slate-400"
+                    placeholder="请输入当前密码">
+                  <button type="button" @click="showPwd.old = !showPwd.old" :aria-label="showPwd.old ? '隐藏密码' : '显示密码'" :title="showPwd.old ? '隐藏密码' : '显示密码'"
+                    class="absolute inset-y-0 right-0 px-3 inline-flex items-center text-slate-400 hover:text-slate-600 transition">
+                    <svg v-if="showPwd.old" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                    </svg>
+                    <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1.5" for="new-pwd">新密码</label>
+                <div class="relative">
+                  <input v-model="passwordForm.newPassword" id="new-pwd" :type="showPwd.next ? 'text' : 'password'" required minlength="8" autocomplete="new-password"
+                    class="w-full px-3.5 py-2 pr-10 text-sm bg-white border border-slate-300 rounded-lg transition focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 placeholder:text-slate-400"
+                    placeholder="至少 8 个字符">
+                  <button type="button" @click="showPwd.next = !showPwd.next" :aria-label="showPwd.next ? '隐藏密码' : '显示密码'" :title="showPwd.next ? '隐藏密码' : '显示密码'"
+                    class="absolute inset-y-0 right-0 px-3 inline-flex items-center text-slate-400 hover:text-slate-600 transition">
+                    <svg v-if="showPwd.next" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                    </svg>
+                    <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1.5" for="confirm-pwd">确认新密码</label>
+                <input v-model="passwordForm.confirmPassword" id="confirm-pwd" :type="showPwd.next ? 'text' : 'password'" required minlength="8" autocomplete="new-password"
+                  class="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg transition focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 placeholder:text-slate-400"
+                  placeholder="请再次输入新密码">
+              </div>
+              <div class="pt-1">
+                <button type="submit" :disabled="passwordLoading"
+                  class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition disabled:opacity-50">
+                  {{ passwordLoading ? '修改中...' : '确认修改密码' }}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+
+        <!-- Tab 3: 开发者 / OAuth 应用 -->
+        <div v-show="accountTab === 'oauth'" class="space-y-6">
+          <!-- 端点说明与我的应用 -->
+          <section class="bg-white border border-slate-200/80 rounded-xl shadow-sm p-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <div>
+                <h3 class="text-base font-semibold text-slate-900">我的 OAuth 应用</h3>
+                <p class="text-xs text-slate-500 mt-0.5">
+                  端点：<span class="font-mono text-slate-700">/oauth/authorize</span> · <span class="font-mono text-slate-700">/oauth/token</span> · <span class="font-mono text-slate-700">/oauth/userinfo</span>
+                </p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button type="button" @click="loadOAuthClients" :disabled="oauthClientsLoading"
+                  class="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition disabled:opacity-50">
+                  {{ oauthClientsLoading ? '刷新中...' : '刷新' }}
+                </button>
+                <button type="button" @click="showOAuthApplyForm = !showOAuthApplyForm"
+                  class="px-3.5 py-1.5 text-xs font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition">
+                  {{ showOAuthApplyForm ? '收起申请表' : '新建应用' }}
+                </button>
+              </div>
+            </div>
+
+            <!-- 刚创建的凭据提示（仅显示一次，带复制按钮） -->
+            <div v-if="oauthApplyResult.clientId" class="mb-5 p-4 rounded-xl bg-amber-50 border border-amber-200">
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <span class="text-sm font-semibold text-amber-900">应用创建成功，请立即保存密钥（仅显示一次）</span>
+                <button type="button" @click="oauthApplyResult.clientId = ''; oauthApplyResult.clientSecret = ''"
+                  class="text-xs text-amber-700 hover:text-amber-900">隐藏</button>
+              </div>
+              <div class="space-y-2 text-xs">
+                <div class="flex items-center justify-between gap-2 bg-white border border-amber-200 rounded-lg px-3 py-2">
+                  <div class="min-w-0">
+                    <span class="text-slate-500 mr-2">Client ID</span>
+                    <span class="font-mono text-slate-900 break-all select-all">{{ oauthApplyResult.clientId }}</span>
+                  </div>
+                  <button type="button" @click="copyText(oauthApplyResult.clientId, 'Client ID')"
+                    class="px-2.5 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-50 rounded-md shrink-0">复制</button>
+                </div>
+                <div class="flex items-center justify-between gap-2 bg-white border border-amber-200 rounded-lg px-3 py-2">
+                  <div class="min-w-0">
+                    <span class="text-slate-500 mr-2">Client Secret</span>
+                    <span class="font-mono text-slate-900 break-all select-all">{{ oauthApplyResult.clientSecret }}</span>
+                  </div>
+                  <button type="button" @click="copyText(oauthApplyResult.clientSecret, 'Client Secret')"
+                    class="px-2.5 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-50 rounded-md shrink-0">复制</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 创建表单（可展开） -->
+            <form v-if="showOAuthApplyForm" @submit.prevent="applyOAuthClient"
+              class="mb-6 p-5 rounded-xl bg-slate-50 border border-slate-200 space-y-4">
+              <div class="text-sm font-semibold text-slate-900">申请 OAuth 接入</div>
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1.5">应用名称</label>
+                <input v-model="oauthClientForm.name" type="text" required
+                  class="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg transition focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 placeholder:text-slate-400"
+                  placeholder="例如：我的应用">
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1.5">回调地址 Redirect URI</label>
+                <textarea v-model="oauthClientForm.redirectUrisText" rows="3" required
+                  class="w-full px-3.5 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg transition focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 placeholder:text-slate-400"
+                  placeholder="https://example.com/oauth/callback&#10;http://localhost:3000/oauth/callback"></textarea>
+                <p class="text-xs text-slate-500 mt-1">支持多行或逗号分隔，最多 10 个，支持 HTTP/HTTPS。</p>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-sm font-medium text-slate-700 mb-1.5">应用主页（可选）</label>
+                  <input v-model="oauthClientForm.homepageUrl" type="text"
+                    class="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg transition focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 placeholder:text-slate-400"
+                    placeholder="https://example.com">
+                </div>
+                <div>
+                  <label class="block text-sm font-medium text-slate-700 mb-1.5">Logo URL（可选）</label>
+                  <input v-model="oauthClientForm.logoUrl" type="text"
+                    class="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg transition focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 placeholder:text-slate-400"
+                    placeholder="https://example.com/logo.png">
+                </div>
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1.5">描述（可选）</label>
+                <textarea v-model="oauthClientForm.description" rows="2"
+                  class="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg transition focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 placeholder:text-slate-400"
+                  placeholder="应用用途说明，展示在授权确认页"></textarea>
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1.5">允许的 Scopes</label>
+                <div class="flex flex-wrap gap-4">
+                  <label class="inline-flex items-center gap-2 text-sm text-slate-700">
+                    <input type="checkbox" value="openid" v-model="oauthClientForm.allowedScopes" class="rounded border-slate-300">
+                    <span class="font-mono">openid</span>
+                  </label>
+                  <label class="inline-flex items-center gap-2 text-sm text-slate-700">
+                    <input type="checkbox" value="profile" v-model="oauthClientForm.allowedScopes" class="rounded border-slate-300">
+                    <span class="font-mono">profile</span>
+                  </label>
+                  <label class="inline-flex items-center gap-2 text-sm text-slate-700">
+                    <input type="checkbox" value="email" v-model="oauthClientForm.allowedScopes" class="rounded border-slate-300">
+                    <span class="font-mono">email</span>
+                  </label>
+                </div>
+                <p class="text-xs text-slate-500 mt-1">都不勾选表示不限制。</p>
+              </div>
+              <div class="flex items-center gap-2 pt-1">
+                <button type="submit" :disabled="oauthApplying"
+                  class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition disabled:opacity-50">
+                  {{ oauthApplying ? '提交中...' : '提交并创建' }}
+                </button>
+                <button type="button" @click="showOAuthApplyForm = false"
+                  class="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition">
+                  取消
+                </button>
+              </div>
+            </form>
+
+            <!-- 应用列表 -->
+            <div v-if="oauthClients.length === 0" class="py-10 text-center border border-dashed border-slate-200 rounded-xl">
+              <p class="text-sm text-slate-500">暂无已注册的 OAuth 应用</p>
+              <button v-if="!showOAuthApplyForm" type="button" @click="showOAuthApplyForm = true"
+                class="mt-3 px-3.5 py-1.5 text-xs font-medium text-indigo-600 bg-indigo-50 rounded-lg hover:bg-indigo-100 transition">
+                立即创建一个应用
+              </button>
+            </div>
+            <div v-else class="space-y-3">
+              <div v-for="c in oauthClients" :key="c.id" class="border border-slate-200 rounded-xl p-4 hover:border-slate-300 transition">
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2">
+                      <span class="text-sm font-semibold text-slate-900">{{ c.name }}</span>
+                      <span :class="['text-xs px-2 py-0.5 rounded-full font-medium border', c.enabled ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200']">
+                        {{ c.enabled ? '启用' : '禁用' }}
+                      </span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 mt-2 text-xs text-slate-600">
+                      <span>Client ID:</span>
+                      <code class="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-slate-800 break-all">{{ c.clientId }}</code>
+                      <button type="button" @click="copyText(c.clientId, 'Client ID')"
+                        class="text-indigo-600 hover:text-indigo-700 font-medium">复制</button>
+                    </div>
+                    <div class="text-xs text-slate-600 mt-1.5 break-all">
+                      Redirect: <span class="font-mono text-slate-700">{{ (c.redirectUris || []).join(', ') }}</span>
+                    </div>
+                    <div class="text-xs text-slate-600 mt-1">
+                      Scopes: <span class="font-mono text-slate-700">{{ (c.allowedScopes && c.allowedScopes.length) ? c.allowedScopes.join(' ') : '不限' }}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const API_BASE = '/api/v1';
+    const { createApp, ref, reactive, onMounted, watch } = Vue;
+
+    createApp({
+      setup() {
+        const view = ref('signin');
+        const accountTab = ref('profile');
+        const siteTitle = ref('');
+        const registerOpen = ref(true);
+        const user = ref(null);
+        const initialParams = new URLSearchParams(window.location.search);
+        const initializing = ref(Boolean(localStorage.getItem('token') || (initialParams.get('code') && initialParams.get('state'))));
+
+        const authLoading = ref(false);
+        const profileLoading = ref(false);
+        const emailBindLoading = ref(false);
+        const passwordLoading = ref(false);
+        const message = ref('');
+        const messageType = ref('success');
+        let messageTimer;
+
+        const showPwd = reactive({ signin: false, signup: false, old: false, next: false });
+        const showOAuthApplyForm = ref(false);
+
+        const captchaConfig = reactive({ enabled: false, loginEnabled: false, registerEnabled: false });
+        const emailConfig = reactive({ enabled: false, emailVerifyRequired: false, verifyCodeResendIntervalSeconds: 60 });
+        const oauthProviders = ref([]);
+
+        const signinForm = reactive({ username: '', password: '', captcha: '' });
+        const signinCaptcha = reactive({ id: '', data: '' });
+
+        const signupForm = reactive({ username: '', password: '', confirmPassword: '', captcha: '', email: '', emailCode: '' });
+        const signupCaptcha = reactive({ id: '', data: '' });
+
+        const profileForm = reactive({ nickname: '', avatar: '' });
+        const passwordForm = reactive({ oldPassword: '', newPassword: '', confirmPassword: '' });
+        const emailBindForm = reactive({ email: '', code: '' });
+
+        const oauthClients = ref([]);
+        const oauthClientsLoading = ref(false);
+        const oauthApplying = ref(false);
+
+        const oauthClientForm = reactive({
+          name: '',
+          description: '',
+          homepageUrl: '',
+          logoUrl: '',
+          redirectUrisText: '',
+          allowedScopes: ['openid', 'profile', 'email'],
+        });
+
+        const oauthApplyResult = reactive({ clientId: '', clientSecret: '' });
+
+        const emailCodeSending = ref(false);
+        const signupEmailCodeCooldown = ref(0);
+        let signupEmailCodeTimer = null;
+        const emailBindSending = ref(false);
+        const emailBindCooldown = ref(0);
+        let emailBindTimer = null;
+
+        const clearMessage = () => {
+          clearTimeout(messageTimer);
+          message.value = '';
+        };
+
+        const showMessage = (msg, type = 'success') => {
+          clearTimeout(messageTimer);
+          message.value = msg;
+          messageType.value = type;
+          messageTimer = setTimeout(() => { message.value = ''; }, type === 'error' ? 5000 : 3500);
+        };
+
+        const copyText = async (text, label = '内容') => {
+          if (!text) return;
+          try {
+            if (navigator.clipboard && window.isSecureContext) {
+              await navigator.clipboard.writeText(text);
+            } else {
+              const ta = document.createElement('textarea');
+              ta.value = text;
+              ta.setAttribute('readonly', '');
+              ta.style.position = 'fixed';
+              ta.style.opacity = '0';
+              document.body.appendChild(ta);
+              ta.select();
+              document.execCommand('copy');
+              document.body.removeChild(ta);
+            }
+            showMessage(`${label}已复制到剪贴板`);
+          } catch {
+            showMessage('复制失败，请手动选中复制', 'error');
+          }
+        };
+
+        const redirectStorageKey = 'auth_redirect';
+        let allowedRedirectHosts = [];
+
+        const normalizeRedirectTarget = (raw) => {
+          if (!raw) return '';
+          try {
+            const url = new URL(raw, window.location.origin);
+            if (url.protocol !== 'http:' && url.protocol !== 'https:') return '';
+            if (url.origin === window.location.origin) {
+              return url.href;
+            }
+            const hostname = url.hostname.toLowerCase();
+            const hostWithPort = url.host.toLowerCase();
+            const allowed = allowedRedirectHosts.some((entry) => {
+              const pattern = String(entry || '').trim().toLowerCase();
+              if (!pattern) return false;
+              if (!pattern.startsWith('*.')) {
+                return hostname === pattern || hostWithPort === pattern;
+              }
+              const suffix = pattern.slice(1);
+              return hostname.length > suffix.length && hostname.endsWith(suffix);
+            });
+            return allowed ? url.href : '';
+          } catch (err) {
+            return '';
+          }
+        };
+
+        const appendTokenToRedirect = (target, token) => {
+          const url = new URL(target);
+          if (token && url.origin !== window.location.origin) {
+            url.searchParams.set('token', token);
+          }
+          return url.href;
+        };
+
+        const cacheRedirectTarget = () => {
+          const params = new URLSearchParams(window.location.search);
+          const raw = params.get('redirect');
+          if (raw) {
+            const normalized = normalizeRedirectTarget(raw);
+            if (normalized) {
+              sessionStorage.setItem(redirectStorageKey, normalized);
+            } else {
+              sessionStorage.removeItem(redirectStorageKey);
+            }
+            return;
+          }
+          const hasOAuthCallback = params.get('code') && params.get('state');
+          if (!hasOAuthCallback) {
+            sessionStorage.removeItem(redirectStorageKey);
+          }
+        };
+
+        const getRedirectTarget = () => {
+          const params = new URLSearchParams(window.location.search);
+          const fromQuery = normalizeRedirectTarget(params.get('redirect'));
+          if (fromQuery) return fromQuery;
+          return normalizeRedirectTarget(sessionStorage.getItem(redirectStorageKey));
+        };
+
+        const redirectAfterLogin = () => {
+          const target = getRedirectTarget();
+          if (!target) return false;
+          if (target === window.location.href) {
+            sessionStorage.removeItem(redirectStorageKey);
+            return false;
+          }
+          const token = localStorage.getItem('token') || '';
+          const redirectTarget = appendTokenToRedirect(target, token);
+          sessionStorage.removeItem(redirectStorageKey);
+          window.location.href = redirectTarget;
+          return true;
+        };
+
+        const api = async (path, options = {}) => {
+          try {
+            const token = localStorage.getItem('token');
+            const headers = { 'Content-Type': 'application/json' };
+            if (token) headers['Authorization'] = token;
+            const res = await fetch(API_BASE + path, {
+              ...options,
+              headers: { ...headers, ...options.headers }
+            });
+            const data = await res.json().catch(() => null);
+            if (!data || typeof data !== 'object' || Array.isArray(data)) {
+              return { status: res.ok ? 502 : res.status, data: { detail: '服务响应异常，请稍后重试' } };
+            }
+            return { status: res.status, data };
+          } catch {
+            return { status: 0, data: { detail: '网络错误，请稍后重试' } };
+          }
+        };
+
+        const loadUIConfig = async () => {
+          const { status, data } = await api('/ui/config');
+          if (status === 200) {
+            allowedRedirectHosts = Array.isArray(data.allowedRedirectHosts) ? data.allowedRedirectHosts : [];
+            siteTitle.value = data.title || '';
+            if (typeof data.registerOpen === 'boolean') {
+              registerOpen.value = data.registerOpen;
+              if (!data.registerOpen && view.value === 'signup') {
+                view.value = 'signin';
+              }
+            }
+          }
+          document.title = siteTitle.value || '用户登录';
+        };
+
+        const isSafeHTTPURL = (raw) => {
+          if (!/^https?:\/\//i.test(raw || '')) return false;
+          try {
+            return Boolean(new URL(raw).hostname);
+          } catch {
+            return false;
+          }
+        };
+
+        const parseRedirectUrisText = (text) => {
+          return (text || '')
+            .split(/[,\n]/)
+            .map((s) => s.trim())
+            .filter(Boolean);
+        };
+
+        const loadOAuthClients = async () => {
+          const token = localStorage.getItem('token');
+          if (!token) return;
+
+          oauthClientsLoading.value = true;
+          try {
+            const { status, data } = await api('/oauth/clients?page=1&pageSize=100');
+            if (status === 200) {
+              oauthClients.value = data.items || [];
+            } else {
+              oauthClients.value = [];
+            }
+          } finally {
+            oauthClientsLoading.value = false;
+          }
+        };
+
+        const applyOAuthClient = async () => {
+          if (!oauthClientForm.name.trim()) {
+            showMessage('请输入应用名称', 'error');
+            return;
+          }
+
+          const redirectUris = parseRedirectUrisText(oauthClientForm.redirectUrisText);
+          if (redirectUris.length === 0) {
+            showMessage('请输入至少一个回调地址', 'error');
+            return;
+          }
+          if (redirectUris.length > 10) {
+            showMessage('回调地址最多可填写 10 个', 'error');
+            return;
+          }
+          if (!redirectUris.every(isSafeHTTPURL)) {
+            showMessage('回调地址必须是有效的 HTTP 或 HTTPS URL', 'error');
+            return;
+          }
+          const homepageUrl = oauthClientForm.homepageUrl.trim();
+          const logoUrl = oauthClientForm.logoUrl.trim();
+          if ((homepageUrl && !isSafeHTTPURL(homepageUrl)) || (logoUrl && !isSafeHTTPURL(logoUrl))) {
+            showMessage('应用主页和 Logo 地址必须是有效的 HTTP 或 HTTPS URL', 'error');
+            return;
+          }
+
+          oauthApplying.value = true;
+          oauthApplyResult.clientId = '';
+          oauthApplyResult.clientSecret = '';
+          try {
+            const { status, data } = await api('/oauth/clients', {
+              method: 'POST',
+              body: JSON.stringify({
+                name: oauthClientForm.name,
+                description: oauthClientForm.description,
+                homepageUrl,
+                logoUrl,
+                redirectUris,
+                allowedScopes: oauthClientForm.allowedScopes,
+              }),
+            });
+
+            if (status === 200) {
+              oauthApplyResult.clientId = data.clientId;
+              oauthApplyResult.clientSecret = data.clientSecret;
+              Object.assign(oauthClientForm, {
+                name: '', description: '', homepageUrl: '', logoUrl: '', redirectUrisText: '',
+                allowedScopes: ['openid', 'profile', 'email'],
+              });
+              showOAuthApplyForm.value = false;
+              showMessage('OAuth 应用创建成功');
+              await loadOAuthClients();
+            } else {
+              showMessage(data.detail || data.message || '申请失败', 'error');
+            }
+          } finally {
+            oauthApplying.value = false;
+          }
+        };
+
+        const loadCaptchaConfig = async () => {
+          const { status, data } = await api('/captcha/config');
+          if (status === 200) Object.assign(captchaConfig, data);
+        };
+
+        const loadEmailConfig = async () => {
+          const { status, data } = await api('/email/config');
+          if (status === 200) Object.assign(emailConfig, data);
+        };
+
+        const loadOAuthProviders = async () => {
+          const { data } = await api('/oauth/providers');
+          oauthProviders.value = data.providers || [];
+        };
+
+        const generateCaptcha = async () => {
+          const { status, data } = await api('/captcha/generate');
+          if (status !== 200) return { id: '', data: '' };
+          return { id: data.id, data: `data:${data.contentType};base64,${data.data}` };
+        };
+
+        const refreshSigninCaptcha = async () => {
+          signinForm.captcha = '';
+          if (captchaConfig.loginEnabled) {
+            const captcha = await generateCaptcha();
+            Object.assign(signinCaptcha, captcha);
+          }
+        };
+
+        const refreshSignupCaptcha = async () => {
+          signupForm.captcha = '';
+          if (captchaConfig.registerEnabled) {
+            const captcha = await generateCaptcha();
+            Object.assign(signupCaptcha, captcha);
+          }
+        };
+
+        const isValidEmail = (email) => /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(email);
+
+        const startSignupEmailCooldown = (seconds) => {
+          signupEmailCodeCooldown.value = seconds;
+          if (signupEmailCodeTimer) clearInterval(signupEmailCodeTimer);
+          signupEmailCodeTimer = setInterval(() => {
+            signupEmailCodeCooldown.value -= 1;
+            if (signupEmailCodeCooldown.value <= 0) {
+              signupEmailCodeCooldown.value = 0;
+              clearInterval(signupEmailCodeTimer);
+              signupEmailCodeTimer = null;
+            }
+          }, 1000);
+        };
+
+        const startEmailBindCooldown = (seconds) => {
+          emailBindCooldown.value = seconds;
+          if (emailBindTimer) clearInterval(emailBindTimer);
+          emailBindTimer = setInterval(() => {
+            emailBindCooldown.value -= 1;
+            if (emailBindCooldown.value <= 0) {
+              emailBindCooldown.value = 0;
+              clearInterval(emailBindTimer);
+              emailBindTimer = null;
+            }
+          }, 1000);
+        };
+
+        const sendSignupEmailCode = async () => {
+          const email = (signupForm.email || '').trim();
+          if (!email) {
+            showMessage('请输入邮箱', 'error');
+            return;
+          }
+          if (!isValidEmail(email)) {
+            showMessage('邮箱格式不正确', 'error');
+            return;
+          }
+
+          emailCodeSending.value = true;
+          try {
+            const { status, data } = await api('/email/send-code', {
+              method: 'POST',
+              body: JSON.stringify({ email })
+            });
+            if (status === 200) {
+              showMessage(data.message || '验证码已发送');
+              startSignupEmailCooldown(emailConfig.verifyCodeResendIntervalSeconds || 60);
+            } else {
+              showMessage(data.detail || data.message || '发送失败', 'error');
+            }
+          } finally {
+            emailCodeSending.value = false;
+          }
+        };
+
+        const sendEmailBindCode = async () => {
+          const email = (emailBindForm.email || '').trim();
+          if (!email) {
+            showMessage('请输入邮箱', 'error');
+            return;
+          }
+          if (!isValidEmail(email)) {
+            showMessage('邮箱格式不正确', 'error');
+            return;
+          }
+
+          emailBindSending.value = true;
+          try {
+            const { status, data } = await api('/email/send-code', {
+              method: 'POST',
+              body: JSON.stringify({ email })
+            });
+            if (status === 200) {
+              showMessage(data.message || '验证码已发送');
+              startEmailBindCooldown(emailConfig.verifyCodeResendIntervalSeconds || 60);
+            } else {
+              showMessage(data.detail || data.message || '发送失败', 'error');
+            }
+          } finally {
+            emailBindSending.value = false;
+          }
+        };
+
+        const signin = async () => {
+          authLoading.value = true;
+          try {
+            const body = { username: signinForm.username, password: signinForm.password };
+            if (captchaConfig.loginEnabled) {
+              body.captchaId = signinCaptcha.id;
+              body.captcha = signinForm.captcha;
+            }
+            const { status, data } = await api('/user/signin', { method: 'POST', body: JSON.stringify(body) });
+            if (status === 200 && data.token) {
+              localStorage.setItem('token', data.token);
+              signinForm.password = '';
+              showMessage('登录成功');
+              if (redirectAfterLogin()) return;
+              await loadUserInfo();
+            } else {
+              showMessage(data.detail || data.message || '登录失败', 'error');
+              await refreshSigninCaptcha();
+            }
+          } finally {
+            authLoading.value = false;
+          }
+        };
+
+        const signup = async () => {
+          if (signupForm.password !== signupForm.confirmPassword) {
+            showMessage('两次输入的密码不一致', 'error');
+            return;
+          }
+          authLoading.value = true;
+          try {
+            const body = { username: signupForm.username, password: signupForm.password };
+            if (emailConfig.emailVerifyRequired) {
+              body.email = signupForm.email;
+              body.emailCode = signupForm.emailCode;
+            }
+            if (captchaConfig.registerEnabled) {
+              body.captchaId = signupCaptcha.id;
+              body.captcha = signupForm.captcha;
+            }
+            const { status, data } = await api('/user/signup', { method: 'POST', body: JSON.stringify(body) });
+            if (status === 200 && data.token) {
+              localStorage.setItem('token', data.token);
+              signupForm.password = '';
+              signupForm.confirmPassword = '';
+              showMessage('注册成功');
+              if (redirectAfterLogin()) return;
+              await loadUserInfo();
+            } else {
+              showMessage(data.detail || data.message || '注册失败', 'error');
+              await refreshSignupCaptcha();
+            }
+          } finally {
+            authLoading.value = false;
+          }
+        };
+
+        const bindEmail = async () => {
+          const email = (emailBindForm.email || '').trim();
+          const code = (emailBindForm.code || '').trim();
+          if (!email) {
+            showMessage('请输入邮箱', 'error');
+            return;
+          }
+          if (!isValidEmail(email)) {
+            showMessage('邮箱格式不正确', 'error');
+            return;
+          }
+          if (!code) {
+            showMessage('请输入验证码', 'error');
+            return;
+          }
+
+          emailBindLoading.value = true;
+          try {
+            const { status, data } = await api('/email/bind', {
+              method: 'POST',
+              body: JSON.stringify({ email, code })
+            });
+            if (status === 200) {
+              showMessage('邮箱绑定成功');
+              emailBindForm.code = '';
+              await loadUserInfo();
+            } else {
+              showMessage(data.detail || data.message || '绑定失败', 'error');
+            }
+          } finally {
+            emailBindLoading.value = false;
+          }
+        };
+
+        const loadUserInfo = async () => {
+          const token = localStorage.getItem('token');
+          if (!token) return;
+          const { status, data } = await api('/user/info?detail=true');
+          if (status === 200 && data.user) {
+            user.value = data.user;
+            profileForm.nickname = data.user.nickname || '';
+            profileForm.avatar = data.user.avatar || '';
+            emailBindForm.email = data.user.email || '';
+            emailBindForm.code = '';
+            await loadOAuthClients();
+          } else if (status === 401 || status === 403) {
+            localStorage.removeItem('token');
+          }
+        };
+
+        const updateProfile = async () => {
+          const avatar = (profileForm.avatar || '').trim();
+          if (avatar && !isSafeHTTPURL(avatar)) {
+            showMessage('头像链接必须是有效的 HTTP 或 HTTPS URL', 'error');
+            return;
+          }
+          profileLoading.value = true;
+          try {
+            const { status, data } = await api('/user/info-update', {
+              method: 'POST',
+              body: JSON.stringify({ nickname: profileForm.nickname, avatar })
+            });
+            if (status === 200) {
+              showMessage('个人资料已更新');
+              await loadUserInfo();
+            } else {
+              showMessage(data.detail || data.message || '更新失败', 'error');
+            }
+          } finally {
+            profileLoading.value = false;
+          }
+        };
+
+        const changePassword = async () => {
+          if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+            showMessage('两次输入的新密码不一致', 'error');
+            return;
+          }
+          passwordLoading.value = true;
+          try {
+            const { status, data } = await api('/user/change-password', {
+              method: 'POST',
+              body: JSON.stringify({ password: passwordForm.oldPassword, passwordNew: passwordForm.newPassword })
+            });
+            if (status === 200 && data.token) {
+              localStorage.setItem('token', data.token);
+              showMessage('密码修改成功');
+              passwordForm.oldPassword = '';
+              passwordForm.newPassword = '';
+              passwordForm.confirmPassword = '';
+            } else {
+              showMessage(data.detail || data.message || '密码修改失败', 'error');
+            }
+          } finally {
+            passwordLoading.value = false;
+          }
+        };
+
+        const logout = async () => {
+          await api('/user/signout', { method: 'POST' });
+          localStorage.removeItem('token');
+          user.value = null;
+          view.value = 'signin';
+          accountTab.value = 'profile';
+          showOAuthApplyForm.value = false;
+          Object.assign(showPwd, { signin: false, signup: false, old: false, next: false });
+          Object.assign(signinForm, { username: '', password: '', captcha: '' });
+          Object.assign(signupForm, { username: '', password: '', confirmPassword: '', captcha: '', email: '', emailCode: '' });
+          Object.assign(passwordForm, { oldPassword: '', newPassword: '', confirmPassword: '' });
+          Object.assign(profileForm, { nickname: '', avatar: '' });
+          Object.assign(oauthClientForm, {
+            name: '', description: '', homepageUrl: '', logoUrl: '', redirectUrisText: '',
+            allowedScopes: ['openid', 'profile', 'email'],
+          });
+          Object.assign(emailBindForm, { email: '', code: '' });
+          oauthClients.value = [];
+          oauthApplyResult.clientId = '';
+          oauthApplyResult.clientSecret = '';
+          sessionStorage.removeItem(redirectStorageKey);
+          signupEmailCodeCooldown.value = 0;
+          emailBindCooldown.value = 0;
+          clearInterval(signupEmailCodeTimer);
+          clearInterval(emailBindTimer);
+          signupEmailCodeTimer = null;
+          emailBindTimer = null;
+          showMessage('已退出登录');
+        };
+
+        const oauthLogin = async (provider) => {
+          const { status, data } = await api(`/oauth/authorize/${encodeURIComponent(provider)}`);
+          if (status !== 200 || !data.state || !isSafeHTTPURL(data.url)) {
+            showMessage(data.detail || data.message || 'OAuth 授权地址无效，无法登录', 'error');
+            return;
+          }
+          sessionStorage.setItem('oauth_state', data.state);
+          sessionStorage.setItem('oauth_provider', provider);
+          window.location.href = data.url;
+        };
+
+        const handleOAuthCallback = async () => {
+          const params = new URLSearchParams(window.location.search);
+          if (!params.has('code') && !params.has('state')) return false;
+          const code = params.get('code');
+          const state = params.get('state');
+          const savedState = sessionStorage.getItem('oauth_state');
+          const provider = sessionStorage.getItem('oauth_provider');
+          let signedIn = false;
+
+          try {
+            if (!savedState || savedState !== state) {
+              showMessage('OAuth 状态验证失败，请重新登录', 'error');
+              return false;
+            }
+            if (!code || !provider) {
+              showMessage('OAuth 回调缺少授权码或登录方式，请重新登录', 'error');
+              return false;
+            }
+            const { status, data } = await api(`/oauth/callback/${encodeURIComponent(provider)}`, {
+              method: 'POST',
+              body: JSON.stringify({ code, state })
+            });
+            if (status !== 200 || !data.token) {
+              showMessage(data.detail || data.message || 'OAuth 登录失败', 'error');
+              return false;
+            }
+            localStorage.setItem('token', data.token);
+            signedIn = true;
+          } finally {
+            sessionStorage.removeItem('oauth_state');
+            sessionStorage.removeItem('oauth_provider');
+            params.delete('code');
+            params.delete('state');
+            if (!signedIn) {
+              params.delete('redirect');
+              sessionStorage.removeItem(redirectStorageKey);
+            }
+            const query = params.toString();
+            const { pathname, hash } = window.location;
+            window.history.replaceState({}, '', pathname + (query ? `?${query}` : '') + hash);
+          }
+          showMessage('登录成功');
+          return redirectAfterLogin();
+        };
+
+        watch([view, user], async ([newView, currentUser]) => {
+          if (currentUser) return;
+          if (newView === 'signin') await refreshSigninCaptcha();
+          if (newView === 'signup') await refreshSignupCaptcha();
+        });
+
+        onMounted(async () => {
+          try {
+            await loadUIConfig();
+            cacheRedirectTarget();
+            await Promise.allSettled([loadCaptchaConfig(), loadEmailConfig(), loadOAuthProviders()]);
+            if (await handleOAuthCallback()) return;
+            if (!user.value) await loadUserInfo();
+            if (user.value && redirectAfterLogin()) return;
+            if (!user.value && view.value === 'signin') await refreshSigninCaptcha();
+          } finally {
+            initializing.value = false;
+          }
+        });
+
+        return {
+          view, accountTab, siteTitle, registerOpen, user, initializing,
+          authLoading, profileLoading, emailBindLoading, passwordLoading,
+          message, messageType, clearMessage, showPwd, showOAuthApplyForm,
+          captchaConfig, emailConfig, oauthProviders,
+          signinForm, signinCaptcha, signupForm, signupCaptcha,
+          profileForm, passwordForm,
+          emailBindForm, emailBindSending, emailBindCooldown,
+          oauthClientForm, oauthApplyResult,
+          oauthClients, oauthClientsLoading, oauthApplying,
+          signin, signup, logout, updateProfile, changePassword, copyText,
+          refreshSigninCaptcha, refreshSignupCaptcha, sendSignupEmailCode, emailCodeSending, signupEmailCodeCooldown, sendEmailBindCode, bindEmail, oauthLogin,
+          loadOAuthClients, applyOAuthClient, isSafeHTTPURL
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

@@ -1,0 +1,53 @@
+// The contract client the UI calls.
+//
+// It exists so business code never imports the generated SDK directly: the
+// namespaces below are the same ones the app already uses (session.message.list,
+// file.read, ...), while the wire calls go through the generated heyapi client.
+// Regenerating from a changed contract therefore touches no screen code.
+//
+//   import { createApi } from "@opencode/client/heyapi-adapter"
+//   const api = createApi({ baseUrl: "http://localhost:4007" })
+//   const session = await api.session.get({ sessionID: "ses_1" })
+
+import { client } from "../heyapi/client.gen"
+import { call } from "./call"
+import { routes, type ContractApi } from "./routes.gen"
+
+export type { ContractApi }
+export { ContractError, call } from "./call"
+export type { Route, RouteKey } from "./routes.gen"
+
+/** ApiConfig is how a caller points the client at one server. */
+export type ApiConfig = {
+	/** Origin prefix for every request, for example http://localhost:4007. */
+	baseUrl?: string
+	/** Headers sent with every request, such as an authorization token. */
+	headers?: Record<string, string>
+}
+
+/**
+ * createApi returns the namespaced client backed by the generated SDK.
+ *
+ * The tree is built from the route table, so adding an operation to the
+ * contract makes it appear here without touching this file.
+ */
+export function createApi(config: ApiConfig = {}): ContractApi {
+	client.setConfig({
+		baseUrl: config.baseUrl ?? "",
+		headers: config.headers,
+	})
+
+	const api: Record<string, unknown> = {}
+	for (const [key, route] of Object.entries(routes)) {
+		const parts = key.split(".")
+		let node = api
+		for (const part of parts.slice(0, -1)) {
+			if (typeof node[part] !== "object" || node[part] === null) node[part] = {}
+			node = node[part] as Record<string, unknown>
+		}
+		node[parts[parts.length - 1]] = (input?: unknown) =>
+			call(route, (input ?? {}) as Record<string, unknown>)
+	}
+
+	return api as unknown as ContractApi
+}

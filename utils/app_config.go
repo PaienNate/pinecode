@@ -1,0 +1,222 @@
+package utils
+
+import (
+	"embed"
+	"fmt"
+	"os"
+
+	"github.com/knadh/koanf/parsers/yaml"
+	"github.com/knadh/koanf/providers/file"
+	"github.com/knadh/koanf/providers/structs"
+	"github.com/knadh/koanf/v2"
+	yamlv3 "gopkg.in/yaml.v3"
+)
+
+var configStore = koanf.New(".")
+
+type AppConfig struct {
+	ServeAt string `json:"serveAt" yaml:"serveAt"`
+
+	DSN        string `json:"dsn" yaml:"dsn"`
+	DBLogLevel int    `json:"dbLogLevel" yaml:"dbLogLevel"`
+
+	ImageSizeLimit int64 `json:"imageSizeLimit" yaml:"imageSizeLimit"`
+	ImageCompress  bool  `json:"imageCompress" yaml:"imageCompress"`
+	RegisterOpen   bool  `json:"registerOpen" yaml:"registerOpen"`
+
+	CorsAllowOrigins string   `json:"corsAllowOrigins" yaml:"corsAllowOrigins"`
+	TrustedProxies   []string `json:"trustedProxies" yaml:"trustedProxies"`
+
+	LogFile  string `json:"logFile" yaml:"logFile"`
+	LogLevel string `json:"logLevel" yaml:"logLevel"`
+
+	AdminTokens []string `json:"-" yaml:"adminTokens"`
+
+	OpenAPIEnabled bool   `json:"openapiEnabled" yaml:"openapiEnabled"`
+	DocsPath       string `json:"docsPath" yaml:"docsPath"`
+	APITitle       string `json:"apiTitle" yaml:"apiTitle"`
+	APIVersion     string `json:"apiVersion" yaml:"apiVersion"`
+	UITitle        string `json:"uiTitle" yaml:"uiTitle"`
+
+	AllowedRedirectHosts []string `json:"allowedRedirectHosts" yaml:"allowedRedirectHosts"`
+
+	UIOverwrite string `json:"uiOverwrite" yaml:"uiOverwrite"`
+	AutoMigrate bool   `json:"autoMigrate" yaml:"autoMigrate"`
+	PrintConfig bool   `json:"printConfig" yaml:"printConfig"`
+
+	Captcha CaptchaConfig `json:"captcha" yaml:"captcha"`
+	OAuth   OAuthConfig   `json:"-" yaml:"oauth"`
+	Email   EmailConfig   `json:"-" yaml:"email"`
+
+	UIStatic embed.FS `yaml:"-" json:"-"`
+}
+
+type CaptchaConfig struct {
+	Enabled         bool `json:"enabled" yaml:"enabled"`
+	LoginEnabled    bool `json:"loginEnabled" yaml:"loginEnabled"`
+	RegisterEnabled bool `json:"registerEnabled" yaml:"registerEnabled"`
+	Length          int  `json:"length" yaml:"length"`
+	Width           int  `json:"width" yaml:"width"`
+	Height          int  `json:"height" yaml:"height"`
+	ExpireSeconds   int  `json:"expireSeconds" yaml:"expireSeconds"`
+}
+
+type OAuthConfig struct {
+	GitHub *OAuthProviderConfig `json:"github" yaml:"github"`
+	Google *OAuthProviderConfig `json:"google" yaml:"google"`
+}
+
+type OAuthProviderConfig struct {
+	Enabled      bool   `json:"enabled" yaml:"enabled"`
+	ClientID     string `json:"clientId" yaml:"clientId"`
+	ClientSecret string `json:"clientSecret" yaml:"clientSecret"`
+	RedirectURL  string `json:"redirectUrl" yaml:"redirectUrl"`
+}
+
+type SMTPChannelConfig struct {
+	Name         string `json:"name,omitempty" yaml:"name,omitempty"`
+	SMTPHost     string `json:"smtpHost" yaml:"smtpHost"`
+	SMTPPort     int    `json:"smtpPort" yaml:"smtpPort"`
+	SMTPTLSMode  string `json:"smtpTlsMode,omitempty" yaml:"smtpTlsMode,omitempty"`
+	SMTPTimeout  int    `json:"smtpTimeout,omitempty" yaml:"smtpTimeout,omitempty"`
+	SMTPUsername string `json:"smtpUsername,omitempty" yaml:"smtpUsername,omitempty"`
+	SMTPPassword string `json:"smtpPassword,omitempty" yaml:"smtpPassword,omitempty"`
+	FromAddress  string `json:"fromAddress,omitempty" yaml:"fromAddress,omitempty"`
+	FromName     string `json:"fromName,omitempty" yaml:"fromName,omitempty"`
+}
+
+type EmailConfig struct {
+	Enabled                  bool                `json:"enabled" yaml:"enabled"`
+	EmailVerifyRequired      bool                `json:"emailVerifyRequired" yaml:"emailVerifyRequired"`
+	SMTPHost                 string              `json:"smtpHost" yaml:"smtpHost"`
+	SMTPPort                 int                 `json:"smtpPort" yaml:"smtpPort"`
+	SMTPTLSMode              string              `json:"smtpTlsMode" yaml:"smtpTlsMode"`
+	SMTPTimeout              int                 `json:"smtpTimeout" yaml:"smtpTimeout"`
+	SMTPUsername             string              `json:"smtpUsername" yaml:"smtpUsername"`
+	SMTPPassword             string              `json:"smtpPassword" yaml:"smtpPassword"`
+	FromAddress              string              `json:"fromAddress" yaml:"fromAddress"`
+	FromName                 string              `json:"fromName" yaml:"fromName"`
+	SMTPBackups              []SMTPChannelConfig `json:"smtpBackups,omitempty" yaml:"smtpBackups,omitempty"`
+	VerifyCodeTTL            int                 `json:"verifyCodeTTL" yaml:"verifyCodeTTL"`
+	VerifyCodeResendInterval int                 `json:"verifyCodeResendInterval" yaml:"verifyCodeResendInterval"`
+	VerifyCodeDailyMax       int                 `json:"verifyCodeDailyMax" yaml:"verifyCodeDailyMax"`
+	PasswordResetURL         string              `json:"passwordResetUrl" yaml:"passwordResetUrl"`
+	PasswordResetTTL         int                 `json:"passwordResetTTL" yaml:"passwordResetTTL"`
+}
+
+func getEnv(name, defaultValue string) string {
+	value := os.Getenv(name)
+	if value == "" {
+		return defaultValue
+	}
+	return value
+}
+
+func defaultConfig() AppConfig {
+	return AppConfig{
+		ServeAt:    ":4007",
+		DSN:        "./data/auth.db",
+		DBLogLevel: 2,
+
+		ImageSizeLimit: 4096,
+		ImageCompress:  true,
+		RegisterOpen:   true,
+
+		CorsAllowOrigins: "*",
+		TrustedProxies:   []string{},
+		LogFile:          "./data/auth.log",
+		LogLevel:         "info",
+		AdminTokens:      []string{},
+
+		OpenAPIEnabled: false,
+		DocsPath:       "/docs",
+		APITitle:       "Auth Service API",
+		APIVersion:     "1.0.0",
+		UITitle:        "Auth Service",
+
+		AllowedRedirectHosts: []string{},
+
+		UIOverwrite: "",
+		AutoMigrate: true,
+		PrintConfig: false,
+
+		Captcha: CaptchaConfig{
+			Enabled:         false,
+			LoginEnabled:    false,
+			RegisterEnabled: false,
+			Length:          4,
+			Width:           240,
+			Height:          80,
+			ExpireSeconds:   300,
+		},
+		OAuth: OAuthConfig{},
+		Email: EmailConfig{
+			Enabled:                  false,
+			EmailVerifyRequired:      false,
+			SMTPHost:                 "",
+			SMTPPort:                 587,
+			SMTPTLSMode:              "auto",
+			SMTPTimeout:              15,
+			SMTPUsername:             "",
+			SMTPPassword:             "",
+			FromAddress:              "",
+			FromName:                 "Auth Service",
+			VerifyCodeTTL:            600,
+			VerifyCodeResendInterval: 60,
+			VerifyCodeDailyMax:       7,
+			PasswordResetURL:         "",
+			PasswordResetTTL:         1800,
+		},
+	}
+}
+
+func ReadConfig() (*AppConfig, error) {
+	configStore = koanf.New(".")
+
+	if err := os.MkdirAll("./data", 0755); err != nil {
+		return nil, fmt.Errorf("create data dir failed: %w", err)
+	}
+
+	defaults := defaultConfig()
+	if err := configStore.Load(structs.Provider(&defaults, "yaml"), nil); err != nil {
+		return nil, fmt.Errorf("load default config failed: %w", err)
+	}
+
+	provider := file.Provider("./data/config.yaml")
+	if err := configStore.Load(provider, yaml.Parser()); err != nil {
+		if os.IsNotExist(err) {
+			fmt.Println("配置文件不存在，创建默认配置: ./data/config.yaml")
+			if writeErr := WriteConfig(&defaults); writeErr != nil {
+				return nil, fmt.Errorf("write default config failed: %w", writeErr)
+			}
+		} else {
+			return nil, fmt.Errorf("read config failed: %w", err)
+		}
+	}
+
+	config := defaults
+	if err := configStore.Unmarshal("", &config); err != nil {
+		return nil, fmt.Errorf("unmarshal config failed: %w", err)
+	}
+
+	if dsn := getEnv("DSN", ""); dsn != "" {
+		config.DSN = dsn
+	}
+	if dsn := getEnv("DATABASE_URL", ""); dsn != "" {
+		config.DSN = dsn
+	}
+
+	if config.PrintConfig {
+		configStore.Print()
+	}
+
+	return &config, nil
+}
+
+func WriteConfig(config *AppConfig) error {
+	content, err := yamlv3.Marshal(config)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile("./data/config.yaml", content, 0644)
+}

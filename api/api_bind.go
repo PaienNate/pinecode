@@ -1,0 +1,273 @@
+package api
+
+import (
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/spf13/afero"
+
+	"auth/api/attachment"
+	"auth/api/audit"
+	"auth/api/captcha"
+	"auth/api/contract"
+	"auth/api/contractimpl"
+	"auth/api/email"
+	"auth/api/h"
+	"auth/api/oauth"
+	oauthServerAPI "auth/api/oauth_server"
+	"auth/api/user"
+	captchaService "auth/service/captcha"
+	emailService "auth/service/email"
+	oauthService "auth/service/oauth"
+	oauthServer "auth/service/oauth_server"
+	userService "auth/service/user"
+	"auth/ui"
+	"auth/utils"
+)
+
+var appConfig *utils.AppConfig
+var appFs afero.Fs
+
+type publicConfigResponse struct {
+	RegisterOpen   bool   `json:"registerOpen"`
+	OpenAPIEnabled bool   `json:"openapiEnabled"`
+	DocsPath       string `json:"docsPath"`
+	APITitle       string `json:"apiTitle"`
+	APIVersion     string `json:"apiVersion"`
+	UITitle        string `json:"uiTitle"`
+}
+
+func Init(config *utils.AppConfig) error {
+	appConfig = config
+	allowCredentials := true
+	if config.CorsAllowOrigins == "*" {
+		allowCredentials = false
+	}
+
+	appFs = afero.NewOsFs()
+
+	bodyLimit := int(config.ImageSizeLimit * 1024)
+	if bodyLimit < 32*1024*1024 {
+		bodyLimit = 32 * 1024 * 1024
+	}
+
+	gin.SetMode(gin.ReleaseMode)
+	router := gin.New()
+
+	// 请求体上限：gin 没有内置限制，用 MaxBytesReader 包一层。
+	router.Use(func(c *gin.Context) {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, int64(bodyLimit))
+		c.Next()
+	})
+	router.Use(func(c *gin.Context) {
+		c.Header("X-Content-Type-Options", "nosniff")
+		c.Header("X-Frame-Options", "DENY")
+		c.Header("Referrer-Policy", "no-referrer")
+		c.Next()
+	})
+	router.Use(corsMiddleware(config.CorsAllowOrigins, allowCredentials))
+	// 输出到 stderr：容器/服务里更容易收集日志。
+	router.Use(accessLogMiddleware())
+	// recover 放在日志后面：panic 不会把日志直接打断（否则只看到 500，没有 trace）。
+	router.Use(gin.Recovery())
+
+	// OAuth Server 授权页：浏览器访问 /oauth/authorize 时跳转到内置页面
+	// - 浏览器导航请求 Accept 通常包含 text/html
+	// - JS fetch 默认 Accept 为 */*，会继续走 API JSON 逻辑
+	router.Use(func(c *gin.Context) {
+		if !strings.HasPrefix(c.Request.URL.Path, "/oauth/authorize") || c.Request.Method != http.MethodGet {
+			c.Next()
+			return
+		}
+		if !strings.Contains(c.GetHeader("Accept"), "text/html") {
+			c.Next()
+			return
+		}
+		suffix := strings.TrimPrefix(c.Request.URL.RequestURI(), "/oauth/authorize")
+		c.Redirect(http.StatusFound, "/oauth-authorize.html"+suffix)
+		c.Abort()
+	})
+
+	// 初始化验证码服务
+	captchaService.Init(&captchaService.Config{
+		Enabled:         config.Captcha.Enabled,
+		LoginEnabled:    config.Captcha.LoginEnabled,
+		RegisterEnabled: config.Captcha.RegisterEnabled,
+		Length:          config.Captcha.Length,
+		Width:           config.Captcha.Width,
+		Height:          config.Captcha.Height,
+		ExpireSeconds:   config.Captcha.ExpireSeconds,
+	})
+
+	// 初始化 OAuth 服务
+	oauthCfg := &oauthService.Config{RegisterOpen: config.RegisterOpen}
+	if config.OAuth.GitHub != nil {
+		oauthCfg.GitHub = &oauthService.ProviderConfig{
+			Enabled:      config.OAuth.GitHub.Enabled,
+			ClientID:     config.OAuth.GitHub.ClientID,
+			ClientSecret: config.OAuth.GitHub.ClientSecret,
+			RedirectURL:  config.OAuth.GitHub.RedirectURL,
+		}
+	}
+	if config.OAuth.Google != nil {
+		oauthCfg.Google = &oauthService.ProviderConfig{
+			Enabled:      config.OAuth.Google.Enabled,
+			ClientID:     config.OAuth.Google.ClientID,
+			ClientSecret: config.OAuth.Google.ClientSecret,
+			RedirectURL:  config.OAuth.Google.RedirectURL,
+		}
+	}
+	oauthService.Init(oauthCfg)
+
+	// 初始化邮箱服务
+	if config.Email.Enabled {
+		emailService.InitSMTPClient(&config.Email)
+		emailService.InitVerifyCodeManager(
+			config.Email.VerifyCodeTTL,
+			config.Email.VerifyCodeResendInterval,
+			config.Email.VerifyCodeDailyMax,
+		)
+	}
+
+	// 初始化 Huma API
+	h.HumaValidatePatch()
+	api, _ := h.NewAPI(router, config)
+
+	// 注册验证码路由
+	captcha.Register(api)
+
+	// 注册 OAuth 路由
+	oauth.Register(api)
+	oauth.RegisterAdmin(api, config)
+
+	// 注册邮箱验证路由
+	email.Register(api, config)
+
+	// 注册用户相关路由 (Huma 方式)
+	user.Register(api, config)
+
+	// 注册管理员相关路由 (Huma 方式)
+	user.RegisterAdmin(api, config)
+
+	// 注册审计日志路由
+	audit.Register(api, config)
+
+	// 注册 OAuth Server 路由（作为 OAuth 提供者）
+	oauthServerAPI.Register(api, config)
+	oauthServerAPI.RegisterAdmin(api, config)
+	oauthServerAPI.RegisterSelf(api, config)
+
+	// 注册附件路由 (Huma 方式)
+	attachment.Register(api, config)
+
+	// 注册与前端契约（ui/openapi.json）对齐的 /api/* 路由。
+	// 已实现的领域返回真实数据，未实现的由 contract 层返回其响应类型的零值，
+	// 保证 UI 拿到的是形状正确的空数据而不是 404。
+	workingDir, _ := os.Getwd()
+	contract.RegisterAll(api, contractimpl.New(contractimpl.Deps{
+		Directory: workingDir,
+		Version:   config.APIVersion,
+	}))
+
+	// 配置接口
+	router.GET("/api/v1/config", func(c *gin.Context) {
+		docsPath := ""
+		if config.OpenAPIEnabled {
+			docsPath = config.DocsPath
+		}
+		c.JSON(http.StatusOK, publicConfigResponse{
+			RegisterOpen:   config.RegisterOpen,
+			OpenAPIEnabled: config.OpenAPIEnabled,
+			DocsPath:       docsPath,
+			APITitle:       config.APITitle,
+			APIVersion:     config.APIVersion,
+			UITitle:        config.UITitle,
+		})
+	})
+
+	// UI 配置（公开）
+	router.GET("/api/v1/ui/config", func(c *gin.Context) {
+		title := strings.TrimSpace(config.UITitle)
+		if title == "" {
+			title = "Auth Service"
+		}
+		allowedRedirectHosts := config.AllowedRedirectHosts
+		if allowedRedirectHosts == nil {
+			allowedRedirectHosts = []string{}
+		}
+		c.JSON(http.StatusOK, gin.H{
+			"title":                title,
+			"allowedRedirectHosts": allowedRedirectHosts,
+			"registerOpen":         config.RegisterOpen,
+		})
+	})
+
+	// 静态文件服务 (前端页面)
+	mountStatic(router, config)
+
+	go cleanupExpiredTokens()
+	return router.Run(config.ServeAt)
+}
+
+func cleanupExpiredTokens() {
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+	for range ticker.C {
+		if err := errors.Join(
+			userService.AccessTokenCleanupExpired(),
+			userService.PasswordResetTokenCleanupExpired(),
+			oauthServer.CleanupExpiredCodes(),
+			oauthServer.CleanupExpiredTokens(),
+		); err != nil {
+			log.Printf("清理过期令牌失败: %v", err)
+		}
+	}
+}
+
+// mountStatic 挂载静态文件
+func mountStatic(router *gin.Engine, cfg *utils.AppConfig) {
+	var fs http.FileSystem
+
+	// 检查自定义 UI 目录
+	if cfg.UIOverwrite != "" {
+		if info, err := os.Stat(cfg.UIOverwrite); err != nil {
+			fmt.Printf("警告: 自定义前端目录不存在，回退到内置资源: %s\n", cfg.UIOverwrite)
+		} else if !info.IsDir() {
+			fmt.Printf("警告: UIOverwrite 不是目录，回退到内置资源: %s\n", cfg.UIOverwrite)
+		} else {
+			fs = http.Dir(cfg.UIOverwrite)
+			fmt.Printf("使用自定义前端目录: %s\n", cfg.UIOverwrite)
+		}
+	}
+
+	// 使用内置资源
+	if fs == nil {
+		fs = http.FS(ui.Root)
+	}
+
+	fileServer := http.FileServer(fs)
+
+	// 未命中路由时提供前端资源：存在的文件直接返回，其余回退到 index.html，
+	// 让前端路由自己决定显示什么。
+	router.NoRoute(func(c *gin.Context) {
+		path := c.Request.URL.Path
+		if strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/oauth/") || strings.HasPrefix(path, "/coddy/") {
+			c.Status(http.StatusNotFound)
+			return
+		}
+		if entry, err := fs.Open(path); err == nil {
+			_ = entry.Close()
+			fileServer.ServeHTTP(c.Writer, c.Request)
+			return
+		}
+		// SPA 回退。
+		c.Request.URL.Path = "/index.html"
+		fileServer.ServeHTTP(c.Writer, c.Request)
+	})
+}

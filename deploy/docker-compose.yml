@@ -1,0 +1,38 @@
+version: "3.7"
+
+services:
+  postgres-auth:
+    image: bitnami/postgresql:14
+    ports:
+      - "15433:5432"
+    environment:
+      - POSTGRES_USER=auth-service-user
+      - POSTGRES_PASSWORD=secret
+      - POSTGRES_DB=auth-service
+    networks:
+      - intranet
+
+  auth:
+    image: ghcr.io/fy0/auth:master
+    links:
+      - postgres-auth:postgres-auth
+    ports:
+      - "4007:4007"
+    environment:
+      - DB_HOST=postgres-auth
+    volumes:
+      - type: bind
+        source: ./auth
+        target: /work
+    depends_on:
+      - postgres-auth
+    networks:
+      - intranet
+
+volumes:
+  node-modules:
+
+networks:
+  intranet:
+  hostnetwork:
+    driver: bridge

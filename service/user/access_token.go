@@ -1,0 +1,154 @@
+package user
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"time"
+
+	"auth/model"
+	"gorm.io/gorm"
+)
+
+func AccessTokenDeleteByID(tokenID string) error {
+	return model.GetDB().Where("id = ?", tokenID).Delete(&model.AccessTokenModel{}).Error
+}
+
+func AccessTokenCleanupExpired() error {
+	return model.GetDB().Unscoped().Where("expired_at < ?", time.Now()).Delete(&model.AccessTokenModel{}).Error
+}
+
+// AccessTokenDeleteAllByUserID 删除用户的所有 token
+func AccessTokenDeleteAllByUserID(userID string) error {
+	db := model.GetDB()
+	return db.Where("user_id = ?", userID).Delete(&model.AccessTokenModel{}).Error
+}
+
+// AccessTokenGenerate 生成新的 access token
+func AccessTokenGenerate(userID string) (string, error) {
+	return AccessTokenGenerateWithTTL(userID, 15*24*time.Hour)
+}
+
+// AccessTokenGenerateWithTTL 使用指定 TTL 生成 access token
+func AccessTokenGenerateWithTTL(userID string, ttl time.Duration) (string, error) {
+	db := model.GetDB()
+
+	if ttl <= 0 {
+		ttl = 15 * 24 * time.Hour
+	}
+
+	var user model.UserModel
+	if err := db.Where("id = ?", userID).First(&user).Error; err != nil {
+		return "", ErrUserNotFound
+	}
+	if user.Disabled {
+		return "", ErrAccountDisabled
+	}
+
+	expiredAt := time.Now().Add(ttl)
+	token, err := newAccessToken()
+	if err != nil {
+		return "", err
+	}
+
+	accessToken := &model.AccessTokenModel{
+		UserID:    userID,
+		ExpiredAt: expiredAt,
+	}
+	accessToken.ID = hashAccessToken(token)
+
+	if err := db.Create(accessToken).Error; err != nil {
+		return "", err
+	}
+
+	return token, nil
+}
+
+// AccessTokenVerify 验证 access token
+func AccessTokenVerify(tokenString string) (*model.UserModel, error) {
+	if tokenString == "" {
+		return nil, ErrInvalidToken
+	}
+
+	db := model.GetDB()
+	var accessToken model.AccessTokenModel
+	if err := db.Where("id = ?", hashAccessToken(tokenString)).First(&accessToken).Error; err != nil {
+		return nil, ErrInvalidToken
+	}
+	if accessToken.ExpiredAt.Before(time.Now()) {
+		return nil, ErrTokenExpired
+	}
+	return loadUserByAccessToken(db, &accessToken)
+}
+
+func loadUserByAccessToken(db *gorm.DB, accessToken *model.AccessTokenModel) (*model.UserModel, error) {
+	var user model.UserModel
+	if err := db.Where("id = ?", accessToken.UserID).First(&user).Error; err != nil {
+		return nil, ErrUserNotFound
+	}
+	if user.Disabled {
+		return nil, ErrAccountDisabled
+	}
+	user.AccessToken = accessToken
+	return &user, nil
+}
+
+// AccessTokenRefresh 刷新 access token
+func AccessTokenRefresh(tokenID string) (string, error) {
+	return AccessTokenRefreshWithTTL(tokenID, 15*24*time.Hour)
+}
+
+// AccessTokenRefreshWithTTL 使用指定 TTL 刷新 access token
+func AccessTokenRefreshWithTTL(tokenID string, ttl time.Duration) (string, error) {
+	db := model.GetDB()
+
+	if ttl <= 0 {
+		ttl = 15 * 24 * time.Hour
+	}
+
+	var accessToken model.AccessTokenModel
+	if err := db.Where("id = ?", tokenID).First(&accessToken).Error; err != nil {
+		return "", ErrInvalidToken
+	}
+
+	var user model.UserModel
+	if err := db.Where("id = ?", accessToken.UserID).First(&user).Error; err != nil {
+		return "", ErrUserNotFound
+	}
+	if user.Disabled {
+		return "", ErrAccountDisabled
+	}
+
+	expiredAt := time.Now().Add(ttl)
+	token, err := newAccessToken()
+	if err != nil {
+		return "", err
+	}
+
+	result := db.Model(&accessToken).Updates(map[string]interface{}{
+		"id":         hashAccessToken(token),
+		"expired_at": expiredAt,
+		"updated_at": time.Now(),
+	})
+	if result.Error != nil {
+		return "", result.Error
+	}
+	if result.RowsAffected != 1 {
+		return "", ErrInvalidToken
+	}
+
+	return token, nil
+}
+
+func newAccessToken() (string, error) {
+	value := make([]byte, 32)
+	if _, err := rand.Read(value); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(value), nil
+}
+
+func hashAccessToken(token string) string {
+	hash := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(hash[:])
+}

@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OAuth 登录中...</title>
+  <link rel="stylesheet" href="/assets/tailwind.min.css">
+  <style>
+    .spinner {
+      border: 3px solid #e2e8f0;
+      border-top-color: #4f46e5;
+      border-radius: 9999px;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen antialiased flex items-center justify-center p-4">
+  <div id="app" class="w-full max-w-sm text-center">
+    <!-- 加载中 -->
+    <div id="loading" class="bg-white border border-slate-200/80 rounded-xl shadow-sm p-8">
+      <div class="spinner w-8 h-8 mx-auto mb-4"></div>
+      <h2 class="text-base font-semibold text-slate-900">正在处理登录...</h2>
+      <p class="text-xs text-slate-500 mt-1">请稍候，正在验证您的身份</p>
+    </div>
+
+    <!-- 成功 -->
+    <div id="success" class="bg-white border border-slate-200/80 rounded-xl shadow-sm p-8 hidden">
+      <div class="w-12 h-12 bg-emerald-50 border border-emerald-200 rounded-full flex items-center justify-center mx-auto mb-4 text-emerald-600">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+        </svg>
+      </div>
+      <h2 class="text-lg font-semibold text-slate-900">登录成功</h2>
+      <p class="text-xs text-slate-500 mt-1 mb-5">正在跳转...</p>
+      <a href="/" class="inline-block w-full py-2.5 px-4 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition">立即跳转</a>
+    </div>
+
+    <!-- 失败 -->
+    <div id="error" class="bg-white border border-slate-200/80 rounded-xl shadow-sm p-8 hidden">
+      <div class="w-12 h-12 bg-red-50 border border-red-200 rounded-full flex items-center justify-center mx-auto mb-4 text-red-600">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </div>
+      <h2 class="text-lg font-semibold text-slate-900">登录失败</h2>
+      <p id="error-message" class="text-sm text-red-600 mt-2 mb-6"></p>
+      <a href="/" class="inline-block w-full py-2.5 px-4 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition">返回首页</a>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = '/api/v1';
+
+    async function handleCallback() {
+      const params = new URLSearchParams(window.location.search);
+      const code = params.get('code');
+      const state = params.get('state');
+      const savedState = sessionStorage.getItem('oauth_state');
+      const savedProvider = sessionStorage.getItem('oauth_provider');
+      const pathProvider = window.location.pathname.match(/^\/oauth-callback\/([^/]+)\/?$/)?.[1];
+      const provider = pathProvider || params.get('provider') || savedProvider;
+
+      const loadingEl = document.getElementById('loading');
+      const successEl = document.getElementById('success');
+      const errorEl = document.getElementById('error');
+      const errorMsgEl = document.getElementById('error-message');
+
+      try {
+        if (!code) {
+          showError('缺少授权码');
+          return;
+        }
+        if (!state || savedState !== state) {
+          showError('状态验证失败，请重新登录');
+          return;
+        }
+        if (!provider || provider !== savedProvider || !/^[a-zA-Z0-9_-]+$/.test(provider)) {
+          showError('未知的登录方式');
+          return;
+        }
+
+        const res = await fetch(`${API_BASE}/oauth/callback/${encodeURIComponent(provider)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code, state })
+        });
+
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.token) {
+          showError(data?.detail || data?.message || 'OAuth 登录失败，请稍后重试');
+          return;
+        }
+
+        localStorage.setItem('token', data.token);
+        const cachedRedirect = sessionStorage.getItem('auth_redirect');
+        const target = cachedRedirect ? `/?redirect=${encodeURIComponent(cachedRedirect)}` : '/';
+        successEl.querySelector('a').href = target;
+        loadingEl.classList.add('hidden');
+        successEl.classList.remove('hidden');
+        setTimeout(() => { window.location.href = target; }, 1200);
+      } catch {
+        showError('网络错误，请稍后重试');
+      } finally {
+        sessionStorage.removeItem('oauth_state');
+        sessionStorage.removeItem('oauth_provider');
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+
+      function showError(msg) {
+        loadingEl.classList.add('hidden');
+        errorEl.classList.remove('hidden');
+        errorMsgEl.textContent = msg;
+      }
+    }
+
+    handleCallback();
+  </script>
+</body>
+</html>

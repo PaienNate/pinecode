@@ -1,0 +1,35 @@
+# 依赖（由 pnpm install 从 pnpm-lock.yaml 重建，勿提交/勿复制）
+node_modules/
+.pnpm-store/
+
+# 构建产物（由 pnpm build 重建）
+dist/
+packages/*/dist/
+*.tsbuildinfo
+.vite/
+.vite-temp/
+
+# 缓存
+.cache/
+.turbo/
+coverage/
+
+# 环境与本地配置
+.env
+.env.*
+!.env.example
+
+# 编辑器 / 系统
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# 日志
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# 截图 / 临时验证产物
+scripts/*.png

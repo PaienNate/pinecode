@@ -1,0 +1,222 @@
+// Package contractimpl holds the hand-written implementations behind the
+// frontend contract in api/contract.
+//
+// A feature is implemented by handling its operation id here; everything else
+// falls through to the contract package's zero value, which keeps every route
+// answering with a correctly shaped body while the rest is still being built.
+package contractimpl
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"reflect"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+	"gorm.io/gorm"
+
+	"auth/api/contract"
+	"auth/model"
+)
+
+// Deps is what the implemented operations need to answer.
+type Deps struct {
+	// Directory is the absolute path this server works in. It backs the default
+	// location and the project the UI sees before anything else is opened.
+	Directory string
+	// Version is reported by server.info.
+	Version string
+	// StartedAt is reported as a project's creation time on first sight.
+	StartedAt time.Time
+	// DB overrides the default connection. Tests inject their own; the server
+	// leaves it nil and uses the process-wide handle.
+	DB *gorm.DB
+}
+
+// New returns the dispatcher for the implemented operations. An operation it
+// does not handle returns nil, which the contract layer turns into the zero
+// value of that operation's response.
+func New(d Deps) contract.Handler {
+	if d.StartedAt.IsZero() {
+		d.StartedAt = time.Now()
+	}
+	if d.Directory == "" {
+		if wd, err := os.Getwd(); err == nil {
+			d.Directory = wd
+		}
+	}
+
+	return func(ctx context.Context, opID string, in any) (any, error) {
+		switch opID {
+		case "server.info":
+			return d.serverInfo()
+		case "location.get":
+			return d.locationGet(in)
+		case "project.list":
+			return d.projectList(in)
+		case "project.update":
+			return d.projectUpdate(in)
+		case "session.list":
+			return d.sessionList(in)
+		case "session.create":
+			return d.sessionCreate(in)
+		case "session.get":
+			return d.sessionGet(in)
+		case "session.message.list":
+			return d.sessionMessageList(in)
+		case "config.get":
+			return d.configGet()
+		case "model.list":
+			return d.modelList(in)
+		case "provider.list":
+			return d.providerList(in)
+		case "provider.create":
+			return d.providerCreate(ctx, in)
+		case "provider.update":
+			return d.providerUpdate(ctx, in)
+		case "provider.remove":
+			return d.providerRemove(in)
+		case "provider.models":
+			return d.providerModels(ctx, in)
+		case "agent.list":
+			return d.agentList(in)
+		}
+		return nil, nil
+	}
+}
+
+// db is the write handle: anything that creates or changes a row uses it.
+func (d Deps) db() (*gorm.DB, error) {
+	if d.DB != nil {
+		return d.DB, nil
+	}
+	handle := model.GetDB()
+	if handle == nil {
+		return nil, humaUnavailable()
+	}
+	return handle, nil
+}
+
+// rdb is the read handle: SQLite opens a separate, concurrent pool for it.
+func (d Deps) rdb() (*gorm.DB, error) {
+	if d.DB != nil {
+		return d.DB, nil
+	}
+	handle := model.GetReadDB()
+	if handle == nil {
+		return nil, humaUnavailable()
+	}
+	return handle, nil
+}
+
+func (d Deps) serverInfo() (any, error) {
+	hostname, _ := os.Hostname()
+	out := &contract.ServerInfoResponse{}
+	out.Body = contract.ServerInfo{
+		Version: d.Version,
+		Pid:     int64(os.Getpid()),
+		Paths:   contract.ServerInfoPaths{Tmp: os.TempDir()},
+		URLs:    []string{"http://localhost:4007"},
+	}
+	if hostname != "" {
+		out.Body.Hostname = &hostname
+	}
+	return out, nil
+}
+
+// configGet answers with an empty document for now. The UI treats a missing
+// configuration as "use defaults", which is what this server does until the
+// SQLite-backed settings land.
+func (d Deps) configGet() (any, error) {
+	out := &contract.ConfigGetResponse{}
+	out.Body = []contract.ConfigEntry{}
+	return out, nil
+}
+
+func (d Deps) agentList(in any) (any, error) {
+	dir, err := d.resolve(requestedDirectory(in))
+	if err != nil {
+		return nil, err
+	}
+	out := &contract.AgentListResponse{}
+	out.Body = contract.AgentListResponseBody{
+		Data:     []contract.AgentInfo{},
+		Location: contract.LocationPublicRef{Directory: contract.AbsolutePath(dir)},
+	}
+	return out, nil
+}
+
+// resolve turns a requested location into an absolute directory, defaulting to
+// the server's own when the request names none.
+func (d Deps) resolve(requested string) (string, error) {
+	dir := requested
+	if dir == "" {
+		dir = d.Directory
+	}
+	if dir == "" {
+		return "", humaNotFound("no location available")
+	}
+	return dir, nil
+}
+
+// requestedDirectory reads the location out of any generated request type. The
+// deepObject parameter is flattened to LocationDirectory on every operation, so
+// one reflection lookup covers them all.
+func requestedDirectory(in any) string {
+	if in == nil {
+		return ""
+	}
+	v := reflect.ValueOf(in)
+	for v.Kind() == reflect.Pointer {
+		if v.IsNil() {
+			return ""
+		}
+		v = v.Elem()
+	}
+	if v.Kind() != reflect.Struct {
+		return ""
+	}
+	f := v.FieldByName("LocationDirectory")
+	if f.IsValid() && f.Kind() == reflect.String {
+		return f.String()
+	}
+	return ""
+}
+
+// requestedString reads a named string field from any generated request type.
+func requestedString(in any, field string) (string, bool) {
+	if in == nil {
+		return "", false
+	}
+	v := reflect.ValueOf(in)
+	for v.Kind() == reflect.Pointer {
+		if v.IsNil() {
+			return "", false
+		}
+		v = v.Elem()
+	}
+	if v.Kind() != reflect.Struct {
+		return "", false
+	}
+	f := v.FieldByName(field)
+	if !f.IsValid() || f.Kind() != reflect.String {
+		return "", false
+	}
+	return f.String(), true
+}
+
+// humaUnavailable reports a database that was never initialised.
+func humaUnavailable() error {
+	return fmt.Errorf("database is not initialised")
+}
+
+// humaNotFound answers 404 with a detail the UI can show.
+func humaNotFound(detail string) error {
+	return huma.Error404NotFound(detail)
+}
+
+// humaBadRequest answers 400 for a request the contract cannot accept.
+func humaBadRequest(detail string) error {
+	return huma.Error400BadRequest(detail)
+}
