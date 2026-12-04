@@ -206,9 +206,12 @@ func replayMessages(db *gorm.DB, sessionID string) ([]piagent.AgentMessage, erro
 // first model the user kept. It fails loudly rather than guessing a model the
 // provider may not serve.
 func pickProviderModel(rows []model.ProviderModel, sessionModel string) (model.ProviderModel, string, error) {
+	// The contract stores the model as {id, providerID}; the composer talks about
+	// a modelID. Both spellings are accepted so a row written by either works.
 	var selected struct {
 		ProviderID string `json:"providerID"`
 		ModelID    string `json:"modelID"`
+		ID         string `json:"id"`
 	}
 	if strings.TrimSpace(sessionModel) != "" {
 		_ = json.Unmarshal([]byte(sessionModel), &selected)
@@ -223,6 +226,9 @@ func pickProviderModel(rows []model.ProviderModel, sessionModel string) (model.P
 		}
 
 		modelID := selected.ModelID
+		if modelID == "" {
+			modelID = selected.ID
+		}
 		if modelID == "" {
 			modelID = row.DefaultModel
 		}

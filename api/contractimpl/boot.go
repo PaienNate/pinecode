@@ -67,6 +67,10 @@ func New(d Deps) contract.Handler {
 			return d.sessionMessageList(in)
 		case "session.prompt":
 			return d.sessionPrompt(ctx, in)
+		case "session.switchModel":
+			return d.sessionSwitchModel(in)
+		case "session.switchAgent":
+			return d.sessionSwitchAgent(in)
 		case "config.get":
 			return d.configGet()
 		case "model.list":
@@ -143,10 +147,33 @@ func (d Deps) agentList(in any) (any, error) {
 	}
 	out := &contract.AgentListResponse{}
 	out.Body = contract.AgentListResponseBody{
-		Data:     []contract.AgentInfo{},
+		Data:     []contract.AgentInfo{defaultAgent()},
 		Location: contract.LocationPublicRef{Directory: contract.AbsolutePath(dir)},
 	}
 	return out, nil
+}
+
+// defaultAgent is the one agent this server offers.
+//
+// pi has no agent modes — an agent is an LLM, tools and a loop — but the
+// composer refuses to send while no agent is selected, and a session records
+// the agent it runs as. One primary agent answers both without inventing modes
+// the loop does not have.
+func defaultAgent() contract.AgentInfo {
+	description := "Runs the agent loop in this workspace"
+	return contract.AgentInfo{
+		ID:          contract.AgentID("build"),
+		Name:        "Build",
+		Description: &description,
+		Mode:        "primary",
+		Hidden:      false,
+		Permissions: contract.PermissionRuleset{},
+		Request: contract.ProviderRequest{
+			Body:     map[string]any{},
+			Headers:  map[string]string{},
+			Settings: map[string]any{},
+		},
+	}
 }
 
 // resolve turns a requested location into an absolute directory, defaulting to
