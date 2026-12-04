@@ -327,14 +327,19 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
           description: language.t("prompt.toast.modelAgentRequired.description"),
         }),
       unqueueable: () => showToast({ title: language.t("prompt.toast.unqueueable.title") }),
-      failed: (kind, error) =>
+      failed: (kind, error) => {
+        // The toast shows one line and the error was caught, so the console is
+        // the only place a report can be copied from. Log everything: the error
+        // itself, its cause chain and the stack.
+        console.error(`[pinecode] ${kind} failed`, error, (error as { cause?: unknown } | null)?.cause, (error as Error | null)?.stack)
         showToast({
           title: language.t(sendFailedTitle[kind]),
           description:
             kind === "command"
               ? formatServerError(error, language.t, language.t("common.requestFailed"))
               : composerErrorMessage(language, error),
-        }),
+        })
+      },
     },
     comments: {
       capture: historyComments,

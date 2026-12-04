@@ -2566,7 +2566,15 @@ export function createData(config: CreateDataInput) {
 
   onCleanup(
     config.event.listen(({ details }) => {
-      handleEvent(details)
+      try {
+        handleEvent(details)
+      } catch (error) {
+        // A handler that throws names a field, not the event that carried it.
+        // Log the whole event so a report can be copied, then rethrow to keep
+        // the current behaviour.
+        console.error("[pinecode] event handler failed", { type: details?.type, event: details }, error)
+        throw error
+      }
     }),
   )
 
