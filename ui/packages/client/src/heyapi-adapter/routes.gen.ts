@@ -4,20 +4,7 @@
 // the generated heyapi SDK can be called exactly like the client the app already
 // uses.
 
-import type * as Contract from "../contract/types.gen";
-
-// Payload is the value a caller asked for.
-//
-// An answer that also carries a location describes where it happened, so the
-// caller is given both. Any other answer is handed over as its payload alone,
-// which is what the screens read.
-type Payload<R> = R extends { location: unknown }
-	? R
-	: R extends { cursor: unknown }
-		? R
-		: R extends { data: infer D }
-			? D
-			: R
+import type * as HeyApi from "../heyapi/types.gen";
 
 // RouteKey names one operation the way the UI calls it.
 export type RouteKey =
@@ -28,32 +15,32 @@ export type RouteKey =
 	| "credential.activate"
 	| "credential.remove"
 	| "credential.update"
-	| "debug.heapDump"
+	| "debug.heap.dump"
 	| "event.subscribe"
 	| "experimental.config.update"
-	| "experimental.file.unwatch"
-	| "experimental.file.watch"
-	| "experimental.file.write"
 	| "experimental.flag.get"
+	| "experimental.fs.unwatch"
+	| "experimental.fs.watch"
+	| "experimental.fs.write"
 	| "experimental.job.cancel"
 	| "experimental.job.list"
 	| "experimental.mcp.connect"
 	| "experimental.mcp.disconnect"
 	| "experimental.media.get"
-	| "experimental.persistentPty.connectToken"
-	| "experimental.persistentPty.create"
-	| "experimental.persistentPty.handoff"
-	| "experimental.persistentPty.list"
-	| "experimental.persistentPty.remove"
-	| "experimental.persistentPty.shutdown"
-	| "experimental.persistentPty.snapshot"
-	| "experimental.persistentPty.update"
+	| "experimental.persistent.pty.connect.token"
+	| "experimental.persistent.pty.create"
+	| "experimental.persistent.pty.handoff"
+	| "experimental.persistent.pty.list"
+	| "experimental.persistent.pty.remove"
+	| "experimental.persistent.pty.shutdown"
+	| "experimental.persistent.pty.snapshot"
+	| "experimental.persistent.pty.update"
 	| "experimental.session.wait"
 	| "experimental.skill.file"
 	| "experimental.usage.limits"
-	| "file.find"
-	| "file.list"
 	| "form.list"
+	| "fs.find"
+	| "fs.list"
 	| "fs.read"
 	| "integration.command.cancel"
 	| "integration.command.connect"
@@ -70,10 +57,7 @@ export type RouteKey =
 	| "location.reload"
 	| "mcp.list"
 	| "mcp.resource.catalog"
-	| "message.list"
 	| "model.list"
-	| "permission.list"
-	| "permission.reply"
 	| "permission.request.list"
 	| "permission.saved.list"
 	| "plugin.check"
@@ -109,15 +93,18 @@ export type RouteKey =
 	| "session.interrupt"
 	| "session.list"
 	| "session.message.get"
+	| "session.message.list"
 	| "session.move"
+	| "session.permission.list"
+	| "session.permission.reply"
 	| "session.prompt"
 	| "session.remove"
 	| "session.revert.clear"
 	| "session.revert.commit"
 	| "session.revert.stage"
 	| "session.shell"
-	| "session.switchAgent"
-	| "session.switchModel"
+	| "session.switch.agent"
+	| "session.switch.model"
 	| "session.update"
 	| "session.view"
 	| "shell.get"
@@ -153,32 +140,32 @@ export const routes: Record<RouteKey, Route> = {
 	"credential.activate": { op: "credentialActivate", path: ["credentialID"], query: [], body: false },
 	"credential.remove": { op: "credentialRemove", path: ["credentialID"], query: [], body: false },
 	"credential.update": { op: "credentialUpdate", path: ["credentialID"], query: [], body: true },
-	"debug.heapDump": { op: "debugHeapDump", path: [], query: ["directory"], body: false },
+	"debug.heap.dump": { op: "debugHeapDump", path: [], query: ["directory"], body: false },
 	"event.subscribe": { op: "eventSubscribe", path: [], query: ["types"], body: false },
 	"experimental.config.update": { op: "experimentalConfigUpdate", path: [], query: [], body: true },
-	"experimental.file.unwatch": { op: "experimentalFsUnwatch", path: [], query: ["location[directory]"], body: true },
-	"experimental.file.watch": { op: "experimentalFsWatch", path: [], query: ["location[directory]"], body: true },
-	"experimental.file.write": { op: "experimentalFsWrite", path: [], query: ["location[directory]", "path"], body: false },
 	"experimental.flag.get": { op: "experimentalFlagGet", path: [], query: ["location[directory]"], body: false },
+	"experimental.fs.unwatch": { op: "experimentalFsUnwatch", path: [], query: ["location[directory]"], body: true },
+	"experimental.fs.watch": { op: "experimentalFsWatch", path: [], query: ["location[directory]"], body: true },
+	"experimental.fs.write": { op: "experimentalFsWrite", path: [], query: ["location[directory]", "path"], body: false },
 	"experimental.job.cancel": { op: "experimentalJobCancel", path: ["id"], query: [], body: false },
 	"experimental.job.list": { op: "experimentalJobList", path: [], query: ["descendants", "kind", "sessionID", "status"], body: false },
 	"experimental.mcp.connect": { op: "experimentalMcpConnect", path: ["server"], query: ["location[directory]"], body: false },
 	"experimental.mcp.disconnect": { op: "experimentalMcpDisconnect", path: ["server"], query: ["location[directory]"], body: false },
 	"experimental.media.get": { op: "experimentalMediaGet", path: ["hash"], query: [], body: false },
-	"experimental.persistentPty.connectToken": { op: "experimentalPersistentPtyConnectToken", path: ["ptyID"], query: [], body: false },
-	"experimental.persistentPty.create": { op: "experimentalPersistentPtyCreate", path: ["sessionID"], query: [], body: true },
-	"experimental.persistentPty.handoff": { op: "experimentalPersistentPtyHandoff", path: [], query: [], body: false },
-	"experimental.persistentPty.list": { op: "experimentalPersistentPtyList", path: ["sessionID"], query: [], body: false },
-	"experimental.persistentPty.remove": { op: "experimentalPersistentPtyRemove", path: ["ptyID"], query: [], body: false },
-	"experimental.persistentPty.shutdown": { op: "experimentalPersistentPtyShutdown", path: [], query: [], body: false },
-	"experimental.persistentPty.snapshot": { op: "experimentalPersistentPtySnapshot", path: ["ptyID"], query: [], body: false },
-	"experimental.persistentPty.update": { op: "experimentalPersistentPtyUpdate", path: ["ptyID"], query: [], body: true },
+	"experimental.persistent.pty.connect.token": { op: "experimentalPersistentPtyConnectToken", path: ["ptyID"], query: [], body: false },
+	"experimental.persistent.pty.create": { op: "experimentalPersistentPtyCreate", path: ["sessionID"], query: [], body: true },
+	"experimental.persistent.pty.handoff": { op: "experimentalPersistentPtyHandoff", path: [], query: [], body: false },
+	"experimental.persistent.pty.list": { op: "experimentalPersistentPtyList", path: ["sessionID"], query: [], body: false },
+	"experimental.persistent.pty.remove": { op: "experimentalPersistentPtyRemove", path: ["ptyID"], query: [], body: false },
+	"experimental.persistent.pty.shutdown": { op: "experimentalPersistentPtyShutdown", path: [], query: [], body: false },
+	"experimental.persistent.pty.snapshot": { op: "experimentalPersistentPtySnapshot", path: ["ptyID"], query: [], body: false },
+	"experimental.persistent.pty.update": { op: "experimentalPersistentPtyUpdate", path: ["ptyID"], query: [], body: true },
 	"experimental.session.wait": { op: "experimentalSessionWait", path: ["sessionID"], query: [], body: false },
 	"experimental.skill.file": { op: "experimentalSkillFile", path: ["skillID"], query: ["location[directory]"], body: false },
 	"experimental.usage.limits": { op: "experimentalUsageLimits", path: [], query: ["location[directory]"], body: false },
-	"file.find": { op: "fsFind", path: [], query: ["limit", "location[directory]", "query", "type"], body: false },
-	"file.list": { op: "fsList", path: [], query: ["location[directory]", "path"], body: false },
 	"form.list": { op: "formList", path: [], query: ["location[directory]"], body: false },
+	"fs.find": { op: "fsFind", path: [], query: ["limit", "location[directory]", "query", "type"], body: false },
+	"fs.list": { op: "fsList", path: [], query: ["location[directory]", "path"], body: false },
 	"fs.read": { op: "fsRead", path: [], query: ["location[directory]"], body: false },
 	"integration.command.cancel": { op: "integrationCommandCancel", path: ["attemptID", "integrationID"], query: ["location[directory]"], body: false },
 	"integration.command.connect": { op: "integrationCommandConnect", path: ["integrationID"], query: ["location[directory]"], body: true },
@@ -195,10 +182,7 @@ export const routes: Record<RouteKey, Route> = {
 	"location.reload": { op: "locationReload", path: [], query: [], body: false },
 	"mcp.list": { op: "mcpList", path: [], query: ["location[directory]"], body: false },
 	"mcp.resource.catalog": { op: "mcpResourceCatalog", path: [], query: ["location[directory]"], body: false },
-	"message.list": { op: "sessionMessageList", path: ["sessionID"], query: ["cursor", "limit", "order", "type"], body: false },
 	"model.list": { op: "modelList", path: [], query: ["location[directory]", "types"], body: false },
-	"permission.list": { op: "sessionPermissionList", path: ["sessionID"], query: [], body: false },
-	"permission.reply": { op: "sessionPermissionReply", path: ["requestID", "sessionID"], query: [], body: true },
 	"permission.request.list": { op: "permissionRequestList", path: [], query: ["location[directory]"], body: false },
 	"permission.saved.list": { op: "permissionSavedList", path: [], query: ["projectID"], body: false },
 	"plugin.check": { op: "pluginCheck", path: [], query: ["location[directory]"], body: true },
@@ -234,15 +218,18 @@ export const routes: Record<RouteKey, Route> = {
 	"session.interrupt": { op: "sessionInterrupt", path: ["sessionID"], query: ["resume"], body: false },
 	"session.list": { op: "sessionList", path: [], query: ["archived", "cursor", "directory", "limit", "order", "parentID", "project", "search", "subpath"], body: false },
 	"session.message.get": { op: "sessionMessageGet", path: ["messageID", "sessionID"], query: [], body: false },
+	"session.message.list": { op: "sessionMessageList", path: ["sessionID"], query: ["cursor", "limit", "order", "type"], body: false },
 	"session.move": { op: "sessionMove", path: ["sessionID"], query: [], body: true },
+	"session.permission.list": { op: "sessionPermissionList", path: ["sessionID"], query: [], body: false },
+	"session.permission.reply": { op: "sessionPermissionReply", path: ["requestID", "sessionID"], query: [], body: true },
 	"session.prompt": { op: "sessionPrompt", path: ["sessionID"], query: [], body: true },
 	"session.remove": { op: "sessionRemove", path: ["sessionID"], query: [], body: false },
 	"session.revert.clear": { op: "sessionRevertClear", path: ["sessionID"], query: [], body: false },
 	"session.revert.commit": { op: "sessionRevertCommit", path: ["sessionID"], query: [], body: false },
 	"session.revert.stage": { op: "sessionRevertStage", path: ["sessionID"], query: [], body: true },
 	"session.shell": { op: "sessionShell", path: ["sessionID"], query: [], body: true },
-	"session.switchAgent": { op: "sessionSwitchAgent", path: ["sessionID"], query: [], body: true },
-	"session.switchModel": { op: "sessionSwitchModel", path: ["sessionID"], query: [], body: true },
+	"session.switch.agent": { op: "sessionSwitchAgent", path: ["sessionID"], query: [], body: true },
+	"session.switch.model": { op: "sessionSwitchModel", path: ["sessionID"], query: [], body: true },
 	"session.update": { op: "sessionUpdate", path: ["sessionID"], query: [], body: true },
 	"session.view": { op: "sessionView", path: ["sessionID"], query: [], body: true },
 	"shell.get": { op: "shellGet", path: ["id"], query: ["location[directory]"], body: false },
@@ -265,215 +252,221 @@ export const routes: Record<RouteKey, Route> = {
 // ContractApi is the nested API the UI calls, mirroring its own client.
 export type ContractApi = {
 	agent: {
-		list: (input?: unknown) => Promise<Payload<Contract.AgentListResponse>>;
+		list: (input?: unknown) => Promise<HeyApi.AgentListResponse>;
 	};
 	command: {
-		list: (input?: unknown) => Promise<Payload<Contract.CommandListResponse>>;
+		list: (input?: unknown) => Promise<HeyApi.CommandListResponse>;
 	};
 	config: {
-		get: (input?: unknown) => Promise<Payload<Contract.ConfigGetResponse>>;
-		shells: (input?: unknown) => Promise<Payload<Contract.ConfigShellsResponse>>;
+		get: (input?: unknown) => Promise<HeyApi.ConfigGetResponse>;
+		shells: (input?: unknown) => Promise<HeyApi.ConfigShellsResponse>;
 	};
 	credential: {
-		activate: (input?: unknown) => Promise<Payload<Contract.CredentialActivateResponse>>;
-		remove: (input?: unknown) => Promise<Payload<Contract.CredentialRemoveResponse>>;
-		update: (input?: unknown) => Promise<Payload<Contract.CredentialUpdateResponse>>;
+		activate: (input?: unknown) => Promise<HeyApi.CredentialActivateResponse>;
+		remove: (input?: unknown) => Promise<HeyApi.CredentialRemoveResponse>;
+		update: (input?: unknown) => Promise<HeyApi.CredentialUpdateResponse>;
 	};
 	debug: {
-		heapDump: (input?: unknown) => Promise<Payload<Contract.DebugHeapDumpResponse>>;
+		heap: {
+			dump: (input?: unknown) => Promise<HeyApi.DebugHeapDumpResponse>;
+		};
 	};
 	event: {
-		subscribe: (input?: unknown) => Promise<Payload<Contract.EventSubscribeResponse>>;
+		subscribe: (input?: unknown) => Promise<HeyApi.EventSubscribeResponse>;
 	};
 	experimental: {
 		config: {
-			update: (input?: unknown) => Promise<Payload<Contract.ExperimentalConfigUpdateResponse>>;
-		};
-		file: {
-			unwatch: (input?: unknown) => Promise<Payload<Contract.ExperimentalFsUnwatchResponse>>;
-			watch: (input?: unknown) => Promise<Payload<Contract.ExperimentalFsWatchResponse>>;
-			write: (input?: unknown) => Promise<Payload<Contract.ExperimentalFsWriteResponse>>;
+			update: (input?: unknown) => Promise<HeyApi.ExperimentalConfigUpdateResponse>;
 		};
 		flag: {
-			get: (input?: unknown) => Promise<Payload<Contract.ExperimentalFlagGetResponse>>;
+			get: (input?: unknown) => Promise<HeyApi.ExperimentalFlagGetResponse>;
+		};
+		fs: {
+			unwatch: (input?: unknown) => Promise<HeyApi.ExperimentalFsUnwatchResponse>;
+			watch: (input?: unknown) => Promise<HeyApi.ExperimentalFsWatchResponse>;
+			write: (input?: unknown) => Promise<HeyApi.ExperimentalFsWriteResponse>;
 		};
 		job: {
-			cancel: (input?: unknown) => Promise<Payload<Contract.ExperimentalJobCancelResponse>>;
-			list: (input?: unknown) => Promise<Payload<Contract.ExperimentalJobListResponse>>;
+			cancel: (input?: unknown) => Promise<HeyApi.ExperimentalJobCancelResponse>;
+			list: (input?: unknown) => Promise<HeyApi.ExperimentalJobListResponse>;
 		};
 		mcp: {
-			connect: (input?: unknown) => Promise<Payload<Contract.ExperimentalMcpConnectResponse>>;
-			disconnect: (input?: unknown) => Promise<Payload<Contract.ExperimentalMcpDisconnectResponse>>;
+			connect: (input?: unknown) => Promise<HeyApi.ExperimentalMcpConnectResponse>;
+			disconnect: (input?: unknown) => Promise<HeyApi.ExperimentalMcpDisconnectResponse>;
 		};
 		media: {
-			get: (input?: unknown) => Promise<Payload<Contract.ExperimentalMediaGetResponse>>;
+			get: (input?: unknown) => Promise<HeyApi.ExperimentalMediaGetResponses[200]>;
 		};
-		persistentPty: {
-			connectToken: (input?: unknown) => Promise<Payload<Contract.ExperimentalPersistentPtyConnectTokenResponse>>;
-			create: (input?: unknown) => Promise<Payload<Contract.ExperimentalPersistentPtyCreateResponse>>;
-			handoff: (input?: unknown) => Promise<Payload<Contract.ExperimentalPersistentPtyHandoffResponse>>;
-			list: (input?: unknown) => Promise<Payload<Contract.ExperimentalPersistentPtyListResponse>>;
-			remove: (input?: unknown) => Promise<Payload<Contract.ExperimentalPersistentPtyRemoveResponse>>;
-			shutdown: (input?: unknown) => Promise<Payload<Contract.ExperimentalPersistentPtyShutdownResponse>>;
-			snapshot: (input?: unknown) => Promise<Payload<Contract.ExperimentalPersistentPtySnapshotResponse>>;
-			update: (input?: unknown) => Promise<Payload<Contract.ExperimentalPersistentPtyUpdateResponse>>;
+		persistent: {
+			pty: {
+				connect: {
+					token: (input?: unknown) => Promise<HeyApi.ExperimentalPersistentPtyConnectTokenResponse>;
+				};
+				create: (input?: unknown) => Promise<HeyApi.ExperimentalPersistentPtyCreateResponse>;
+				handoff: (input?: unknown) => Promise<HeyApi.ExperimentalPersistentPtyHandoffResponse>;
+				list: (input?: unknown) => Promise<HeyApi.ExperimentalPersistentPtyListResponse>;
+				remove: (input?: unknown) => Promise<HeyApi.ExperimentalPersistentPtyRemoveResponse>;
+				shutdown: (input?: unknown) => Promise<HeyApi.ExperimentalPersistentPtyShutdownResponse>;
+				snapshot: (input?: unknown) => Promise<HeyApi.ExperimentalPersistentPtySnapshotResponse>;
+				update: (input?: unknown) => Promise<HeyApi.ExperimentalPersistentPtyUpdateResponse>;
+			};
 		};
 		session: {
-			wait: (input?: unknown) => Promise<Payload<Contract.ExperimentalSessionWaitResponse>>;
+			wait: (input?: unknown) => Promise<HeyApi.ExperimentalSessionWaitResponse>;
 		};
 		skill: {
-			file: (input?: unknown) => Promise<Payload<Contract.ExperimentalSkillFileResponse>>;
+			file: (input?: unknown) => Promise<HeyApi.ExperimentalSkillFileResponses[200]>;
 		};
 		usage: {
-			limits: (input?: unknown) => Promise<Payload<Contract.ExperimentalUsageLimitsResponse>>;
+			limits: (input?: unknown) => Promise<HeyApi.ExperimentalUsageLimitsResponse>;
 		};
 	};
-	file: {
-		find: (input?: unknown) => Promise<Payload<Contract.FsFindResponse>>;
-		list: (input?: unknown) => Promise<Payload<Contract.FsListResponse>>;
-	};
 	form: {
-		list: (input?: unknown) => Promise<Payload<Contract.FormListResponse>>;
+		list: (input?: unknown) => Promise<HeyApi.FormListResponse>;
 	};
 	fs: {
-		read: (input?: unknown) => Promise<Payload<Contract.FsReadResponse>>;
+		find: (input?: unknown) => Promise<HeyApi.FsFindResponse>;
+		list: (input?: unknown) => Promise<HeyApi.FsListResponse>;
+		read: (input?: unknown) => Promise<HeyApi.FsReadResponses[200]>;
 	};
 	integration: {
 		command: {
-			cancel: (input?: unknown) => Promise<Payload<Contract.IntegrationCommandCancelResponse>>;
-			connect: (input?: unknown) => Promise<Payload<Contract.IntegrationCommandConnectResponse>>;
-			status: (input?: unknown) => Promise<Payload<Contract.IntegrationCommandStatusResponse>>;
+			cancel: (input?: unknown) => Promise<HeyApi.IntegrationCommandCancelResponse>;
+			connect: (input?: unknown) => Promise<HeyApi.IntegrationCommandConnectResponse>;
+			status: (input?: unknown) => Promise<HeyApi.IntegrationCommandStatusResponse>;
 		};
 		connect: {
-			external: (input?: unknown) => Promise<Payload<Contract.IntegrationConnectExternalResponse>>;
-			key: (input?: unknown) => Promise<Payload<Contract.IntegrationConnectKeyResponse>>;
+			external: (input?: unknown) => Promise<HeyApi.IntegrationConnectExternalResponse>;
+			key: (input?: unknown) => Promise<HeyApi.IntegrationConnectKeyResponse>;
 		};
-		get: (input?: unknown) => Promise<Payload<Contract.IntegrationGetResponse>>;
-		list: (input?: unknown) => Promise<Payload<Contract.IntegrationListResponse>>;
+		get: (input?: unknown) => Promise<HeyApi.IntegrationGetResponse>;
+		list: (input?: unknown) => Promise<HeyApi.IntegrationListResponse>;
 		oauth: {
-			cancel: (input?: unknown) => Promise<Payload<Contract.IntegrationOauthCancelResponse>>;
-			complete: (input?: unknown) => Promise<Payload<Contract.IntegrationOauthCompleteResponse>>;
-			connect: (input?: unknown) => Promise<Payload<Contract.IntegrationOauthConnectResponse>>;
-			status: (input?: unknown) => Promise<Payload<Contract.IntegrationOauthStatusResponse>>;
+			cancel: (input?: unknown) => Promise<HeyApi.IntegrationOauthCancelResponse>;
+			complete: (input?: unknown) => Promise<HeyApi.IntegrationOauthCompleteResponse>;
+			connect: (input?: unknown) => Promise<HeyApi.IntegrationOauthConnectResponse>;
+			status: (input?: unknown) => Promise<HeyApi.IntegrationOauthStatusResponse>;
 		};
 	};
 	location: {
-		get: (input?: unknown) => Promise<Payload<Contract.LocationGetResponse>>;
-		reload: (input?: unknown) => Promise<Payload<Contract.LocationReloadResponse>>;
+		get: (input?: unknown) => Promise<HeyApi.LocationGetResponse>;
+		reload: (input?: unknown) => Promise<HeyApi.LocationReloadResponse>;
 	};
 	mcp: {
-		list: (input?: unknown) => Promise<Payload<Contract.McpListResponse>>;
+		list: (input?: unknown) => Promise<HeyApi.McpListResponse>;
 		resource: {
-			catalog: (input?: unknown) => Promise<Payload<Contract.McpResourceCatalogResponse>>;
+			catalog: (input?: unknown) => Promise<HeyApi.McpResourceCatalogResponse>;
 		};
-	};
-	message: {
-		list: (input?: unknown) => Promise<Payload<Contract.SessionMessageListResponse>>;
 	};
 	model: {
-		list: (input?: unknown) => Promise<Payload<Contract.ModelListResponse>>;
+		list: (input?: unknown) => Promise<HeyApi.ModelListResponse>;
 	};
 	permission: {
-		list: (input?: unknown) => Promise<Payload<Contract.SessionPermissionListResponse>>;
-		reply: (input?: unknown) => Promise<Payload<Contract.SessionPermissionReplyResponse>>;
 		request: {
-			list: (input?: unknown) => Promise<Payload<Contract.PermissionRequestListResponse>>;
+			list: (input?: unknown) => Promise<HeyApi.PermissionRequestListResponse>;
 		};
 		saved: {
-			list: (input?: unknown) => Promise<Payload<Contract.PermissionSavedListResponse>>;
+			list: (input?: unknown) => Promise<HeyApi.PermissionSavedListResponse>;
 		};
 	};
 	plugin: {
-		check: (input?: unknown) => Promise<Payload<Contract.PluginCheckResponse>>;
-		list: (input?: unknown) => Promise<Payload<Contract.PluginListResponse>>;
-		update: (input?: unknown) => Promise<Payload<Contract.PluginUpdateResponse>>;
+		check: (input?: unknown) => Promise<HeyApi.PluginCheckResponse>;
+		list: (input?: unknown) => Promise<HeyApi.PluginListResponse>;
+		update: (input?: unknown) => Promise<HeyApi.PluginUpdateResponse>;
 	};
 	project: {
-		list: (input?: unknown) => Promise<Payload<Contract.ProjectListResponse>>;
-		update: (input?: unknown) => Promise<Payload<Contract.ProjectUpdateResponse>>;
+		list: (input?: unknown) => Promise<HeyApi.ProjectListResponse>;
+		update: (input?: unknown) => Promise<HeyApi.ProjectUpdateResponse>;
 	};
 	provider: {
-		create: (input?: unknown) => Promise<Payload<Contract.ProviderCreateResponse>>;
-		list: (input?: unknown) => Promise<Payload<Contract.ProviderListResponse>>;
-		models: (input?: unknown) => Promise<Payload<Contract.ProviderModelsResponse>>;
-		remove: (input?: unknown) => Promise<Payload<Contract.ProviderRemoveResponse>>;
-		update: (input?: unknown) => Promise<Payload<Contract.ProviderUpdateResponse>>;
+		create: (input?: unknown) => Promise<HeyApi.ProviderCreateResponse>;
+		list: (input?: unknown) => Promise<HeyApi.ProviderListResponse>;
+		models: (input?: unknown) => Promise<HeyApi.ProviderModelsResponse>;
+		remove: (input?: unknown) => Promise<HeyApi.ProviderRemoveResponse>;
+		update: (input?: unknown) => Promise<HeyApi.ProviderUpdateResponse>;
 	};
 	reference: {
-		list: (input?: unknown) => Promise<Payload<Contract.ReferenceListResponse>>;
+		list: (input?: unknown) => Promise<HeyApi.ReferenceListResponse>;
 	};
 	rpc: {
-		call: (input?: unknown) => Promise<Payload<Contract.RpcCallResponse>>;
+		call: (input?: unknown) => Promise<HeyApi.RpcCallResponse>;
 	};
 	server: {
-		connect: (input?: unknown) => Promise<Payload<Contract.ServerConnectResponse>>;
-		info: (input?: unknown) => Promise<Payload<Contract.ServerInfoResponse>>;
-		pair: (input?: unknown) => Promise<Payload<Contract.ServerPairResponse>>;
+		connect: (input?: unknown) => Promise<HeyApi.ServerConnectResponse>;
+		info: (input?: unknown) => Promise<HeyApi.ServerInfoResponse>;
+		pair: (input?: unknown) => Promise<HeyApi.ServerPairResponse>;
 	};
 	session: {
-		active: (input?: unknown) => Promise<Payload<Contract.SessionActiveResponse>>;
-		background: (input?: unknown) => Promise<Payload<Contract.SessionBackgroundResponse>>;
-		command: (input?: unknown) => Promise<Payload<Contract.SessionCommandResponse>>;
-		compact: (input?: unknown) => Promise<Payload<Contract.SessionCompactResponse>>;
-		create: (input?: unknown) => Promise<Payload<Contract.SessionCreateResponse>>;
-		diff: (input?: unknown) => Promise<Payload<Contract.SessionDiffResponse>>;
-		fork: (input?: unknown) => Promise<Payload<Contract.SessionForkResponse>>;
+		active: (input?: unknown) => Promise<HeyApi.SessionActiveResponse>;
+		background: (input?: unknown) => Promise<HeyApi.SessionBackgroundResponse>;
+		command: (input?: unknown) => Promise<HeyApi.SessionCommandResponse>;
+		compact: (input?: unknown) => Promise<HeyApi.SessionCompactResponse>;
+		create: (input?: unknown) => Promise<HeyApi.SessionCreateResponse>;
+		diff: (input?: unknown) => Promise<HeyApi.SessionDiffResponse>;
+		fork: (input?: unknown) => Promise<HeyApi.SessionForkResponse>;
 		form: {
-			cancel: (input?: unknown) => Promise<Payload<Contract.SessionFormCancelResponse>>;
-			list: (input?: unknown) => Promise<Payload<Contract.SessionFormListResponse>>;
-			reply: (input?: unknown) => Promise<Payload<Contract.SessionFormReplyResponse>>;
+			cancel: (input?: unknown) => Promise<HeyApi.SessionFormCancelResponse>;
+			list: (input?: unknown) => Promise<HeyApi.SessionFormListResponse>;
+			reply: (input?: unknown) => Promise<HeyApi.SessionFormReplyResponse>;
 		};
-		generate: (input?: unknown) => Promise<Payload<Contract.SessionGenerateResponse>>;
-		get: (input?: unknown) => Promise<Payload<Contract.SessionGetResponse>>;
+		generate: (input?: unknown) => Promise<HeyApi.SessionGenerateResponse>;
+		get: (input?: unknown) => Promise<HeyApi.SessionGetResponse>;
 		inbox: {
-			cancel: (input?: unknown) => Promise<Payload<Contract.SessionInboxCancelResponse>>;
-			list: (input?: unknown) => Promise<Payload<Contract.SessionInboxListResponse>>;
-			update: (input?: unknown) => Promise<Payload<Contract.SessionInboxUpdateResponse>>;
+			cancel: (input?: unknown) => Promise<HeyApi.SessionInboxCancelResponse>;
+			list: (input?: unknown) => Promise<HeyApi.SessionInboxListResponse>;
+			update: (input?: unknown) => Promise<HeyApi.SessionInboxUpdateResponse>;
 		};
-		interrupt: (input?: unknown) => Promise<Payload<Contract.SessionInterruptResponse>>;
-		list: (input?: unknown) => Promise<Payload<Contract.SessionListResponse>>;
+		interrupt: (input?: unknown) => Promise<HeyApi.SessionInterruptResponse>;
+		list: (input?: unknown) => Promise<HeyApi.SessionListResponse>;
 		message: {
-			get: (input?: unknown) => Promise<Payload<Contract.SessionMessageGetResponse>>;
+			get: (input?: unknown) => Promise<HeyApi.SessionMessageGetResponse>;
+			list: (input?: unknown) => Promise<HeyApi.SessionMessageListResponse>;
 		};
-		move: (input?: unknown) => Promise<Payload<Contract.SessionMoveResponse>>;
-		prompt: (input?: unknown) => Promise<Payload<Contract.SessionPromptResponse>>;
-		remove: (input?: unknown) => Promise<Payload<Contract.SessionRemoveResponse>>;
+		move: (input?: unknown) => Promise<HeyApi.SessionMoveResponse>;
+		permission: {
+			list: (input?: unknown) => Promise<HeyApi.SessionPermissionListResponse>;
+			reply: (input?: unknown) => Promise<HeyApi.SessionPermissionReplyResponse>;
+		};
+		prompt: (input?: unknown) => Promise<HeyApi.SessionPromptResponse>;
+		remove: (input?: unknown) => Promise<HeyApi.SessionRemoveResponse>;
 		revert: {
-			clear: (input?: unknown) => Promise<Payload<Contract.SessionRevertClearResponse>>;
-			commit: (input?: unknown) => Promise<Payload<Contract.SessionRevertCommitResponse>>;
-			stage: (input?: unknown) => Promise<Payload<Contract.SessionRevertStageResponse>>;
+			clear: (input?: unknown) => Promise<HeyApi.SessionRevertClearResponse>;
+			commit: (input?: unknown) => Promise<HeyApi.SessionRevertCommitResponse>;
+			stage: (input?: unknown) => Promise<HeyApi.SessionRevertStageResponse>;
 		};
-		shell: (input?: unknown) => Promise<Payload<Contract.SessionShellResponse>>;
-		switchAgent: (input?: unknown) => Promise<Payload<Contract.SessionSwitchAgentResponse>>;
-		switchModel: (input?: unknown) => Promise<Payload<Contract.SessionSwitchModelResponse>>;
-		update: (input?: unknown) => Promise<Payload<Contract.SessionUpdateResponse>>;
-		view: (input?: unknown) => Promise<Payload<Contract.SessionViewResponse>>;
+		shell: (input?: unknown) => Promise<HeyApi.SessionShellResponse>;
+		switch: {
+			agent: (input?: unknown) => Promise<HeyApi.SessionSwitchAgentResponse>;
+			model: (input?: unknown) => Promise<HeyApi.SessionSwitchModelResponse>;
+		};
+		update: (input?: unknown) => Promise<HeyApi.SessionUpdateResponse>;
+		view: (input?: unknown) => Promise<HeyApi.SessionViewResponse>;
 	};
 	shell: {
-		get: (input?: unknown) => Promise<Payload<Contract.ShellGetResponse>>;
-		list: (input?: unknown) => Promise<Payload<Contract.ShellListResponse>>;
-		output: (input?: unknown) => Promise<Payload<Contract.ShellOutputResponse>>;
-		remove: (input?: unknown) => Promise<Payload<Contract.ShellRemoveResponse>>;
+		get: (input?: unknown) => Promise<HeyApi.ShellGetResponse>;
+		list: (input?: unknown) => Promise<HeyApi.ShellListResponse>;
+		output: (input?: unknown) => Promise<HeyApi.ShellOutputResponse>;
+		remove: (input?: unknown) => Promise<HeyApi.ShellRemoveResponse>;
 	};
 	skill: {
-		list: (input?: unknown) => Promise<Payload<Contract.SkillListResponse>>;
+		list: (input?: unknown) => Promise<HeyApi.SkillListResponse>;
 	};
 	vcs: {
 		branch: {
-			list: (input?: unknown) => Promise<Payload<Contract.VcsBranchListResponse>>;
+			list: (input?: unknown) => Promise<HeyApi.VcsBranchListResponse>;
 		};
-		diff: (input?: unknown) => Promise<Payload<Contract.VcsDiffResponse>>;
-		get: (input?: unknown) => Promise<Payload<Contract.VcsGetResponse>>;
-		init: (input?: unknown) => Promise<Payload<Contract.VcsInitResponse>>;
-		status: (input?: unknown) => Promise<Payload<Contract.VcsStatusResponse>>;
+		diff: (input?: unknown) => Promise<HeyApi.VcsDiffResponse>;
+		get: (input?: unknown) => Promise<HeyApi.VcsGetResponse>;
+		init: (input?: unknown) => Promise<HeyApi.VcsInitResponse>;
+		status: (input?: unknown) => Promise<HeyApi.VcsStatusResponse>;
 	};
 	websearch: {
-		providers: (input?: unknown) => Promise<Payload<Contract.WebsearchProvidersResponse>>;
+		providers: (input?: unknown) => Promise<HeyApi.WebsearchProvidersResponse>;
 	};
 	worktree: {
-		create: (input?: unknown) => Promise<Payload<Contract.WorktreeCreateResponse>>;
-		list: (input?: unknown) => Promise<Payload<Contract.WorktreeListResponse>>;
-		refresh: (input?: unknown) => Promise<Payload<Contract.WorktreeRefreshResponse>>;
-		remove: (input?: unknown) => Promise<Payload<Contract.WorktreeRemoveResponse>>;
+		create: (input?: unknown) => Promise<HeyApi.WorktreeCreateResponse>;
+		list: (input?: unknown) => Promise<HeyApi.WorktreeListResponse>;
+		refresh: (input?: unknown) => Promise<HeyApi.WorktreeRefreshResponse>;
+		remove: (input?: unknown) => Promise<HeyApi.WorktreeRemoveResponse>;
 	};
 };

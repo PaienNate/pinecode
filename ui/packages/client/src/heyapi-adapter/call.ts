@@ -93,19 +93,5 @@ export async function call<T>(
 	if (result.error !== undefined) {
 		throw new ContractError(route.op, result.error, result.response?.status)
 	}
-	return unwrap<T>(result.data)
-}
-
-/**
- * unwrap returns the payload a caller asked for.
- *
- * Every answer carries its payload under `data`. An answer that also carries
- * `location` describes where it happened, so the caller is given both; any other
- * answer is handed over as the payload alone, which is what the screens read.
- */
-function unwrap<T>(body: unknown): T {
-	if (body === null || typeof body !== "object") return body as T
-	if ("location" in body) return body as T
-	if (!("data" in body)) return body as T
-	return (body as { data: T }).data
+	return result.data as T
 }

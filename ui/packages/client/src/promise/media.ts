@@ -1,4 +1,4 @@
-import type { OpenCodeClient } from "../contract/support.js"
+import type { ContractApi } from "../heyapi-adapter/index.js"
 
 const MEDIA_REF = /^media:([0-9a-f]{64})$/
 
@@ -15,10 +15,10 @@ export function mediaHashFromUri(uri: string | undefined): string | undefined {
 /**
  * withMediaRefs returns the client unchanged.
  *
- * Stored media comes back as `media:<hash>` refs only while the server advertises
- * the experimental-media-uri capability, and this server does not: it sends inline
- * bytes. The hook stays so call sites keep their shape when it does.
+ * Stored media comes back as `media:<hash>` refs only while the server serves
+ * that form, and this one sends inline bytes. The hook stays so call sites keep
+ * their shape when it changes.
  */
-export function withMediaRefs(api: OpenCodeClient): OpenCodeClient {
+export function withMediaRefs(api: ContractApi): ContractApi {
   return api
 }
