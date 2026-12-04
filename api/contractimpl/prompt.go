@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"auth/internal/piagent"
 	"auth/internal/piagentcoddy"
 	"auth/internal/permission"
+	"auth/internal/skills"
 	"auth/internal/tooling"
 	"auth/internal/tools"
 	"auth/model"
@@ -36,30 +38,53 @@ const defaultSystemPrompt = "You are a coding agent working in the user's projec
 // replayLimit bounds how much history a prompt replays into the agent.
 const replayLimit = 2000
 
-// systemPromptFor appends this turn's tool catalog to the base prompt.
+// systemPromptFor appends this turn's tool and skill catalogs to the base prompt.
 //
 // The provider receives every schema on the request either way; the catalog is
 // what lets the model see, in prose, which capabilities exist before it decides
 // to call one.
-func systemPromptFor(loadout []piagent.AgentTool) string {
-	if len(loadout) == 0 {
+func systemPromptFor(loadout []piagent.AgentTool, skillCatalog string) string {
+	if len(loadout) == 0 && skillCatalog == "" {
 		return defaultSystemPrompt
 	}
 
 	var prompt strings.Builder
 	prompt.WriteString(defaultSystemPrompt)
-	prompt.WriteString("\n\nThe tools available in this session:\n")
-	for _, tool := range loadout {
-		prompt.WriteString("- `")
-		prompt.WriteString(tool.Name())
-		prompt.WriteString("`: ")
-		prompt.WriteString(tool.Description())
+	if len(loadout) > 0 {
+		prompt.WriteString("\n\nThe tools available in this session:\n")
+		for _, tool := range loadout {
+			prompt.WriteString("- `")
+			prompt.WriteString(tool.Name())
+			prompt.WriteString("`: ")
+			prompt.WriteString(tool.Description())
+			prompt.WriteByte('\n')
+		}
+	}
+	if skillCatalog != "" {
+		prompt.WriteString("\n\nSkills you can pull in with the `load_skill` tool:\n")
+		prompt.WriteString(skillCatalog)
 		prompt.WriteByte('\n')
 	}
 
 	return strings.TrimRight(prompt.String(), "\n")
 }
 
+// skillRoots names where a session looks for skills.
+//
+// The bundled set ships with the server; a user root and a project root let a
+// reader add their own, and a later root replaces an earlier skill of the same
+// name.
+func skillRoots(cwd string) []string {
+	roots := make([]string, 0, 2)
+	if home := strings.TrimSpace(os.Getenv("CODDY_HOME")); home != "" {
+		roots = append(roots, filepath.Join(home, "skills"))
+	}
+	if strings.TrimSpace(cwd) != "" {
+		roots = append(roots, filepath.Join(cwd, ".coddy", "skills"))
+	}
+
+	return roots
+}
 
 // sessionPrompt runs a turn: it replays the log, calls the model, and appends
 // what the agent produced.
@@ -169,6 +194,17 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 	// The loadout is per turn: the session's working directory decides where a
 	// relative path points, so the tools carry this session's environment.
 	toolEnv := &tooling.Env{CWD: row.Directory}
+	// The catalog is what the model sees of the skills; a body is only read when
+	// it asks for one.
+	skillList := skills.Merge(skills.Bundled(), skills.Load(skillRoots(row.Directory)))
+	skillCatalog := skills.Catalog(skillList)
+	toolEnv.LoadSkillBody = func(name string) (string, []string, bool) {
+		skill, ok := skills.Find(skillList, name)
+		if !ok {
+			return "", skills.Names(skillList), false
+		}
+		return skill.Content, skills.Names(skillList), true
+	}
 	loadout := tools.Loadout(toolEnv)
 
 	// The turn streams to the client as it is produced: one step per assistant
@@ -219,7 +255,7 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 			return streamProvider, nil
 		}),
 		InitialState: &piagent.AgentInitialState{
-			SystemPrompt: systemPromptFor(loadout),
+			SystemPrompt: systemPromptFor(loadout, skillCatalog),
 			Model: piagent.ModelRef{
 				ID:       modelID,
 				Provider: providerRow.ID,

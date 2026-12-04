@@ -1,0 +1,63 @@
+// Package skills exposes skill loading as a tool.
+package skills
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"auth/internal/tooling"
+)
+
+// LoadSkillTool pulls a catalogued skill's full instructions into the turn.
+//
+// The catalog in the system prompt carries names and one-line descriptions only.
+// This is how the model reads the steps of one skill without every turn paying
+// for all of them.
+func LoadSkillTool() *tooling.Tool {
+	return &tooling.Tool{
+		Definition: tooling.Definition{
+			Name: "load_skill",
+			Description: "Load the full instructions of a skill listed in this session's skill catalog. " +
+				"Call this when the request matches a catalogued skill and you need its detailed steps before acting. " +
+				"Returns the skill's markdown body.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"name": map[string]any{
+						"type":        "string",
+						"description": "Skill name from the catalog, with or without the leading slash.",
+					},
+				},
+				"required": []any{"name"},
+			},
+		},
+		Execute: execute,
+	}
+}
+
+func execute(_ context.Context, argsJSON string, env *tooling.Env) (string, error) {
+	var args struct {
+		Name string `json:"name"`
+	}
+	if err := json.Unmarshal([]byte(argsJSON), &args); err != nil {
+		return "", fmt.Errorf("parse args: %w", err)
+	}
+	if strings.TrimSpace(args.Name) == "" {
+		return "", fmt.Errorf("skill name is required")
+	}
+	if env == nil || env.LoadSkillBody == nil {
+		return "", fmt.Errorf("no skills are available in this session")
+	}
+
+	body, available, found := env.LoadSkillBody(args.Name)
+	if !found {
+		if len(available) == 0 {
+			return "", fmt.Errorf("unknown skill %q: this session has no skills", args.Name)
+		}
+		return "", fmt.Errorf("unknown skill %q; available: %s", args.Name, strings.Join(available, ", "))
+	}
+
+	return body, nil
+}

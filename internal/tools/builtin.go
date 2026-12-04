@@ -5,6 +5,7 @@ import (
 	"auth/internal/tooling"
 	"auth/internal/tools/fs"
 	"auth/internal/tools/shell"
+	loadskills "auth/internal/tools/skills"
 )
 
 // Loadout is every tool this server exposes, in a stable order.
@@ -32,6 +33,8 @@ func Loadout(env *tooling.Env) []piagent.AgentTool {
 		fs.TouchTool,
 		// Running.
 		shell.ShellTool,
+		// Pulling a catalogued skill into the turn.
+		loadskills.LoadSkillTool,
 	} {
 		registry.Register(build())
 	}
