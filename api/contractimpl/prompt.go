@@ -279,6 +279,23 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 		contract.PublishTypedEvent("session.execution.succeeded", map[string]any{"sessionID": sessionID})
 	}
 
+	// The turn closes with a stored idle marker. It is what tells a reader where
+	// one turn ends and the next begins, so a turn's duration and token rate are
+	// measured from its own prompt instead of drifting back to the first one in
+	// the conversation. Idle entries are not replayed into the agent.
+	idleOutcome := "succeeded"
+	if runErr != nil || agent.State().ErrorMessage != "" {
+		idleOutcome = "failed"
+	}
+	if err := session.Append(db, sessionID, session.Entry{
+		ID:      newMessageID(),
+		Type:    "idle",
+		Data:    map[string]any{"outcome": idleOutcome},
+		Created: time.Now().UnixMilli(),
+	}); err != nil {
+		appendErrors = append(appendErrors, fmt.Errorf("persist idle marker: %w", err))
+	}
+
 	out := &contract.SessionPromptResponse{}
 	out.Body.Data = contract.SessionInboxUser{
 		ID:        contract.SessionMessageID(userID),

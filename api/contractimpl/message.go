@@ -1,11 +1,11 @@
 package contractimpl
 
 import (
-	"strings"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"auth/api/contract"
 	"auth/model"
@@ -19,6 +19,19 @@ const defaultMessagePage = 200
 type toolRef struct {
 	message int
 	part    int
+}
+
+// info wraps a concrete message in the contract's message union.
+//
+// The union carries the payload untouched on the wire; constructing it here is
+// what keeps the projection free to build each message as its own struct.
+func info(v any) contract.SessionMessageInfo {
+	return contract.SessionMessageInfo{Value: v}
+}
+
+// contentOf wraps one assistant content part in the contract's content union.
+func contentOf(v any) contract.SessionMessageAssistantContent {
+	return contract.SessionMessageAssistantContent{Value: v}
 }
 
 // sessionMessageList projects a session's append-only log onto the contract's
@@ -69,6 +82,12 @@ func projectEntries(rows []model.SessionEntryModel) []contract.SessionMessageInf
 	out := make([]contract.SessionMessageInfo, 0, len(rows))
 	tools := map[string]toolRef{}
 
+	// A boundary is implied wherever a prompt follows an answer. Sessions written
+	// before idle markers were stored have no marker of their own, and a missing
+	// boundary makes a turn measure from the first prompt of the conversation
+	// instead of from its own.
+	lastWasAssistant := false
+
 	for _, row := range rows {
 		var payload map[string]any
 		if row.Data != "" {
@@ -77,7 +96,20 @@ func projectEntries(rows []model.SessionEntryModel) []contract.SessionMessageInf
 
 		switch row.Type {
 		case "message":
+			role := stringOf(payload["role"])
+			if role == "user" && lastWasAssistant {
+				out = append(out, info(contract.SessionMessageIdle{
+					ID:      contract.SessionMessageID("msg_" + strings.TrimPrefix(string(row.ID), "msg_") + "_idle"),
+					Type:    "idle",
+					Outcome: "succeeded",
+					Time:    contract.SessionMessageIdleTime{Created: float64(row.Created)},
+				}))
+			}
 			projectMessage(payload, row, &out, tools)
+			lastWasAssistant = role == "assistant"
+		case "idle":
+			projectIdle(payload, row, &out)
+			lastWasAssistant = false
 		case "bash_execution", "bashExecution":
 			projectBashExecution(payload, row, &out)
 		case "compaction", "compaction_summary":
@@ -87,6 +119,26 @@ func projectEntries(rows []model.SessionEntryModel) []contract.SessionMessageInf
 	return out
 }
 
+// projectIdle renders a stored turn boundary.
+//
+// The marker closes a turn: every step since the previous one belongs to it,
+// including prompts steered in while it ran. Readers measure a turn from its
+// prompt to the last step before the next marker, so without a stored marker
+// those measurements drift back to the first prompt of the conversation.
+func projectIdle(payload map[string]any, row model.SessionEntryModel, out *[]contract.SessionMessageInfo) {
+	outcome := stringOf(payload["outcome"])
+	if outcome == "" {
+		outcome = "succeeded"
+	}
+
+	*out = append(*out, info(contract.SessionMessageIdle{
+		ID:      messageID(row.ID),
+		Type:    "idle",
+		Outcome: outcome,
+		Time:    contract.SessionMessageIdleTime{Created: float64(row.Created)},
+	}))
+}
+
 // projectMessage handles the role-tagged entries: user, assistant and tool result.
 func projectMessage(payload map[string]any, row model.SessionEntryModel, out *[]contract.SessionMessageInfo, tools map[string]toolRef) {
 	role, _ := payload["role"].(string)
@@ -94,12 +146,12 @@ func projectMessage(payload map[string]any, row model.SessionEntryModel, out *[]
 
 	switch role {
 	case "user":
-		*out = append(*out, contract.SessionMessageUser{
+		*out = append(*out, info(contract.SessionMessageUser{
 			ID:   messageID(row.ID),
 			Type: "user",
 			Text: flattenText(payload["content"]),
 			Time: contract.SessionMessageUserTime{Created: created},
-		})
+		}))
 
 	case "assistant":
 		// Every turn runs on the one agent this server offers, so an entry that
@@ -109,16 +161,45 @@ func projectMessage(payload map[string]any, row model.SessionEntryModel, out *[]
 			agent = string(defaultAgent().ID)
 		}
 
+		// The entry is appended when the message finished, so its row time is
+		// the completion time. Without it the client cannot measure a turn: it
+		// falls back to the nearest input it can find, which after a reload is a
+		// message from an earlier turn.
+		completed := float64(row.Created)
+		// A stored turn records its dispatch time, which is where the turn and its
+		// first-token wait are measured from.
+		if stamp, ok := payload["started"].(float64); ok && stamp > 0 {
+			created = stamp
+		}
+		// The first token exists only when the turn streamed output at all, so it
+		// stays nil for an empty answer instead of claiming a zero wait.
+		var firstToken *float64
+		if stamp, ok := payload["firstToken"].(float64); ok && stamp > 0 {
+			firstToken = &stamp
+		}
+		streamed := completed
+		if stamp, ok := payload["streamed"].(float64); ok && stamp > 0 {
+			streamed = stamp
+		}
 		message := &contract.SessionMessageAssistant{
 			ID:      messageID(row.ID),
 			Type:    "assistant",
 			Model:   modelFromPayload(payload),
 			Agent:   contract.AgentID(agent),
-			Content: []any{},
-			Time:    contract.SessionMessageAssistantTime{Created: created},
+			Content: []contract.SessionMessageAssistantContent{},
+			Time: contract.SessionMessageAssistantTime{
+				Created:    created,
+				Completed:  &completed,
+				Streamed:   &streamed,
+				FirstToken: firstToken,
+			},
 		}
 		messageIndex := len(*out)
-		*out = append(*out, message)
+		*out = append(*out, info(message))
+		message.Tokens = tokensFromPayload(payload["usage"])
+		if finish := stringOf(payload["stopReason"]); finish != "" {
+			message.Finish = &finish
+		}
 		projectAssistantContent(message, payload["content"], row, messageIndex, tools)
 
 	case "toolResult", "tool_result":
@@ -143,7 +224,7 @@ func projectAssistantContent(message *contract.SessionMessageAssistant, content 
 	if !ok {
 		// A plain string is still a valid body: treat it as one text part.
 		if text, ok := content.(string); ok && text != "" {
-			message.Content = append(message.Content, contract.SessionMessageAssistantText{Type: "text", Text: text})
+			message.Content = append(message.Content, contentOf(contract.SessionMessageAssistantText{Type: "text", Text: text}))
 		}
 		return
 	}
@@ -155,19 +236,19 @@ func projectAssistantContent(message *contract.SessionMessageAssistant, content 
 		}
 		switch stringOf(part["type"]) {
 		case "text":
-			message.Content = append(message.Content, contract.SessionMessageAssistantText{
+			message.Content = append(message.Content, contentOf(contract.SessionMessageAssistantText{
 				Type: "text",
 				Text: stringOf(part["text"]),
-			})
+			}))
 		case "thinking", "reasoning":
 			text := stringOf(part["thinking"])
 			if text == "" {
 				text = stringOf(part["text"])
 			}
-			message.Content = append(message.Content, contract.SessionMessageAssistantReasoning{
+			message.Content = append(message.Content, contentOf(contract.SessionMessageAssistantReasoning{
 				Type: "reasoning",
 				Text: text,
-			})
+			}))
 		case "toolCall", "tool_call", "tool":
 			id := stringOf(part["id"])
 			if id == "" {
@@ -181,7 +262,7 @@ func projectAssistantContent(message *contract.SessionMessageAssistant, content 
 				State: map[string]any{"status": "running", "input": part["arguments"]},
 				Time:  contract.SessionMessageAssistantToolTime{Created: float64(row.Created)},
 			}
-			message.Content = append(message.Content, tool)
+			message.Content = append(message.Content, contentOf(tool))
 			tools[id] = toolRef{message: messageIndex, part: len(message.Content) - 1}
 		}
 	}
@@ -192,11 +273,11 @@ func applyToolResult(out []contract.SessionMessageInfo, ref toolRef, payload map
 	if ref.message >= len(out) {
 		return
 	}
-	message, ok := out[ref.message].(*contract.SessionMessageAssistant)
+	message, ok := out[ref.message].Value.(*contract.SessionMessageAssistant)
 	if !ok || ref.part >= len(message.Content) {
 		return
 	}
-	tool, ok := message.Content[ref.part].(contract.SessionMessageAssistantTool)
+	tool, ok := message.Content[ref.part].Value.(contract.SessionMessageAssistantTool)
 	if !ok {
 		return
 	}
@@ -211,7 +292,7 @@ func applyToolResult(out []contract.SessionMessageInfo, ref toolRef, payload map
 	}
 	tool.Executed = boolPtr(true)
 	tool.Time.Completed = &created
-	message.Content[ref.part] = tool
+	message.Content[ref.part] = contentOf(tool)
 }
 
 // projectBashExecution renders a shell run as the contract's shell message.
@@ -241,7 +322,7 @@ func projectBashExecution(payload map[string]any, row model.SessionEntryModel, o
 	if payload["exitCode"] != nil {
 		message.Exit = payload["exitCode"]
 	}
-	*out = append(*out, message)
+	*out = append(*out, info(message))
 }
 
 // projectCompaction renders a compaction marker so the UI can show where the
@@ -249,12 +330,12 @@ func projectBashExecution(payload map[string]any, row model.SessionEntryModel, o
 func projectCompaction(payload map[string]any, row model.SessionEntryModel, out *[]contract.SessionMessageInfo) {
 	// SessionMessageCompaction is a union in the contract, so the value is built
 	// as plain JSON rather than a generated struct.
-	*out = append(*out, map[string]any{
+	*out = append(*out, info(map[string]any{
 		"id":      row.ID,
 		"type":    "compaction",
 		"summary": stringOf(payload["summary"]),
 		"time":    map[string]any{"created": float64(row.Created)},
-	})
+	}))
 }
 
 // flattenText joins the text of a message content, which pi stores either as a
@@ -311,6 +392,33 @@ func createdAt(payload map[string]any, row model.SessionEntryModel) float64 {
 		return stamp
 	}
 	return float64(row.Created)
+}
+
+// tokensFromPayload reads the usage a stored assistant message recorded.
+//
+// The number is what the client divides by the streamed duration, so a turn
+// keeps the rate it showed after a reload.
+func tokensFromPayload(value any) *contract.TokenUsageInfo {
+	usage, ok := value.(map[string]any)
+	if !ok {
+		return nil
+	}
+	number := func(key string) float64 {
+		if count, ok := usage[key].(float64); ok {
+			return count
+		}
+		return 0
+	}
+
+	return &contract.TokenUsageInfo{
+		Input:     number("input"),
+		Output:    number("output"),
+		Reasoning: number("reasoning"),
+		Cache: contract.TokenUsageInfoCache{
+			Read:  number("cacheRead"),
+			Write: number("cacheWrite"),
+		},
+	}
 }
 
 func stringOf(value any) string {
