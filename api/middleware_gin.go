@@ -36,7 +36,7 @@ func corsMiddleware(allowOrigins string, allowCredentials bool) gin.HandlerFunc 
 				c.Header("Access-Control-Allow-Credentials", "true")
 			}
 			c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-			c.Header("Access-Control-Allow-Headers", "Origin, Content-Type, Accept, Authorization, X-Auth-Token-Encoding, ChannelId, X-Requested-With")
+			c.Header("Access-Control-Allow-Headers", allowedHeaders(c))
 			c.Header("Access-Control-Expose-Headers", "Content-Length")
 			c.Header("Access-Control-Max-Age", "3600")
 			// 响应随 Origin 变化，缓存必须按它分开。
@@ -49,6 +49,22 @@ func corsMiddleware(allowOrigins string, allowCredentials bool) gin.HandlerFunc 
 		}
 		c.Next()
 	}
+}
+
+// allowedHeaders answers the preflight with the headers the browser asked about.
+//
+// The UI sends its own capability headers (x-opencode-capabilities and friends),
+// and a fixed list turns every new one into a blocked request. Echoing the
+// request's own list keeps the allow-list in step with the client, and the
+// fixed defaults still cover a request that asks for nothing.
+func allowedHeaders(c *gin.Context) string {
+	const defaults = "Origin, Content-Type, Accept, Authorization, X-Auth-Token-Encoding, ChannelId, X-Requested-With"
+
+	requested := strings.TrimSpace(c.GetHeader("Access-Control-Request-Headers"))
+	if requested == "" {
+		return defaults
+	}
+	return requested + ", " + defaults
 }
 
 // originAllowed reports whether origin appears in a comma separated allow list.

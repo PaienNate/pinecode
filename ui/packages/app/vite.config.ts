@@ -57,6 +57,15 @@ export default defineConfig({
     host: "0.0.0.0",
     allowedHosts: true,
     port: 3000,
+    // The browser only ever talks to the dev server. /api is reverse-proxied to
+    // the Go backend, the way the built app reaches it behind one origin, so a
+    // request is never cross-origin and CORS never enters the picture.
+    proxy: {
+      "/api": {
+        target: process.env.PINECODE_BACKEND ?? "http://127.0.0.1:4007",
+        changeOrigin: true,
+      },
+    },
   },
   build,
 })

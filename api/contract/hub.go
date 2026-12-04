@@ -1,8 +1,10 @@
 package contract
 
 import (
+	"fmt"
 	"strings"
 	"sync"
+	"time"
 )
 
 // This file is the in-process fan-out the event stream reads from.
@@ -19,6 +21,18 @@ var (
 	hubNextID uint64
 	hubSubs   = map[uint64]chan map[string]any{}
 )
+
+// nextEventID mints the id an event needs before it leaves the server.
+//
+// The client turns it into a message id by swapping the prefix
+// (SessionMessage.ID.fromEvent), so it has to exist and be unique per event:
+// a timeline entry whose id repeats would replace the earlier one.
+func nextEventID() string {
+	hubMu.Lock()
+	defer hubMu.Unlock()
+	hubNextID++
+	return fmt.Sprintf("evt_%d_%d", time.Now().UnixMilli(), hubNextID)
+}
 
 // SubscribeEvents registers a reader and returns its channel.
 //
@@ -66,9 +80,15 @@ func PublishEvent(event map[string]any) {
 }
 
 // PublishTypedEvent is the common case: an event with a type and a data body.
+//
+// The id and the creation time are added here rather than by each caller: the
+// client requires both on every event it handles, and one caller forgetting
+// them crashes the stream reader.
 func PublishTypedEvent(eventType string, data map[string]any) {
 	PublishEvent(map[string]any{
-		"type": strings.TrimSpace(eventType),
-		"data": data,
+		"id":      nextEventID(),
+		"type":    strings.TrimSpace(eventType),
+		"created": time.Now().UnixMilli(),
+		"data":    data,
 	})
 }
