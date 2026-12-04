@@ -259,7 +259,14 @@ func projectAssistantContent(message *contract.SessionMessageAssistant, content 
 				Type:  "tool",
 				ID:    id,
 				Name:  name,
-				State: map[string]any{"status": "running", "input": part["arguments"]},
+				// The client's running state carries a metadata record, and reads
+				// `metadata.output` for progress. A state without one crashes its
+				// renderer as soon as the transcript is read.
+				State: map[string]any{
+					"status":   "running",
+					"input":    objectOfAny(part["arguments"]),
+					"metadata": map[string]any{},
+				},
 				Time:  contract.SessionMessageAssistantToolTime{Created: float64(row.Created)},
 			}
 			message.Content = append(message.Content, contentOf(tool))
@@ -286,9 +293,36 @@ func applyToolResult(out []contract.SessionMessageInfo, ref toolRef, payload map
 	if isError, _ := payload["isError"].(bool); isError {
 		status = "failed"
 	}
-	tool.State = map[string]any{
-		"status": status,
-		"output": flattenText(payload["content"]),
+	output := flattenText(payload["content"])
+	if strings.TrimSpace(output) == "" {
+		output = "(no output)"
+	}
+	// The stored state has to be one the client can read: a completed result
+	// carries its input, a metadata record and its content parts, and a failure
+	// carries a structured error instead of content.
+	input := any(map[string]any{})
+	if current, ok := tool.State.(map[string]any); ok {
+		if existing, exists := current["input"]; exists && existing != nil {
+			input = existing
+		}
+	}
+	if status == "failed" {
+		tool.State = map[string]any{
+			"status": "error",
+			"input":  input,
+			"error": map[string]any{
+				"type":    "tool.execution",
+				"message": output,
+			},
+			"metadata": map[string]any{},
+		}
+	} else {
+		tool.State = map[string]any{
+			"status":   "completed",
+			"input":    input,
+			"metadata": map[string]any{},
+			"content":  []any{map[string]any{"type": "text", "text": output}},
+		}
 	}
 	tool.Executed = boolPtr(true)
 	tool.Time.Completed = &created

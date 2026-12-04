@@ -214,6 +214,23 @@ func objectOf(raw json.RawMessage) any {
 	return map[string]any{"value": string(raw)}
 }
 
+// objectOfAny is objectOf for arguments that may already be decoded, which is
+// how they arrive from a stored entry.
+func objectOfAny(value any) any {
+	switch typed := value.(type) {
+	case nil:
+		return map[string]any{}
+	case map[string]any:
+		return typed
+	case string:
+		return objectOf(json.RawMessage(typed))
+	case json.RawMessage:
+		return objectOf(typed)
+	}
+
+	return map[string]any{}
+}
+
 // tokensOf converts the agent's usage into the client's token shape.
 // toolContentOf reads a finished tool's output as the content blocks the client
 // renders. A result that is already a content list keeps its blocks; anything
