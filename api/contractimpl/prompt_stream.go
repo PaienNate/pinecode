@@ -1,0 +1,248 @@
+package contractimpl
+
+import (
+	"encoding/json"
+	"time"
+
+	"auth/api/contract"
+	"auth/internal/piagent"
+)
+
+// streamTurn publishes one assistant message while it is being produced.
+//
+// The client builds its row from `session.step.started` and then appends to that
+// row by id, so every event of a turn has to name the same assistantMessageID.
+// Without these events the reply exists only in the log: the client never learns
+// the message id, and the answer reaches the reader only on the next transcript
+// read.
+type streamTurn struct {
+	sessionID string
+	agent     contract.AgentID
+	model     contract.ModelRef
+	id        string
+	// started is when the request was dispatched, before any waiting for output.
+	started int64
+	// firstToken is when the provider produced its first output token, which is
+	// what the client counts a step's token rate from. streamed is the response
+	// body boundary, independent of how long the tools it asked for then run.
+	firstToken    int64
+	firstTokenSet bool
+	streamed      int64
+}
+
+// start mints the message id and tells the client to create the row.
+func (t *streamTurn) start() {
+	t.id = newMessageID()
+	t.started = time.Now().UnixMilli()
+	contract.PublishTypedEvent("session.step.started", map[string]any{
+		"sessionID":          t.sessionID,
+		"assistantMessageID": t.id,
+		"agent":              t.agent,
+		"model":              t.model,
+		"started":            t.started,
+	})
+}
+
+// publish sends one event about this turn's message.
+func (t *streamTurn) publish(eventType string, data map[string]any) {
+	data["sessionID"] = t.sessionID
+	data["assistantMessageID"] = t.id
+	contract.PublishTypedEvent(eventType, data)
+}
+
+// stream maps one delta of the model response onto the events the client reads.
+//
+// The agent reports a response in the model's own vocabulary (text_start,
+// thinking_delta, toolcall_end); the client knows the session vocabulary
+// (session.text.*, session.reasoning.*, session.tool.*). This is the one place
+// that translates between them.
+func (t *streamTurn) stream(event piagent.AssistantStreamEvent) {
+	if t.id == "" {
+		return
+	}
+
+	switch event.Type {
+	// Every kind of output starts the clock: the wait for it is time to first
+	// token and must not be divided into the rate.
+	case "text_start", "text_delta", "thinking_start", "thinking_delta",
+		"toolcall_start", "toolcall_delta", "toolcall_end":
+		t.markOutput()
+	}
+
+	switch event.Type {
+	case "text_start":
+		t.publish("session.text.started", map[string]any{"ordinal": event.ContentIndex})
+	case "text_delta":
+		t.publish("session.text.delta", map[string]any{"ordinal": event.ContentIndex, "delta": event.Delta})
+	case "text_end":
+		t.publish("session.text.ended", map[string]any{"ordinal": event.ContentIndex, "text": event.Content})
+
+	case "thinking_start":
+		t.publish("session.reasoning.started", map[string]any{"ordinal": event.ContentIndex})
+	case "thinking_delta":
+		t.publish("session.reasoning.delta", map[string]any{"ordinal": event.ContentIndex, "delta": event.Delta})
+	case "thinking_end":
+		t.publish("session.reasoning.ended", map[string]any{"ordinal": event.ContentIndex, "text": event.Content})
+
+	case "toolcall_start":
+		call := toolCallOf(event)
+		if call == nil {
+			return
+		}
+		t.publish("session.tool.input.started", map[string]any{"id": call.ID, "name": call.Name})
+	case "toolcall_delta":
+		call := toolCallOf(event)
+		if call == nil {
+			return
+		}
+		t.publish("session.tool.input.delta", map[string]any{"id": call.ID, "delta": event.Delta})
+	case "toolcall_end":
+		call := toolCallOf(event)
+		if call == nil {
+			return
+		}
+		// The arguments are partial JSON until the call ends, so the client
+		// renders the streamed text and only parses the whole input here.
+		t.publish("session.tool.input.ended", map[string]any{"id": call.ID, "text": string(call.Arguments)})
+		t.publish("session.tool.called", map[string]any{
+			"id":       call.ID,
+			"input":    objectOf(call.Arguments),
+			"executed": true,
+		})
+	}
+}
+
+// markOutput records the first token once per message.
+func (t *streamTurn) markOutput() {
+	if t.firstTokenSet {
+		return
+	}
+	t.firstTokenSet = true
+	t.firstToken = time.Now().UnixMilli()
+	t.publish("session.step.first-token", map[string]any{})
+}
+
+// end marks the row the stream built as finished.
+func (t *streamTurn) end(message piagent.AgentMessage) {
+	assistant, ok := assistantOf(message)
+	if !ok || t.id == "" {
+		return
+	}
+
+	t.streamed = time.Now().UnixMilli()
+	t.publish("session.step.streamed", map[string]any{})
+	t.publish("session.step.ended", map[string]any{
+		"finish":    string(assistant.StopReason),
+		"rawFinish": assistant.RawStopReason,
+		"tokens":    tokensOf(assistant.Usage),
+	})
+}
+
+// stamped adds the two stream stamps to the stored message.
+//
+// They are read back from the entry on a reload, so the rate a turn showed
+// while it streamed survives the page.
+func (t *streamTurn) stamped(encoded []byte) json.RawMessage {
+	var payload map[string]any
+	if err := json.Unmarshal(encoded, &payload); err != nil {
+		return json.RawMessage(encoded)
+	}
+	// The agent stamps a message when it finishes it. The dispatch time is the
+	// one a turn is measured from, and it is also what the first-token wait is
+	// counted against, so it replaces the agent's stamp.
+	if t.started > 0 {
+		payload["started"] = t.started
+	}
+	if t.firstToken > 0 {
+		payload["firstToken"] = t.firstToken
+	}
+	if t.streamed > 0 {
+		payload["streamed"] = t.streamed
+	}
+	out, err := json.Marshal(payload)
+	if err != nil {
+		return json.RawMessage(encoded)
+	}
+
+	return json.RawMessage(out)
+}
+
+// toolCallOf finds the call a stream event belongs to.
+//
+// Only the end event carries the call itself; the start and delta events name
+// their block by index, so the call is read from the partial message there.
+func toolCallOf(event piagent.AssistantStreamEvent) *piagent.ToolCall {
+	if event.ToolCall != nil {
+		return event.ToolCall
+	}
+	if event.Partial == nil || event.ContentIndex < 0 || event.ContentIndex >= len(event.Partial.Content) {
+		return nil
+	}
+	switch block := event.Partial.Content[event.ContentIndex].(type) {
+	case piagent.ToolCall:
+		return &block
+	case *piagent.ToolCall:
+		return block
+	}
+
+	return nil
+}
+
+// assistantOf reads the assistant part of a finished message.
+func assistantOf(message piagent.AgentMessage) (piagent.AssistantMessage, bool) {
+	switch value := message.(type) {
+	case piagent.AssistantMessage:
+		return value, true
+	case *piagent.AssistantMessage:
+		return *value, true
+	}
+
+	return piagent.AssistantMessage{}, false
+}
+
+// objectOf reads tool arguments as the record the client renders. Arguments the
+// model sent as something other than an object stay readable text.
+func objectOf(raw json.RawMessage) any {
+	if len(raw) == 0 {
+		return map[string]any{}
+	}
+	var record map[string]any
+	if err := json.Unmarshal(raw, &record); err == nil && record != nil {
+		return record
+	}
+
+	return map[string]any{"value": string(raw)}
+}
+
+// tokensOf converts the agent's usage into the client's token shape.
+// toolContentOf reads a finished tool's output as the content blocks the client
+// renders. A result that is already a content list keeps its blocks; anything
+// else is shown as text so the reader still sees what the tool produced.
+func toolContentOf(raw json.RawMessage) []map[string]any {
+	if len(raw) == 0 {
+		return []map[string]any{}
+	}
+
+	var wrapper struct {
+		Content []map[string]any `json:"content"`
+	}
+	if err := json.Unmarshal(raw, &wrapper); err == nil && len(wrapper.Content) > 0 {
+		return wrapper.Content
+	}
+
+	return []map[string]any{{"type": "text", "text": string(raw)}}
+}
+
+func tokensOf(usage piagent.Usage) map[string]any {
+	reasoning := 0
+	if usage.Reasoning != nil {
+		reasoning = *usage.Reasoning
+	}
+
+	return map[string]any{
+		"input":     usage.Input,
+		"output":    usage.Output,
+		"reasoning": reasoning,
+		"cache":     map[string]any{"read": usage.CacheRead, "write": usage.CacheWrite},
+	}
+}

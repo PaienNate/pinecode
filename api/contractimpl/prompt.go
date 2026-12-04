@@ -156,40 +156,96 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 		},
 	})
 
-	// Every finished message is one log entry and one event, in the order the
-	// agent produced them.
+	// The turn streams to the client as it is produced: one step per assistant
+	// message, with the text, reasoning and tool blocks inside it, and one log
+	// entry at the end under the same id the stream used. A reload therefore
+	// reads the row the stream already built instead of a second copy of it.
+	turn := &streamTurn{
+		sessionID: sessionID,
+		agent:     contract.AgentID(row.AgentID),
+		model:     contract.ModelRef{ID: modelID, ProviderID: contract.ProviderID(providerRow.ID)},
+	}
+
 	appendErrors := make([]error, 0, 1)
 	agent.Subscribe(func(_ context.Context, event piagent.AgentEvent) error {
-		if event.Type != piagent.EventMessageEnd || event.Message == nil {
+		switch event.Type {
+		case piagent.EventMessageStart:
+			if event.Message == nil || event.Message.Role() == "user" {
+				return nil
+			}
+			turn.start()
 			return nil
-		}
-		// The prompt row was written above, under the id the composer knows.
-		if event.Message.Role() == "user" {
-			return nil
-		}
 
-		encoded, err := piagent.EncodeAgentMessage(event.Message)
-		if err != nil {
-			appendErrors = append(appendErrors, err)
+		case piagent.EventMessageUpdate:
+			if event.AssistantMessageEvent != nil {
+				turn.stream(*event.AssistantMessageEvent)
+			}
+			return nil
+
+		case piagent.EventToolExecutionUpdate:
+			contract.PublishTypedEvent("session.tool.progress", map[string]any{
+				"sessionID":          sessionID,
+				"assistantMessageID": turn.id,
+				"id":                 event.ToolCallID,
+				"metadata":           objectOf(event.PartialResult),
+			})
+			return nil
+
+		case piagent.EventToolExecutionEnd:
+			// The tool's own content is the answer the reader wants, so a failed
+			// execution still publishes what it produced alongside the error.
+			if event.IsError {
+				contract.PublishTypedEvent("session.tool.failed", map[string]any{
+					"sessionID":          sessionID,
+					"assistantMessageID": turn.id,
+					"id":                 event.ToolCallID,
+					"error":              map[string]any{"type": "tool.execution", "message": string(event.Result)},
+					"executed":           true,
+				})
+				return nil
+			}
+			contract.PublishTypedEvent("session.tool.success", map[string]any{
+				"sessionID":          sessionID,
+				"assistantMessageID": turn.id,
+				"id":                 event.ToolCallID,
+				"metadata":           map[string]any{},
+				"content":            toolContentOf(event.Result),
+				"executed":           true,
+			})
+			return nil
+
+		case piagent.EventMessageEnd:
+			// The prompt row was written above, under the id the composer knows.
+			if event.Message == nil || event.Message.Role() == "user" {
+				return nil
+			}
+
+			turn.end(event.Message)
+
+			encoded, err := piagent.EncodeAgentMessage(event.Message)
+			if err != nil {
+				appendErrors = append(appendErrors, err)
+				return nil
+			}
+
+			if err := session.Append(db, sessionID, session.Entry{
+				// The entry carries the id the stream used, so a transcript read
+				// after the turn returns the row the client already built.
+				ID:      turn.id,
+				Type:    "message",
+				Data:    turn.stamped(encoded),
+				Created: time.Now().UnixMilli(),
+			}); err != nil {
+				appendErrors = append(appendErrors, err)
+				return nil
+			}
+
+			contract.PublishTypedEvent("message.updated", map[string]any{
+				"sessionID": sessionID,
+				"role":      event.Message.Role(),
+			})
 			return nil
 		}
-
-		if err := session.Append(db, sessionID, session.Entry{
-			// The client's message schema requires the msg_ prefix; an entry id
-			// (ent_...) fails its decode and leaves it with null.
-			ID:      newMessageID(),
-			Type:    "message",
-			Data:    json.RawMessage(encoded),
-			Created: time.Now().UnixMilli(),
-		}); err != nil {
-			appendErrors = append(appendErrors, err)
-			return nil
-		}
-
-		contract.PublishTypedEvent("message.updated", map[string]any{
-			"sessionID": sessionID,
-			"role":      event.Message.Role(),
-		})
 		return nil
 	})
 
