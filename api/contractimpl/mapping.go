@@ -2,7 +2,6 @@ package contractimpl
 
 import (
 	"encoding/json"
-	"strings"
 
 	"auth/api/contract"
 	"auth/model"
@@ -106,9 +105,6 @@ func sessionDTO(row model.SessionModel) contract.SessionInfo {
 		agent := contract.AgentID(row.AgentID)
 		out.Agent = &agent
 	}
-	if ref, ok := parseSessionModel(row.Model); ok {
-		out.Model = &ref
-	}
 	if row.TimeBusy != 0 {
 		value := float64(row.TimeBusy)
 		out.Time.Busy = &value
@@ -127,46 +123,4 @@ func sessionDTO(row model.SessionModel) contract.SessionInfo {
 	}
 
 	return out
-}
-
-// parseSessionModel reads the model selection a switch stored.
-//
-// The composer compares what it is about to switch to against the session's own
-// selection and switches only when they differ. A session that reports none looks
-// like it has never chosen, so every send switches again and the reader sees a
-// model-switched entry that was never meant as one.
-func parseSessionModel(raw string) (contract.ModelRef, bool) {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return contract.ModelRef{}, false
-	}
-
-	var stored struct {
-		ID         string `json:"id"`
-		ModelID    string `json:"modelID"`
-		ProviderID string `json:"providerID"`
-		Variant    string `json:"variant"`
-	}
-	if err := json.Unmarshal([]byte(trimmed), &stored); err != nil {
-		return contract.ModelRef{}, false
-	}
-
-	modelID := stored.ModelID
-	if modelID == "" {
-		modelID = stored.ID
-	}
-	if modelID == "" {
-		return contract.ModelRef{}, false
-	}
-	// A picker or an older row may have stored "providerID/modelID".
-	if slash := strings.LastIndex(modelID, "/"); slash >= 0 {
-		modelID = modelID[slash+1:]
-	}
-
-	ref := contract.ModelRef{ID: modelID, ProviderID: contract.ProviderID(stored.ProviderID)}
-	if stored.Variant != "" {
-		variant := stored.Variant
-		ref.Variant = &variant
-	}
-	return ref, true
 }
