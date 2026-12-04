@@ -39,7 +39,9 @@ export type Locale = DesktopNativeLocale
 
 export type Direction = "ltr" | "rtl"
 
-const RTL_LOCALES: ReadonlySet<Locale> = new Set(["ar", "he", "ur", "pa", "fa", "dv"])
+// The app ships en and zh, neither of them right-to-left. The set stays keyed by
+// string so adding an RTL locale is one entry here, not a type change.
+const RTL_LOCALES: ReadonlySet<string> = new Set(["ar", "he", "ur", "pa", "fa", "dv"])
 
 function localeDirection(locale: Locale): Direction {
   return RTL_LOCALES.has(locale) ? "rtl" : "ltr"
