@@ -63,6 +63,8 @@ func New(d Deps) contract.Handler {
 			return d.sessionCreate(in)
 		case "session.get":
 			return d.sessionGet(in)
+		case "session.view":
+			return d.sessionView(in)
 		case "session.message.list":
 			return d.sessionMessageList(in)
 		case "session.prompt":
