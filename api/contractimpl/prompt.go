@@ -88,6 +88,55 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 		return nil, err
 	}
 
+	// The composer renders the prompt optimistically under an id it mints, then
+	// reconciles that row with the durable echo. The row it reconciles against is
+	// this prompt's own log entry, so the entry carries the client's id: written
+	// under a fresh id the placeholder and the stored message are two rows, and
+	// the reader sees their own message twice while it still looks unsent.
+	userID := newMessageID()
+	if req.Body.ID != nil {
+		if given := strings.TrimSpace(string(*req.Body.ID)); given != "" {
+			userID = given
+		}
+	}
+	delivery := contract.SessionInboxDeliverySteer
+	if req.Body.Delivery != nil && *req.Body.Delivery != "" {
+		delivery = *req.Body.Delivery
+	}
+	userMessage := piagent.UserMessage{
+		Content:   piagent.UserText(text),
+		Timestamp: time.Now().UnixMilli(),
+	}
+	encodedUser, err := piagent.EncodeAgentMessage(userMessage)
+	if err != nil {
+		return nil, fmt.Errorf("encode prompt: %w", err)
+	}
+	if err := session.Append(db, sessionID, session.Entry{
+		ID:      userID,
+		Type:    "message",
+		Data:    json.RawMessage(encodedUser),
+		Created: userMessage.Timestamp,
+	}); err != nil {
+		return nil, fmt.Errorf("persist prompt: %w", err)
+	}
+
+	contract.PublishTypedEvent("session.inbox.enqueued", map[string]any{
+		"sessionID": sessionID,
+		"inboxID":   userID,
+		"item": map[string]any{
+			"type":     "user",
+			"delivery": string(delivery),
+			"payload":  map[string]any{"text": text},
+		},
+	})
+	// The turn runs from here, so the prompt is no longer waiting on admission.
+	// Without this the composer keeps the row in its waiting state for the whole
+	// turn, beside the message it was reconciled with.
+	contract.PublishTypedEvent("session.inbox.delivered", map[string]any{
+		"sessionID": sessionID,
+		"inboxID":   userID,
+	})
+
 	agent := piagent.NewAgent(piagent.AgentOptions{
 		SessionID: sessionID,
 		// The adapter is handed the one provider this turn resolved to. Resolving
@@ -112,6 +161,10 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 	appendErrors := make([]error, 0, 1)
 	agent.Subscribe(func(_ context.Context, event piagent.AgentEvent) error {
 		if event.Type != piagent.EventMessageEnd || event.Message == nil {
+			return nil
+		}
+		// The prompt row was written above, under the id the composer knows.
+		if event.Message.Role() == "user" {
 			return nil
 		}
 
@@ -172,9 +225,12 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 
 	out := &contract.SessionPromptResponse{}
 	out.Body.Data = contract.SessionInboxUser{
+		ID:        contract.SessionMessageID(userID),
 		Type:      "user",
 		SessionID: req.SessionID,
-		Time:      contract.SessionInboxUserTime{Created: float64(time.Now().UnixMilli())},
+		Delivery:  delivery,
+		Payload:   contract.SessionInboxUserPayload{Text: text},
+		Time:      contract.SessionInboxUserTime{Created: float64(userMessage.Timestamp)},
 	}
 	return out, nil
 }
