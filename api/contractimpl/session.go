@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"auth/api/contract"
 	"auth/service/session"
@@ -100,6 +101,16 @@ func (d Deps) sessionCreate(in any) (any, error) {
 		Model:       marshalJSON(req.Body.Model),
 		Metadata:    marshalJSON(req.Body.Metadata),
 		Permissions: marshalJSON(req.Body.Permissions),
+	}
+
+	// A session created without a model runs on the one the settings page
+	// configured, so changing it there decides what new conversations start on.
+	if len(strings.TrimSpace(string(input.Model))) == 0 {
+		if configured := agentConfig().Model; strings.TrimSpace(configured.ID) != "" {
+			input.Model = json.RawMessage(fmt.Sprintf(
+				`{"id":%q,"providerID":%q}`, configured.ID, configured.ProviderID,
+			))
+		}
 	}
 
 	row, err := session.Create(db, input)

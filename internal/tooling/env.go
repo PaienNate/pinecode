@@ -9,6 +9,10 @@ type Env struct {
 	// CWD is the session working directory. Relative tool paths resolve here.
 	CWD string
 
+	// Shell is the shell a command runs in, from the agent's configuration. Empty
+	// means the host default.
+	Shell string
+
 	// SessionDir is the persisted session bundle (<root>/<id>/) when disk
 	// persistence is on. Search tools hide its parent so another session's
 	// transcript cannot leak into this one's context.

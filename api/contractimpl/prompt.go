@@ -185,7 +185,9 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 
 	// The loadout is per turn: the session's working directory decides where a
 	// relative path points, so the tools carry this session's environment.
-	toolEnv := &tooling.Env{CWD: row.Directory}
+	// The shell comes from the agent's configuration, so a reader who picks one
+	// in the settings runs the commands they expect.
+	toolEnv := &tooling.Env{CWD: row.Directory, Shell: agentConfig().Shell.Command}
 	// The catalog is what the model sees of the skills; a body is only read when
 	// it asks for one.
 	skillList := skills.Merge(skills.Bundled(), skills.Load(skillRoots(row.Directory)))

@@ -71,7 +71,14 @@ func execute(ctx context.Context, argsJSON string, env *tooling.Env) (string, er
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(runCtx, "sh", "-c", args.Command)
+	// The shell comes from the agent's configuration; `sh` is the fallback when a
+	// caller did not name one.
+	interpreter := "sh"
+	if env != nil && strings.TrimSpace(env.Shell) != "" {
+		interpreter = strings.TrimSpace(env.Shell)
+	}
+
+	cmd := exec.CommandContext(runCtx, interpreter, "-c", args.Command)
 	if env != nil && strings.TrimSpace(env.CWD) != "" {
 		cmd.Dir = env.CWD
 	}
