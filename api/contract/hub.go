@@ -1,0 +1,74 @@
+package contract
+
+import (
+	"strings"
+	"sync"
+)
+
+// This file is the in-process fan-out the event stream reads from.
+//
+// The SSE handler is mounted by generated code and cannot take a dependency, so
+// the hub is package state: whoever produces events calls PublishEvent, and
+// every connected stream receives them. A subscriber that cannot keep up loses
+// events instead of stalling the run that produced them.
+
+const defaultSubscriberBuffer = 64
+
+var (
+	hubMu     sync.Mutex
+	hubNextID uint64
+	hubSubs   = map[uint64]chan map[string]any{}
+)
+
+// SubscribeEvents registers a reader and returns its channel.
+//
+// cancel removes the subscriber; a stream must call it when it ends, or the hub
+// keeps a channel nobody reads.
+func SubscribeEvents() (<-chan map[string]any, func()) {
+	events := make(chan map[string]any, defaultSubscriberBuffer)
+
+	hubMu.Lock()
+	id := hubNextID
+	hubNextID++
+	hubSubs[id] = events
+	hubMu.Unlock()
+
+	cancel := func() {
+		hubMu.Lock()
+		if existing, ok := hubSubs[id]; ok {
+			delete(hubSubs, id)
+			close(existing)
+		}
+		hubMu.Unlock()
+	}
+
+	return events, cancel
+}
+
+// PublishEvent hands one event to every connected stream.
+//
+// A full subscriber drops the event: the UI refetches what it needs, and a slow
+// or paused tab must never block an agent turn.
+func PublishEvent(event map[string]any) {
+	if event == nil {
+		return
+	}
+
+	hubMu.Lock()
+	defer hubMu.Unlock()
+
+	for _, events := range hubSubs {
+		select {
+		case events <- event:
+		default:
+		}
+	}
+}
+
+// PublishTypedEvent is the common case: an event with a type and a data body.
+func PublishTypedEvent(eventType string, data map[string]any) {
+	PublishEvent(map[string]any{
+		"type": strings.TrimSpace(eventType),
+		"data": data,
+	})
+}

@@ -37,12 +37,24 @@ func registerSSE(api huma.API, op huma.Operation) {
 			return
 		}
 
+		// Everything the server does while a stream is open — a prompt turn, a
+		// provider change — arrives through the hub.
+		events, cancel := SubscribeEvents()
+		defer cancel()
+
 		ticker := time.NewTicker(streamKeepAlive)
 		defer ticker.Stop()
 		for {
 			select {
 			case <-ctx.Done():
 				return
+			case event, ok := <-events:
+				if !ok {
+					return
+				}
+				if send.Data(event) != nil {
+					return
+				}
 			case <-ticker.C:
 				if !emit() {
 					return

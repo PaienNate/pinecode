@@ -1,0 +1,241 @@
+package contractimpl
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"gorm.io/gorm"
+
+	"auth/api/contract"
+	"auth/internal/llm"
+	"auth/internal/piagent"
+	"auth/internal/piagentcoddy"
+	"auth/model"
+	"auth/service/provider"
+	"auth/service/session"
+)
+
+// defaultSystemPrompt is what the agent is told about itself.
+//
+// pi's whole thesis is that a frontier model already knows what a coding agent
+// is, so this stays short on purpose. The coddy prompt package is not wired yet;
+// when it is, this is the place it replaces.
+const defaultSystemPrompt = "You are a coding agent working in the user's project directory. " +
+	"Be brief. Use tools when they help, and answer in the language the user writes in."
+
+// replayLimit bounds how much history a prompt replays into the agent.
+const replayLimit = 2000
+
+// sessionPrompt runs a turn: it replays the log, calls the model, and appends
+// what the agent produced.
+//
+// The turn is synchronous. The caller is the composer, which shows a working
+// indicator until the request settles and then reads the transcript again, so
+// returning once the turn is finished is exactly what it expects.
+func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
+	req, ok := in.(*contract.SessionPromptRequest)
+	if !ok {
+		return nil, humaBadRequest("invalid prompt request")
+	}
+
+	sessionID := string(req.SessionID)
+	text := strings.TrimSpace(req.Body.Text)
+	if text == "" {
+		return nil, humaBadRequest("prompt text is required")
+	}
+
+	db, err := d.db()
+	if err != nil {
+		return nil, err
+	}
+
+	row, err := session.Get(db, sessionID)
+	if err != nil {
+		if errors.Is(err, session.ErrNotFound) {
+			return nil, humaNotFound(fmt.Sprintf("session not found: %s", sessionID))
+		}
+		return nil, err
+	}
+
+	providers, err := provider.List(db)
+	if err != nil {
+		return nil, err
+	}
+	providerRow, modelID, err := pickProviderModel(providers, row.Model)
+	if err != nil {
+		return nil, humaBadRequest(err.Error())
+	}
+
+	streamProvider, err := llm.NewProvider(llm.ProviderInput{
+		Name:    providerRow.Name,
+		Type:    providerRow.Type,
+		Model:   modelID,
+		APIKey:  providerRow.APIKey,
+		BaseURL: providerRow.BaseURL,
+	})
+	if err != nil {
+		return nil, humaBadRequest(fmt.Sprintf("provider %s: %v", providerRow.Name, err))
+	}
+
+	replayed, err := replayMessages(db, sessionID)
+	if err != nil {
+		return nil, err
+	}
+
+	agent := piagent.NewAgent(piagent.AgentOptions{
+		SessionID: sessionID,
+		// The adapter is handed the one provider this turn resolved to. Resolving
+		// per turn is what lets a session switch models without a restart.
+		StreamFn: piagentcoddy.NewStreamFn(func(piagent.ModelRef) (llm.Provider, error) {
+			return streamProvider, nil
+		}),
+		InitialState: &piagent.AgentInitialState{
+			SystemPrompt: defaultSystemPrompt,
+			Model: piagent.ModelRef{
+				ID:       modelID,
+				Provider: providerRow.ID,
+				API:      providerRow.Type,
+				BaseURL:  providerRow.BaseURL,
+			},
+			Messages: replayed,
+		},
+	})
+
+	// Every finished message is one log entry and one event, in the order the
+	// agent produced them.
+	appendErrors := make([]error, 0, 1)
+	agent.Subscribe(func(_ context.Context, event piagent.AgentEvent) error {
+		if event.Type != piagent.EventMessageEnd || event.Message == nil {
+			return nil
+		}
+
+		encoded, err := piagent.EncodeAgentMessage(event.Message)
+		if err != nil {
+			appendErrors = append(appendErrors, err)
+			return nil
+		}
+
+		if err := session.Append(db, sessionID, session.Entry{
+			Type:   "message",
+			Data:   json.RawMessage(encoded),
+			Created: time.Now().UnixMilli(),
+		}); err != nil {
+			appendErrors = append(appendErrors, err)
+			return nil
+		}
+
+		contract.PublishTypedEvent("message.updated", map[string]any{
+			"sessionID": sessionID,
+			"role":      event.Message.Role(),
+		})
+		return nil
+	})
+
+	contract.PublishTypedEvent("session.execution.started", map[string]any{"sessionID": sessionID})
+
+	runErr := agent.PromptText(ctx, text)
+
+	if len(appendErrors) > 0 {
+		contract.PublishTypedEvent("session.execution.failed", map[string]any{
+			"sessionID": sessionID,
+			"error":     appendErrors[0].Error(),
+		})
+		return nil, fmt.Errorf("persist turn: %w", appendErrors[0])
+	}
+	if runErr != nil {
+		contract.PublishTypedEvent("session.execution.failed", map[string]any{
+			"sessionID": sessionID,
+			"error":     runErr.Error(),
+		})
+		return nil, humaBadRequest(runErr.Error())
+	}
+
+	// A failed turn is recorded as a message rather than returned, which is what
+	// lets the UI show it in the transcript instead of losing it in a toast.
+	if state := agent.State(); state.ErrorMessage != "" {
+		contract.PublishTypedEvent("session.execution.failed", map[string]any{
+			"sessionID": sessionID,
+			"error":     state.ErrorMessage,
+		})
+	} else {
+		contract.PublishTypedEvent("session.execution.succeeded", map[string]any{"sessionID": sessionID})
+	}
+
+	out := &contract.SessionPromptResponse{}
+	out.Body.Data = contract.SessionInboxUser{
+		Type:      "user",
+		SessionID: req.SessionID,
+		Time:      contract.SessionInboxUserTime{Created: float64(time.Now().UnixMilli())},
+	}
+	return out, nil
+}
+
+// replayMessages turns the stored log back into agent messages.
+//
+// Only message entries replay; a compaction or a model change is state about
+// the log, not something a model reads.
+func replayMessages(db *gorm.DB, sessionID string) ([]piagent.AgentMessage, error) {
+	rows, err := session.ListEntries(db, sessionID, "asc", replayLimit)
+	if err != nil {
+		return nil, err
+	}
+
+	messages := make([]piagent.AgentMessage, 0, len(rows))
+	for _, row := range rows {
+		if row.Type != "message" {
+			continue
+		}
+		message, decodeErr := piagent.DecodeAgentMessage(json.RawMessage(row.Data))
+		if decodeErr != nil {
+			// One unreadable row must not refuse the turn: skip it and let the
+			// rest of the conversation carry on.
+			continue
+		}
+		messages = append(messages, message)
+	}
+	return messages, nil
+}
+
+// pickProviderModel chooses the provider row and model a turn runs on.
+//
+// The order is the session's own choice, then the row's default model, then the
+// first model the user kept. It fails loudly rather than guessing a model the
+// provider may not serve.
+func pickProviderModel(rows []model.ProviderModel, sessionModel string) (model.ProviderModel, string, error) {
+	var selected struct {
+		ProviderID string `json:"providerID"`
+		ModelID    string `json:"modelID"`
+	}
+	if strings.TrimSpace(sessionModel) != "" {
+		_ = json.Unmarshal([]byte(sessionModel), &selected)
+	}
+
+	for _, row := range rows {
+		if !row.Enabled {
+			continue
+		}
+		if selected.ProviderID != "" && row.ID != selected.ProviderID {
+			continue
+		}
+
+		modelID := selected.ModelID
+		if modelID == "" {
+			modelID = row.DefaultModel
+		}
+		if modelID == "" {
+			if kept := provider.KeptModels(row); len(kept) > 0 {
+				modelID = kept[0].ID
+			}
+		}
+		if modelID == "" {
+			continue
+		}
+		return row, modelID, nil
+	}
+
+	return model.ProviderModel{}, "", errors.New("no model available: add a provider and pick a model in settings")
+}
