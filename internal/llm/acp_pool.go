@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"auth/internal/config"
-	"auth/internal/logger"
 )
 
 // ACPDepthEnv names the variable an acp provider sets in the environment of
@@ -463,6 +462,12 @@ func StopACPAgents() { acpAgents.stopAll() }
 // provider.acp component.
 func SetACPLogger(log *slog.Logger) {
 	acpAgents.mu.Lock()
-	acpAgents.log = logger.Component(log, logger.ComponentProviderACP)
+	// The tag is what makes these lines greppable beside the rest of the server's
+	// diagnostics; slog carries it as an attribute of every record.
+	if log != nil {
+		acpAgents.log = log.With("component", "provider.acp")
+	} else {
+		acpAgents.log = nil
+	}
 	acpAgents.mu.Unlock()
 }

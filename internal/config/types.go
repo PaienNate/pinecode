@@ -17,5 +17,4 @@ type Config struct {
 	Agent     Agent            `yaml:"agent"`
 
 	Compaction Compaction `yaml:"compaction"`
-	Logger     Logger     `yaml:"logger"`
 }
