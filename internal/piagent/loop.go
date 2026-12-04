@@ -592,6 +592,8 @@ func streamAssistantResponse(
 
 	options := config.Options
 	options.APIKey = apiKey
+	// The toolbox travels with the request, never with the transcript.
+	options.Tools = currentContext.Tools
 
 	response, err := streamFunction(ctx, config.Model, llmMessages, options)
 	if err != nil {

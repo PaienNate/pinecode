@@ -462,6 +462,9 @@ type StreamOptions struct {
 	ThinkingLevel string   `json:"thinkingLevel,omitempty"`
 	Temperature   *float64 `json:"temperature,omitempty"`
 	MaxTokens     *int     `json:"maxTokens,omitempty"`
+	// Tools is the loadout the model may call on this request. pi passes it
+	// through the spread of the loop config; Go needs it named.
+	Tools []AgentTool `json:"-"`
 }
 
 // AgentContext is the state a run works on: the log so far, and the tools the
