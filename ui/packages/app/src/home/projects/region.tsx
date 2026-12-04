@@ -49,9 +49,6 @@ export function HomeProjects(props: {
         props.onPick?.()
       }}
       onOpenProjectNewSession={props.projects.project.openNewSession}
-      canImportSession={props.projects.project.canImportSession}
-      importingSession={props.projects.project.importingSession()}
-      onImportSession={props.projects.project.importSession}
       onEditProject={props.projects.project.edit}
       onRevealProject={props.projects.project.reveal}
       onClearNotifications={props.projects.project.clearNotifications}

@@ -99,7 +99,6 @@ export const dict = {
   "command.palette": "命令面板",
 
   "command.session.new": "新建会话",
-  "command.session.import": "导入会话",
 
   "command.file.open": "打开文件",
 
@@ -1137,7 +1136,6 @@ export const dict = {
   "toast.permissions.autoaccept.project.title": "正在为此项目自动接受权限",
   "toast.permissions.autoaccept.project.description": "此项目中的权限请求将被自动批准",
   "toast.language.loadFailed.title": "加载 {{language}} 失败",
-  "toast.session.import.pending": "正在导入会话…",
   "toast.storage.writeFailed.title": "部分更改未能保存",
   "toast.storage.writeFailed.description": "浏览器存储已满或不可用，重新加载后设置和布局更改可能会丢失。",
   "notification.question.title": "有问题需要回答",

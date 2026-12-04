@@ -72,9 +72,6 @@ export type HomeProjectsViewProps = {
   onHideServer: (server: ServerConnection.Any) => void
   onSelectProject: (server: ServerConnection.Any, directory: string) => void
   onOpenProjectNewSession: (server: ServerConnection.Any, directory: string) => void
-  canImportSession: boolean
-  importingSession?: boolean
-  onImportSession: (server: ServerConnection.Any, project: LocalProject) => void
   onEditProject: (server: ServerConnection.Any, project: LocalProject) => void
   onRevealProject: (server: ServerConnection.Any, project: LocalProject) => void
   onClearNotifications: (server: ServerConnection.Any, project: LocalProject) => void

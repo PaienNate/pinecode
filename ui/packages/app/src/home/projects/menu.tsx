@@ -12,11 +12,8 @@ export function ProjectMenuItems(props: {
   project: LocalProject
   unread: boolean
   onViewHistory?: (target: ProjectBrowserTarget) => void
-  canImportSession: boolean
-  importingSession?: boolean
   canRevealProject: (server: ServerConnection.Any) => boolean
   onOpenProjectNewSession: (server: ServerConnection.Any, directory: string) => void
-  onImportSession: (server: ServerConnection.Any, project: LocalProject) => void
   onEditProject: (server: ServerConnection.Any, project: LocalProject) => void
   onRevealProject: (server: ServerConnection.Any, project: LocalProject) => void
   onClearNotifications: (server: ServerConnection.Any, project: LocalProject) => void
@@ -39,14 +36,6 @@ export function ProjectMenuItems(props: {
             {language.t("project.browse.history")}
           </Menu.Item>
         )}
-      </Show>
-      <Show when={props.canImportSession}>
-        <Menu.Item
-          disabled={props.importingSession}
-          onSelect={() => props.onImportSession(props.server, props.project)}
-        >
-          {language.t("command.session.import")}
-        </Menu.Item>
       </Show>
       <Menu.Item onSelect={() => props.onEditProject(props.server, props.project)}>
         {language.t("dialog.project.edit.title")}
