@@ -160,6 +160,7 @@ func autoMigrate() error {
 		&SessionModel{},
 		&SessionEntryModel{},
 		&ProviderModel{},
+		&PermissionSavedModel{},
 	}
 
 	for _, item := range models {

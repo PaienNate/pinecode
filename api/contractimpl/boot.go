@@ -71,6 +71,14 @@ func New(d Deps) contract.Handler {
 			return d.sessionSwitchModel(in)
 		case "session.switchAgent":
 			return d.sessionSwitchAgent(in)
+		case "permission.request.list":
+			return d.permissionRequestList(in)
+		case "permission.saved.list":
+			return d.permissionSavedList(in)
+		case "session.permission.list":
+			return d.sessionPermissionList(in)
+		case "session.permission.reply":
+			return d.sessionPermissionReply(in)
 		case "config.get":
 			return d.configGet()
 		case "model.list":

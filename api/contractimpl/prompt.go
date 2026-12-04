@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -16,6 +17,9 @@ import (
 	"auth/internal/llm"
 	"auth/internal/piagent"
 	"auth/internal/piagentcoddy"
+	"auth/internal/permission"
+	"auth/internal/tooling"
+	"auth/internal/tools"
 	"auth/model"
 	"auth/service/provider"
 	"auth/service/session"
@@ -31,6 +35,31 @@ const defaultSystemPrompt = "You are a coding agent working in the user's projec
 
 // replayLimit bounds how much history a prompt replays into the agent.
 const replayLimit = 2000
+
+// systemPromptFor appends this turn's tool catalog to the base prompt.
+//
+// The provider receives every schema on the request either way; the catalog is
+// what lets the model see, in prose, which capabilities exist before it decides
+// to call one.
+func systemPromptFor(loadout []piagent.AgentTool) string {
+	if len(loadout) == 0 {
+		return defaultSystemPrompt
+	}
+
+	var prompt strings.Builder
+	prompt.WriteString(defaultSystemPrompt)
+	prompt.WriteString("\n\nThe tools available in this session:\n")
+	for _, tool := range loadout {
+		prompt.WriteString("- `")
+		prompt.WriteString(tool.Name())
+		prompt.WriteString("`: ")
+		prompt.WriteString(tool.Description())
+		prompt.WriteByte('\n')
+	}
+
+	return strings.TrimRight(prompt.String(), "\n")
+}
+
 
 // sessionPrompt runs a turn: it replays the log, calls the model, and appends
 // what the agent produced.
@@ -137,24 +166,10 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 		"inboxID":   userID,
 	})
 
-	agent := piagent.NewAgent(piagent.AgentOptions{
-		SessionID: sessionID,
-		// The adapter is handed the one provider this turn resolved to. Resolving
-		// per turn is what lets a session switch models without a restart.
-		StreamFn: piagentcoddy.NewStreamFn(func(piagent.ModelRef) (llm.Provider, error) {
-			return streamProvider, nil
-		}),
-		InitialState: &piagent.AgentInitialState{
-			SystemPrompt: defaultSystemPrompt,
-			Model: piagent.ModelRef{
-				ID:       modelID,
-				Provider: providerRow.ID,
-				API:      providerRow.Type,
-				BaseURL:  providerRow.BaseURL,
-			},
-			Messages: replayed,
-		},
-	})
+	// The loadout is per turn: the session's working directory decides where a
+	// relative path points, so the tools carry this session's environment.
+	toolEnv := &tooling.Env{CWD: row.Directory}
+	loadout := tools.Loadout(toolEnv)
 
 	// The turn streams to the client as it is produced: one step per assistant
 	// message, with the text, reasoning and tool blocks inside it, and one log
@@ -165,6 +180,56 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 		agent:     contract.AgentID(row.AgentID),
 		model:     contract.ModelRef{ID: modelID, ProviderID: contract.ProviderID(providerRow.ID)},
 	}
+	// The policy this turn runs under: the operator's mode, then what the project
+	// already approved.
+	policy := permissionSet(db, row.ProjectID)
+
+	agent := piagent.NewAgent(piagent.AgentOptions{
+		SessionID: sessionID,
+		// Tool failures come back as error results, so a bad call is something the
+		// model can read and correct rather than a turn that dies.
+		Validate: tools.Validator{},
+		// Every call passes the reader once. Allowed actions run, denied ones come
+		// back to the model as a refusal, and the rest wait for an answer.
+		BeforeToolCall: func(ctx context.Context, call piagent.BeforeToolCallContext) (piagent.BeforeToolCallResult, error) {
+			action, resources, save := permissionForTool(call.ToolCall.Name, call.Args, row.Directory)
+			decision := permissions.Ask(ctx, permission.Request{
+				SessionID: sessionID,
+				Action:    action,
+				Resources: resources,
+				Save:      save,
+				Source: &permission.Source{
+					Type:      "tool",
+					MessageID: turn.id,
+					ID:        call.ToolCall.ID,
+				},
+			}, policy, unattendedTurn())
+			if decision == permission.Reject {
+				return piagent.BeforeToolCallResult{
+					Block:  true,
+					Reason: "The reader declined this call. Do not repeat it; ask what to do instead.",
+				}, nil
+			}
+
+			return piagent.BeforeToolCallResult{}, nil
+		},
+		// The adapter is handed the one provider this turn resolved to. Resolving
+		// per turn is what lets a session switch models without a restart.
+		StreamFn: piagentcoddy.NewStreamFn(func(piagent.ModelRef) (llm.Provider, error) {
+			return streamProvider, nil
+		}),
+		InitialState: &piagent.AgentInitialState{
+			SystemPrompt: systemPromptFor(loadout),
+			Model: piagent.ModelRef{
+				ID:       modelID,
+				Provider: providerRow.ID,
+				API:      providerRow.Type,
+				BaseURL:  providerRow.BaseURL,
+			},
+			Messages: replayed,
+		},
+	})
+	agent.SetTools(loadout)
 
 	appendErrors := make([]error, 0, 1)
 	agent.Subscribe(func(_ context.Context, event piagent.AgentEvent) error {
@@ -395,4 +460,169 @@ func newMessageID() string {
 		return fmt.Sprintf("msg_%d", time.Now().UnixNano())
 	}
 	return "msg_" + hex.EncodeToString(buf)
+}
+
+// permissionForTool names the action a call takes, the resources it touches, and
+// what an "always" answer would cover.
+//
+// The split follows the reference UI: the file-changing tools share one action,
+// so one approval covers a write, an edit and a patch alike; a shell call is
+// judged per command it would run; and a path that leaves the working directory
+// is judged as reaching outside it.
+func permissionForTool(name string, args json.RawMessage, cwd string) (string, []string, []string) {
+	var fields map[string]any
+	if len(args) > 0 {
+		_ = json.Unmarshal(args, &fields)
+	}
+
+	switch name {
+	case "read", "glob", "grep", "print_tree", "load_skill":
+		return "read", []string{"*"}, []string{"*"}
+
+	case "write", "edit", "apply_patch", "mkdir", "touch", "rm", "rmdir", "mv":
+		paths := changedPaths(fields)
+		if outside := outsidePaths(paths, cwd); len(outside) > 0 {
+			return "external_directory", outside, []string{"*"}
+		}
+		return "edit", paths, []string{"*"}
+
+	case "shell":
+		commands := splitCommands(textField(fields, "command"))
+		if len(commands) == 0 {
+			return "shell", []string{"*"}, []string{"*"}
+		}
+		saves := make([]string, 0, len(commands))
+		for _, command := range commands {
+			saves = append(saves, commandPrefix(command))
+		}
+		return "shell", commands, saves
+	}
+
+	return name, []string{"*"}, []string{"*"}
+}
+
+// changedPaths reads the paths a file tool would touch.
+func changedPaths(fields map[string]any) []string {
+	paths := make([]string, 0, 2)
+	for _, key := range []string{"path", "src", "dst"} {
+		if value := textField(fields, key); value != "" {
+			paths = append(paths, value)
+		}
+	}
+	if len(paths) == 0 {
+		return []string{"*"}
+	}
+
+	return paths
+}
+
+// outsidePaths returns the paths that leave the working directory.
+func outsidePaths(paths []string, cwd string) []string {
+	if strings.TrimSpace(cwd) == "" {
+		return nil
+	}
+
+	outside := make([]string, 0, len(paths))
+	for _, path := range paths {
+		if path == "*" {
+			continue
+		}
+		if escapesDirectory(path, cwd) {
+			outside = append(outside, path)
+		}
+	}
+
+	return outside
+}
+
+// escapesDirectory reports whether a path, read from cwd, leaves it.
+func escapesDirectory(path, cwd string) bool {
+	resolved := path
+	if !filepath.IsAbs(resolved) {
+		resolved = filepath.Join(cwd, resolved)
+	}
+
+	rel, err := filepath.Rel(cwd, resolved)
+	if err != nil {
+		return true
+	}
+
+	return rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// textField reads one string argument.
+func textField(fields map[string]any, key string) string {
+	value, ok := fields[key].(string)
+	if !ok {
+		return ""
+	}
+
+	return strings.TrimSpace(value)
+}
+
+// splitCommands breaks a command line at its separators, leaving the ones inside
+// quotes alone.
+func splitCommands(command string) []string {
+	segments := make([]string, 0, 2)
+
+	var current strings.Builder
+	var quote rune
+
+	flush := func() {
+		if trimmed := strings.TrimSpace(current.String()); trimmed != "" {
+			segments = append(segments, trimmed)
+		}
+		current.Reset()
+	}
+
+	runes := []rune(command)
+	for index := 0; index < len(runes); index++ {
+		char := runes[index]
+
+		if quote != 0 {
+			current.WriteRune(char)
+			if char == quote {
+				quote = 0
+			}
+			continue
+		}
+		if char == '\'' || char == '"' {
+			quote = char
+			current.WriteRune(char)
+			continue
+		}
+
+		rest := string(runes[index:])
+		if strings.HasPrefix(rest, "&&") || strings.HasPrefix(rest, "||") {
+			flush()
+			index++
+			continue
+		}
+		if char == ';' || char == '|' || char == '\n' {
+			flush()
+			continue
+		}
+
+		current.WriteRune(char)
+	}
+	flush()
+
+	return segments
+}
+
+// commandPrefix is the pattern an approval would record. The second word is kept
+// when it names a subcommand, so approving `go test` does not approve `go run`.
+func commandPrefix(command string) string {
+	fields := strings.Fields(command)
+	if len(fields) == 0 {
+		return "*"
+	}
+	if len(fields) >= 2 {
+		second := fields[1]
+		if !strings.HasPrefix(second, "-") && !strings.ContainsAny(second, "/.=$<>") {
+			return fields[0] + " " + second
+		}
+	}
+
+	return fields[0]
 }
