@@ -1008,7 +1008,14 @@ export function replayScript(script: Beat[], limit: number, start: number) {
         content.type === "tool" && content.state.status === "running"
           ? tool(
               content.id,
-              { kind: "tool", name: content.name, input: content.state.input, error: "Tool execution interrupted" },
+              {
+                kind: "tool",
+                name: content.name,
+                // The generated open record and the shared JSON object describe
+                // the same decoded document; this states that at the boundary.
+                input: content.state.input as unknown as Extract<Beat, { kind: "tool" }>["input"],
+                error: "Tool execution interrupted",
+              },
               true,
               at(),
             )

@@ -1,4 +1,4 @@
-import type { PromptAttachment } from "@opencode/client/promise"
+import type { PromptAttachment, PromptFileSource } from "@opencode/client/promise"
 
 /** A media read that never settles shows the failed tile after this long, as file and markdown images do. */
 export const ATTACHMENT_MEDIA_TIMEOUT_MS = 15_000
@@ -79,15 +79,14 @@ export function resolveAttachmentMediaTarget(
 
   if (!file.mime.startsWith("image/")) return NONE_ATTACHMENT_MEDIA_TARGET
 
-  if (file.source?.type === "uri") return { kind: "direct", src: file.source.uri }
+  const source = file.source as PromptFileSource | undefined
+  if (source?.type === "uri") return { kind: "direct", src: source.uri }
 
   if ("data" in file && file.data !== undefined) return { kind: "direct", src: `data:${file.mime};base64,${file.data}` }
 
-  const uri = "uri" in file ? file.uri : undefined
-
-  if (!uri) return UNREADABLE_ATTACHMENT_MEDIA_TARGET
-
-  return resolveMediaUriTarget(uri, file.mime, options)
+  // A file attachment either carries its bytes or names them by source URI;
+  // there is no third shape, so anything else has nothing to show.
+  return UNREADABLE_ATTACHMENT_MEDIA_TARGET
 }
 
 /** An image named only by a URI, such as a tool result's file: a URL to show, or a `media:` reference to read. */

@@ -529,18 +529,22 @@ export function CurrentUserMessageDisplay(props: {
 
             const media = createAttachmentMedia(mediaTarget)
             const name = () => file().name ?? i18n.t("ui.message.attachment.alt")
-            const image = () => file().mime.startsWith("image/")
+            const attachmentMime = () => {
+              const attachment = file()
+              return "mime" in attachment ? attachment.mime : ""
+            }
+            const image = () => attachmentMime().startsWith("image/")
 
             const width = () => {
               const current = file()
 
-              return "width" in current ? current.width : undefined
+              return "width" in current && current.width !== undefined ? String(current.width) : undefined
             }
 
             const height = () => {
               const current = file()
 
-              return "height" in current ? current.height : undefined
+              return "height" in current && current.height !== undefined ? String(current.height) : undefined
             }
 
             return (
@@ -596,7 +600,7 @@ export function CurrentUserMessageDisplay(props: {
                   clickable={!!props.actions?.openAttachment}
                   onClick={() => props.actions?.openAttachment?.(file())}
                 >
-                  {typeLabel(name(), file().mime, i18n.t("ui.common.file"))}
+                  {typeLabel(name(), attachmentMime(), i18n.t("ui.common.file"))}
                 </AttachmentCard>
               </Show>
             )

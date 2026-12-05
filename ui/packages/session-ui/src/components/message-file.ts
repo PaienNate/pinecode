@@ -1,10 +1,10 @@
 import { getFilename } from "@opencode/util/path"
-import type { PromptAttachment } from "@opencode/client/promise"
+import type { PromptAttachment, PromptFileSource } from "@opencode/client/promise"
 
 export function attached(file: PromptAttachment) {
   if (file.mention) return false
 
-  const source = file.source
+  const source = "source" in file ? (file.source as PromptFileSource | undefined) : undefined
 
   if (!source || source.type === "inline") return true
 

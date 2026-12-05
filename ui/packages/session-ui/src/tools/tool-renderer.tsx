@@ -2673,7 +2673,7 @@ export function SessionShellMessage(props: {
 
     if (message.status !== "exited" || message.exit === undefined || message.exit === 0) return
 
-    return i18n.t("ui.tool.shell.exit", { code: message.exit })
+    return i18n.t("ui.tool.shell.exit", { code: message.exit as number })
   })
 
   return (

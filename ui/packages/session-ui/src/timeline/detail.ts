@@ -106,6 +106,6 @@ export function timelineNoticeRequired(message: SessionMessageInfo) {
 
   return (
     metadata?.state === "error" ||
-    (metadata?.source === "shell" && metadata.state === "completed" && shellResultFailed(metadata))
+    (metadata?.source === "shell" && metadata.state === "completed" && shellResultFailed(metadata as unknown as Parameters<typeof shellResultFailed>[0]))
   )
 }

@@ -107,7 +107,7 @@ export function CurrentSessionTimelineLab(props: {
 
   const actions = {
     openAttachment: (file) => {
-      setActivity(`Opened ${file.name ?? file.mime}`)
+      setActivity(`Opened ${file.name ?? ("mime" in file ? file.mime : "")}`)
     },
     revert: (input) => {
       setActivity(`Reverted to ${input.messageID}`)

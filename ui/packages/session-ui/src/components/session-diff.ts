@@ -42,7 +42,8 @@ export function normalize(diff: ReviewDiff, context?: number): ViewDiff {
     file: diff.file,
     additions: diff.additions,
     deletions: diff.deletions,
-    status: diff.status,
+    status:
+      diff.status === "added" || diff.status === "deleted" || diff.status === "modified" ? diff.status : undefined,
     fileDiff: resolveFileDiff(diff, context),
   }
 }

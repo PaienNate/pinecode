@@ -17,7 +17,8 @@ const hashA = `media:${"a".repeat(64)}`
 const hashB = `media:${"b".repeat(64)}`
 
 function media(uri: string, mime = "image/png"): PromptAttachment {
-  return { mime, source: { type: "inline" }, name: "screenshot.png", uri }
+  // A file attachment names its bytes by its source, not by a top-level uri.
+  return { mime, source: uri ? { type: "uri", uri } : { type: "inline" }, name: "screenshot.png", data: "" }
 }
 
 const reader = { hasReader: true }
