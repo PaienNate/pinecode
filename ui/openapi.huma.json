@@ -4713,6 +4713,12 @@
             },
             "type": "array"
           },
+          "attachmentReferences": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "delivery": {
             "type": "string"
           },

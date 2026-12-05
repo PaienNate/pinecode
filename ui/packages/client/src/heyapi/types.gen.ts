@@ -1372,6 +1372,7 @@ export type SessionActiveResponseBody = {
 
 export type SessionCommandRequestBody = {
     agents?: Array<PromptAgentAttachment>;
+    attachmentReferences?: Array<string>;
     delivery?: string;
     files?: Array<PromptInputFileAttachment>;
     name: string;

@@ -85,6 +85,61 @@ func TestAttachmentRejectsBinaryDisguisedAsText(t *testing.T) {
 	}
 }
 
+func TestCommandAttachmentKeepsTemplateArgumentsSeparate(t *testing.T) {
+	db := newCompactionDB(t)
+	if err := db.AutoMigrate(&model.SessionInboxModel{}); err != nil {
+		t.Fatal(err)
+	}
+	row, err := session.Get(db, "ses_test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	commandDir := filepath.Join(row.Directory, ".pinecode", "command")
+	if err := os.MkdirAll(commandDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(commandDir, "attachment-fixture.md"), []byte("<$ARGUMENTS> <$ARGUMENTS>"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(row.Directory, "example.txt")
+	if err := os.WriteFile(path, []byte("before\r\n选择\r\nafter\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	runs := newRunRegistry()
+	// An existing worker leaves this admission in the inbox for inspection.
+	runs.workers[row.ID] = false
+	d := Deps{DB: db, Runs: runs, Directory: row.Directory}
+	_, err = d.sessionCommand(context.Background(), &contract.SessionCommandRequest{
+		SessionID: contract.SessionID(row.ID),
+		Body: contract.SessionCommandRequestBody{
+			Name:                 "attachment-fixture",
+			Text:                 "argument",
+			AttachmentReferences: []string{"Attached file: `example.txt`"},
+			Files: []contract.PromptInputFileAttachment{{
+				URI: (&url.URL{Scheme: "file", Path: path, RawQuery: "start=2&end=2"}).String(),
+			}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, err := inboxPending(db, row.ID)
+	if err != nil || len(items) != 1 {
+		t.Fatalf("pending: %v, err: %v", items, err)
+	}
+	payload := inboxInfoOf(items[0]).Value.(contract.SessionInboxUser).Payload
+	if want := "<argument> <argument>\n\nAttached file: `example.txt`"; payload.Text != want {
+		t.Fatalf("prompt = %q, want %q", payload.Text, want)
+	}
+	if len(payload.Files) != 1 {
+		t.Fatalf("files = %v", payload.Files)
+	}
+	data, err := base64.StdEncoding.DecodeString(string(payload.Files[0].Data))
+	if err != nil || string(data) != "选择" {
+		t.Fatalf("file selection = %q: %v", data, err)
+	}
+}
+
 func TestAttachmentBytesReachProviderOnlyOnTheirBranch(t *testing.T) {
 	db := newCompactionDB(t)
 	if err := db.AutoMigrate(&model.ProviderModel{}, &model.SessionInboxModel{}); err != nil {

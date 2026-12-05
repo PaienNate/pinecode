@@ -1829,7 +1829,7 @@ describe("Composer submission", () => {
     expect(handoff[1]).toBe(handoff[0]!.replace("set:", `${row.result}:`))
   })
 
-  test("forwards structured mentions to custom commands", async () => {
+  test("forwards structured mentions and uploaded paths to custom commands", async () => {
     const state = createMemoryComposerState().capture()
     state.set([
       { type: "text", content: "/review ", start: 0, end: 8 },
@@ -1845,6 +1845,7 @@ describe("Composer submission", () => {
         start: 28,
         end: 35,
       },
+      { type: "path", id: "log", filename: "log.txt", mime: "text/plain", path: "C:/repo/uploads/log.txt" },
     ])
     const sent = Promise.withResolvers<Parameters<ComposerSession["api"]["command"]>[0]>()
     const target = session({ calls: [], command: async (value) => sent.resolve(value) })
@@ -1858,6 +1859,8 @@ describe("Composer submission", () => {
     expect(request.agents).toMatchObject([{ name: "review", mention: { text: "@review" } }])
     expect(request.skills).toMatchObject([{ id: "effect", name: "Effect", mention: { text: "@effect" } }])
     expect(request.delivery).toBe("steer")
+    expect(request.attachmentReferences).toEqual(["Attached file: `C:/repo/uploads/log.txt`"])
+    expect(request.text).toBe("@src/app.ts @review @effect")
   })
 
   test("captures commands before creating a session in a new worktree", async () => {

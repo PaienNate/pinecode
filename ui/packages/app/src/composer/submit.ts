@@ -1,7 +1,7 @@
 import { SessionMessage } from "@opencode/schema/session-message"
 import type { SessionMessageUser } from "@opencode/client/promise"
 import { createEffect, createSignal, onCleanup, untrack, type Accessor } from "solid-js"
-import type { PromptComment } from "./comment-note"
+import { formatAttachmentReference, type PromptComment } from "./comment-note"
 import type { PromptHistoryComment } from "./history/entry"
 import { isCommentItem, type ContextItem, type ImageAttachmentPart, type Prompt } from "./state"
 import { appendPrompt, clonePrompt, isAttachment, promptLength, serializePrompt } from "./prompt-parts"
@@ -883,6 +883,7 @@ function sendCommand(
           sessionID: session.id,
           name: command.command,
           text: command.arguments,
+          attachmentReferences: request.attachments.length ? request.attachments.map(formatAttachmentReference) : undefined,
           files: request.files.map((file) => ({
             uri: file.uri,
             name: file.name,
