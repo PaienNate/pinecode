@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"auth/api/contract"
+	"auth/internal/goal"
 	"auth/internal/piagent"
 	"auth/internal/skills"
 	"auth/model"
@@ -310,11 +311,45 @@ func (d Deps) drivePrompts(ctx context.Context, db *gorm.DB, sid string) error {
 			return err
 		}
 		reach := d.Runs.reach(sid, "input")
-		if reach == "paused" || len(plan(pending, reach).Prompts) == 0 {
+		if reach == "paused" {
 			return nil
 		}
-		if err := d.executePrompts(ctx, db, sid); err != nil {
+		g, err := goal.Latest(db, sid)
+		if err != nil {
 			return err
+		}
+		if g != nil && (g.Status != "active" || g.Boot != d.goalStore().Boot) {
+			g = nil
+		}
+		user := len(plan(pending, reach).Prompts) > 0
+		if !user && (g == nil || len(pending) > 0) {
+			return nil
+		}
+		w := goalWork{state: g, synthetic: !user, kind: "kickoff"}
+		if !user {
+			if g.Reason != "" {
+				w.kind = "continue"
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(250 * time.Millisecond):
+			}
+		}
+		if err := d.executePrompts(ctx, db, sid, &w); err != nil {
+			if g != nil {
+				w.outcome = "failed"
+				w.failure = err.Error()
+				if saveErr := d.finishGoal(ctx, db, sid, &w); saveErr != nil {
+					return errors.Join(err, saveErr)
+				}
+			}
+			return err
+		}
+		if w.outcome != "" && g != nil {
+			if err := d.finishGoal(ctx, db, sid, &w); err != nil {
+				return err
+			}
 		}
 	}
 }

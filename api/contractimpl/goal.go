@@ -3,6 +3,7 @@ package contractimpl
 import (
 	"auth/api/contract"
 	"auth/internal/goal"
+	"context"
 	"errors"
 	"github.com/danielgtaylor/huma/v2"
 	"gorm.io/gorm"
@@ -46,6 +47,9 @@ func (d Deps) goalAction(db *gorm.DB, sid string, c goal.Command, reason string)
 	}
 	if err != nil {
 		return nil, err
+	}
+	if (c.Action == "set" || c.Action == "resume") && g != nil {
+		d.wakePrompts(context.Background(), db, sid)
 	}
 	view := goalView(g)
 	if before != nil && g == nil || g != nil && (before == nil || before.UpdatedAt != g.UpdatedAt) {
