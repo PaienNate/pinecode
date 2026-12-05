@@ -15,7 +15,6 @@ import { Revert } from "./session-revert.js"
 import { Shell as ShellSchema } from "./shell.js"
 import { SessionError } from "./session-error.js"
 import { Instruction } from "./instruction.js"
-import { InstructionEntry } from "./instruction-entry.js"
 import { Agent } from "./agent.js"
 import { Skill as SkillSchema } from "./skill.js"
 import { Money } from "./money.js"
@@ -23,7 +22,6 @@ import { Snapshot } from "./snapshot.js"
 import { TokenUsage } from "./token-usage.js"
 import { SessionInbox } from "./session-inbox.js"
 import { Project } from "./project.js"
-import { SessionFork } from "./session-fork.js"
 import { Permission } from "./permission.js"
 
 const Base = {
@@ -193,22 +191,6 @@ export const TreeSelected = Event.ephemeral({
   type: "session.tree.selected",
   schema: { ...Base, leafID: Schema.String },
 })
-
-export const Forked = Event.durable({
-  type: "session.forked",
-  durable: {
-    aggregate: "sessionID",
-    version: 2,
-  },
-  schema: {
-    ...Base,
-    parentID: SessionID,
-    boundary: SessionFork.Boundary,
-    instructions: Instruction.Values.pipe(optional),
-    instructionEntries: InstructionEntry.Snapshot.pipe(optional),
-  },
-})
-export type Forked = typeof Forked.Type
 
 const InboxRef = {
   ...Base,
@@ -695,7 +677,6 @@ export const Definitions = Event.inventory(
   UsageUpdated,
   Deleted,
   TreeSelected,
-  Forked,
   InboxDelivered,
   InboxEnqueued,
   InboxCancelled,

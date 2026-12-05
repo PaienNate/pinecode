@@ -23,9 +23,6 @@ interface TreeOption {
   target: SessionTreeTarget
 }
 
-// Message IDs start with `msg_`, so the full-session row's key never matches one.
-
-
 function targetKey(target: SessionTreeTarget) {
   return target.type === "node" ? target.entryID : target.messageID
 }
@@ -41,7 +38,7 @@ export const DialogTree: Component = () => {
   const dialog = useDialog()
 
   // A close from inside the dialog targets its own layer, and the controller stops once that layer starts closing.
-  const fork = createSessionTreeController({
+  const controller = createSessionTreeController({
     surface: "dialog",
     closing: () => dialog.closing,
     onClose: () => dialog.close(),
@@ -64,14 +61,14 @@ export const DialogTree: Component = () => {
   const handleSelect = (target: SessionTreeTarget) => {
     const sessionID = params.id
 
-    if (sessionID) void fork.fork({ sessionID, target })
+    if (sessionID) void controller.selectTarget({ sessionID, target })
   }
 
   return (
     <TreeDialog
       messages={messages()}
-      disabled={fork.view().disabled}
-      pending={fork.view().pending}
+      disabled={controller.view().disabled}
+      pending={controller.view().pending}
       onSelect={handleSelect}
     />
   )
@@ -103,14 +100,14 @@ export function TreeDialog(props: {
   let resultsRef: HTMLDivElement | undefined
 
   const onKeyDown = (event: KeyboardEvent) => {
-    // While a fork runs the list holds still; Escape still reaches the dialog and cancels it.
+    // While a selection runs the list holds still; Escape still reaches the dialog and cancels it.
     if (props.disabled) {
       if (event.key === "Enter" || event.key === "ArrowUp" || event.key === "ArrowDown") event.preventDefault()
 
       return
     }
 
-    // The pointer leaving the rows clears the highlight, so Enter then forks from the first match.
+    // The pointer leaving the rows clears the highlight, so Enter then selects the first match.
     if (event.key === "Enter" && !event.isComposing && !list.active()) {
       event.preventDefault()
       select(list.flat()[0])
@@ -126,7 +123,7 @@ export function TreeDialog(props: {
   }
 
   return (
-    <Dialog class="command-palette command-palette-compact fork-dialog" size="large" fit>
+    <Dialog class="command-palette command-palette-compact history-picker" size="large" fit>
       <div class="sr-only">
         <DialogTitle>{language.t("command.session.tree")}</DialogTitle>
       </div>
@@ -154,7 +151,7 @@ export function TreeDialog(props: {
             onClearClick={() => list.clear()}
           />
         </div>
-        <div class="fork-dialog-section">
+        <div class="history-picker-section">
           <DialogTitleGroup description={language.t("dialog.tree.description")} />
         </div>
         <MenuScroll class="min-h-0 flex-1" viewportClass="search-list-scroll" viewportRef={(el) => (resultsRef = el)}>

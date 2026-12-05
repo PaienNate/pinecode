@@ -82,7 +82,7 @@ export function JumpToMessage(props: {
   let list!: SearchListHandle<ReturnType<typeof rows>[number]>
 
   return (
-    <Dialog class="command-palette command-palette-compact fork-dialog" size="large" fit>
+    <Dialog class="command-palette command-palette-compact history-picker" size="large" fit>
       <div class="sr-only">
         <DialogTitle>{language.t("dialog.jump.title")}</DialogTitle>
       </div>
@@ -120,7 +120,7 @@ export function JumpToMessage(props: {
                   }}
                 />
               </div>
-              <div class="fork-dialog-section flex items-center justify-between gap-2">
+              <div class="history-picker-section flex items-center justify-between gap-2">
                 <DialogTitleGroup
                   description={rows().length && props.status ? props.status : language.t("dialog.jump.description")}
                 />

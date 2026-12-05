@@ -1718,6 +1718,82 @@ test.each([
   }
 })
 
+test("a branch reset event reloads history even during the first read", async () => {
+  const previous = Promise.withResolvers<void>()
+  const setup = transcript(notes(1, 3))
+  try {
+    setup.server.hold = () => {
+      if (setup.server.requests.length === 1) return previous.promise
+      setup.server.messages = [...notes(1, 1), ...notes(4, 5)]
+    }
+    const oldRead = setup.data.session.message.sync("ses_refresh")
+    await wait(() => setup.server.requests.length === 1)
+    setup.emit({ type: "session.tree.selected", data: { sessionID: "ses_refresh", leafID: "msg_005" } })
+    previous.resolve()
+    await oldRead
+    await wait(() => setup.ids().includes("msg_005"))
+    expect(setup.ids()).toEqual(["msg_001", "msg_004", "msg_005"])
+  } finally {
+    previous.resolve()
+    setup.dispose()
+  }
+})
+
+test("a branch reset reloads the selected branch even when the previous read fails", async () => {
+  const previous = Promise.withResolvers<void>()
+  const setup = transcript(notes(1, 3))
+  const messages = setup.data.session.message
+  try {
+    await messages.sync("ses_refresh")
+    setup.server.hold = () => previous.promise
+    messages.invalidate("ses_refresh")
+    const oldRead = messages.sync("ses_refresh").catch((error: unknown) => error)
+    await wait(() => setup.server.requests.length === 2)
+
+    setup.server.hold = undefined
+    setup.server.messages = [...notes(1, 1), ...notes(4, 5)]
+    const reset = messages.resetBranch("ses_refresh")
+    previous.reject(new Error("old read failed"))
+    expect(await oldRead).toBeInstanceOf(Error)
+    await reset
+    expect(setup.ids()).toEqual(["msg_001", "msg_004", "msg_005"])
+  } finally {
+    previous.resolve()
+    setup.dispose()
+  }
+})
+
+test("a branch reset discards a late page even if the selected branch has the same cursor", async () => {
+  const older = Promise.withResolvers<void>()
+  const original = notes(1, 40)
+  const selected = [...notes(21, 21), ...notes(101, 119)]
+  const setup = transcript(original)
+  const messages = setup.data.session.message
+  let held = false
+  try {
+    await messages.sync("ses_refresh")
+    setup.server.hold = (request) => {
+      if (new URLSearchParams(request.split("?")[1]).get("cursor") !== "msg_021") return
+      held = true
+      return older.promise
+    }
+    const paging = messages.loadMore("ses_refresh")
+    await wait(() => held)
+
+    setup.server.messages = selected
+    await messages.resetBranch("ses_refresh")
+    expect(setup.ids()).toEqual(selected.map((message) => message.id))
+
+    setup.server.messages = original
+    older.resolve()
+    await paging
+    expect(setup.ids()).toEqual(selected.map((message) => message.id))
+  } finally {
+    older.resolve()
+    setup.dispose()
+  }
+})
+
 test("a newest page too far ahead of the loaded history replaces it, and the older page that continued it", async () => {
   const older = Promise.withResolvers<void>()
   const setup = transcript(notes(1, 40))

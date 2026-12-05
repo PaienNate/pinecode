@@ -243,8 +243,8 @@ export function createActiveSessionRegion(input: {
   const revertMessage: NonNullable<SessionUserActions["revert"]> = (target) =>
     revert.to(target.messageID, target.sessionID)
 
-  const fork = useSessionTree()
-  const forkMessage: NonNullable<SessionUserActions["fork"]> = (target) => fork(target).then(() => undefined)
+  const branch = useSessionTree()
+  const branchMessage: NonNullable<SessionUserActions["branch"]> = (target) => branch(target).then(() => undefined)
 
   const recalled = new Set<string>()
 
@@ -414,7 +414,7 @@ export function createActiveSessionRegion(input: {
       timeline: (view: TimelineActionsView) =>
         createTimelineActions(view, {
           revert: revertMessage,
-          fork: forkMessage,
+          branch: branchMessage,
           pending: pendingSteer,
           chooseModel: () => command.trigger("model.choose"),
           openAttachment,

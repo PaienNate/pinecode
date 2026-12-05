@@ -4,21 +4,20 @@ import type { ContextItem, Prompt } from "@/composer/schema"
 export const TREE_TIMEOUT_MS = 30_000
 
 /**
- * `dialog` is the /fork picker, which closes once its fork opens and stays disabled through its exit animation;
- * `inline` is the timeline's "Fork from here", which can fork again once one opens.
+ * `dialog` is the /tree picker and closes after selection; `inline` can select again after it settles.
  */
 export type SessionTreeSurface = "dialog" | "inline"
 
-/** The composer content the fork gets back: the prompt it was forked before, and that prompt's context. */
+/** The prompt and context to restore when selecting before a user message. */
 export type SessionTreeDraft = {
   readonly prompt: Prompt
   readonly context: readonly ContextItem[]
 }
 
-/** What a fork keeps: the whole history, or the history above one of its prompts. */
+/** A tree node (including the root), or the parent of a user message. */
 export type SessionTreeTarget = { readonly type: "node"; readonly entryID: string; readonly expectedLeaf: string } | { readonly type: "before"; readonly messageID: string }
 
-/** A fork's target with what its composer gets back: nothing for the whole history, the prompt for a prompt's fork. */
+/** A resolved selection with the draft to restore, if any. */
 export type SessionTreeBoundary =
   | { readonly type: "node"; readonly entryID: string; readonly expectedLeaf: string }
   | { readonly type: "before"; readonly messageID: string; readonly draft: SessionTreeDraft }
@@ -26,7 +25,7 @@ export type SessionTreeBoundary =
 export type SessionTreeState =
   | { readonly status: "idle"; readonly surface: SessionTreeSurface; readonly attempt: number }
   | {
-      readonly status: "forking"
+      readonly status: "selecting"
       readonly surface: SessionTreeSurface
       readonly attempt: number
       readonly sessionID: string
@@ -36,13 +35,13 @@ export type SessionTreeState =
 
 export type SessionTreeEvent =
   | {
-      readonly type: "fork.requested"
+      readonly type: "selection.requested"
       readonly sessionID: string
       readonly boundary: SessionTreeBoundary
     }
-  | { readonly type: "fork.succeeded"; readonly attempt: number; readonly session: SessionInfo }
-  | { readonly type: "fork.failed"; readonly attempt: number; readonly message: string }
-  | { readonly type: "fork.timed-out"; readonly attempt: number }
+  | { readonly type: "selection.succeeded"; readonly attempt: number; readonly session: SessionInfo }
+  | { readonly type: "selection.failed"; readonly attempt: number; readonly message: string }
+  | { readonly type: "selection.timed-out"; readonly attempt: number }
   /** The route moved to another session. */
   | { readonly type: "session.changed" }
   /** The dialog started closing, or the owner was disposed. */
@@ -50,22 +49,21 @@ export type SessionTreeEvent =
 
 export type SessionTreeEffect =
   | {
-      readonly type: "fork.start"
+      readonly type: "selection.start"
       readonly attempt: number
       readonly sessionID: string
-      /** The prompt the fork ends before, or undefined to copy the full history. */
       readonly target: SessionTreeTarget
       readonly timeoutMs: number
     }
   /** Ends a run nobody waits for any more: aborts its request and resolves its caller with false. */
-  | { readonly type: "fork.cancel"; readonly attempt: number }
+  | { readonly type: "selection.cancel"; readonly attempt: number }
   | {
-      readonly type: "fork.open"
+      readonly type: "selection.apply"
       readonly attempt: number
       readonly session: SessionInfo
       readonly draft: SessionTreeDraft | undefined
     }
-  | { readonly type: "fork.fail"; readonly attempt: number; readonly message?: string }
+  | { readonly type: "selection.fail"; readonly attempt: number; readonly message?: string }
   | { readonly type: "dialog.close" }
 
 export type SessionTreeTransition = {
@@ -88,7 +86,7 @@ export function transitionSessionTree(state: SessionTreeState, event: SessionTre
   }
 
   if (event.type === "session.changed") {
-    // The picker lists the previous session's prompts, so it goes with that session.
+    // The picker lists the previous session's nodes, so it goes with that session.
     if (state.surface === "dialog") {
       return {
         state: { status: "closed", surface: state.surface, attempt: state.attempt },
@@ -101,14 +99,14 @@ export function transitionSessionTree(state: SessionTreeState, event: SessionTre
     return { state: { status: "idle", surface: state.surface, attempt: state.attempt }, effects: cancel(state) }
   }
 
-  if (event.type === "fork.requested") {
-    // One fork at a time: a second Enter, click or row waits for the first to settle.
+  if (event.type === "selection.requested") {
+    // One selection at a time: a second Enter, click or row waits for the first to settle.
     if (state.status !== "idle") return unchanged(state)
     const attempt = state.attempt + 1
 
     return {
       state: {
-        status: "forking",
+        status: "selecting",
         surface: state.surface,
         attempt,
         sessionID: event.sessionID,
@@ -116,7 +114,7 @@ export function transitionSessionTree(state: SessionTreeState, event: SessionTre
       },
       effects: [
         {
-          type: "fork.start",
+          type: "selection.start",
           attempt,
           sessionID: event.sessionID,
           target: treeTarget(event.boundary),
@@ -126,13 +124,13 @@ export function transitionSessionTree(state: SessionTreeState, event: SessionTre
     }
   }
 
-  if (state.status !== "forking" || event.attempt !== state.attempt) return unchanged(state)
+  if (state.status !== "selecting" || event.attempt !== state.attempt) return unchanged(state)
 
   const idle: SessionTreeState = { status: "idle", surface: state.surface, attempt: state.attempt }
 
-  if (event.type === "fork.succeeded") {
+  if (event.type === "selection.succeeded") {
     const open: SessionTreeEffect = {
-      type: "fork.open",
+      type: "selection.apply",
       attempt: state.attempt,
       session: event.session,
       draft: state.boundary.type === "before" ? state.boundary.draft : undefined,
@@ -146,15 +144,15 @@ export function transitionSessionTree(state: SessionTreeState, event: SessionTre
     }
   }
 
-  if (event.type === "fork.failed") {
-    return { state: idle, effects: [{ type: "fork.fail", attempt: state.attempt, message: event.message }] }
+  if (event.type === "selection.failed") {
+    return { state: idle, effects: [{ type: "selection.fail", attempt: state.attempt, message: event.message }] }
   }
 
   return {
     state: idle,
     effects: [
-      { type: "fork.cancel", attempt: state.attempt },
-      { type: "fork.fail", attempt: state.attempt },
+      { type: "selection.cancel", attempt: state.attempt },
+      { type: "selection.fail", attempt: state.attempt },
     ],
   }
 }
@@ -162,7 +160,7 @@ export function transitionSessionTree(state: SessionTreeState, event: SessionTre
 export function selectSessionTreeView(state: SessionTreeState) {
   return {
     disabled: state.status !== "idle",
-    pending: state.status === "forking" ? treeTarget(state.boundary) : undefined,
+    pending: state.status === "selecting" ? treeTarget(state.boundary) : undefined,
   }
 }
 
@@ -171,7 +169,7 @@ function treeTarget(boundary: SessionTreeBoundary): SessionTreeTarget {
 }
 
 function cancel(state: SessionTreeState): SessionTreeEffect[] {
-  return state.status === "forking" ? [{ type: "fork.cancel", attempt: state.attempt }] : []
+  return state.status === "selecting" ? [{ type: "selection.cancel", attempt: state.attempt }] : []
 }
 
 function unchanged(state: SessionTreeState): SessionTreeTransition {

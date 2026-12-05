@@ -294,7 +294,7 @@ export function CurrentUserMessageDisplay(props: {
   const setExpanded = fold.setOpen
 
   const status = createMemo(() => props.actions?.pending?.status(props.message.id))
-  // A prompt still `sending` has no server row yet, so nothing can move, delete, revert or fork it.
+  // A prompt still `sending` has no server row yet, so nothing can move, delete, revert or branch it.
   const sending = createMemo(() => status() === "sending")
   const pending = createMemo(() => status() !== undefined && status() !== "queued" && !sending())
   const waiting = createMemo(() => status() === "steering" || status() === "stranded" || sending())
@@ -399,7 +399,7 @@ export function CurrentUserMessageDisplay(props: {
     pending: pending(),
     canPending: !!props.actions?.pending,
     canRevert: !!props.actions?.revert,
-    canFork: !!props.actions?.fork,
+    canBranch: !!props.actions?.branch,
   }))
 
   const actionView = createMemo(() => viewMessageActions(action(), capabilities()))
@@ -413,7 +413,7 @@ export function CurrentUserMessageDisplay(props: {
 
     if (kind === "revert") return props.actions?.revert?.(input)
 
-    return props.actions?.fork?.(input)
+    return props.actions?.branch?.(input)
   }
 
   const dispatch = (event: MessageActionEvent) => {
@@ -474,11 +474,11 @@ export function CurrentUserMessageDisplay(props: {
                   {i18n.t("ui.message.copyFullMessage")}
                 </Menu.Item>
               </Show>
-              {/* A pending steer has no history to fork from yet. */}
+              {/* A pending steer has no history to branch from yet. */}
               <Show when={!pending()}>
-                <Menu.Item disabled={actionView().disabled.fork} onSelect={() => request("fork")}>
+                <Menu.Item disabled={actionView().disabled.branch} onSelect={() => request("branch")}>
                   <Icon name="fork" />
-                  {i18n.t("ui.message.forkMessage")}
+                  {i18n.t("ui.message.branchMessage")}
                 </Menu.Item>
               </Show>
               {/* A pending steer is withdrawn rather than reverted; a sent message reverts only where the host allows it. */}

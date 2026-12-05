@@ -8,7 +8,7 @@ import {
   type MessageActionState,
 } from "./action-machine"
 
-const offered = { canPending: true, canRevert: true, canFork: true }
+const offered = { canPending: true, canRevert: true, canBranch: true }
 
 const steer: MessageActionCapabilities = { ...offered, pending: true }
 
@@ -42,12 +42,12 @@ describe("transitionMessageAction", () => {
   })
 
   test.each([
-    ["revert", "fork"],
-    ["fork", "revert"],
+    ["revert", "branch"],
+    ["branch", "revert"],
   ] as const)("a running %s blocks %s until it settles", (first, second) => {
     const running = replay([{ type: "requested", action: first, capabilities: delivered }])
 
-    expect(viewMessageActions(running, delivered).disabled).toMatchObject({ revert: true, fork: true })
+    expect(viewMessageActions(running, delivered).disabled).toMatchObject({ revert: true, branch: true })
 
     const blocked = transitionMessageAction(running, { type: "requested", action: second, capabilities: delivered })
 
@@ -56,13 +56,13 @@ describe("transitionMessageAction", () => {
 
     const settled = replay([{ type: "succeeded", attempt: 1 }], running)
 
-    expect(viewMessageActions(settled, delivered).disabled).toMatchObject({ revert: false, fork: false })
+    expect(viewMessageActions(settled, delivered).disabled).toMatchObject({ revert: false, branch: false })
   })
 
   test("keeps the lock when a pending steer is delivered mid-request", () => {
     const running = replay([{ type: "requested", action: "queue", capabilities: steer }])
 
-    expect(viewMessageActions(running, delivered).disabled).toMatchObject({ revert: true, fork: true })
+    expect(viewMessageActions(running, delivered).disabled).toMatchObject({ revert: true, branch: true })
     expect(
       transitionMessageAction(running, { type: "requested", action: "revert", capabilities: delivered }).state,
     ).toBe(running)
@@ -74,8 +74,8 @@ describe("transitionMessageAction", () => {
     ["queue", { ...steer, canPending: false }],
     ["revert", steer],
     ["revert", { ...delivered, canRevert: false }],
-    ["fork", steer],
-    ["fork", { ...delivered, canFork: false }],
+    ["branch", steer],
+    ["branch", { ...delivered, canBranch: false }],
   ] as const)("ignores %s when the message cannot take it", (action, capabilities) => {
     const state = createMessageActionState()
     const result = transitionMessageAction(state, { type: "requested", action, capabilities })
@@ -89,16 +89,16 @@ describe("transitionMessageAction", () => {
     const running = replay([
       { type: "requested", action: "revert", capabilities: delivered },
       { type: "succeeded", attempt: 1 },
-      { type: "requested", action: "fork", capabilities: delivered },
+      { type: "requested", action: "branch", capabilities: delivered },
     ])
 
-    expect(running).toEqual({ status: "running", action: "fork", attempt: 2 })
+    expect(running).toEqual({ status: "running", action: "branch", attempt: 2 })
     expect(transitionMessageAction(running, { type: "failed", attempt: 1 }).state).toBe(running)
     expect(transitionMessageAction(running, { type: "succeeded", attempt: 1 }).state).toBe(running)
   })
 
   test("settles on dispose and ignores the late result", () => {
-    const disposed = replay([{ type: "requested", action: "fork", capabilities: delivered }, { type: "disposed" }])
+    const disposed = replay([{ type: "requested", action: "branch", capabilities: delivered }, { type: "disposed" }])
 
     expect(disposed).toEqual({ status: "idle", attempts: 1 })
     expect(transitionMessageAction(disposed, { type: "succeeded", attempt: 1 }).state).toBe(disposed)

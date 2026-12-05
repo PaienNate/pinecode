@@ -367,7 +367,7 @@ const source = {
   "ui.message.unwrapLines": "Don't wrap lines",
   "ui.message.copyMessage": "Copy message",
   "ui.message.copyFullMessage": "Copy full message",
-  "ui.message.forkMessage": "Branch from here",
+  "ui.message.branchMessage": "Branch from here",
   "ui.message.revertMessage": "Revert to here",
   "ui.message.undoMessage": "Undo",
   "ui.message.moreActions": "More actions",
