@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -44,7 +45,7 @@ type publicConfigResponse struct {
 	UITitle        string `json:"uiTitle"`
 }
 
-func Init(config *utils.AppConfig) error {
+func Init(ctx context.Context, config *utils.AppConfig) error {
 	appConfig = config
 	allowCredentials := true
 	if config.CorsAllowOrigins == "*" {
@@ -214,14 +215,19 @@ func Init(config *utils.AppConfig) error {
 	// 静态文件服务 (前端页面)
 	mountStatic(router, config)
 
-	go cleanupExpiredTokens()
-	return router.Run(config.ServeAt)
+	go cleanupExpiredTokens(ctx)
+	return serveHTTP(ctx, config.ServeAt, router)
 }
 
-func cleanupExpiredTokens() {
+func cleanupExpiredTokens(ctx context.Context) {
 	ticker := time.NewTicker(time.Hour)
 	defer ticker.Stop()
-	for range ticker.C {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
 		if err := errors.Join(
 			userService.AccessTokenCleanupExpired(),
 			userService.PasswordResetTokenCleanupExpired(),
@@ -270,7 +276,17 @@ func mountStatic(router *gin.Engine, cfg *utils.AppConfig) {
 			return
 		}
 		// SPA 回退。
-		c.Request.URL.Path = "/index.html"
-		fileServer.ServeHTTP(c.Writer, c.Request)
+		entry, err := fs.Open("/index.html")
+		if err != nil {
+			c.Status(http.StatusNotFound)
+			return
+		}
+		defer entry.Close()
+		info, err := entry.Stat()
+		if err != nil || info.IsDir() {
+			c.Status(http.StatusNotFound)
+			return
+		}
+		http.ServeContent(c.Writer, c.Request, "index.html", info.ModTime(), entry)
 	})
 }

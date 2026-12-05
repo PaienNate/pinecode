@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/jessevdk/go-flags"
 
@@ -23,6 +26,9 @@ func main() {
 }
 
 func run() error {
+	if len(os.Args) > 1 && os.Args[1] == "open" {
+		return runTrayOpen(os.Args[2:])
+	}
 	var opts struct {
 		Install     bool `short:"i" long:"install" description:"安装为系统服务"`
 		Uninstall   bool `long:"uninstall" description:"删除系统服务"`
@@ -76,5 +82,7 @@ func run() error {
 	// dependency: this is the one place that owns both.
 	mcp.SetStore(model.NewMCPStore())
 
-	return api.Init(config)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return api.Init(ctx, config)
 }
