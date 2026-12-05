@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"gorm.io/gorm"
@@ -82,10 +83,11 @@ func compactionWindow(rows []model.SessionEntryModel) (int, string) {
 
 // replayItems is the replayed window, keeping the entry ids a fold points at.
 func replayItems(db *gorm.DB, sessionID string) ([]agent.Item, string, error) {
-	rows, err := session.ListEntries(db, sessionID, "asc", replayLimit)
+	rows, err := session.ListEntries(db, sessionID, "desc", replayLimit)
 	if err != nil {
 		return nil, "", err
 	}
+	slices.Reverse(rows)
 	start, summary := compactionWindow(rows)
 
 	items := make([]agent.Item, 0, len(rows))

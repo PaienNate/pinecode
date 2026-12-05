@@ -15,6 +15,7 @@ import (
 // dispatcher, so an operation that is not implemented yet still answers with
 // a valid, empty body instead of a 404 the UI cannot render.
 func RegisterSession(api huma.API, h Handler) {
+	registerSessionGoal(api, h)
 	huma.Register(api, ExperimentalSessionWaitOp, wrap[ExperimentalSessionWaitRequest, ExperimentalSessionWaitResponse]("experimental.session.wait", h))
 	huma.Register(api, SessionActiveOp, wrap[SessionActiveRequest, SessionActiveResponse]("session.active", h))
 	huma.Register(api, SessionBackgroundOp, wrap[SessionBackgroundRequest, SessionBackgroundResponse]("session.background", h))

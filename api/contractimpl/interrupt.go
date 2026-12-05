@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"auth/api/contract"
+	"auth/internal/goal"
 )
 
 // sessionInterrupt stops the session's running turn.
@@ -31,6 +32,13 @@ func (d Deps) sessionInterrupt(_ context.Context, in any) (any, error) {
 	// but queued next-turn work waits for a new admission.
 	interrupted := d.Runs.interrupt(sessionID, strings.TrimSpace(req.Resume) == "true")
 
+	db, err := d.db()
+	if err != nil {
+		return nil, err
+	}
+	if _, err := d.goalAction(db, sessionID, goal.Command{Action: "interrupt"}, "Interrupted by user"); err != nil {
+		return nil, err
+	}
 	return &contract.SessionInterruptResponse2{
 		Body: contract.SessionInterruptResponse{Interrupted: interrupted},
 	}, nil

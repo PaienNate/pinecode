@@ -6,6 +6,18 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
+    "goal": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "model": {"type":"string", "default":""},
+        "max_blocks": {"type":"integer", "minimum":1, "default":8},
+        "max_stalls": {"type":"integer", "minimum":1, "default":3},
+        "digest_budget": {"type":"integer", "minimum":1, "default":24000},
+        "judge_timeout": {"type":"integer", "minimum":1, "default":90},
+        "token_budget": {"type":"integer", "minimum":0, "default":0},
+        "verify": {"type":"boolean", "default":false}
+      }
+    },
     "providers": {
       "type": "array",
       "title": "LLM providers",

@@ -1440,6 +1440,22 @@ export type SessionGetResponseBody = {
     data: SessionInfo;
 };
 
+export type SessionGoal = {
+    boot: string;
+    id: string;
+    maxRounds: number;
+    objective: string;
+    reason?: string;
+    rounds: number;
+    stalls: number;
+    status: 'active' | 'paused' | 'complete';
+    updatedAt: number;
+};
+
+export type SessionGoalUpdateBody = {
+    action: 'pause' | 'resume' | 'clear';
+};
+
 export type SessionInboxCompaction = {
     delivery: string;
     id: string;
@@ -4640,6 +4656,93 @@ export type SessionGenerateResponses = {
 };
 
 export type SessionGenerateResponse2 = SessionGenerateResponses[keyof SessionGenerateResponses];
+
+export type SessionGoalRemoveData = {
+    body?: never;
+    path: {
+        sessionID: string;
+    };
+    query?: never;
+    url: '/api/session/{sessionID}/goal';
+};
+
+export type SessionGoalRemoveErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SessionGoalRemoveError = SessionGoalRemoveErrors[keyof SessionGoalRemoveErrors];
+
+export type SessionGoalRemoveResponses = {
+    /**
+     * OK
+     */
+    200: {
+        data: SessionGoal | null;
+    };
+};
+
+export type SessionGoalRemoveResponse = SessionGoalRemoveResponses[keyof SessionGoalRemoveResponses];
+
+export type SessionGoalGetData = {
+    body?: never;
+    path: {
+        sessionID: string;
+    };
+    query?: never;
+    url: '/api/session/{sessionID}/goal';
+};
+
+export type SessionGoalGetErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SessionGoalGetError = SessionGoalGetErrors[keyof SessionGoalGetErrors];
+
+export type SessionGoalGetResponses = {
+    /**
+     * OK
+     */
+    200: {
+        data: SessionGoal | null;
+    };
+};
+
+export type SessionGoalGetResponse = SessionGoalGetResponses[keyof SessionGoalGetResponses];
+
+export type SessionGoalUpdateData = {
+    body: SessionGoalUpdateBody;
+    path: {
+        sessionID: string;
+    };
+    query?: never;
+    url: '/api/session/{sessionID}/goal';
+};
+
+export type SessionGoalUpdateErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SessionGoalUpdateError = SessionGoalUpdateErrors[keyof SessionGoalUpdateErrors];
+
+export type SessionGoalUpdateResponses = {
+    /**
+     * OK
+     */
+    200: {
+        data: SessionGoal | null;
+    };
+};
+
+export type SessionGoalUpdateResponse = SessionGoalUpdateResponses[keyof SessionGoalUpdateResponses];
 
 export type SessionInboxListData = {
     body?: never;

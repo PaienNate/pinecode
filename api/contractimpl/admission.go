@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"auth/api/contract"
+	"auth/internal/goal"
 	"auth/internal/piagent"
 	"auth/internal/skills"
 	"auth/model"
@@ -198,6 +199,21 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if args, ok := goalPrefix(req.Body.Text); ok {
+		res, err := d.goalCommand(db, sid, args)
+		if err != nil {
+			return nil, err
+		}
+		text := "No goal"
+		if g := res.Body.Data; g != nil {
+			text = g.Status + ": " + g.Objective + " " + g.Reason
+		}
+		id := newMessageID()
+		if req.Body.ID != nil {
+			id = string(*req.Body.ID)
+		}
+		return admittedPrompt(id, sid, "steer", text, time.Now().UnixMilli()), nil
+	}
 	p, err := d.preparePayload(row, req.Body)
 	if err != nil {
 		return nil, err
@@ -295,11 +311,47 @@ func (d Deps) drivePrompts(ctx context.Context, db *gorm.DB, sid string) error {
 			return err
 		}
 		reach := d.Runs.reach(sid, "input")
-		if reach == "paused" || len(plan(pending, reach).Prompts) == 0 {
+		if reach == "paused" {
 			return nil
 		}
-		if err := d.executePrompts(ctx, db, sid); err != nil {
+		g, err := goal.Latest(db, sid)
+		if err != nil {
 			return err
+		}
+		if g != nil && (g.Status != "active" || g.Boot != d.goalStore().Boot) {
+			g = nil
+		}
+		user := len(plan(pending, reach).Prompts) > 0
+		if !user && (g == nil || len(pending) > 0) {
+			return nil
+		}
+		w := goalWork{state: g, synthetic: !user, kind: "kickoff"}
+		if !user {
+			w.kind = g.NextKind()
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(250 * time.Millisecond):
+			}
+		}
+		if err := d.executePrompts(ctx, db, sid, &w); err != nil {
+			if g != nil {
+				w.outcome = "failed"
+				w.failure = err.Error()
+				w.cause = err
+				if saveErr := d.finishGoal(ctx, db, sid, &w); saveErr != nil {
+					return errors.Join(err, saveErr)
+				}
+				if w.kind != "wrapup" && goal.FailurePolicy(err, g.Failures) == "retry" {
+					continue
+				}
+			}
+			return err
+		}
+		if w.outcome != "" && g != nil {
+			if err := d.finishGoal(ctx, db, sid, &w); err != nil {
+				return err
+			}
 		}
 	}
 }

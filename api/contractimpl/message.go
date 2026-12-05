@@ -312,6 +312,11 @@ func projectMessage(payload map[string]any, row model.SessionEntryModel, out *[]
 
 	switch role {
 	case "user":
+		if marker, ok := payload["goal_turn"].(map[string]any); ok {
+			desc := stringOf(payload["description"])
+			*out = append(*out, info(contract.SessionMessageSynthetic{ID: messageID(row.ID), Type: "synthetic", Text: flattenText(payload["content"]), Description: &desc, Metadata: map[string]contract.JSONValue{"source": {Value: "goal"}, "kind": {Value: marker["kind"]}}, Time: contract.SessionMessageSyntheticTime{Created: created}}))
+			return
+		}
 		if raw, ok := payload["promptPayload"]; ok {
 			var p contract.SessionInboxUserPayload
 			if b, err := json.Marshal(raw); err == nil && json.Unmarshal(b, &p) == nil {

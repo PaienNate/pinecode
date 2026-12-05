@@ -93,7 +93,7 @@ func availableSkills(cwd string) []skills.Skill {
 }
 
 // executePrompts runs a claimed batch independently of the submitting HTTP request.
-func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string) error {
+func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string, w *goalWork) error {
 	row, err := d.sessionAt(db, sessionID)
 	if err != nil {
 		return err
@@ -141,7 +141,12 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string)
 		return err
 	}
 
-	initial, err := d.claimPrompts(db, sessionID, "input")
+	var initial []piagent.AgentMessage
+	if w.synthetic {
+		initial, err = d.goalInput(db, sessionID, w)
+	} else {
+		initial, err = d.claimPrompts(db, sessionID, "input")
+	}
 	if err != nil || len(initial) == 0 {
 		return err
 	}
@@ -303,6 +308,9 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string)
 			Messages: replayed,
 		},
 	})
+	if w.kind == "wrapup" {
+		loadout = nil
+	}
 	agent.SetTools(loadout)
 
 	appendErrors := make([]error, 0, 1)
@@ -334,6 +342,9 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string)
 			return nil
 
 		case piagent.EventToolExecutionEnd:
+			if !event.IsError {
+				w.tools++
+			}
 			// The tool's own content is the answer the reader wants, so a failed
 			// execution still publishes what it produced alongside the error.
 			if event.IsError {
@@ -392,20 +403,44 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string)
 
 			entryID := ""
 			payload := json.RawMessage(encoded)
-			_, assistant := assistantOf(event.Message)
+			a, assistant := assistantOf(event.Message)
 			if assistant {
 				turn.finishStream()
 				entryID = turn.id
 				payload = turn.stamped(finishedPayload(encoded, stopped))
 			}
-			if err := session.Append(db, sessionID, session.Entry{
+			if w.state != nil {
+				var tagged map[string]json.RawMessage
+				if err := json.Unmarshal(payload, &tagged); err != nil {
+					return err
+				}
+				tagged["goal"], err = json.Marshal(w.state.ID)
+				if err != nil {
+					return err
+				}
+				payload, err = json.Marshal(tagged)
+				if err != nil {
+					return err
+				}
+			}
+			entry := session.Entry{
 				// The entry carries the id the stream used, so a transcript read
 				// after the turn returns the row the client already built.
 				ID:      entryID,
 				Type:    "message",
 				Data:    payload,
 				Created: time.Now().UnixMilli(),
-			}); err != nil {
+			}
+			var usage int64
+			if assistant && w.state != nil {
+				usage = int64(a.Usage.Input) + int64(a.Usage.Output)
+			}
+			if usage > 0 {
+				err = d.appendGoalWork(db, sessionID, entry, w.state.ID, usage)
+			} else {
+				err = session.Append(db, sessionID, entry)
+			}
+			if err != nil {
 				appendErrors = append(appendErrors, err)
 				return nil
 			}
@@ -431,6 +466,12 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string)
 
 	run := d.Runs.begin(sessionID, agent, cancel)
 	defer d.Runs.end(sessionID)
+	if w.synthetic {
+		owned, err := d.ownsGoal(db, sessionID, w.state)
+		if err != nil || !owned {
+			return err
+		}
+	}
 
 	if err := db.Model(&model.SessionModel{}).Where("id = ?", sessionID).Update("time_busy", run.started.UnixMilli()).Error; err != nil {
 		return err
@@ -510,6 +551,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string)
 		data = failureEvent(sessionID, idleFailure)
 	}
 	contract.PublishEvent(map[string]any{"type": "session.execution." + idleOutcome, "id": "evt_" + strings.TrimPrefix(id, "msg_"), "created": created, "data": data})
+	w.outcome, w.failure = idleOutcome, idleFailure
 	return nil
 }
 

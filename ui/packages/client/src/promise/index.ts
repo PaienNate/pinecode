@@ -36,7 +36,7 @@ export type { ClientOptions, RequestOptions } from "./client.js"
 
 // Names the app still uses that the generated contract spells differently.
 // Each is a projection of one contract type, not a second definition.
-export type { OpenCodeEvent } from "@opencode/protocol/groups/event"
+export type { OpenCodeEvent } from "./events.js"
 
 /**
  * Where a prompt attachment's bytes come from.

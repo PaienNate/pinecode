@@ -12,6 +12,7 @@ import (
 	yamlv3 "gopkg.in/yaml.v3"
 
 	"auth/internal/agentconfig"
+	"auth/internal/config"
 )
 
 var configStore = koanf.New(".")
@@ -32,6 +33,7 @@ func Current() *AppConfig {
 }
 
 type AppConfig struct {
+	Goal config.Goal `json:"goal" yaml:"goal"`
 	// Agent is the agent half of the file: tools, models, permissions. It is a
 	// separate section so server settings and agent settings never collide.
 	Agent agentconfig.Config `json:"agent" yaml:"agent"`
@@ -135,7 +137,7 @@ func getEnv(name, defaultValue string) string {
 
 func defaultConfig() AppConfig {
 	return AppConfig{
-		Agent:      agentconfig.Default(),
+		Agent: agentconfig.Default(), Goal: config.Goal{}.Defaults(),
 		ServeAt:    ":4007",
 		DSN:        "./data/auth.db",
 		DBLogLevel: 2,

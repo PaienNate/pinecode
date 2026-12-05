@@ -105,6 +105,13 @@ func New(d Deps) contract.Handler {
 			return d.sessionMessageList(in)
 		case "session.message.get":
 			return d.sessionMessageGet(in)
+		case "session.goal.get":
+			return d.sessionGoal(string(in.(*contract.SessionGoalRequest).SessionID), "status")
+		case "session.goal.remove":
+			return d.sessionGoal(string(in.(*contract.SessionGoalRequest).SessionID), "clear")
+		case "session.goal.update":
+			r := in.(*contract.SessionGoalUpdateRequest)
+			return d.sessionGoal(string(r.SessionID), r.Body.Action)
 		case "session.prompt":
 			return d.sessionPrompt(ctx, in)
 		case "session.interrupt":
