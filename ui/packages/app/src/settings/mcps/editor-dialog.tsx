@@ -1,28 +1,16 @@
 import { Button } from "@opencode/ui/button"
-import { Checkbox } from "@opencode/ui/checkbox"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { Field } from "@opencode/ui/field"
-import { Icon } from "@opencode/ui/icon"
-import { IconButton } from "@opencode/ui/icon-button"
 import { Loader } from "@opencode/ui/loader"
 import { Select } from "@opencode/ui/select"
-import { Switch } from "@opencode/ui/switch"
 import { TextInput } from "@opencode/ui/text-input"
 import { Textarea } from "@opencode/ui/textarea"
 import { useDialog } from "@opencode/ui/context/dialog"
-import { type Component, For, Index, onCleanup, onMount, Show, createSignal, untrack } from "solid-js"
+import { type Component, onCleanup, onMount, Show, createSignal, untrack } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
 import { formatServerError } from "@/runtime/server/errors"
-import {
-  MCP_SCOPES,
-  MCP_TRANSPORTS,
-  type McpEditorDraft,
-  type McpEditorIssue,
-  type McpEditorRow,
-  type McpEditorTarget,
-  type McpTransport,
-} from "./editor"
+import { MCP_SCOPES, type McpEditorDraft, type McpEditorIssue, type McpEditorTarget } from "./editor"
 import {
   INITIAL_MCP_EDITOR_STATE,
   selectMcpEditorCanClose,
@@ -33,18 +21,11 @@ import {
   selectMcpEditorMessage,
   selectMcpEditorPhase,
   selectMcpEditorSaving,
-  selectMcpEditorTools,
   transitionMcpEditor,
   type McpEditorEffect,
   type McpEditorEvent,
   type McpEditorState,
 } from "./editor-machine"
-
-const transportLabel = {
-  stdio: "settings.mcp.editor.transport.stdio",
-  http: "settings.mcp.editor.transport.http",
-  sse: "settings.mcp.editor.transport.sse",
-} as const
 
 const scopeLabel = {
   project: "settings.mcp.editor.scope.project",
@@ -54,9 +35,9 @@ const scopeLabel = {
 const issueLabel = {
   "name.blank": "settings.mcp.editor.error.name.blank",
   "name.invalid": "settings.mcp.editor.error.name.invalid",
-  "command.required": "settings.mcp.editor.error.command.required",
-  "url.required": "settings.mcp.editor.error.url.required",
-  "args.blank": "settings.mcp.editor.error.args.blank",
+  "json.invalid": "settings.mcp.editor.error.json.invalid",
+  "json.object": "settings.mcp.editor.error.json.object",
+  "transport.required": "settings.mcp.editor.error.transport.required",
 } as const
 
 /**
@@ -164,7 +145,6 @@ export const DialogMcpEditor: Component<{
 
   const phase = () => selectMcpEditorPhase(state())
   const draft = () => selectMcpEditorDraft(state())
-  const tools = () => selectMcpEditorTools(state())
   const issues = () => selectMcpEditorIssues(state())
   const message = () => selectMcpEditorMessage(state())
   const conflict = () => selectMcpEditorConflict(state())
@@ -182,6 +162,10 @@ export const DialogMcpEditor: Component<{
   }
 
   const issueOf = (issue: McpEditorIssue) => (issues().includes(issue) ? language.t(issueLabel[issue]) : undefined)
+
+  // The entry has one field, so its three possible complaints share one line under it.
+  const entryIssue = () =>
+    issueOf("json.invalid") ?? issueOf("json.object") ?? issueOf("transport.required")
 
   return (
     <Dialog size="large" preventBackdropDismiss={!canClose()}>
@@ -253,142 +237,24 @@ export const DialogMcpEditor: Component<{
                   />
                 </div>
 
-                <div class="flex flex-col gap-2">
-                  <span class="text-13-regular font-medium text-v2-text-text-base">
-                    {language.t("settings.mcp.editor.field.transport")}
-                  </span>
-                  <Select
-                    appearance="base"
-                    options={[...MCP_TRANSPORTS]}
-                    current={current().transport}
-                    value={(transport) => transport}
-                    label={(transport) => language.t(transportLabel[transport])}
+                <Field>
+                  <Field.Label>{language.t("settings.mcp.editor.field.entry")}</Field.Label>
+                  <Textarea
+                    value={current().json}
+                    rows={16}
                     disabled={saving()}
-                    onSelect={(transport: McpTransport | null) => transport && change({ transport })}
+                    spellcheck={false}
+                    autocomplete="off"
+                    invalid={!!entryIssue()}
+                    onInput={(event) => change({ json: event.currentTarget.value })}
                   />
-                </div>
-
-                {/* Both variants keep their own fields in the draft, so switching transport never
-                    clears what the reader typed for the other one. */}
-                <Show when={current().transport === "stdio"}>
-                  <Field>
-                    <Field.Label>{language.t("settings.mcp.editor.field.command")}</Field.Label>
-                    <TextInput
-                      appearance="base"
-                      value={current().command}
-                      disabled={saving()}
-                      placeholder={language.t("settings.mcp.editor.field.command.placeholder")}
-                      spellcheck={false}
-                      autocomplete="off"
-                      invalid={!!issueOf("command.required")}
-                      onInput={(event) => change({ command: event.currentTarget.value })}
-                    />
-                    <Show when={issueOf("command.required")}>
-                      {(text) => <Field.Suffix class="!text-v2-state-fg-danger">{text()}</Field.Suffix>}
-                    </Show>
-                  </Field>
-
-                  <Field>
-                    <Field.Label>{language.t("settings.mcp.editor.field.args")}</Field.Label>
-                    <Textarea
-                      value={current().args.join("\n")}
-                      rows={3}
-                      disabled={saving()}
-                      spellcheck={false}
-                      invalid={!!issueOf("args.blank")}
-                      onInput={(event) => change({ args: event.currentTarget.value.split("\n") })}
-                    />
-                    <Field.Prefix>{language.t("settings.mcp.editor.field.args.hint")}</Field.Prefix>
-                    <Show when={issueOf("args.blank")}>
-                      {(text) => <Field.Suffix class="!text-v2-state-fg-danger">{text()}</Field.Suffix>}
-                    </Show>
-                  </Field>
-
-                  <Rows
-                    label={language.t("settings.mcp.editor.field.environment")}
-                    rows={current().environment}
-                    disabled={saving()}
-                    onRows={(environment) => change({ environment })}
-                  />
-                </Show>
-
-                <Show when={current().transport !== "stdio"}>
-                  <Field>
-                    <Field.Label>{language.t("settings.mcp.editor.field.url")}</Field.Label>
-                    <TextInput
-                      appearance="base"
-                      value={current().url}
-                      disabled={saving()}
-                      placeholder={language.t("settings.mcp.editor.field.url.placeholder")}
-                      spellcheck={false}
-                      autocomplete="off"
-                      invalid={!!issueOf("url.required")}
-                      onInput={(event) => change({ url: event.currentTarget.value })}
-                    />
-                    <Show when={issueOf("url.required")}>
-                      {(text) => <Field.Suffix class="!text-v2-state-fg-danger">{text()}</Field.Suffix>}
-                    </Show>
-                  </Field>
-
-                  <Rows
-                    label={language.t("settings.mcp.editor.field.headers")}
-                    rows={current().headers}
-                    disabled={saving()}
-                    onRows={(headers) => change({ headers })}
-                  />
-                </Show>
-
-                <div class="flex flex-col gap-1">
-                  <Switch
-                    checked={current().disabled}
-                    disabled={saving()}
-                    onChange={(disabled) => change({ disabled })}
-                  >
-                    {language.t("settings.mcp.editor.field.disabled")}
-                  </Switch>
-                  <span class="text-13-regular text-v2-text-text-muted">
-                    {language.t("settings.mcp.editor.field.disabled.hint")}
+                  <span class="text-11-regular text-v2-text-text-muted">
+                    {language.t("settings.mcp.editor.field.entry.hint")}
                   </span>
-                </div>
-
-                <div class="flex flex-col gap-1">
-                  <span class="text-13-regular font-medium text-v2-text-text-base">
-                    {language.t("settings.mcp.editor.field.tools")}
-                  </span>
-                  <span class="text-13-regular text-v2-text-text-muted">
-                    {language.t("settings.mcp.editor.field.tools.hint")}
-                  </span>
-                  <Show
-                    when={tools().length > 0}
-                    fallback={
-                      <span class="text-13-regular text-v2-text-text-faint">
-                        {language.t("settings.mcp.editor.field.tools.empty")}
-                      </span>
-                    }
-                  >
-                    <div class="flex flex-col gap-2 pt-1">
-                      <For each={tools()}>
-                        {(tool) => (
-                          <Checkbox
-                            appearance="compact"
-                            checked={current().disabledTools.includes(tool.name)}
-                            disabled={saving()}
-                            description={tool.description}
-                            onChange={(disabled) =>
-                              change({
-                                disabledTools: disabled
-                                  ? [...current().disabledTools, tool.name]
-                                  : current().disabledTools.filter((name) => name !== tool.name),
-                              })
-                            }
-                          >
-                            {tool.name}
-                          </Checkbox>
-                        )}
-                      </For>
-                    </div>
+                  <Show when={entryIssue()}>
+                    {(text) => <Field.Suffix class="!text-v2-state-fg-danger">{text()}</Field.Suffix>}
                   </Show>
-                </div>
+                </Field>
               </div>
             )}
           </Show>
@@ -414,104 +280,5 @@ export const DialogMcpEditor: Component<{
         </Show>
       </DialogFooter>
     </Dialog>
-  )
-}
-
-/**
- * The environment variables or headers of a declaration, one key/value pair per row. An untouched
- * row whose value the server stores shows a placeholder rather than the value: the draft keeps the
- * redaction marker and hands it straight back, so nothing here can reveal a secret.
- */
-const Rows: Component<{
-  label: string
-  rows: readonly McpEditorRow[]
-  disabled: boolean
-  onRows: (rows: readonly McpEditorRow[]) => void
-}> = (props) => {
-  const language = useLanguage()
-
-  // Indexed rather than keyed by row identity: editing a row must update its inputs in place, or the
-  // field the reader is typing in is replaced on every keystroke and loses focus.
-  return (
-    <div class="flex flex-col gap-2">
-      <span class="text-13-regular font-medium text-v2-text-text-base">{props.label}</span>
-      <Index each={props.rows}>
-        {(row, index) => {
-          // One read: `row()` answered twice would not narrow, and a stored value has no text to show.
-          const value = () => row().value
-          const text = () => {
-            const current = value()
-
-            return current.kind === "typed" ? current.text : ""
-          }
-
-          return (
-            <div class="flex items-start gap-2">
-              <TextInput
-                class="flex-1"
-                appearance="base"
-                value={row().key}
-                disabled={props.disabled}
-                placeholder={language.t("settings.mcp.editor.row.key")}
-                aria-label={language.t("settings.mcp.editor.row.key")}
-                spellcheck={false}
-                autocomplete="off"
-                onInput={(event) =>
-                  props.onRows(
-                    props.rows.map((current, at) =>
-                      at === index ? { ...current, key: event.currentTarget.value } : current,
-                    ),
-                  )
-                }
-              />
-              <TextInput
-                class="flex-1"
-                appearance="base"
-                value={text()}
-                disabled={props.disabled}
-                placeholder={
-                  value().kind === "kept"
-                    ? language.t("settings.mcp.editor.secret.stored")
-                    : language.t("settings.mcp.editor.row.value")
-                }
-                aria-label={language.t("settings.mcp.editor.row.value")}
-                spellcheck={false}
-                autocomplete="off"
-                onInput={(event) =>
-                  props.onRows(
-                    props.rows.map((current, at) =>
-                      at === index ? { ...current, value: { kind: "typed", text: event.currentTarget.value } } : current,
-                    ),
-                  )
-                }
-              />
-              <IconButton
-                type="button"
-                size="small"
-                variant="ghost-muted"
-                aria-label={language.t("settings.mcp.editor.row.remove")}
-                disabled={props.disabled}
-                icon={<Icon name="trash" />}
-                onClick={() => props.onRows(props.rows.filter((_, at) => at !== index))}
-              />
-            </div>
-          )
-        }}
-      </Index>
-      <Show when={props.rows.some((row) => row.value.kind === "kept")}>
-        <span class="text-13-regular text-v2-text-text-muted">{language.t("settings.mcp.editor.secret.hint")}</span>
-      </Show>
-      <div>
-        <Button
-          size="small"
-          variant="ghost-muted"
-          icon="plus"
-          disabled={props.disabled}
-          onClick={() => props.onRows([...props.rows, { key: "", value: { kind: "typed", text: "" } }])}
-        >
-          {language.t("settings.mcp.editor.row.add")}
-        </Button>
-      </div>
-    </div>
   )
 }

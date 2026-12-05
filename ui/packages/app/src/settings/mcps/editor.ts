@@ -1,6 +1,10 @@
-// The form of one MCP server declaration: what the editor holds while the reader types, and
-// the two pure conversions around it — a declaration read from the server becomes a draft, and
-// a draft becomes the body a save sends back.
+// What the editor holds for one MCP server: its name, which file it belongs to, and the entry
+// itself as JSON text.
+//
+// The entry is edited as the JSON a reader would write under `mcpServers` in mcp.json, because
+// that IS the format: a form that mirrors it field by field is a second, lossy copy of it, and
+// every field added to the file later would need the form to learn it first. Pasting an entry
+// from another client's config, or from a README, then works with no conversion at all.
 //
 // Nothing here decides a phase; `editor-machine.ts` owns that.
 
@@ -17,61 +21,41 @@ export type McpEditorTarget =
   | { readonly kind: "new"; readonly scope: McpScope }
   | { readonly kind: "edit"; readonly name: string }
 
-/**
- * One environment variable or header value. A value the server stores arrives as `MCP_REDACTED`,
- * so the draft only remembers that one exists: `kept` sends the marker back untouched, which is
- * how the server learns to keep what it already has.
- */
-export type McpEditorRowValue =
-  | { readonly kind: "kept" }
-  | { readonly kind: "typed"; readonly text: string }
-
-export type McpEditorRow = {
-  readonly key: string
-  readonly value: McpEditorRowValue
-}
-
-/**
- * What the form holds. Both transports' fields are kept side by side, so switching transport
- * never clears what the reader typed for the other one.
- */
+/** What the form holds. */
 export type McpEditorDraft = {
   /** The declaration's name, which is its key on disk. Fixed once it exists. */
   readonly name: string
   readonly scope: McpScope
-  readonly transport: McpTransport
-  readonly command: string
-  /** One entry per line of the arguments field; a blank line a textarea leaves behind stays here. */
-  readonly args: readonly string[]
-  readonly url: string
-  readonly environment: readonly McpEditorRow[]
-  readonly headers: readonly McpEditorRow[]
-  readonly disabled: boolean
-  /** The tools the reader switched off, seeded from the ones the server reports as disabled. */
-  readonly disabledTools: readonly string[]
+  /** The entry exactly as it would sit under mcpServers. */
+  readonly json: string
 }
 
-/** Why a draft cannot be saved, one code per field, named after its message key. */
-export type McpEditorIssue = "name.blank" | "name.invalid" | "command.required" | "url.required" | "args.blank"
-
-export const MCP_TRANSPORTS: readonly McpTransport[] = ["stdio", "http", "sse"]
+/** Why a draft cannot be saved, one code per reason, named after its message key. */
+export type McpEditorIssue =
+  | "name.blank"
+  | "name.invalid"
+  | "json.invalid"
+  | "json.object"
+  | "transport.required"
 
 export const MCP_SCOPES: readonly McpScope[] = ["project", "global"]
 
+/**
+ * What an empty editor starts from.
+ *
+ * It is the stdio example the MCP servers themselves document, so the reader has a working shape
+ * to edit rather than an empty box, and the fields they must replace are obvious.
+ */
+export const MCP_TEMPLATE = `{
+  "type": "stdio",
+  "command": "npx",
+  "args": ["-y", "@modelcontextprotocol/server-example"],
+  "env": {}
+}`
+
 /** A declaration that is not on disk yet. */
 export function blankDraft(scope: McpScope): McpEditorDraft {
-  return {
-    name: "",
-    scope,
-    transport: "stdio",
-    command: "",
-    args: [],
-    url: "",
-    environment: [],
-    headers: [],
-    disabled: false,
-    disabledTools: [],
-  }
+  return { name: "", scope, json: MCP_TEMPLATE }
 }
 
 /** The draft a read declaration opens with. */
@@ -79,64 +63,90 @@ export function draftFromDetail(detail: McpServerDetail): McpEditorDraft {
   return {
     name: detail.name,
     scope: detail.scope,
-    transport: detail.transport,
-    command: detail.command,
-    args: [...detail.args],
-    url: detail.url,
-    environment: rowsFromRecord(detail.environment),
-    headers: rowsFromRecord(detail.headers),
-    disabled: detail.disabled,
-    disabledTools: disabledToolNames(detail),
+    json: JSON.stringify(entryFromDetail(detail), null, 2),
   }
 }
 
 /**
- * The tools a declaration currently keeps off. The config field is what the server wrote, and a
- * tool it reports as not enabled is switched off even when the two disagree, so neither is lost:
- * the list the editor writes back turns every one of them back into a disabled tool.
+ * The entry one declaration is written back as.
+ *
+ * Only what the server reported goes in, and only when it says something: an entry carrying
+ * `"args": []` and `"env": {}` is noise the reader has to read past. Secrets stay in their
+ * redacted form, which is the marker a save sends to keep what the file already holds.
  */
-export function disabledToolNames(detail: McpServerDetail): readonly string[] {
+export function entryFromDetail(detail: McpServerDetail): { [key: string]: unknown } {
+  const entry: { [key: string]: unknown } = { type: detail.transport }
+
+  if (detail.transport === "stdio") {
+    entry.command = detail.command
+    if (detail.args.length > 0) entry.args = [...detail.args]
+    if (Object.keys(detail.environment).length > 0) entry.env = { ...detail.environment }
+  } else {
+    entry.url = detail.url
+    if (Object.keys(detail.headers).length > 0) entry.headers = { ...detail.headers }
+  }
+
+  if (detail.disabled) entry.disabled = true
+
+  // The tools a declaration keeps off come from both what the config wrote and what the server
+  // reports as not enabled, so neither source is lost on the way back.
   const names = [...detail.disabledTools]
-
   for (const tool of detail.tools) if (!tool.enabled && !names.includes(tool.name)) names.push(tool.name)
+  if (names.length > 0) entry.disabledTools = names
 
-  return names
+  return entry
 }
 
-export function rowsFromRecord(record: { readonly [key: string]: string }): readonly McpEditorRow[] {
-  return Object.entries(record).map(([key, value]) => ({
-    key,
-    value: value === MCP_REDACTED ? { kind: "kept" } : { kind: "typed", text: value },
-  }))
-}
+/** What reading the text gave: the entry, or the one reason it is not usable. */
+export type McpEntryParse =
+  | { readonly ok: true; readonly entry: { [key: string]: unknown } }
+  | { readonly ok: false; readonly issue: McpEditorIssue }
 
-/**
- * The record a save sends. A row with a blank key names nothing and is dropped, and a `kept` row
- * sends the redaction marker so the server keeps the value it stores.
- */
-export function recordFromRows(rows: readonly McpEditorRow[]): { [key: string]: string } {
-  const record: { [key: string]: string } = {}
+/** Parses the entry text. */
+export function parseEntry(json: string): McpEntryParse {
+  let value: unknown
 
-  for (const row of rows) {
-    const key = row.key.trim()
-
-    if (!key) continue
-    record[key] = row.value.kind === "kept" ? MCP_REDACTED : row.value.text
+  try {
+    value = JSON.parse(json)
+  } catch {
+    return { ok: false, issue: "json.invalid" }
   }
 
-  return record
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return { ok: false, issue: "json.object" }
+
+  const entry = value as { [key: string]: unknown }
+  const transport = transportOf(entry)
+
+  // Declaring a transport is not enough: the field that transport runs from has to be there, or the
+  // server refuses the save with a 400. Catching it here keeps that refusal out of the round trip.
+  if (!transport) return { ok: false, issue: "transport.required" }
+  if (transport === "stdio" && textOf(entry.command).trim() === "") return { ok: false, issue: "transport.required" }
+  if (transport !== "stdio" && textOf(entry.url).trim() === "") return { ok: false, issue: "transport.required" }
+
+  return { ok: true, entry }
 }
 
 /**
- * The arguments without the blank lines a textarea leaves behind when the reader presses Enter at
- * the end. A blank line *between* two arguments stays, so validation can refuse it.
+ * The transport an entry declares, or the one it implies.
+ *
+ * An entry that names `type` uses it; one that does not is read from what it provides, which is
+ * what mcp.json itself does, so pasting `{"command": "..."}` without a type still works.
  */
-export function pendingArgs(args: readonly string[]): readonly string[] {
-  let end = args.length
+export function transportOf(entry: { [key: string]: unknown }): McpTransport | undefined {
+  const declared = typeof entry.type === "string" ? entry.type.trim().toLowerCase() : ""
 
-  while (end > 0 && args[end - 1]!.trim() === "") end -= 1
-
-  return args.slice(0, end)
+  switch (declared) {
+    case "stdio":
+    case "http":
+    case "sse":
+      return declared
+    case "":
+      if (typeof entry.command === "string" && entry.command.trim() !== "") return "stdio"
+      if (typeof entry.url === "string" && entry.url.trim() !== "") return "http"
+      return undefined
+    default:
+      return undefined
+  }
 }
 
 /** What is wrong with a draft, empty when it can be saved. */
@@ -147,29 +157,64 @@ export function draftIssues(draft: McpEditorDraft): readonly McpEditorIssue[] {
   if (!name) issues.push("name.blank")
   else if (/[\s/\\]/.test(name)) issues.push("name.invalid")
 
-  if (draft.transport === "stdio") {
-    if (!draft.command.trim()) issues.push("command.required")
-  } else if (!draft.url.trim()) issues.push("url.required")
-
-  // Only the stdio fields are visible for a stdio server, so only they can block its save.
-  if (draft.transport === "stdio" && pendingArgs(draft.args).some((arg) => arg.trim() === "")) issues.push("args.blank")
+  const parsed = parseEntry(draft.json)
+  if (!parsed.ok) issues.push(parsed.issue)
 
   return issues
 }
 
 /** The body a save sends for this draft. */
 export function bodyFromDraft(draft: McpEditorDraft): McpServerSetBody {
+  const parsed = parseEntry(draft.json)
+
+  // A save is refused unless the text is usable, so an unusable one here means the caller skipped
+  // validation; sending an empty body keeps the server the authority on what is acceptable.
+  if (!parsed.ok) {
+    return {
+      transport: "stdio",
+      command: "",
+      args: [],
+      environment: {},
+      headers: {},
+      url: "",
+      disabled: false,
+      disabledTools: [],
+    }
+  }
+
+  const entry = parsed.entry
+  const transport = transportOf(entry) ?? "stdio"
+
   return {
-    // A blank line is not an argument; a valid stdio draft has none, and one left over from a
-    // transport the reader switched away from is dropped rather than sent.
-    args: pendingArgs(draft.args).filter((arg) => arg.trim() !== ""),
-    command: draft.command,
-    disabled: draft.disabled,
-    disabledTools: [...draft.disabledTools],
-    environment: recordFromRows(draft.environment),
-    headers: recordFromRows(draft.headers),
-    transport: draft.transport,
-    url: draft.url,
+    transport,
+    command: textOf(entry.command),
+    args: stringsOf(entry.args),
+    environment: recordOf(entry.env ?? entry.environment),
+    headers: recordOf(entry.headers),
+    url: textOf(entry.url),
+    disabled: entry.disabled === true,
+    disabledTools: stringsOf(entry.disabledTools),
   }
 }
 
+/** A value read as text, empty when it is not a string. */
+function textOf(value: unknown): string {
+  return typeof value === "string" ? value : ""
+}
+
+/** A value read as a list of text, keeping only the entries that are text. */
+function stringsOf(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value.filter((item): item is string => typeof item === "string")
+}
+
+/** A value read as a text-to-text record, keeping only the entries that are text. */
+function recordOf(value: unknown): { [key: string]: string } {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return {}
+
+  const record: { [key: string]: string } = {}
+  for (const [key, item] of Object.entries(value as { [key: string]: unknown })) {
+    if (typeof item === "string") record[key] = item
+  }
+  return record
+}

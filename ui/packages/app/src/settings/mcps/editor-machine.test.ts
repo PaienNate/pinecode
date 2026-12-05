@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import type { McpServerDetail } from "@opencode/client/promise"
-import { blankDraft, MCP_REDACTED, type McpEditorDraft, type McpEditorTarget } from "./editor"
+import { blankDraft, MCP_REDACTED, type McpEditorDraft, type McpEditorTarget, type McpScope } from "./editor"
 import {
   INITIAL_MCP_EDITOR_STATE,
   selectMcpEditorCanClose,
@@ -26,6 +26,13 @@ function replay(events: McpEditorEvent[], state: McpEditorState = INITIAL_MCP_ED
     { state, effects: [] },
   )
 }
+
+/** A draft whose entry is the given JSON value, written as the editor writes it. */
+const entry = (scope: McpScope, name: string, value: unknown): McpEditorDraft => ({
+  ...blankDraft(scope),
+  name,
+  json: JSON.stringify(value, null, 2),
+})
 
 const EDIT: McpEditorTarget = { kind: "edit", name: "github" }
 const NEW: McpEditorTarget = { kind: "new", scope: "project" }
@@ -75,8 +82,8 @@ test("an existing declaration reads once, and its draft keeps the redaction mark
 
   expect(ready.state.status).toBe("ready")
   expect(selectMcpEditorTools(ready.state).map((tool) => tool.name)).toEqual(["search", "delete"])
-  // The server reported one tool disabled without listing it, and the draft carries it either way.
-  expect(selectMcpEditorDraft(ready.state)?.disabledTools).toEqual(["delete"])
+  // The server reported one tool disabled without listing it, and the entry carries it either way.
+  expect(JSON.parse(selectMcpEditorDraft(ready.state)?.json ?? "{}").disabledTools).toEqual(["delete"])
 })
 
 test("a save is refused while the declaration is loading", () => {
@@ -90,7 +97,7 @@ test("a save is refused while the declaration is loading", () => {
 })
 
 test("a save is refused while one is already saving", () => {
-  const dirty: McpEditorDraft = { ...blankDraft("project"), name: "mine", command: "npx" }
+  const dirty: McpEditorDraft = entry("project", "mine", { command: "npx" })
   const ready = replay([
     { type: "opened", target: NEW },
     { type: "draft.changed", draft: dirty },
@@ -106,14 +113,13 @@ test("a save is refused while one is already saving", () => {
 })
 
 test("a save sends every field, with the stored value handed back as the marker", () => {
-  const edited: McpEditorDraft = {
-    ...blankDraft("project"),
-    name: "github",
+  const edited = entry("project", "github", {
+    type: "stdio",
     command: "npx",
     args: ["-y", "server-github"],
-    environment: [{ key: "GITHUB_TOKEN", value: { kind: "kept" } }],
+    env: { GITHUB_TOKEN: MCP_REDACTED },
     disabled: true,
-  }
+  })
   const ready = replay([
     { type: "opened", target: NEW },
     { type: "draft.changed", draft: edited },
@@ -162,7 +168,7 @@ test("a late read for the server the reader moved away from is dropped", () => {
 })
 
 test("a save that failed keeps the draft the reader typed", () => {
-  const draft: McpEditorDraft = { ...blankDraft("global"), name: "mine", command: "npx", args: ["-y"] }
+  const draft: McpEditorDraft = entry("global", "mine", { command: "npx", args: ["-y"] })
   const saving = replay([
     { type: "opened", target: NEW },
     { type: "draft.changed", draft },
@@ -185,7 +191,7 @@ test("a save that failed keeps the draft the reader typed", () => {
 })
 
 test("a save refused because the declaration changed on disk asks the reader to reopen it", () => {
-  const draft: McpEditorDraft = { ...blankDraft("project"), name: "github", command: "npx@latest" }
+  const draft: McpEditorDraft = entry("project", "github", { command: "npx@latest" })
   const saving = replay([
     { type: "opened", target: EDIT },
     { type: "load.succeeded", attempt: 1, detail: detail() },
@@ -219,7 +225,7 @@ test("a save refused because the declaration changed on disk asks the reader to 
 test("closing is refused while a save is in flight", () => {
   const saving = replay([
     { type: "opened", target: NEW },
-    { type: "draft.changed", draft: { ...blankDraft("project"), name: "mine", command: "npx" } },
+    { type: "draft.changed", draft: entry("project", "mine", { command: "npx" }) },
     { type: "save.requested" },
   ])
 
@@ -245,7 +251,7 @@ test("closing a form the reader left alone closes the dialog", () => {
 test("a retried save does not adopt the answer of the save before it", () => {
   const failed = replay([
     { type: "opened", target: NEW },
-    { type: "draft.changed", draft: { ...blankDraft("project"), name: "mine", command: "npx" } },
+    { type: "draft.changed", draft: entry("project", "mine", { command: "npx" }) },
     { type: "save.requested" },
     { type: "save.failed", attempt: 2, message: "Network unreachable", conflict: false },
   ])
@@ -263,7 +269,7 @@ test("a retried save does not adopt the answer of the save before it", () => {
 test("a successful save asks the list to read again and the dialog to close", () => {
   const saving = replay([
     { type: "opened", target: NEW },
-    { type: "draft.changed", draft: { ...blankDraft("project"), name: "mine", command: "npx" } },
+    { type: "draft.changed", draft: entry("project", "mine", { command: "npx" }) },
     { type: "save.requested" },
   ])
 
@@ -276,43 +282,38 @@ test("a successful save asks the list to read again and the dialog to close", ()
 test("a draft that is not valid yet is refused with its issues instead of a request", () => {
   const ready = replay([
     { type: "opened", target: NEW },
-    { type: "draft.changed", draft: { ...blankDraft("project"), name: "my server", command: "" } },
+    { type: "draft.changed", draft: entry("project", "my server", { command: "" }) },
   ])
 
   const refused = transitionMcpEditor(ready.state, { type: "save.requested" })
 
   expect(refused.effects).toEqual([])
   expect(refused.state.status).toBe("ready")
-  expect(selectMcpEditorIssues(refused.state)).toEqual(["name.invalid", "command.required"])
+  expect(selectMcpEditorIssues(refused.state)).toEqual(["name.invalid", "transport.required"])
 })
 
 test("the issues follow what the reader types once they have been shown", () => {
   const ready = replay([
     { type: "opened", target: NEW },
-    { type: "draft.changed", draft: { ...blankDraft("project"), name: "mine", command: "" } },
+    { type: "draft.changed", draft: entry("project", "mine", { command: "" }) },
     { type: "save.requested" },
   ])
 
-  expect(selectMcpEditorIssues(ready.state)).toEqual(["command.required"])
+  expect(selectMcpEditorIssues(ready.state)).toEqual(["transport.required"])
 
   const fixed = transitionMcpEditor(ready.state, {
     type: "draft.changed",
-    draft: { ...blankDraft("project"), name: "mine", command: "npx" },
+    draft: entry("project", "mine", { command: "npx" }),
   })
 
   expect(selectMcpEditorIssues(fixed.state)).toEqual([])
 })
 
-test("an http declaration is asked for a URL, and switching transport keeps what the other one held", () => {
-  const typed: McpEditorDraft = {
-    ...blankDraft("project"),
-    name: "remote",
-    transport: "http",
-    command: "npx",
-    args: ["-y", "keep-me"],
+test("an entry that names only a URL is read as a remote declaration", () => {
+  const typed = entry("project", "remote", {
     url: "https://example.com/mcp",
-    headers: [{ key: "Authorization", value: { kind: "typed", text: "Bearer x" } }],
-  }
+    headers: { Authorization: "Bearer x" },
+  })
 
   const ready = replay([
     { type: "opened", target: NEW },
@@ -321,24 +322,36 @@ test("an http declaration is asked for a URL, and switching transport keeps what
 
   expect(selectMcpEditorIssues(ready.state)).toEqual([])
 
-  const back = transitionMcpEditor(ready.state, {
-    type: "draft.changed",
-    draft: { ...typed, transport: "stdio" },
-  })
+  const saving = replay([{ type: "save.requested" }], ready.state)
 
-  expect(selectMcpEditorDraft(back.state)).toMatchObject({
-    transport: "stdio",
-    url: "https://example.com/mcp",
-    command: "npx",
-    args: ["-y", "keep-me"],
-    headers: [{ key: "Authorization", value: { kind: "typed", text: "Bearer x" } }],
-  })
+  expect(saving.effects).toContainEqual(
+    expect.objectContaining({
+      type: "save",
+      body: expect.objectContaining({
+        transport: "http",
+        url: "https://example.com/mcp",
+        headers: { Authorization: "Bearer x" },
+      }),
+    }),
+  )
+})
+
+test("an entry with neither a command nor a url is refused", () => {
+  const ready = replay([
+    { type: "opened", target: NEW },
+    { type: "draft.changed", draft: entry("project", "mine", { type: "stdio" }) },
+  ])
+
+  const refused = transitionMcpEditor(ready.state, { type: "save.requested" })
+
+  expect(refused.effects).toEqual([])
+  expect(selectMcpEditorIssues(refused.state)).toEqual(["transport.required"])
 })
 
 test("a blank name is what a declaration without one is refused for", () => {
   const ready = replay([
     { type: "opened", target: NEW },
-    { type: "draft.changed", draft: { ...blankDraft("project"), command: "npx" } },
+    { type: "draft.changed", draft: entry("project", "", { command: "npx" }) },
   ])
 
   const refused = transitionMcpEditor(ready.state, { type: "save.requested" })
@@ -351,7 +364,10 @@ test("an untouched declaration has nothing to write back", () => {
 
   const edited = transitionMcpEditor(LOADED, {
     type: "draft.changed",
-    draft: { ...(selectMcpEditorDraft(LOADED) as McpEditorDraft), command: "npx@latest" },
+    draft: {
+      ...(selectMcpEditorDraft(LOADED) as McpEditorDraft),
+      json: JSON.stringify({ type: "stdio", command: "npx@latest" }, null, 2),
+    },
   })
 
   expect(selectMcpEditorCanSave(edited.state)).toBe(true)
