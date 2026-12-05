@@ -14,6 +14,7 @@ type Item struct {
 	Evidence string `json:"evidence"`
 }
 type Verdict struct {
+	Verified  bool     `json:"verified,omitempty"`
 	Verdict   string   `json:"verdict"`
 	Reason    string   `json:"reason"`
 	NextStep  string   `json:"next_step"`
@@ -43,6 +44,7 @@ func ParseVerdict(text string) Verdict {
 		}
 		v.Remaining = []string{one}
 	}
+	v.Verified = false // Only the supervisor can attest that a second review ran.
 	switch v.Verdict {
 	case "met", "not_met", "needs_user", "impossible":
 	default:

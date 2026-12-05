@@ -152,6 +152,9 @@ func (d Deps) finishGoal(ctx context.Context, db *gorm.DB, sid string, w *goalWo
 		return err
 	}
 	v, err := d.reviewGoal(ctx, db, sid, g, digest, false)
+	if err == nil {
+		v, err = goal.Verify(v, cfg.Verify, func() (goal.Verdict, error) { return d.reviewGoal(ctx, db, sid, g, digest, true) })
+	}
 	if err != nil {
 		return d.failGoal(db, sid, g, next, err)
 	} else {
