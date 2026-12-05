@@ -1,14 +1,10 @@
-import type { McpServer, PluginInfo } from "@opencode/client/promise"
+import type { McpServer } from "@opencode/client/promise"
 import {
   Component,
   For,
   Show,
   createEffect,
   createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  untrack,
   type JSX,
 } from "solid-js"
 import { useDialog } from "@opencode/ui/context/dialog"
@@ -20,27 +16,19 @@ import { TruncatedText } from "@opencode/ui/truncated-text"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useData } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
-import { ServerConnection } from "@/runtime/server/registry"
-import { formatServerError } from "@/runtime/server/errors"
-import { showToast } from "@/shell/notifications/toast"
 import { useMcpController } from "@/providers/connect/mcp"
 import { mcpRowView } from "@/providers/connect/mcp-machine"
 import { DialogMcp } from "@/providers/connect/mcp-dialog"
-import { ExtensionPlugins } from "@/runtime/plugin/extension-plugins"
 import { ExternalLink } from "@/runtime/platform/external-link"
 import { usePlatform } from "@/runtime/platform/platform"
 import { SettingsList } from "@/settings/list"
-import { createExtensionLoad, ExtensionLoadFailed } from "@/settings/extension-load"
+import { ExtensionLoadFailed } from "@/settings/extension-load"
+import { createSkillSwitch } from "@/settings/skill-switch"
+import { DialogSkill } from "@/settings/skill-dialog"
 import type { SettingsView } from "@/settings/surface"
+import { formatServerError } from "@/runtime/server/errors"
+import { showToast } from "@/shell/notifications/toast"
 import { ConsoleName, ConsoleReplaced, createConsoleSources } from "./console-link"
-import {
-  createPluginUpdateState,
-  pluginUpdateChecking,
-  pluginUpdateView,
-  transitionPluginUpdate,
-  type PluginUpdateEffect,
-  type PluginUpdateEvent,
-} from "./plugin-update-machine"
 import "@/settings/settings.css"
 import "@/shell/search-list.css"
 
@@ -88,104 +76,35 @@ export const SettingsExtensions: Component<{
 
   const sources = createConsoleSources(() => props.directory)
 
-  const plugins = createExtensionLoad({
-    key: () => serverSdk.scope,
-    task: (_, signal) => serverSdk.api.plugin.list(undefined, { signal }),
-  })
-
-  // Plugin registries are per Location, so every `plugin.updated` names one; the default Location's names its resolved
-  // directory rather than none, and a filter on a missing location never matched. Listing again is cheap and coalesced.
-  onCleanup(serverSdk.event.on("plugin.updated", () => plugins.invalidate()))
-
-  const pluginList = createMemo(() => {
-    const current = plugins.view()
-
-    return current.status === "ready" ? current.value.data : undefined
-  })
-
-  const [updateState, setUpdateState] = createSignal(createPluginUpdateState())
-
-  const dispatchUpdate = (event: PluginUpdateEvent) => {
-    const previous = untrack(updateState)
-    const result = transitionPluginUpdate(previous, event)
-
-    if (result.state !== previous) setUpdateState(() => result.state)
-    result.effects.forEach(runUpdate)
-  }
-
-  const runUpdate = (effect: PluginUpdateEffect) => {
-    if (effect.type === "refresh") return plugins.invalidate()
-
-    if (effect.type === "failed")
-      return showToast({
-        title: language.t("common.requestFailed"),
-        description: effect.message,
-      })
-
-    if (effect.type === "check") {
-      const attempt = effect.attempt
-
-      return void serverSdk.api.plugin.check().then(
-        (result) =>
-          dispatchUpdate({
-            type: "check.succeeded",
-            attempt,
-            outdated: packageFlags(result.data),
-          }),
-        (error) => dispatchUpdate({ type: "check.failed", attempt, message: formatServerError(error, language.t) }),
-      )
-    }
-
-    const id = effect.id
-
-    void serverSdk.api.plugin.update({ targets: [effect.target] }).then(
-      () => dispatchUpdate({ type: "update.succeeded", id }),
-      (error) => dispatchUpdate({ type: "update.failed", id, message: formatServerError(error, language.t) }),
-    )
-  }
-
-  createEffect(
-    on(
-      () => serverSdk.scope,
-      () => dispatchUpdate({ type: "server.changed" }),
-      { defer: true },
-    ),
-  )
-
-  const packageFlags = (list: readonly PluginInfo[]) =>
-    Object.fromEntries(
-      list.flatMap((plugin) =>
-        plugin.source.type === "package" ? [[plugin.source.target, plugin.source.outdated === true]] : [],
-      ),
-    )
-
-  createEffect(
-    on(
-      () => plugins.view(),
-      (current) => {
-        if (current.status !== "ready") return
-        dispatchUpdate({ type: "list.loaded", outdated: packageFlags(current.value.data) })
-      },
-      { defer: true },
-    ),
-  )
-
-  const hasPackages = () => pluginList()?.some((plugin) => plugin.source.type === "package") ?? false
-  onCleanup(() => dispatchUpdate({ type: "disposed" }))
-
-  const pluginUpdates = {
-    view: (source: Parameters<typeof pluginUpdateView>[1]) => pluginUpdateView(updateState(), source),
-    update: (target: string) => dispatchUpdate({ type: "update.requested", target }),
-  }
-
-  // The desktop window runs the GUIs of its own server's plugins, so only that server's rows control them.
-  const own = () => !!platform.plugins && ServerConnection.builtin(serverSdk.server)
-
   createEffect(() => {
     if (serverSdk.connection.status() !== "connected") return
     void data.location.skill.sync().catch(() => undefined)
   })
-  const skills = createMemo(() => (data.location.skill.list() ?? []).toSorted((a, b) => a.name.localeCompare(b.name)))
+  // What every workspace shares: the compiled-in set and the user's home. A
+  // project's own skills belong to that project's page.
+  const skills = createMemo(() =>
+    (data.location.skill.list() ?? [])
+      .filter((skill) => skill.scope !== "project")
+      .toSorted((a, b) => a.name.localeCompare(b.name)),
+  )
+
+  const skillSwitch = createSkillSwitch({
+    api: {
+      enable: (input) => serverSdk.api.skill.enable(input),
+      disable: (input) => serverSdk.api.skill.disable(input),
+    },
+    // The switch changes the list, and a cached read would answer with what the
+    // page already shows.
+    refresh: () => {
+      data.location.skill.invalidate()
+      void data.location.skill.sync().catch(() => undefined)
+    },
+    failed: (error) =>
+      showToast({
+        title: language.t("common.requestFailed"),
+        description: formatServerError(error, language.t),
+      }),
+  })
 
   return (
     <>
@@ -204,13 +123,12 @@ export const SettingsExtensions: Component<{
           variant="pill"
           value={props.subtab ?? "mcps"}
           onChange={(value) => {
-            if (value === "mcps" || value === "plugins" || value === "skills") props.onSubtab(value)
+            if (value === "mcps" || value === "skills") props.onSubtab(value)
           }}
           class="settings-extensions-tabs settings-subtabs"
         >
           <Tabs.List>
             <Tabs.Trigger value="mcps">{language.t("settings.extensions.tab.mcps")}</Tabs.Trigger>
-            <Tabs.Trigger value="plugins">{language.t("settings.extensions.tab.plugins")}</Tabs.Trigger>
             <Tabs.Trigger value="skills">{language.t("settings.extensions.tab.skills")}</Tabs.Trigger>
           </Tabs.List>
 
@@ -335,49 +253,6 @@ export const SettingsExtensions: Component<{
             </div>
           </Tabs.Content>
 
-          <Tabs.Content value="plugins">
-            <div class="settings-section">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="settings-extension-heading text-13-medium">
-                  {language.t("settings.extensions.availableAll")}
-                </span>
-                <div class="flex items-center gap-3">
-                  <span class="text-13-regular text-v2-text-text-muted">
-                    {language.t("settings.extensions.manageConfig")}
-                  </span>
-                  <Show when={hasPackages()}>
-                    <Button
-                      size="small"
-                      variant="ghost-muted"
-                      class="shrink-0 whitespace-nowrap"
-                      disabled={pluginUpdateChecking(updateState())}
-                      aria-busy={pluginUpdateChecking(updateState())}
-                      onClick={() => dispatchUpdate({ type: "check.requested" })}
-                    >
-                      {language.t(
-                        pluginUpdateChecking(updateState()) ? "settings.plugins.checking" : "settings.plugins.check",
-                      )}
-                    </Button>
-                  </Show>
-                </div>
-              </div>
-              {/* The desktop's own server also lists the plugins main runs, so its rows stay while the list loads. */}
-              <Show when={own() || pluginList()}>
-                <ExtensionPlugins plugins={pluginList() ?? []} own={own()} updates={pluginUpdates} />
-              </Show>
-              <Show when={plugins.view().status === "loading" && !own()}>
-                <p class="project-settings-extension-empty-description">{language.t("common.loading")}</p>
-              </Show>
-              <Show when={plugins.view().status === "error"}>
-                <ExtensionLoadFailed
-                  message={language.t("settings.extensions.plugins.loadFailed")}
-                  retry={language.t("common.retry")}
-                  onRetry={plugins.retry}
-                />
-              </Show>
-            </div>
-          </Tabs.Content>
-
           <Tabs.Content value="skills">
             <div class="settings-section">
               <div class="flex items-center justify-between">
@@ -397,13 +272,35 @@ export const SettingsExtensions: Component<{
                       <div class="settings-extension-row">
                         <div class="settings-extension-lead">
                           <Icon name="post-skill" class="text-v2-icon-icon-muted shrink-0" />
-                          <Show
-                            when={link()}
-                            fallback={<span class="settings-extension-name truncate">{skill.name}</span>}
-                          >
-                            {(href) => <ConsoleName name={skill.name} href={href()} />}
-                          </Show>
+                          <div class="flex min-w-0 flex-col">
+                            <Show
+                              when={link()}
+                              fallback={<span class="settings-extension-name truncate">{skill.name}</span>}
+                            >
+                              {(href) => <ConsoleName name={skill.name} href={href()} />}
+                            </Show>
+                            <Show when={skill.description}>
+                              {(description) => (
+                                <span class="text-11-regular text-v2-text-text-muted truncate">{description()}</span>
+                              )}
+                            </Show>
+                          </div>
                         </div>
+                        <Button
+                          size="small"
+                          variant="ghost-muted"
+                          onClick={() => void dialog.show(() => <DialogSkill name={skill.name} />)}
+                        >
+                          {language.t("settings.extensions.skill.view")}
+                        </Button>
+                        <Switch
+                          checked={skill.enabled}
+                          disabled={skillSwitch.busy(skill.name)}
+                          hideLabel
+                          onChange={(enabled) => skillSwitch.set(skill.name, enabled)}
+                        >
+                          {skill.name}
+                        </Switch>
                       </div>
                     )
                   }}

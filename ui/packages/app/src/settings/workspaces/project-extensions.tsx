@@ -2,7 +2,6 @@ import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
 import { Switch } from "@opencode/ui/switch"
 import { Tabs } from "@opencode/ui/tabs"
-import { isLocationNotFoundError } from "@opencode/client/promise"
 import {
   type Component,
   For,
@@ -20,7 +19,6 @@ import { mcpRowView } from "@/providers/connect/mcp-machine"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { useServerSDK } from "@/runtime/server/client"
 import { useData } from "@/runtime/server/current"
-import { pluginLabels } from "@/providers/catalog/plugin"
 import { ExternalLink } from "@/runtime/platform/external-link"
 import { usePlatform } from "@/runtime/platform/platform"
 import { ConsoleName, ConsoleReplaced, createConsoleSources } from "@/settings/providers/console-link"
@@ -28,6 +26,11 @@ import { ProjectFolderMissing } from "./project-folder-missing"
 import { configuredLanguageServers } from "./project-lsp"
 import { SettingsList } from "@/settings/list"
 import { createExtensionLoad, ExtensionLoadFailed } from "@/settings/extension-load"
+import { createSkillSwitch } from "@/settings/skill-switch"
+import { DialogSkill } from "@/settings/skill-dialog"
+import { useDialog } from "@opencode/ui/context/dialog"
+import { formatServerError } from "@/runtime/server/errors"
+import { showToast } from "@/shell/notifications/toast"
 import "@/shell/search-list.css"
 import "./project.css"
 
@@ -35,9 +38,8 @@ type SkillItem = {
   id: string
   name: string
   path: string
+  enabled: boolean
 }
-
-const skillKey = (item: SkillItem) => `${item.name}\n${item.path}`
 
 const ExtensionCard: Component<{ children: JSX.Element }> = (props) => (
   <SettingsList variant="catalog">{props.children}</SettingsList>
@@ -96,7 +98,7 @@ const ExtensionRow: Component<{
 )
 
 const ProjectSectionHeader: Component<{
-  kind: "mcps" | "plugins" | "skills"
+  kind: "mcps" | "skills"
   empty: boolean
   action: JSX.Element
 }> = (props) => {
@@ -249,11 +251,12 @@ const ProjectLanguageServers: Component = () => {
 }
 
 export const ProjectSettingsExtensions: Component<{
-  subtab?: "mcps" | "plugins" | "skills" | "lsps"
-  onSubtab: (value: "mcps" | "plugins" | "skills" | "lsps") => void
+  subtab?: "mcps" | "skills" | "lsps"
+  onSubtab: (value: "mcps" | "skills" | "lsps") => void
 }> = (props) => {
   const language = useLanguage()
   const serverSDK = useServerSDK()
+  const dialog = useDialog()
   const directorySDK = useWorkspaceLocation()
   const data = useData()
   const mcp = useMcpController(() => directorySDK().directory)
@@ -261,6 +264,27 @@ export const ProjectSettingsExtensions: Component<{
   const platform = usePlatform()
 
   const sources = createConsoleSources(() => directorySDK().directory)
+
+  // Both lists on this page read the same server state, so a switch reloads the
+  // shared one and the checkout's, or a row would keep the state it had.
+  const skillSwitch = createSkillSwitch({
+    api: {
+      enable: (input) => serverSDK.api.skill.enable(input),
+      disable: (input) => serverSDK.api.skill.disable(input),
+    },
+    refresh: () => {
+      const ref = { directory: directorySDK().directory }
+      data.location.skill.invalidate()
+      data.location.skill.invalidate(ref)
+      void data.location.skill.sync().catch(() => undefined)
+      void data.location.skill.sync(ref).catch(() => undefined)
+    },
+    failed: (error) =>
+      showToast({
+        title: language.t("common.requestFailed"),
+        description: formatServerError(error, language.t),
+      }),
+  })
 
   createEffect(() => {
     if (serverSDK.connection.status() !== "connected") return
@@ -298,53 +322,17 @@ export const ProjectSettingsExtensions: Component<{
     return server?.status.status === "needs_auth" && !!server.integrationID
   }
 
-  // Both lists load as one, so a project list that answers first never shows shared plugins as the project's own. A
-  // deleted project folder has no plugins of its own; `ProjectFolderMissing` explains why.
-  const plugins = createExtensionLoad({
-    key: () => directorySDK().directory,
-    task: (directory, signal) =>
-      Promise.all([
-        serverSDK.api.plugin.list(undefined, { signal }).then((result) => result.data),
-        serverSDK.api.plugin
-          .list({ location: { directory } }, { signal })
-          .then((result) => result.data)
-          .catch((error) => {
-            if (isLocationNotFoundError(error)) return []
-            throw error
-          }),
-      ]),
-  })
-
-  onCleanup(
-    serverSDK.event.on("plugin.updated", (event) => {
-      if (event.location && event.location.directory !== directorySDK().directory) return
-      plugins.invalidate()
-    }),
+  // The scope the server reports is what tells the two lists apart: what every
+  // workspace shares, and what this checkout carries itself.
+  const serverSkills = createMemo(() =>
+    (data.location.skill.list() ?? []).filter((skill) => skill.scope !== "project"),
   )
 
-  const pluginLists = createMemo(() => {
-    const current = plugins.view()
-
-    return current.status === "ready" ? current.value : undefined
-  })
-
-  const globalPlugins = createMemo(() => pluginLabels(pluginLists()?.[0] ?? []))
-
-  const projectPlugins = createMemo(() => {
-    const shared = new Set(globalPlugins())
-
-    return pluginLabels(pluginLists()?.[1] ?? []).filter((name) => !shared.has(name))
-  })
-
-  const serverSkills = createMemo(() => data.location.skill.list() ?? [])
-
-  const projectSkills = createMemo(() => {
-    const shared = new Set(serverSkills().map(skillKey))
-
-    return (data.location.skill.list({ directory: directorySDK().directory }) ?? []).filter(
-      (item) => !shared.has(skillKey(item)),
-    )
-  })
+  const projectSkills = createMemo(() =>
+    (data.location.skill.list({ directory: directorySDK().directory }) ?? []).filter(
+      (skill) => skill.scope === "project",
+    ),
+  )
 
   // A Console server whose account isn't connected answers but can't run its tools, so its dot asks for the connection.
   const mcpDot = (name: string) => {
@@ -420,11 +408,29 @@ export const ProjectSettingsExtensions: Component<{
     </For>
   )
 
-  const pluginRows = (items: string[]) => <For each={items}>{(name) => <ExtensionRow icon="cube" name={name} />}</For>
-
   const skillRows = (items: SkillItem[]) => (
     <For each={items}>
-      {(item) => <ExtensionRow icon="post-skill" name={item.name} console={sources.skill(item)} />}
+      {(item) => (
+        <ExtensionRow icon="post-skill" name={item.name} console={sources.skill(item)}>
+          <Button
+            size="small"
+            variant="ghost-muted"
+            onClick={() =>
+              void dialog.show(() => <DialogSkill name={item.name} directory={directorySDK().directory} />)
+            }
+          >
+            {language.t("settings.extensions.skill.view")}
+          </Button>
+          <Switch
+            checked={item.enabled}
+            disabled={skillSwitch.busy(item.name)}
+            hideLabel
+            onChange={(enabled) => skillSwitch.set(item.name, enabled)}
+          >
+            {item.name}
+          </Switch>
+        </ExtensionRow>
+      )}
     </For>
   )
 
@@ -447,13 +453,12 @@ export const ProjectSettingsExtensions: Component<{
           variant="pill"
           value={props.subtab ?? "mcps"}
           onChange={(value) => {
-            if (value === "mcps" || value === "plugins" || value === "skills" || value === "lsps") props.onSubtab(value)
+            if (value === "mcps" || value === "skills" || value === "lsps") props.onSubtab(value)
           }}
           class="project-settings-extension-tabs settings-subtabs"
         >
           <Tabs.List>
             <Tabs.Trigger value="mcps">{language.t("settings.extensions.tab.mcps")}</Tabs.Trigger>
-            <Tabs.Trigger value="plugins">{language.t("settings.extensions.tab.plugins")}</Tabs.Trigger>
             <Tabs.Trigger value="skills">{language.t("settings.extensions.tab.skills")}</Tabs.Trigger>
             <Tabs.Trigger value="lsps">{language.t("project.settings.extensions.tab.lsps")}</Tabs.Trigger>
           </Tabs.List>
@@ -476,30 +481,6 @@ export const ProjectSettingsExtensions: Component<{
                   onRetry={sources.retry}
                 />
               </Show>
-            </div>
-          </Tabs.Content>
-
-          <Tabs.Content value="plugins">
-            <div class="project-settings-extension-section">
-              <ProjectSectionHeader
-                kind="plugins"
-                empty={pluginLists() !== undefined && projectPlugins().length === 0}
-                action={<span>{language.t("settings.extensions.manageConfig")}</span>}
-              />
-              <Show when={plugins.view().status === "loading"}>
-                <p class="project-settings-extension-empty-description">{language.t("common.loading")}</p>
-              </Show>
-              <Show when={plugins.view().status === "error"}>
-                <ExtensionLoadFailed
-                  message={language.t("settings.extensions.plugins.loadFailed")}
-                  retry={language.t("common.retry")}
-                  onRetry={plugins.retry}
-                />
-              </Show>
-              <Show when={projectPlugins().length > 0}>
-                <ExtensionCard>{pluginRows(projectPlugins())}</ExtensionCard>
-              </Show>
-              <SharedSection count={globalPlugins().length}>{pluginRows(globalPlugins())}</SharedSection>
             </div>
           </Tabs.Content>
 

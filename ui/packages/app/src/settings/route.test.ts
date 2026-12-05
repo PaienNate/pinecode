@@ -40,18 +40,17 @@ describe("settings route", () => {
     })
   })
 
-  test("opens links to the desktop's old Plugins page on the Plugins tab of Extensions", () => {
+  test("opens links to the old Plugins page on Extensions", () => {
     expect(parseSettingsView("?tab=plugins")).toEqual({
       type: "root",
       tab: "extensions",
       server: undefined,
-      subtab: "plugins",
     })
   })
 
   test("keeps search reveal state transient", () => {
     expect(
-      parseSettingsView("?server=local&project=%2Fwork&tab=extensions&subtab=plugins", {
+      parseSettingsView("?server=local&project=%2Fwork&tab=extensions&subtab=skills", {
         target: "settings-plugin",
         searchActivation: 2,
       }),
@@ -60,7 +59,7 @@ describe("settings route", () => {
       server: "local",
       project: "/work",
       tab: "extensions",
-      subtab: "plugins",
+      subtab: "skills",
       target: "settings-plugin",
       searchActivation: 2,
     })

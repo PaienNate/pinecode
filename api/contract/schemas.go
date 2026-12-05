@@ -1403,31 +1403,6 @@ type PersistentPtyUpdateInput struct {
 	Title        *string                       `json:"title,omitempty"`
 }
 
-// PluginFeatures mirrors the contract schema "Plugin.Features".
-type PluginFeatures struct {
-	GUI    *bool `json:"gui,omitempty"`
-	RPC    *bool `json:"rpc,omitempty"`
-	Server *bool `json:"server,omitempty"`
-	Tui    *bool `json:"tui,omitempty"`
-}
-
-// Plugin.ID mirrors the contract schema "Plugin.ID".
-type PluginID string
-
-// PluginInfo mirrors the contract schema "Plugin.Info".
-type PluginInfo struct {
-	Features PluginFeatures `json:"features"`
-	ID       *PluginID      `json:"id,omitempty"`
-	Source   PluginSource   `json:"source"`
-	State    PluginState    `json:"state"`
-}
-
-// Plugin.Source mirrors the contract schema "Plugin.Source".
-type PluginSource any
-
-// Plugin.State mirrors the contract schema "Plugin.State".
-type PluginState any
-
 type Project struct {
 	Canonical AbsolutePath     `json:"canonical"`
 	Commands  *ProjectCommands `json:"commands,omitempty"`
@@ -2693,16 +2668,6 @@ type PermissionReplied struct {
 	Type     string                `json:"type" enum:"permission.replied"`
 }
 
-// PluginUpdated mirrors the contract schema "plugin.updated".
-type PluginUpdated struct {
-	Created  float64        `json:"created"`
-	Data     any            `json:"data"`
-	ID       EventID        `json:"id"`
-	Location *LocationRef   `json:"location,omitempty"`
-	Metadata map[string]any `json:"metadata,omitempty"`
-	Type     string         `json:"type" enum:"plugin.updated"`
-}
-
 type ProjectUpdatedData struct {
 	Canonical AbsolutePath     `json:"canonical"`
 	Commands  *ProjectCommands `json:"commands,omitempty"`
@@ -3447,18 +3412,6 @@ type ExperimentalPersistentPtySnapshotResponseBody struct {
 // ExperimentalPersistentPtyUpdateResponseBody mirrors the contract schema "experimental.persistentPty.update".
 type ExperimentalPersistentPtyUpdateResponseBody struct {
 	Data PersistentPtyInfo `json:"data"`
-}
-
-// PluginCheckResponseBody mirrors the contract schema "plugin.check".
-type PluginCheckResponseBody struct {
-	Data     []PluginInfo      `json:"data"`
-	Location LocationPublicRef `json:"location"`
-}
-
-// PluginListResponseBody mirrors the contract schema "plugin.list".
-type PluginListResponseBody struct {
-	Data     []PluginInfo      `json:"data"`
-	Location LocationPublicRef `json:"location"`
 }
 
 // ProviderCreateResponseBody mirrors the contract schema "provider.create".
