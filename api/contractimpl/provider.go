@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"auth/api/contract"
+	"auth/internal/agentconfig"
 	"auth/internal/llm"
 	"auth/model"
 	"auth/service/provider"
@@ -318,8 +319,8 @@ func (d Deps) providerModels(ctx context.Context, in any) (any, error) {
 // providerInputFromRow is the one place a stored row becomes the adapter input a
 // turn runs on. Every setting the adapter reads has to come through here, so the
 // mapping can be checked without a live turn.
-func providerInputFromRow(row model.ProviderModel, modelID string) llm.ProviderInput {
-	return llm.ProviderInput{
+func providerInputFromRow(row model.ProviderModel, modelID string, settings agentconfig.ModelSettings) llm.ProviderInput {
+	input := llm.ProviderInput{
 		Name:        row.Name,
 		Type:        row.Type,
 		Model:       modelID,
@@ -327,5 +328,25 @@ func providerInputFromRow(row model.ProviderModel, modelID string) llm.ProviderI
 		BaseURL:     row.BaseURL,
 		WireAPI:     row.WireAPI,
 		HTTPHeaders: provider.HTTPHeaders(row),
+		// The model's own settings from the settings screen. Without the
+		// reasoning level a Responses turn carries no reasoning block at all, so
+		// the model never streams its thinking and no encrypted content comes
+		// back to replay across tool calls.
+		ReasoningEffort: settings.ReasoningDefault,
+		MaxTokens:       settings.MaxTokens,
+		Temperature:     settings.Temperature,
+		// A stored temperature of zero is indistinguishable from "not
+		// configured" in the file, so only a non-zero one is sent as a choice.
+		TemperatureSet: settings.Temperature != 0,
 	}
+	if settings.Stream != nil && !*settings.Stream {
+		input.DisableStream = true
+	}
+	return input
+}
+
+// modelReference is the key a model's settings are filed under: the same
+// "<providerID>/<modelID>" reference the model list reports.
+func modelReference(row model.ProviderModel, modelID string) string {
+	return row.ID + "/" + modelID
 }

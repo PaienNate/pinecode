@@ -3,6 +3,7 @@ package contractimpl
 import (
 	"testing"
 
+	"auth/internal/agentconfig"
 	"auth/model"
 )
 
@@ -21,7 +22,7 @@ func TestProviderInputFromRowCarriesWireAPIAndHeaders(t *testing.T) {
 		HTTPHeaders: `{"x-openai-actor-authorization":"local-image-extension"}`,
 	}
 
-	got := providerInputFromRow(row, "gpt-5.5")
+	got := providerInputFromRow(row, "gpt-5.5", agentconfig.ModelSettings{})
 
 	if got.Type != "openai" || got.Model != "gpt-5.5" {
 		t.Errorf("type/model = %q/%q, want openai/gpt-5.5", got.Type, got.Model)
@@ -42,12 +43,62 @@ func TestProviderInputFromRowCarriesWireAPIAndHeaders(t *testing.T) {
 func TestProviderInputFromRowToleratesBrokenHeaders(t *testing.T) {
 	row := model.ProviderModel{Type: "openai", WireAPI: "responses", HTTPHeaders: "{not json"}
 
-	got := providerInputFromRow(row, "gpt-5.5")
+	got := providerInputFromRow(row, "gpt-5.5", agentconfig.ModelSettings{})
 
 	if len(got.HTTPHeaders) != 0 {
 		t.Errorf("headers = %v, want none", got.HTTPHeaders)
 	}
 	if got.WireAPI != "responses" {
 		t.Errorf("wireAPI = %q, want responses kept", got.WireAPI)
+	}
+}
+
+// TestProviderInputFromRowCarriesModelSettings closes the last gap between the
+// settings screen and the wire: a model's stored reasoning level and token
+// budget have to reach the adapter, or the reasoning block is never requested at
+// all (effort stays empty, so no reasoning and no encrypted content).
+func TestProviderInputFromRowCarriesModelSettings(t *testing.T) {
+	row := model.ProviderModel{ID: "prv_1", Name: "relay", Type: "openai", WireAPI: "responses"}
+	settings := agentconfig.ModelSettings{
+		Model:            "prv_1/gpt-5.5",
+		MaxTokens:        2048,
+		Temperature:      0.3,
+		ReasoningDefault: "high",
+	}
+
+	got := providerInputFromRow(row, "gpt-5.5", settings)
+
+	if got.ReasoningEffort != "high" {
+		t.Errorf("reasoning effort = %q, want high", got.ReasoningEffort)
+	}
+	if got.MaxTokens != 2048 {
+		t.Errorf("max tokens = %d, want 2048", got.MaxTokens)
+	}
+	if got.Temperature != 0.3 || !got.TemperatureSet {
+		t.Errorf("temperature = %v (set %v), want 0.3 marked as asked for", got.Temperature, got.TemperatureSet)
+	}
+}
+
+// TestProviderInputFromRowWithoutSettingsSendsNothing keeps a row the user never
+// configured on the backend's own defaults.
+func TestProviderInputFromRowWithoutSettingsSendsNothing(t *testing.T) {
+	row := model.ProviderModel{ID: "prv_1", Name: "relay", Type: "openai"}
+
+	got := providerInputFromRow(row, "gpt-5.5", agentconfig.ModelSettings{})
+
+	if got.ReasoningEffort != "" {
+		t.Errorf("reasoning effort = %q, want empty", got.ReasoningEffort)
+	}
+	if got.MaxTokens != 0 || got.TemperatureSet {
+		t.Errorf("max tokens = %d, temperature set = %v, want the backend defaults", got.MaxTokens, got.TemperatureSet)
+	}
+}
+
+// TestModelReference pins the key the settings are filed under: the same
+// "<providerID>/<modelID>" the model list reports.
+func TestModelReference(t *testing.T) {
+	row := model.ProviderModel{ID: "prv_1"}
+	if got := modelReference(row, "gpt-5.5"); got != "prv_1/gpt-5.5" {
+		t.Errorf("reference = %q, want prv_1/gpt-5.5", got)
 	}
 }

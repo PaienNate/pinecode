@@ -130,7 +130,10 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 		return nil, humaBadRequest(err.Error())
 	}
 
-	streamProvider, err := llm.NewProvider(providerInputFromRow(providerRow, modelID))
+	// The model's stored settings are what carry its reasoning level and token
+	// budget to the adapter; an unconfigured model keeps the backend defaults.
+	modelSettings, _ := agentConfig().ModelSettingsFor(modelReference(providerRow, modelID))
+	streamProvider, err := llm.NewProvider(providerInputFromRow(providerRow, modelID, modelSettings))
 	if err != nil {
 		return nil, humaBadRequest(fmt.Sprintf("provider %s: %v", providerRow.Name, err))
 	}
