@@ -15,8 +15,15 @@ type ProviderModel struct {
 	// Type selects the adapter: openai, anthropic, deepseek, kimi, codex, devin, acp.
 	Type string `gorm:"column:type;type:text;not null"`
 
-	APIKey       string `gorm:"column:api_key;type:text"`
-	BaseURL      string `gorm:"column:base_url;type:text"`
+	APIKey  string `gorm:"column:api_key;type:text"`
+	BaseURL string `gorm:"column:base_url;type:text"`
+	// WireAPI names the protocol an openai row speaks: empty or "chat" for
+	// /chat/completions, "responses" for the Responses API. Empty on every row
+	// created before the field existed, which is exactly the chat path.
+	WireAPI string `gorm:"column:wire_api;type:text"`
+	// HTTPHeaders are the extra request headers the row's endpoint needs, stored
+	// as the JSON object {"name":"value"}. Empty means none.
+	HTTPHeaders  string `gorm:"column:http_headers;type:text"`
 	DefaultModel string `gorm:"column:default_model;type:text"`
 	// Models is the cached model listing as JSON: [{"id":..,"name":..}].
 	Models string `gorm:"column:models;type:text"`

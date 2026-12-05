@@ -24,14 +24,18 @@ func RegisterProvider(api huma.API, h Handler) {
 
 // ProviderCreateRequestBody is the request body of provider.create.
 type ProviderCreateRequestBody struct {
-	APIKey       *string         `json:"apiKey,omitempty"`
-	BaseURL      *string         `json:"baseURL,omitempty"`
-	DefaultModel *string         `json:"defaultModel,omitempty"`
-	DisplayName  *string         `json:"displayName,omitempty"`
-	Enabled      *bool           `json:"enabled,omitempty"`
-	Models       []ProviderModel `json:"models,omitempty"`
-	Name         string          `json:"name"`
-	Type         string          `json:"type"`
+	APIKey       *string           `json:"apiKey,omitempty"`
+	BaseURL      *string           `json:"baseURL,omitempty"`
+	DefaultModel *string           `json:"defaultModel,omitempty"`
+	DisplayName  *string           `json:"displayName,omitempty"`
+	Enabled      *bool             `json:"enabled,omitempty"`
+	Headers      map[string]string `json:"headers,omitempty"`
+	Models       []ProviderModel   `json:"models,omitempty"`
+	Name         string            `json:"name"`
+	Type         string            `json:"type"`
+	// WireAPI names the openai row's wire protocol: "chat" (or empty) for
+	// /chat/completions, "responses" for the Responses API.
+	WireAPI *string `json:"wireAPI,omitempty"`
 }
 
 // ProviderCreateRequest is the request for POST /api/provider.
@@ -109,14 +113,18 @@ var ProviderRemoveOp = huma.Operation{
 
 // ProviderUpdateRequestBody is the request body of provider.update.
 type ProviderUpdateRequestBody struct {
-	APIKey       *string         `json:"apiKey,omitempty"`
-	BaseURL      *string         `json:"baseURL,omitempty"`
-	DefaultModel *string         `json:"defaultModel,omitempty"`
-	DisplayName  *string         `json:"displayName,omitempty"`
-	Enabled      *bool           `json:"enabled,omitempty"`
-	Models       []ProviderModel `json:"models,omitempty"`
-	Name         *string         `json:"name,omitempty"`
-	Type         *string         `json:"type,omitempty"`
+	APIKey       *string           `json:"apiKey,omitempty"`
+	BaseURL      *string           `json:"baseURL,omitempty"`
+	DefaultModel *string           `json:"defaultModel,omitempty"`
+	DisplayName  *string           `json:"displayName,omitempty"`
+	Enabled      *bool             `json:"enabled,omitempty"`
+	Headers      map[string]string `json:"headers,omitempty"`
+	Models       []ProviderModel   `json:"models,omitempty"`
+	Name         *string           `json:"name,omitempty"`
+	Type         *string           `json:"type,omitempty"`
+	// WireAPI names the openai row's wire protocol: "chat" (or empty) for
+	// /chat/completions, "responses" for the Responses API.
+	WireAPI *string `json:"wireAPI,omitempty"`
 }
 
 // ProviderUpdateRequest is the request for PATCH /api/provider/{providerID}.

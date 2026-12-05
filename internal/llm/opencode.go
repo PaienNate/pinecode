@@ -267,7 +267,7 @@ func newOpenCodeProvider(p ProviderInput, hc *http.Client) (Provider, error) {
 		ap.blocking = p.DisableStream
 		return ap, nil
 	default:
-		op := newOpenAIProvider(p.Model, key, opencodeOpenAIBase(base), client, p.MaxTokens, p.Temperature, p.ReasoningEffort, "")
+		op := newOpenAIProvider(p.Model, key, opencodeOpenAIBase(base), client, p.MaxTokens, p.Temperature, p.ReasoningEffort, "", p.HTTPHeaders)
 		op.tempSet = p.TemperatureSet
 		return op, nil
 	}

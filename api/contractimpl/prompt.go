@@ -15,16 +15,16 @@ import (
 
 	"auth/api/contract"
 	"auth/internal/llm"
+	"auth/internal/permission"
 	"auth/internal/piagent"
 	"auth/internal/piagentcoddy"
-	"auth/internal/permission"
 	"auth/internal/skills"
 	"auth/internal/tooling"
 	"auth/internal/tools"
 	"auth/model"
-	"auth/utils"
 	"auth/service/provider"
 	"auth/service/session"
+	"auth/utils"
 )
 
 // defaultSystemPrompt is what the agent is told about itself.
@@ -118,13 +118,7 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 		return nil, humaBadRequest(err.Error())
 	}
 
-	streamProvider, err := llm.NewProvider(llm.ProviderInput{
-		Name:    providerRow.Name,
-		Type:    providerRow.Type,
-		Model:   modelID,
-		APIKey:  providerRow.APIKey,
-		BaseURL: providerRow.BaseURL,
-	})
+	streamProvider, err := llm.NewProvider(providerInputFromRow(providerRow, modelID))
 	if err != nil {
 		return nil, humaBadRequest(fmt.Sprintf("provider %s: %v", providerRow.Name, err))
 	}

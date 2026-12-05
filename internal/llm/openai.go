@@ -37,7 +37,7 @@ type openAIProvider struct {
 	modelParams []string
 }
 
-func newOpenAIProvider(model, apiKey, baseURL string, httpClient *http.Client, maxTokens int, temp float64, reasoningEffort string, userAgent string) *openAIProvider {
+func newOpenAIProvider(model, apiKey, baseURL string, httpClient *http.Client, maxTokens int, temp float64, reasoningEffort string, userAgent string, headers map[string]string) *openAIProvider {
 	opts := []option.RequestOption{option.WithMaxRetries(0)}
 	if userAgent == "coddy" {
 		opts = append(opts, option.WithHeader("User-Agent", "Coddy/"+version.Get()))
@@ -56,6 +56,14 @@ func newOpenAIProvider(model, apiKey, baseURL string, httpClient *http.Client, m
 	}
 	if httpClient != nil {
 		opts = append(opts, option.WithHTTPClient(httpClient))
+	}
+	// The row's own headers go last, so a relay can override the key's bearer
+	// credentials or the SDK's identity - the same order the Responses path uses.
+	for name, value := range headers {
+		if !validRowHeader(name, value) {
+			continue
+		}
+		opts = append(opts, option.WithHeader(name, value))
 	}
 	return &openAIProvider{
 		client:          openai.NewClient(opts...),

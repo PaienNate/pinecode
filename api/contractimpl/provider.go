@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"auth/api/contract"
+	"auth/internal/llm"
 	"auth/model"
 	"auth/service/provider"
 )
@@ -122,6 +123,14 @@ func providerDTO(row model.ProviderModel) contract.ProviderInfo {
 	info.BaseURL = &baseURL
 	info.APIKey = &apiKey
 	info.DefaultModel = &defaultModel
+	// The editor writes both back, so both come with the row: the protocol it
+	// selected, and the headers its endpoint needs.
+	wireAPI := row.WireAPI
+	if wireAPI == "" {
+		wireAPI = llm.WireAPIChat
+	}
+	info.WireAPI = &wireAPI
+	info.Headers = provider.HTTPHeaders(row)
 
 	kept := make([]contract.ProviderModel, 0, len(provider.KeptModels(row)))
 	for _, entry := range provider.KeptModels(row) {
@@ -185,6 +194,8 @@ func (d Deps) providerCreate(ctx context.Context, in any) (any, error) {
 		DefaultModel:   derefString(req.Body.DefaultModel),
 		SelectedModels: providerModelsInput(req.Body.Models),
 		Enabled:        req.Body.Enabled,
+		WireAPI:        derefString(req.Body.WireAPI),
+		HTTPHeaders:    req.Body.Headers,
 	})
 	if err != nil {
 		return nil, humaBadRequest(err.Error())
@@ -217,6 +228,8 @@ func (d Deps) providerUpdate(ctx context.Context, in any) (any, error) {
 		DefaultModel:   derefString(req.Body.DefaultModel),
 		SelectedModels: providerModelsInput(req.Body.Models),
 		Enabled:        req.Body.Enabled,
+		WireAPI:        derefString(req.Body.WireAPI),
+		HTTPHeaders:    req.Body.Headers,
 	})
 	if err != nil {
 		if errors.Is(err, provider.ErrNotFound) {
@@ -284,4 +297,19 @@ func (d Deps) providerModels(ctx context.Context, in any) (any, error) {
 		out.Body = append(out.Body, modelDTO(*row, model))
 	}
 	return out, nil
+}
+
+// providerInputFromRow is the one place a stored row becomes the adapter input a
+// turn runs on. Every setting the adapter reads has to come through here, so the
+// mapping can be checked without a live turn.
+func providerInputFromRow(row model.ProviderModel, modelID string) llm.ProviderInput {
+	return llm.ProviderInput{
+		Name:        row.Name,
+		Type:        row.Type,
+		Model:       modelID,
+		APIKey:      row.APIKey,
+		BaseURL:     row.BaseURL,
+		WireAPI:     row.WireAPI,
+		HTTPHeaders: provider.HTTPHeaders(row),
+	}
 }

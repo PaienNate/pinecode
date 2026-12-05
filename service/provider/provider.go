@@ -38,6 +38,13 @@ type Input struct {
 	APIKey       string
 	BaseURL      string
 	DefaultModel string
+	// WireAPI selects the wire protocol of an openai row: empty or "chat" for
+	// /chat/completions, "responses" for the Responses API. An empty value on
+	// Update leaves the stored one alone.
+	WireAPI string
+	// HTTPHeaders are the extra request headers the row's endpoint needs. Empty
+	// on Update leaves the stored ones alone.
+	HTTPHeaders map[string]string
 	// SelectedModels is the list the user picked to keep. Nil leaves the row's
 	// selection alone; a pointer to an empty slice clears it.
 	SelectedModels *[]Model
@@ -54,6 +61,9 @@ func Create(ctx context.Context, db *gorm.DB, in Input) (*model.ProviderModel, e
 	}
 	if strings.TrimSpace(in.Type) == "" {
 		return nil, fmt.Errorf("create provider: type is required")
+	}
+	if err := llm.ValidateWireAPI(in.Type, in.WireAPI); err != nil {
+		return nil, fmt.Errorf("create provider: %w", err)
 	}
 
 	id, err := newID()
@@ -74,6 +84,8 @@ func Create(ctx context.Context, db *gorm.DB, in Input) (*model.ProviderModel, e
 		Type:         in.Type,
 		APIKey:       in.APIKey,
 		BaseURL:      in.BaseURL,
+		WireAPI:      in.WireAPI,
+		HTTPHeaders:  encodeHeaders(in.HTTPHeaders),
 		DefaultModel: in.DefaultModel,
 		Enabled:      enabled,
 		TimeCreated:  now,
@@ -122,11 +134,34 @@ func Get(db *gorm.DB, id string) (*model.ProviderModel, error) {
 
 // Update changes a provider's settings.
 func Update(db *gorm.DB, id string, in Input) (*model.ProviderModel, error) {
-	if _, err := Get(db, id); err != nil {
+	stored, err := Get(db, id)
+	if err != nil {
 		return nil, err
 	}
 
+	// A patch may leave the type out, so the protocol is decided against the row
+	// the setting will end up on rather than against an empty string.
+	effectiveType := stored.Type
+	if strings.TrimSpace(in.Type) != "" {
+		effectiveType = in.Type
+	}
+
 	updates := map[string]any{"time_updated": model.CurrentTimeMillis()}
+	if strings.TrimSpace(effectiveType) != "openai" {
+		// A protocol belongs to the type that reads it. Moving a row onto a type
+		// with no such switch drops the protocol and its headers, whatever value
+		// the client round-tripped from the row it just read - rejecting the save
+		// instead would leave a type change impossible.
+		updates["wire_api"] = ""
+		updates["http_headers"] = ""
+	} else {
+		if err := llm.ValidateWireAPI(effectiveType, in.WireAPI); err != nil {
+			return nil, fmt.Errorf("update provider %s: %w", id, err)
+		}
+		if in.WireAPI != "" {
+			updates["wire_api"] = in.WireAPI
+		}
+	}
 	if in.Name != "" {
 		updates["name"] = in.Name
 	}
@@ -141,6 +176,12 @@ func Update(db *gorm.DB, id string, in Input) (*model.ProviderModel, error) {
 	}
 	if in.BaseURL != "" {
 		updates["base_url"] = in.BaseURL
+	}
+	if in.HTTPHeaders != nil {
+		// nil keeps what the row has (a patch that says nothing about headers);
+		// an empty object clears them, which is the only way to remove a header
+		// once it is stored.
+		updates["http_headers"] = encodeHeaders(in.HTTPHeaders)
 	}
 	if in.DefaultModel != "" {
 		updates["default_model"] = in.DefaultModel
@@ -235,11 +276,13 @@ func decodeModels(raw string) []Model {
 // listModels calls the adapter that serves this provider type.
 func listModels(ctx context.Context, row *model.ProviderModel) ([]Model, error) {
 	entries, err := llm.ListModels(ctx, llm.ProviderInput{
-		Name:    row.Name,
-		Type:    row.Type,
-		APIKey:  row.APIKey,
-		BaseURL: row.BaseURL,
-		Model:   row.DefaultModel,
+		Name:        row.Name,
+		Type:        row.Type,
+		APIKey:      row.APIKey,
+		BaseURL:     row.BaseURL,
+		Model:       row.DefaultModel,
+		WireAPI:     row.WireAPI,
+		HTTPHeaders: HTTPHeaders(*row),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list models for %s: %w", row.Name, err)
@@ -287,4 +330,32 @@ func withDefaultModel(models []Model, id string) []Model {
 		}
 	}
 	return append(models, Model{ID: id, Name: id})
+}
+
+// encodeHeaders stores a row's extra request headers as the JSON object the
+// column holds. An empty map stores nothing, so the column stays empty rather
+// than holding "{}".
+func encodeHeaders(headers map[string]string) string {
+	if len(headers) == 0 {
+		return ""
+	}
+	b, err := json.Marshal(headers)
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+// HTTPHeaders decodes the headers stored on a row. A column that does not parse
+// reads as no headers: the row was written by an older or a broken build, and a
+// lost header must not cost the user their provider.
+func HTTPHeaders(row model.ProviderModel) map[string]string {
+	if strings.TrimSpace(row.HTTPHeaders) == "" {
+		return nil
+	}
+	var headers map[string]string
+	if json.Unmarshal([]byte(row.HTTPHeaders), &headers) != nil {
+		return nil
+	}
+	return headers
 }

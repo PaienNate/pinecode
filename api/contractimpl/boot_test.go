@@ -576,3 +576,63 @@ func TestProviderCreateListRemove(t *testing.T) {
 		t.Fatalf("got %d providers after delete, want 0", len(listed.Data))
 	}
 }
+
+// TestProviderWireAPIRoundTrip covers the settings half of the Responses feature:
+// a row's wire protocol and its extra request headers survive create and come
+// back in the list the editor reads.
+func TestProviderWireAPIRoundTrip(t *testing.T) {
+	app, _ := newApp(t)
+
+	status, body := post(t, app, "/api/provider", map[string]any{
+		"name":        "relay",
+		"displayName": "中转站",
+		"type":        "openai",
+		"apiKey":      "sk-test",
+		"baseURL":     "http://127.0.0.1:1/v1",
+		"wireAPI":     "responses",
+		"headers":     map[string]any{"x-openai-actor-authorization": "local-image-extension"},
+	})
+	if status != http.StatusOK {
+		t.Fatalf("create status = %d, body: %s", status, body)
+	}
+
+	status, body = get(t, app, "/api/provider")
+	if status != http.StatusOK {
+		t.Fatalf("list status = %d, body: %s", status, body)
+	}
+	var listed struct {
+		Data []struct {
+			WireAPI *string           `json:"wireAPI"`
+			Headers map[string]string `json:"headers"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &listed); err != nil {
+		t.Fatalf("decode: %v (%s)", err, body)
+	}
+	if len(listed.Data) != 1 {
+		t.Fatalf("listed %d providers, want 1: %s", len(listed.Data), body)
+	}
+	got := listed.Data[0]
+	if got.WireAPI == nil || *got.WireAPI != "responses" {
+		t.Errorf("wireAPI = %v, want responses", got.WireAPI)
+	}
+	if got.Headers["x-openai-actor-authorization"] != "local-image-extension" {
+		t.Errorf("headers = %v, want the configured header", got.Headers)
+	}
+}
+
+// TestProviderWireAPIRejectsUnknownValue keeps a typo from silently falling back
+// to the protocol the user did not choose.
+func TestProviderWireAPIRejectsUnknownValue(t *testing.T) {
+	app, _ := newApp(t)
+
+	status, body := post(t, app, "/api/provider", map[string]any{
+		"name":    "typo",
+		"type":    "openai",
+		"baseURL": "http://127.0.0.1:1/v1",
+		"wireAPI": "respones",
+	})
+	if status != http.StatusBadRequest {
+		t.Fatalf("create status = %d, want 400: %s", status, body)
+	}
+}

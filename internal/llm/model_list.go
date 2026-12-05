@@ -148,6 +148,10 @@ func ListModels(ctx context.Context, in ProviderInput) ([]ModelEntry, error) {
 		if in.UserAgent == "coddy" {
 			req.Header.Set("User-Agent", "Coddy/"+version.Get())
 		}
+		// A relay's listing endpoint wants the same headers its completions
+		// endpoint does; without them the picker stays empty on exactly the
+		// endpoints this setting exists for.
+		applyRowHeaders(req, in.HTTPHeaders)
 	}
 	if in.Type == "anthropic" {
 		if in.APIKey != "" {

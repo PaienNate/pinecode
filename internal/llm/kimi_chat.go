@@ -55,7 +55,7 @@ func (p *kimiChatProvider) request(ctx context.Context, messages []Message, tool
 	if p.input.Mode != "platform" && !p.input.TemperatureSet {
 		temperature = 0
 	}
-	op := newOpenAIProvider(p.input.Model, "", "", nil, 0, temperature, "", "")
+	op := newOpenAIProvider(p.input.Model, "", "", nil, 0, temperature, "", "", nil)
 	op.tempSet = p.input.TemperatureSet
 	op.topP = p.input.TopP
 	normalized := make([]ToolDefinition, len(tools))

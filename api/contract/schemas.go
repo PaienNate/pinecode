@@ -1585,6 +1585,9 @@ type ProviderInfo struct {
 	Settings      *ProviderSettings      `json:"settings,omitempty"`
 	Slug          *string                `json:"slug,omitempty"`
 	Type          *string                `json:"type,omitempty"`
+	// WireAPI is the wire protocol an openai row speaks: "chat" (or absent) for
+	// /chat/completions, "responses" for the Responses API.
+	WireAPI *string `json:"wireAPI,omitempty"`
 }
 
 // ProviderModel mirrors the contract schema "Provider.Model".
