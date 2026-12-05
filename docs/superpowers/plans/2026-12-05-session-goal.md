@@ -46,3 +46,10 @@
 3. 错会话证据、模型自述或不完整清单让判定误通过；只读复核通过 shell 间接取得写权限。
 4. 长会话裁剪忽略最近折叠；预算 wrapup 再次触发 wrapup；相同毫秒并发绕过版本检查。
 5. status/clear 生成响应的空值与事件不一致；切换会话时迟到快照覆盖另一个标签页状态。
+
+## 实测记录（功能提交 `36fa294`）
+
+- 使用隔离的临时 SQLite 后端 `127.0.0.1:14807`、本机 fixture provider 和 Chromium。P1 页面操作和 GET 回读依次为 active → paused → active → null；另一个活动目标在后端重启后页面显示「目标已暂停」，GET reason 为 `Process restarted`。
+- 最终生产 UI 中：3 次工作回合均读取临时 `proof.txt`；独立 judge 三次分别返回 not_met、not_met、met，启用的无工具 verifier 再次返回 met。GET 为 complete，原因为 `Independently verified: checked fixture`。SSE 捕获 3 次 synthetic、3 次 execution.succeeded、12 个 text.delta、1 次 goal.ended。每 100ms 读取 DOM，观察到 `Proof` → `Proof checked` → `Proof checked in round 2` 等增长；最终状态条为「目标已达成」。未调用付费模型。
+- `TestGoalRaces` 在 judge 收到请求后按 Stop，再放行 not_met；最终仍 paused、未新增工作回合。`-race` 护栏和 Stop 测试通过。`go build ./...`、`go test ./...` 通过。
+- `pnpm generate`、UI 生产构建、client/gui-plugins 类型检查通过。构建须有主工作区被 Git 忽略的 `ui/packages/ui/src/assets` 本地资源。`pnpm dlx bun test src/goal/machine.test.ts`：10 pass、0 fail。app 的 142 个 tsc 错误和基线错误位置/错误码完全一致；schema 的 `script/pack.ts` 找不到 `@opencode/script/pack` 同样在基线复现。这两包的全量类型检查并非绿色。
