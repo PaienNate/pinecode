@@ -274,3 +274,65 @@ GET  /api/mcp/server/probe                        → 404
   无头浏览器里 SSE 未建立时不发同步请求，于是两个列表都空。
   这条路径的代码本次没改过（我只在行内加了按钮），需要一次带活动连接的
   端到端复核才能定性——如实记为未完成项，不当成已通过。
+
+## 复核轮：把"未解项"查到底
+
+### 1. 列表为空的真正原因（是我的 bug，已修）
+
+`locationResource`（`ui/packages/client/src/solid/data.ts:1693`）把响应**按响应自报的 location** 存进缓存，
+`list(ref)` 再按请求的 directory 去查：
+
+```ts
+sync: async () => {
+  const response = await load(locationQuery(location))
+  const key = locationKey(response.location)   // ← 用响应里的 location
+  publish(key, response.data)
+  if (options?.alias && key !== id) publish(id, response.data)   // mcpServer 没开 alias
+}
+```
+
+而 `mcpList` / `mcpResourceCatalog` 从来没填 `Location`（返回 `{directory: ""}`）。于是每一行都写进了空 key 的槽，
+按目录查询永远 MISS，页面恒显示"尚无 MCP"——**与后端数据无关**。`skillList` 是填了的，所以技能页正常。
+
+修法：两个响应都补 `Location`。回归测试 `TestMcpListNamesTheDirectoryItAnsweredFor`，
+并做了 RED 验证（临时 stash 掉修复 → 报 `location.directory = "", want "/tmp/..."` → 恢复后通过）。
+
+### 2. 一个把我带偏的环境陷阱（不是代码问题）
+
+修完 `location` 后浏览器里仍为空。原因是 **Vite 一直在服务重新生成之前的旧模块**：
+
+```
+源文件 routes.gen.ts 30494 字节，含 6 处 mcp.server
+Vite 返回              71399 字节，含 0 处
+```
+
+`touch` 不足以让它失效；清掉 `node_modules/.vite` 并重启 Vite 后恢复正常（返回含 3 处 `mcp.server`）。
+在旧模块下 `api.mcp.server` 是 `undefined`，编辑对话框的 `load` 效果一调用就抛 TypeError（被 Solid 吞掉），
+表现正是"卡在正在加载服务器…、没有请求、没有可见报错"。
+
+教训：**重新生成客户端后必须重启/清缓存**，否则类型检查全过而运行时缺 API。
+
+### 3. 真浏览器走通编辑与删除
+
+同一会话内：
+
+- 编辑：点行内「编辑」→ 对话框加载出 `name=probe-ui, command=run, args=--a` → 改成 `--b` → 「保存」→
+  对话框关闭、无错误；`curl` 与磁盘均为 `--b`，`goland` 未受影响。
+- 删除：点行内「删除」→ 出现确认框（标题、说明、取消/删除）→ 确认 →
+  `probeGone: true`、`golandStill: true`；`DELETE` 返回 204，随后 `GET` 返回 404，磁盘只剩 `goland`。
+- 列表：展开「与所有项目共享」后行可见，`goland` 与临时服务器并排显示，各带「编辑」「删除」。
+
+### 4. 删除确认暴露的第二个 bug（已修）
+
+确认标题渲染成了字面量 `删除 {name}？`——仓库的插值语法是 **`{{name}}` 双花括号**，我写的单花括号不会被替换。
+（第一次批量替换时把既有键的 `{{name}}` 误改成 `{{{name}}}`，`git diff` 立刻发现并整体回退，随后按 key 名精确修了 4 个键。）
+
+新增 `ui/packages/app/src/settings/mcps/i18n.test.ts` 钉住约定，并做了 RED 验证（改回单花括号 → 1 pass / 1 fail）。
+
+### 5. 既有失败的证明
+
+- 完整跑（不带 `-run`）：`go test ./api/contractimpl/` → exit 1，唯一失败 `TestSessionMessageListProjectsTheLog`
+  （`boot_test.go:488: tool state = ... want the merged tool result`）。
+- `git log 00b62e0..HEAD -- api/contractimpl/message.go` 为空：我的提交没碰过该文件。
+- 在**我动手之前**的提交 `00b62e0` 建 worktree 跑同一条：`--- FAIL: TestSessionMessageListProjectsTheLog (0.89s)`，
+  消息逐字相同。结论：既有基线，非本次引入。
