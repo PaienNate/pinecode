@@ -181,11 +181,20 @@ func emptyModelSettings(entry agentconfig.ModelSettings) bool {
 
 // modelWindow is the window a model is measured against: the value the reader
 // pinned, else what the provider's listing or the catalog reports.
-func modelWindow(row model.ProviderModel, modelID string) int {
-	ref := row.ID + "/" + modelID
-	if stored, ok := utils.Current().Agent.ModelSettingsFor(ref); ok && stored.MaxContextTokens > 0 {
-		return stored.MaxContextTokens
-	}
+func modelWindow(row model.ProviderModel, modelID string) (int, bool) {
+	settings, _ := utils.Current().Agent.ModelSettingsFor(modelReference(row, modelID))
+	return effectiveWindow(settings, row, modelID)
+}
 
-	return provider.Window(row, modelID)
+func effectiveWindow(settings agentconfig.ModelSettings, row model.ProviderModel, modelID string) (tokens int, estimated bool) {
+	if settings.MaxContextTokens > 0 {
+		return settings.MaxContextTokens, false
+	}
+	if n := provider.Window(row, modelID); n > 0 {
+		return n, false
+	}
+	if n := reportedWindow(row, modelID); n > 0 {
+		return n, false
+	}
+	return defaultContextWindow, true
 }

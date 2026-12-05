@@ -42,7 +42,7 @@ func teamFromInfo(info contract.TeamSaveTeam) agentconfig.Team {
 		if model == "" {
 			continue
 		}
-		team.Staff.Members = append(team.Staff.Members, agentconfig.Member{Model: model, ContextWindowOverride: member.ContextWindowOverride})
+		team.Staff.Members = append(team.Staff.Members, agentconfig.Member{Model: model, ContextWindowOverride: member.ContextWindowOverride, TimeoutSeconds: member.TimeoutSeconds})
 	}
 
 	return team

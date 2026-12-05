@@ -1252,9 +1252,10 @@ type ModelInfoExperimental struct {
 }
 
 type ModelInfoLimit struct {
-	Context int64  `json:"context"`
-	Input   *int64 `json:"input,omitempty"`
-	Output  int64  `json:"output"`
+	Estimated bool   `json:"estimated,omitempty"`
+	Context   int64  `json:"context"`
+	Input     *int64 `json:"input,omitempty"`
+	Output    int64  `json:"output"`
 }
 
 type ModelInfoTime struct {

@@ -37,6 +37,7 @@ type Staff struct {
 
 // Member is one seat: the model it runs on.
 type Member struct {
+	TimeoutSeconds        int    `yaml:"timeout_seconds,omitempty" mapstructure:"timeout_seconds" json:"timeout_seconds,omitempty"`
 	Model                 string `yaml:"model" json:"model"`
 	ContextWindowOverride int    `yaml:"context_window_override,omitempty" mapstructure:"context_window_override" json:"context_window_override,omitempty"`
 }
@@ -121,6 +122,9 @@ func (c Config) ValidateTeams(cat TeamCatalog) ([]TeamWarning, error) {
 		}
 
 		for i, member := range team.Staff.Members {
+			if member.TimeoutSeconds < 0 || member.TimeoutSeconds > 86400 {
+				return nil, fmt.Errorf("teams[%s]: staff.members[%d].timeout_seconds must be between 0 and 86400", name, i)
+			}
 			model := strings.TrimSpace(member.Model)
 			if model == "" {
 				return nil, fmt.Errorf("teams[%s]: staff.members[%d].model is required", name, i)

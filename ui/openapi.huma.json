@@ -3293,6 +3293,9 @@
             "format": "int64",
             "type": "integer"
           },
+          "estimated": {
+            "type": "boolean"
+          },
           "input": {
             "format": "int64",
             "type": "integer"
@@ -7831,6 +7834,13 @@
           "price_input": {
             "format": "double",
             "type": "number"
+          },
+          "timeout_seconds": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "window_estimated": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -7869,6 +7879,12 @@
           },
           "model": {
             "type": "string"
+          },
+          "timeout_seconds": {
+            "format": "int64",
+            "maximum": 86400,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [

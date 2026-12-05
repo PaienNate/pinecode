@@ -147,8 +147,10 @@ func TestTeamSavePickerRoundTrip(t *testing.T) {
 	for _, window := range []int{0, 32768, 0} {
 		if window > 0 {
 			worker["context_window_override"] = window
+			worker["timeout_seconds"] = 12
 		} else {
 			delete(worker, "context_window_override")
+			delete(worker, "timeout_seconds")
 		}
 		status, body := post(t, app, "/api/team", payload)
 		if status != 200 {
@@ -162,8 +164,15 @@ func TestTeamSavePickerRoundTrip(t *testing.T) {
 		if status != 200 || json.Unmarshal(body, &list) != nil || len(list.Data) != 1 || len(list.Data[0].Staff.Members) != 1 {
 			t.Fatalf("list: %d %s", status, body)
 		}
+		if (window > 0) != strings.Contains(string(body), `"timeout_seconds":12`) {
+			t.Fatalf("member timeout not round-tripped: %s", body)
+		}
 		seat := list.Data[0].Staff.Members[0]
-		if seat.ContextWindowOverride != window || seat.ContextWindow != int64(window) || (window > 0 && (seat.NetTokens <= 0 || seat.NetTokens >= int64(window))) {
+		effective := window
+		if effective == 0 {
+			effective = 128000
+		}
+		if seat.WindowEstimated != (window == 0) || seat.ContextWindowOverride != window || seat.ContextWindow != int64(effective) || seat.NetTokens <= 0 || seat.NetTokens >= int64(effective) {
 			t.Fatalf("window %d: %+v", window, seat)
 		}
 	}

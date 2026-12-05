@@ -25,12 +25,14 @@ func RegisterTeam(api huma.API, h Handler) {
 // TeamMemberInfo is one seat of a group, with the two numbers a reader decides
 // with: what the seat can actually hold, and what it costs.
 type TeamMemberInfo struct {
+	TimeoutSeconds int `json:"timeout_seconds,omitempty"`
 	// Model is the model reference, "provider/model".
 	Model string `json:"model"`
 
 	// ContextWindow is the window the provider reports (or the configured
 	// override). 0 when nobody knows it, which is a real answer for a local
 	// endpoint that never reports one.
+	WindowEstimated       bool  `json:"window_estimated,omitempty"`
 	ContextWindow         int64 `json:"context_window,omitempty"`
 	ContextWindowOverride int   `json:"context_window_override,omitempty"`
 
@@ -93,6 +95,7 @@ var TeamListOp = huma.Operation{
 // server cannot verify, and requiring them would make every save fail with a
 // validation error about a field the form never collected.
 type TeamSaveMember struct {
+	TimeoutSeconds        int    `json:"timeout_seconds,omitempty" minimum:"0" maximum:"86400"`
 	Model                 string `json:"model"`
 	ContextWindowOverride int    `json:"context_window_override,omitempty" minimum:"0" maximum:"2147483647"`
 }

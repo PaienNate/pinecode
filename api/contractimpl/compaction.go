@@ -13,7 +13,6 @@ import (
 
 	"auth/api/contract"
 	"auth/internal/agent"
-	"auth/internal/agentconfig"
 	"auth/internal/llm"
 	"auth/internal/piagent"
 	"auth/model"
@@ -307,22 +306,6 @@ func (d Deps) summarizerFor(db *gorm.DB, row model.SessionModel) (llm.Provider, 
 	}
 
 	return summarizer, modelID, nil
-}
-
-// contextWindowFor is the budget a fold measures against.
-//
-// The model's own setting wins, then the window its provider listing reports,
-// then the default. A window of zero would make "close to full" meaningless, so
-// there is always one.
-func contextWindowFor(settings agentconfig.ModelSettings, row model.ProviderModel, modelID string) int {
-	if settings.MaxContextTokens > 0 {
-		return settings.MaxContextTokens
-	}
-	if reported := reportedWindow(row, modelID); reported > 0 {
-		return reported
-	}
-
-	return defaultContextWindow
 }
 
 // reportedWindow reads the context window a provider's cached listing reports

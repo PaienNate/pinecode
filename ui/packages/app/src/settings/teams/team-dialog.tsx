@@ -134,10 +134,16 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
   }
 
   /** 上下文信息：这个模型能装多少、多少钱。 */
+  const windowLabel = (model?: ModelInfo) => {
+    const limit = model?.limit
+    if (!limit?.context) return language.t("settings.teams.windowAuto")
+    return limit.estimated ? `${language.t("settings.teams.estimated")} ${limit.context}` : String(limit.context)
+  }
+
   const modelFacts = (value: string) => {
     const found = findModel(value)
     if (!found) return undefined
-    const window = found.limit?.context ? `${Math.round(found.limit.context / 1000)}k` : "—"
+    const window = windowLabel(found)
     const input = found.cost?.[0]?.input
     return { window, price: input === undefined ? "—" : `$${input}/M` }
   }
@@ -372,6 +378,9 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
   const invalidWindow = () => state.draft.staff.members.some(({ context_window_override: n }) =>
     n !== undefined && (!Number.isSafeInteger(n) || n <= 0 || n > 2147483647))
 
+  const invalidTimeout = () => state.draft.staff.members.some(({ timeout_seconds: n }) =>
+    n !== undefined && (!Number.isSafeInteger(n) || n < 0 || n > 86400))
+
   const save = async () => {
     const name = state.draft.name.trim()
     if (!name) {
@@ -518,7 +527,7 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
                 >
                   <For each={state.draft.staff.members}>
                     {(member, index) => (
-                      <div class="flex items-center gap-2 border-b border-v2-border-border-muted px-1 py-1 text-13-regular last:border-b-0">
+                      <div class="flex flex-wrap items-center gap-2 border-b border-v2-border-border-muted px-1 py-1 text-13-regular last:border-b-0">
                         <span class="min-w-0 flex-1 truncate">{modelName(member.model)}</span>
                         <label class="flex shrink-0 items-center gap-1 text-11-regular text-v2-text-text-muted">
                           {language.t("settings.teams.table.context")}
@@ -526,7 +535,7 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
                             type="number" min="1" max="2147483647" step="1"
                             class="h-7 w-24 rounded border border-v2-border-border-base px-1 text-12-regular"
                             aria-label={`${modelName(member.model)} · ${language.t("settings.teams.table.context")}`}
-                            placeholder={String(findModel(member.model)?.limit?.context || language.t("settings.teams.windowAuto"))}
+                            placeholder={windowLabel(findModel(member.model))}
                             value={member.context_window_override ?? ""}
                             onInput={(event) => {
                               const input = event.currentTarget
@@ -534,6 +543,17 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
                                 input.value === "" && !input.validity.badInput ? undefined : input.valueAsNumber)
                             }}
                           />
+                        </label>
+                        <label class="flex shrink-0 items-center gap-1 text-11-regular text-v2-text-text-muted">
+                          {language.t("settings.teams.timeout")}
+                          <input type="number" min="0" max="86400" step="1"
+                            class="h-7 w-20 rounded border border-v2-border-border-base px-1 text-12-regular"
+                            aria-label={`${modelName(member.model)} · ${language.t("settings.teams.timeout")}`}
+                            placeholder={language.t("settings.teams.noTimeout")} value={member.timeout_seconds ?? ""}
+                            onInput={(event) => {const input = event.currentTarget
+                              setState("draft", "staff", "members", index(), "timeout_seconds",
+                                input.value === "" && !input.validity.badInput ? undefined : input.valueAsNumber)
+                            }} />
                         </label>
                         <button
                           type="button"
@@ -569,7 +589,7 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
         <Button variant="ghost" size="small" onClick={() => dialog.close()} disabled={state.busy}>
           {language.t("settings.teams.cancel")}
         </Button>
-        <Button size="small" onClick={() => void save()} disabled={state.busy || !state.draft.leadership.members[0]?.model || invalidWindow()}>
+        <Button size="small" onClick={() => void save()} disabled={state.busy || !state.draft.leadership.members[0]?.model || invalidWindow() || invalidTimeout()}>
           {language.t("settings.teams.save")}
         </Button>
       </DialogFooter>

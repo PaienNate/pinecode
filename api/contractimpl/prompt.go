@@ -122,7 +122,10 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string)
 
 	// The context budget this turn folds against. The model's own setting wins,
 	// then the window its provider reports, then the default.
-	contextWindow := contextWindowFor(modelSettings, providerRow, modelID)
+	contextWindow, _ := effectiveWindow(modelSettings, providerRow, modelID)
+	if turnTeam != nil && turnTeam.Team.Leadership.Lead.ContextWindowOverride > 0 {
+		contextWindow = turnTeam.Team.Leadership.Lead.ContextWindowOverride
+	}
 	compactionConfig := agentConfig().Compaction
 	compactionEnabled := compactionConfig.Auto == nil || *compactionConfig.Auto
 	keepRecentTokens := agent.DefaultKeepRecentTokens

@@ -960,6 +960,7 @@ export type ModelInfoExperimental = {
 
 export type ModelInfoLimit = {
     context: number;
+    estimated?: boolean;
     input?: number;
     output: number;
 };
@@ -2102,6 +2103,8 @@ export type TeamMemberInfo = {
     model: string;
     net_tokens: number;
     price_input?: number;
+    timeout_seconds?: number;
+    window_estimated?: boolean;
 };
 
 export type TeamSaveGroup = {
@@ -2112,6 +2115,7 @@ export type TeamSaveGroup = {
 export type TeamSaveMember = {
     context_window_override?: number;
     model: string;
+    timeout_seconds?: number;
 };
 
 export type TeamSaveRequestBody = {
