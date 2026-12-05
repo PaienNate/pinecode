@@ -805,6 +805,47 @@ export type McpServer = {
     title?: string;
 };
 
+export type McpServerDetail = {
+    args: Array<string>;
+    command: string;
+    disabled: boolean;
+    disabledTools: Array<string>;
+    environment: {
+        [key: string]: string;
+    };
+    error?: string;
+    fingerprint: string;
+    headers: {
+        [key: string]: string;
+    };
+    name: string;
+    scope: 'project' | 'global';
+    status: McpStatus;
+    tools: Array<McpToolInfo>;
+    transport: 'stdio' | 'http' | 'sse';
+    url: string;
+};
+
+export type McpServerDetailResponseBody = {
+    data: McpServerDetail;
+    location: LocationPublicRef;
+};
+
+export type McpServerSetBody = {
+    args?: Array<string>;
+    command?: string;
+    disabled: boolean;
+    disabledTools: Array<string>;
+    environment?: {
+        [key: string]: string;
+    };
+    headers?: {
+        [key: string]: string;
+    };
+    transport: 'stdio' | 'http' | 'sse';
+    url?: string;
+};
+
 export type McpStatus = McpStatusPending | McpStatusConnected | McpStatusDisabled | McpStatusFailed | McpStatusNeedsAuth;
 
 export type McpStatusConnected = {
@@ -827,6 +868,12 @@ export type McpStatusNeedsAuth = {
 
 export type McpStatusPending = {
     status: 'pending';
+};
+
+export type McpToolInfo = {
+    description?: string;
+    enabled: boolean;
+    name: string;
 };
 
 export type ModelCapabilities = {
@@ -3560,6 +3607,96 @@ export type McpResourceCatalogResponses = {
 };
 
 export type McpResourceCatalogResponse = McpResourceCatalogResponses[keyof McpResourceCatalogResponses];
+
+export type McpServerRemoveData = {
+    body?: never;
+    path: {
+        server: string;
+    };
+    query: {
+        scope: 'project' | 'global';
+        'location[directory]'?: string;
+    };
+    url: '/api/mcp/server/{server}';
+};
+
+export type McpServerRemoveErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type McpServerRemoveError = McpServerRemoveErrors[keyof McpServerRemoveErrors];
+
+export type McpServerRemoveResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type McpServerRemoveResponse = McpServerRemoveResponses[keyof McpServerRemoveResponses];
+
+export type McpServerGetData = {
+    body?: never;
+    path: {
+        server: string;
+    };
+    query?: {
+        'location[directory]'?: string;
+    };
+    url: '/api/mcp/server/{server}';
+};
+
+export type McpServerGetErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type McpServerGetError = McpServerGetErrors[keyof McpServerGetErrors];
+
+export type McpServerGetResponses = {
+    /**
+     * OK
+     */
+    200: McpServerDetailResponseBody;
+};
+
+export type McpServerGetResponse = McpServerGetResponses[keyof McpServerGetResponses];
+
+export type McpServerSetData = {
+    body: McpServerSetBody;
+    path: {
+        server: string;
+    };
+    query: {
+        scope: 'project' | 'global';
+        fingerprint?: string;
+        'location[directory]'?: string;
+    };
+    url: '/api/mcp/server/{server}';
+};
+
+export type McpServerSetErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type McpServerSetError = McpServerSetErrors[keyof McpServerSetErrors];
+
+export type McpServerSetResponses = {
+    /**
+     * OK
+     */
+    200: McpServerDetailResponseBody;
+};
+
+export type McpServerSetResponse = McpServerSetResponses[keyof McpServerSetResponses];
 
 export type ModelListData = {
     body?: never;

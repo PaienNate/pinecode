@@ -43,7 +43,7 @@ var Features = []Feature{
 	{Name: "worktree", Enabled: true, Register: RegisterWorktree},           // 4 ops
 	{Name: "shell", Enabled: true, Register: RegisterShell},                 // 4 ops
 	{Name: "integration", Enabled: true, Register: RegisterIntegration},     // 11 ops
-	{Name: "mcp", Enabled: true, Register: RegisterMcp},                     // 4 ops
+	{Name: "mcp", Enabled: true, Register: RegisterMcp},                     // 7 ops
 	{Name: "event", Enabled: true, Register: RegisterEvent},                 // 1 ops
 	{Name: "websearch", Enabled: true, Register: RegisterWebsearch},         // 1 ops
 	{Name: "usage", Enabled: true, Register: RegisterUsage},                 // 1 ops

@@ -1066,6 +1066,80 @@ type McpServer struct {
 	Title         *string        `json:"title,omitempty"`
 }
 
+// McpScope says which file a server declaration lives in.
+//
+// It is "project" rather than "local" on purpose: "local" already means the stdio
+// transport in this contract, and a word that means two things is a bug waiting to
+// be written.
+type McpScope string
+
+const (
+	// McpScopeProject is the workspace's own <cwd>/.pinecode/mcp.json, which
+	// travels with the checkout.
+	McpScopeProject McpScope = "project"
+	// McpScopeGlobal is <pinecode home>/mcp.json, shared by every workspace.
+	McpScopeGlobal McpScope = "global"
+)
+
+// McpToolInfo is one tool a server offered, as a screen lists it.
+type McpToolInfo struct {
+	Description *string `json:"description,omitempty"`
+	// Enabled is false for a tool the reader switched off, which keeps it out of
+	// the model's tool list without removing the server.
+	Enabled bool   `json:"enabled"`
+	Name    string `json:"name"`
+}
+
+// McpServerDetail mirrors the contract schema "Mcp.ServerDetail".
+//
+// It is what the editor reads and what a save answers with. Environment and
+// header values are always Redacted: a secret that has been typed once does not
+// need to travel back to the browser to be editable.
+type McpServerDetail struct {
+	Args          []string          `json:"args"`
+	Command       string            `json:"command"`
+	Disabled      bool              `json:"disabled"`
+	DisabledTools []string          `json:"disabledTools"`
+	Environment   map[string]string `json:"environment"`
+	// Error explains a failed server, empty otherwise.
+	Error *string `json:"error,omitempty"`
+	// Fingerprint identifies the exact declaration on disk, so a save can refuse
+	// to overwrite one that changed since this was read.
+	Fingerprint string            `json:"fingerprint"`
+	Headers     map[string]string `json:"headers"`
+	Name        string            `json:"name"`
+	Scope       McpScope          `json:"scope" enum:"project,global"`
+	Status      McpStatus         `json:"status"`
+	// Tools is what the connected server offered; empty until it connects.
+	Tools     []McpToolInfo `json:"tools"`
+	Transport string        `json:"transport" enum:"stdio,http,sse"`
+	URL       string        `json:"url"`
+}
+
+// McpServerSetBody mirrors the contract schema "Mcp.ServerSet".
+//
+// It is the declaration alone: the status, the fingerprint and the discovered
+// tools are the server's to report, not the editor's to set.
+type McpServerSetBody struct {
+	// Args is only meaningful for a stdio server, so it is optional.
+	Args []string `json:"args,omitempty"`
+	// Command is the stdio program; a remote server leaves it out.
+	Command  string `json:"command,omitempty"`
+	Disabled bool   `json:"disabled"`
+	// DisabledTools names the tools of this server the model is not offered.
+	DisabledTools []string `json:"disabledTools"`
+	// Environment is the stdio environment; values may be "<redacted>" to keep
+	// what the file already holds.
+	Environment map[string]string `json:"environment,omitempty"`
+	// Headers are a remote server's static request headers, and follow the same
+	// masking rule as Environment.
+	Headers map[string]string `json:"headers,omitempty"`
+	// Transport decides which of Command/URL is required.
+	Transport string `json:"transport" enum:"stdio,http,sse"`
+	// URL is the remote endpoint; a stdio server leaves it out.
+	URL string `json:"url,omitempty"`
+}
+
 // McpStatus is an MCP server's status, one of the branches below. The field used
 // to be `any`, which the generator could only publish as `unknown`, so no screen
 // could read the state it renders.
@@ -3395,6 +3469,13 @@ type McpListResponseBody struct {
 type McpResourceCatalogResponseBody struct {
 	Data     McpResourceCatalog `json:"data"`
 	Location LocationPublicRef  `json:"location"`
+}
+
+// McpServerDetailResponseBody mirrors the contract schema "mcp.server.get".
+// The same shape answers mcp.server.set, so a save returns what a read would.
+type McpServerDetailResponseBody struct {
+	Data     McpServerDetail   `json:"data"`
+	Location LocationPublicRef `json:"location"`
 }
 
 // ModelListResponseBody mirrors the contract schema "model.list".

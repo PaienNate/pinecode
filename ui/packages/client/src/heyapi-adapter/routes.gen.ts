@@ -59,6 +59,9 @@ export type RouteKey =
 	| "location.reload"
 	| "mcp.list"
 	| "mcp.resource.catalog"
+	| "mcp.server.get"
+	| "mcp.server.remove"
+	| "mcp.server.set"
 	| "model.config.list"
 	| "model.config.update"
 	| "model.list"
@@ -188,6 +191,9 @@ export const routes: Record<RouteKey, Route> = {
 	"location.reload": { op: "locationReload", path: [], query: [], body: false, unwrap: false },
 	"mcp.list": { op: "mcpList", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"mcp.resource.catalog": { op: "mcpResourceCatalog", path: [], query: ["location[directory]"], body: false, unwrap: false },
+	"mcp.server.get": { op: "mcpServerGet", path: ["server"], query: ["location[directory]"], body: false, unwrap: false },
+	"mcp.server.remove": { op: "mcpServerRemove", path: ["server"], query: ["location[directory]", "scope"], body: false, unwrap: false },
+	"mcp.server.set": { op: "mcpServerSet", path: ["server"], query: ["fingerprint", "location[directory]", "scope"], body: true, unwrap: false },
 	"model.config.list": { op: "modelConfigList", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"model.config.update": { op: "modelConfigUpdate", path: [], query: [], body: true, unwrap: false },
 	"model.list": { op: "modelList", path: [], query: ["location[directory]", "types"], body: false, unwrap: false },
@@ -364,6 +370,11 @@ export type ContractApi = {
 		list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.McpListResponse>;
 		resource: {
 			catalog: (input?: unknown, options?: CallOptions) => Promise<HeyApi.McpResourceCatalogResponse>;
+		};
+		server: {
+			get: (input?: unknown, options?: CallOptions) => Promise<HeyApi.McpServerGetResponse>;
+			remove: (input?: unknown, options?: CallOptions) => Promise<HeyApi.McpServerRemoveResponse>;
+			set: (input?: unknown, options?: CallOptions) => Promise<HeyApi.McpServerSetResponse>;
 		};
 	};
 	model: {
