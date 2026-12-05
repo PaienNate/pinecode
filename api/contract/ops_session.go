@@ -22,7 +22,7 @@ func RegisterSession(api huma.API, h Handler) {
 	huma.Register(api, SessionCompactOp, wrap[SessionCompactRequest, SessionCompactResponse]("session.compact", h))
 	huma.Register(api, SessionCreateOp, wrap[SessionCreateRequest, SessionCreateResponse]("session.create", h))
 	huma.Register(api, SessionDiffOp, wrap[SessionDiffRequest, SessionDiffResponse]("session.diff", h))
-	huma.Register(api, SessionForkOp, wrap[SessionForkRequest, SessionForkResponse]("session.fork", h))
+	registerSessionTree(api, h)
 	huma.Register(api, SessionFormCancelOp, wrap[SessionFormCancelRequest, SessionFormCancelResponse]("session.form.cancel", h))
 	huma.Register(api, SessionFormListOp, wrap[SessionFormListRequest, SessionFormListResponse]("session.form.list", h))
 	huma.Register(api, SessionFormReplyOp, wrap[SessionFormReplyRequest, SessionFormReplyResponse]("session.form.reply", h))
@@ -199,30 +199,6 @@ var SessionDiffOp = huma.Operation{
 	Path:        "/api/session/{sessionID}/diff",
 	OperationID: "session.diff",
 	Summary:     "Diff session turns",
-	Tags:        []string{"session"},
-}
-
-// SessionForkRequestBody is the request body of session.fork.
-type SessionForkRequestBody struct {
-	Before *SessionMessageID `json:"before,omitempty"`
-}
-
-// SessionForkRequest is the request for POST /api/session/{sessionID}/fork.
-type SessionForkRequest struct {
-	SessionID SessionID `path:"sessionID" required:"true"`
-	Body      SessionForkRequestBody
-}
-
-// SessionForkResponse is the 200 response for session.fork.
-type SessionForkResponse struct {
-	Body SessionForkResponseBody
-}
-
-var SessionForkOp = huma.Operation{
-	Method:      http.MethodPost,
-	Path:        "/api/session/{sessionID}/fork",
-	OperationID: "session.fork",
-	Summary:     "Fork session",
 	Tags:        []string{"session"},
 }
 

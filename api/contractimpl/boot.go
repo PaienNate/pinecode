@@ -113,8 +113,10 @@ func New(d Deps) contract.Handler {
 			return d.sessionInboxUpdate(in)
 		case "session.update":
 			return d.sessionUpdate(ctx, in)
-		case "session.fork":
-			return d.sessionFork(in)
+		case "session.tree.get":
+			return d.treeGet(in.(*contract.SessionTreeRequest))
+		case "session.tree.select":
+			return d.treeSelect(in.(*contract.SessionTreeSelectRequest))
 		case "session.revert.stage":
 			return d.sessionRevertStage(in)
 		case "session.revert.commit":
