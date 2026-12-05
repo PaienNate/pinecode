@@ -850,7 +850,10 @@ export function createData(config: CreateDataInput) {
     )
   }
 
-  function handleEvent(event: OpenCodeEvent) {
+  /** A protocol open record, whose values are `unknown`, as the contract's JSON record. */
+const jsonRecord = <T>(value: unknown): T => value as T
+
+function handleEvent(event: OpenCodeEvent) {
     switch (event.type) {
       case "server.connected": {
         const updates = new Map<string, DataSessionStatus | undefined>()
@@ -1118,7 +1121,7 @@ export function createData(config: CreateDataInput) {
           type: "system",
           text: updateText,
           description: `Instructions updated: ${Object.keys(event.data.delta).join(", ")}`,
-          metadata: event.metadata,
+          metadata: jsonRecord(event.metadata),
           time: { created: event.created },
         })
         return
@@ -1128,7 +1131,7 @@ export function createData(config: CreateDataInput) {
           type: "synthetic",
           text: event.data.text,
           description: event.data.description,
-          metadata: event.data.metadata,
+          metadata: jsonRecord(event.data.metadata),
           time: { created: event.created },
         })
         return
@@ -1140,8 +1143,9 @@ export function createData(config: CreateDataInput) {
           command: event.data.shell.command,
           status: event.data.shell.status,
           exit: event.data.shell.exit,
-          metadata:
+          metadata: jsonRecord(
             event.data.shell.metadata.background === true ? { ...event.metadata, background: true } : event.metadata,
+          ),
           time: { created: event.created },
         })
         return
@@ -1185,7 +1189,7 @@ export function createData(config: CreateDataInput) {
             type: "assistant",
             agent: event.data.agent,
             model: event.data.model,
-            metadata: event.metadata,
+            metadata: jsonRecord(event.metadata),
             content: [],
             snapshot: event.data.snapshot ? { start: event.data.snapshot } : undefined,
             time: { created: event.data.started },
@@ -1207,7 +1211,7 @@ export function createData(config: CreateDataInput) {
           assistant.time.completed = event.created
           assistant.finish = event.data.finish
           assistant.rawFinish = event.data.rawFinish
-          assistant.native = event.data.native
+          assistant.native = jsonRecord(event.data.native)
           assistant.cost = event.data.cost
           assistant.tokens = event.data.tokens
           if (event.data.snapshot) assistant.snapshot = { ...assistant.snapshot, end: event.data.snapshot }
@@ -1225,7 +1229,7 @@ export function createData(config: CreateDataInput) {
           assistant.time.completed = event.created
           assistant.finish = event.data.finish ?? "error"
           assistant.rawFinish = event.data.rawFinish
-          assistant.native = event.data.native
+          assistant.native = jsonRecord(event.data.native)
           assistant.error = event.data.error
           assistant.retry = undefined
           if (event.data.cost !== undefined && event.data.tokens !== undefined) {
@@ -1277,8 +1281,8 @@ export function createData(config: CreateDataInput) {
         message.editTool(event.data.sessionID, event.data.assistantMessageID, event.data.id, (tool) => {
           tool.time.ran = event.created
           tool.executed = event.data.executed
-          tool.native = event.data.native
-          tool.state = { status: "running", input: event.data.input, metadata: {} }
+          tool.native = jsonRecord(event.data.native)
+          tool.state = { status: "running", input: jsonRecord(event.data.input), metadata: {} }
         })
         return
       case "session.tool.progress":
@@ -1300,7 +1304,7 @@ export function createData(config: CreateDataInput) {
               : [...((event.data.content as unknown as ToolContent[]) ?? [])],
           }
           tool.executed = event.data.executed || tool.executed === true
-          if (event.data.native) tool.native = { ...tool.native, ...event.data.native }
+          if (event.data.native) tool.native = jsonRecord({ ...tool.native, ...event.data.native })
           tool.time.completed = event.created
         })
         return
@@ -1318,7 +1322,7 @@ export function createData(config: CreateDataInput) {
                 : [...((event.data.content as unknown as ToolContent[]) ?? [])],
           }
           tool.executed = event.data.executed || tool.executed === true
-          if (event.data.native) tool.native = { ...tool.native, ...event.data.native }
+          if (event.data.native) tool.native = jsonRecord({ ...tool.native, ...event.data.native })
           tool.time.completed = event.created
         })
         return
@@ -1328,7 +1332,7 @@ export function createData(config: CreateDataInput) {
           assistant.content.push({
             type: "reasoning",
             text: "",
-            native: event.data.native,
+            native: jsonRecord(event.data.native),
             time: { created: event.created },
           })
         })
@@ -1344,7 +1348,7 @@ export function createData(config: CreateDataInput) {
         message.editReasoning(event.data.sessionID, event.data.assistantMessageID, (reasoning) => {
           reasoning.text = event.data.text
           reasoning.time = { created: reasoning.time?.created ?? event.created, completed: event.created }
-          if (event.data.native !== undefined) reasoning.native = event.data.native
+          if (event.data.native !== undefined) reasoning.native = jsonRecord(event.data.native)
         })
         return
       case "session.retry.scheduled":
@@ -1457,7 +1461,7 @@ export function createData(config: CreateDataInput) {
               status: "completed",
               reason: event.data.reason,
               model: event.data.model,
-              native: event.data.native,
+              native: jsonRecord(event.data.native),
               summary: event.data.text,
               cost: event.data.cost,
               tokens: event.data.tokens,
@@ -1470,7 +1474,7 @@ export function createData(config: CreateDataInput) {
             status: "completed",
             reason: event.data.reason,
             model: event.data.model,
-            native: event.data.native,
+            native: jsonRecord(event.data.native),
             summary: event.data.text,
             cost: event.data.cost,
             tokens: event.data.tokens,
@@ -1489,7 +1493,7 @@ export function createData(config: CreateDataInput) {
             status: "failed",
             reason: event.data.reason,
             error: event.data.error,
-            metadata: current?.type === "compaction" ? current.metadata : event.metadata,
+            metadata: jsonRecord(current?.type === "compaction" ? current.metadata : event.metadata),
             cost: event.data.cost,
             tokens: event.data.tokens,
             time: current?.type === "compaction" ? current.time : { created: event.created },
@@ -1589,7 +1593,7 @@ export function createData(config: CreateDataInput) {
         setStore("location", locationKey(location), (data) => ({
           shell: {
             ...data?.shell,
-            [event.data.info.id]: { ...event.data.info, location },
+            [event.data.info.id]: jsonRecord<ShellWithLocation>({ ...event.data.info, location }),
           },
         }))
         break

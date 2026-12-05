@@ -6,16 +6,19 @@ const decodeInput = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json
 
 const empty: Schema.JsonObject = {}
 
-export function currentToolInput(tool: SessionMessageAssistantTool) {
-  if (tool.state.status !== "streaming") return tool.state.input
+// The contract keeps a call's input and metadata as open records, which the
+// generator can only publish as `{}`. Reading them as the JSON objects they are
+// is what lets every caller name the keys the tool wrote.
+export function currentToolInput(tool: SessionMessageAssistantTool): Schema.JsonObject {
+  if (tool.state.status !== "streaming") return tool.state.input as Schema.JsonObject
 
   return Option.getOrElse(decodeInput(tool.state.input), () => empty)
 }
 
-export function currentToolMetadata(tool: SessionMessageAssistantTool) {
+export function currentToolMetadata(tool: SessionMessageAssistantTool): Schema.JsonObject {
   if (!("metadata" in tool.state)) return empty
 
-  return tool.state.metadata ?? empty
+  return (tool.state.metadata ?? empty) as Schema.JsonObject
 }
 
 export function currentToolOutput(tool: SessionMessageAssistantTool) {

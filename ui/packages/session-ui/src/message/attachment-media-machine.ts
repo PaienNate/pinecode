@@ -70,9 +70,13 @@ const CANCEL_EFFECT: AttachmentMediaEffect = Object.freeze({ type: "cancel" })
 const CANCEL: readonly AttachmentMediaEffect[] = Object.freeze([CANCEL_EFFECT])
 
 export function resolveAttachmentMediaTarget(
-  file: PromptAttachment,
+  attachment: PromptAttachment,
   options: { readonly peekMedia?: (uri: string, mime: string) => string | undefined; readonly hasReader: boolean },
 ): AttachmentMediaTarget {
+  // Only a file carries bytes to show; an agent or a skill mentions nothing.
+  if (!("mime" in attachment)) return NONE_ATTACHMENT_MEDIA_TARGET
+  const file = attachment
+
   if (!file.mime.startsWith("image/")) return NONE_ATTACHMENT_MEDIA_TARGET
 
   if (file.source?.type === "uri") return { kind: "direct", src: file.source.uri }
