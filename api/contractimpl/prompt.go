@@ -403,7 +403,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 
 			entryID := ""
 			payload := json.RawMessage(encoded)
-			_, assistant := assistantOf(event.Message)
+			a, assistant := assistantOf(event.Message)
 			if assistant {
 				turn.finishStream()
 				entryID = turn.id
@@ -422,18 +422,25 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 				if err != nil {
 					return err
 				}
-				if a, ok := assistantOf(event.Message); ok {
-					w.tokens += int64(a.Usage.Input + a.Usage.Output)
-				}
 			}
-			if err := session.Append(db, sessionID, session.Entry{
+			entry := session.Entry{
 				// The entry carries the id the stream used, so a transcript read
 				// after the turn returns the row the client already built.
 				ID:      entryID,
 				Type:    "message",
 				Data:    payload,
 				Created: time.Now().UnixMilli(),
-			}); err != nil {
+			}
+			var usage int64
+			if assistant && w.state != nil {
+				usage = int64(a.Usage.Input) + int64(a.Usage.Output)
+			}
+			if usage > 0 {
+				err = d.appendGoalWork(db, sessionID, entry, w.state.ID, usage)
+			} else {
+				err = session.Append(db, sessionID, entry)
+			}
+			if err != nil {
 				appendErrors = append(appendErrors, err)
 				return nil
 			}

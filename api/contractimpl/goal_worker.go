@@ -23,13 +23,15 @@ type goalWork struct {
 	kind             string
 	outcome, failure string
 	cause            error
-	tokens           int64
 	tools            int
 }
 
 func (d Deps) ownsGoal(db *gorm.DB, sid string, g *goal.State) (bool, error) {
 	now, err := goal.Latest(db, sid)
-	return now != nil && now.ID == g.ID && now.Status == "active" && now.Boot == d.goalStore().Boot && now.UpdatedAt == g.UpdatedAt, err
+	return d.sameActiveGoal(now, g), err
+}
+func (d Deps) sameActiveGoal(now, g *goal.State) bool {
+	return now != nil && now.ID == g.ID && now.Status == "active" && now.Boot == d.goalStore().Boot && now.UpdatedAt == g.UpdatedAt
 }
 func (d Deps) goalInput(db *gorm.DB, sid string, w *goalWork) ([]piagent.AgentMessage, error) {
 	d.Runs.admissions.Lock()
@@ -117,14 +119,22 @@ func (d Deps) saveGoal(db *gorm.DB, sid string, was, next *goal.State) error {
 	}
 	return nil
 }
+func (d Deps) appendGoalWork(db *gorm.DB, sid string, entry session.Entry, id string, tokens int64) error {
+	d.Runs.admissions.Lock()
+	defer d.Runs.admissions.Unlock()
+	return db.Transaction(func(tx *gorm.DB) error {
+		if err := session.Append(tx, sid, entry); err != nil {
+			return err
+		}
+		return goal.ChargeWork(tx, sid, id, tokens)
+	})
+}
 func (d Deps) finishGoal(ctx context.Context, db *gorm.DB, sid string, w *goalWork) error {
-	g := w.state
-	ok, err := d.ownsGoal(db, sid, g)
-	if err != nil || !ok {
+	g, err := goal.Latest(db, sid)
+	if err != nil || !d.sameActiveGoal(g, w.state) {
 		return err
 	}
 	next := *g
-	next.TokensUsed += w.tokens
 	if w.outcome != "succeeded" {
 		if w.cause == nil {
 			w.cause = errors.New(w.failure)

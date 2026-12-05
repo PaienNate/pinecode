@@ -179,6 +179,23 @@ func (s Store) Save(db *gorm.DB, sid string, was, next *State) error {
 			return appendRecord(tx, sid, record{Kind: "snapshot"})
 		}
 		next.UpdatedAt = version(g)
-		return appendRecord(tx, sid, record{Kind: "event", ID: g.ID, Progress: &progress{Failures: next.Failures, LastCheck: next.LastCheck, Status: next.Status, Reason: next.Reason, Rounds: next.Rounds, Stalls: next.Stalls, TokensUsed: next.TokensUsed, UpdatedAt: next.UpdatedAt}})
+		// Settlement is authoritative even if the caller reviewed an older usage total.
+		next.TokensUsed = g.TokensUsed
+		return appendProgress(tx, sid, next)
 	})
+}
+
+// ChargeWork runs in the transaction that appends the assistant message. A pause
+// invalidates its verdict, not its bill; clear and replacement never inherit it.
+// UpdatedAt is the control version, so recording usage alone must not bump it.
+func ChargeWork(tx *gorm.DB, sid, id string, tokens int64) error {
+	g, err := Latest(tx, sid)
+	if err != nil || g == nil || g.ID != id {
+		return err
+	}
+	g.TokensUsed += tokens
+	return appendProgress(tx, sid, g)
+}
+func appendProgress(tx *gorm.DB, sid string, g *State) error {
+	return appendRecord(tx, sid, record{Kind: "event", ID: g.ID, Progress: &progress{Failures: g.Failures, LastCheck: g.LastCheck, Status: g.Status, Reason: g.Reason, Rounds: g.Rounds, Stalls: g.Stalls, TokensUsed: g.TokensUsed, UpdatedAt: g.UpdatedAt}})
 }
