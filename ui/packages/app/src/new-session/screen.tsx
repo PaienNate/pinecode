@@ -43,6 +43,7 @@ export default function NewSessionPage(props: { draftId: string }) {
 
   const composer = createNewSessionComposerAdapter({
     draftID: props.draftId,
+    draftTeam: { team: () => draftTab()?.team, setTeam: (team) => tabs.updateDraft(props.draftId, {team}) },
     worktree: workspace.selection.value,
     root: workspace.project.root,
     branch: workspace.bar.branch,
@@ -52,7 +53,7 @@ export default function NewSessionPage(props: { draftId: string }) {
   })
 
   const model = createComposerModel(composer.adapter)
-  useComposerCommands({ model: composer.model })
+  useComposerCommands({ model: composer.model, target: composer.controls().model.target })
 
   const project = createPromptProjectController({ controls: composer.project })
   const location = useNewSessionLocationDialog({ project, workspace, onDone: model.restoreFocus })

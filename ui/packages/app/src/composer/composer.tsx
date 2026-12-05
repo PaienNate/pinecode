@@ -8,6 +8,7 @@ import { Icon } from "@opencode/ui/icon"
 import { Keybind } from "@opencode/ui/keybind"
 import { Slash } from "@opencode/ui/slash"
 import { Tooltip } from "@opencode/ui/tooltip"
+import { ConversationPicker, type ConversationTarget } from "./conversation-picker"
 import { ComposerEditor } from "./editor/editor"
 import { DialogSelectModel, ModelSelectorDrawer } from "@/providers/models/select-dialog"
 import { DialogSelectModelUnpaid } from "@/providers/models/unpaid"
@@ -52,6 +53,8 @@ export function Composer(props: {
   }
 
   const modelLabel = () => {
+    const team = props.model.model.target?.team()
+    if (team) return { provider: language.t("settings.teams.title"), model: team }
     const preview = props.model.model.preview
     const label = preview ? preview.label : props.model.model.label
 
@@ -80,7 +83,8 @@ export function Composer(props: {
             loading={props.model.model.loading}
             preview={!!props.model.model.preview}
             paid={props.model.model.paid}
-            badge={(props.model.model.preview ?? props.model.model).badge}
+            target={props.model.model.target}
+            badge={props.model.model.target?.team() ? undefined : (props.model.model.preview ?? props.model.model).badge}
             title={language.t("command.model.choose")}
             keybind={command.keybindParts("model.choose")}
             model={props.model.model.selection}
@@ -95,6 +99,7 @@ export function Composer(props: {
 }
 
 function ComposerModelControl(props: {
+  target?: ConversationTarget
   loading: boolean
   preview: boolean
   paid: boolean
@@ -109,6 +114,7 @@ function ComposerModelControl(props: {
   // A preview paints the chip in its resting state, and the loaded names replace it in place.
   const shouldAnimate = createMemo<boolean>((previous) => previous ?? (props.loading && !props.preview))
   const mobile = createMediaQuery("(max-width: 767px)")
+  const drawer = () => mobile() && !props.target
   const dialog = useDialog()
   const language = useLanguage()
   const format = useUsageFormat()
@@ -127,6 +133,7 @@ function ComposerModelControl(props: {
   }
 
   const open = (detail: number) => {
+    if (props.target) return void dialog.show(() => <ConversationPicker model={props.model} target={props.target!}/>, detail === 0 ? undefined : props.onClose)
     if (!props.paid) return props.onUnpaidClick()
     // A pointer open keeps focus in the composer, so the dialog returns it to the caret. A keyboard open
     // (a click with no pointer presses) returns focus to this trigger instead of moving it to the editor.
@@ -153,11 +160,11 @@ function ComposerModelControl(props: {
   }
 
   createEffect(() => {
-    if (!props.loading) untrack(() => dispatch({ type: "loaded", mobile: mobile(), dialogOpen: !!dialog.active }))
+    if (!props.loading) untrack(() => dispatch({ type: "loaded", mobile: drawer(), dialogOpen: !!dialog.active }))
   })
 
   createEffect(() => {
-    if (mobile() || dialog.active) untrack(() => dispatch({ type: "cancelled" }))
+    if (drawer() || dialog.active) untrack(() => dispatch({ type: "cancelled" }))
   })
 
   // Any other press, key or window switch means the user moved on, so the late catalog must not pop the dialog.
@@ -219,7 +226,7 @@ function ComposerModelControl(props: {
       >
         {/* While loading, the drawer would open on a catalog that isn't there yet, so the inert chip stands in. */}
         <Show
-          when={mobile() && !props.loading}
+          when={drawer() && !props.loading}
           fallback={
             <Button
               ref={trigger}
@@ -237,7 +244,7 @@ function ComposerModelControl(props: {
                   type: "clicked",
                   detail: event.detail,
                   loading: props.loading,
-                  mobile: mobile(),
+                  mobile: drawer(),
                   dialogOpen: !!dialog.active,
                 })
               }

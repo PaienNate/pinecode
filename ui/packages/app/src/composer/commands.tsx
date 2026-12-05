@@ -1,3 +1,4 @@
+import { ConversationPicker, type ConversationTarget } from "./conversation-picker"
 import { useCommand, type CommandOption } from "@/shell/commands/command"
 import { useLanguage } from "@/runtime/i18n/language"
 import { DialogSelectModel } from "@/providers/models/select-dialog"
@@ -19,7 +20,7 @@ const withCategory = (category: string) => {
   })
 }
 
-export const useComposerCommands = (input: { model?: ModelSelection } = {}) => {
+export const useComposerCommands = (input: { model?: ModelSelection; target?: ConversationTarget } = {}) => {
   const command = useCommand()
   const dialog = useDialog()
   const language = useLanguage()
@@ -84,7 +85,7 @@ export const useComposerCommands = (input: { model?: ModelSelection } = {}) => {
   }
 
   const chooseModel = () => {
-    void dialog.show(() => <DialogSelectModel model={model} />)
+    void dialog.show(() => input.target ? <ConversationPicker model={model} target={input.target}/> : <DialogSelectModel model={model} />)
   }
 
   const viewUsage = async () => {

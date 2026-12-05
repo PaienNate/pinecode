@@ -8,6 +8,8 @@ import type { ComposerStateTarget } from "./submission-state"
 import type { ComposerModelLabel } from "./model-label"
 import type { ModelBadge } from "@/usage/limits"
 
+import type { ConversationTarget } from "./conversation-picker"
+
 export type ComposerControls = {
   agents: {
     available: { name: string; hidden?: boolean; mode: string }[]
@@ -17,6 +19,7 @@ export type ComposerControls = {
     select: (name: string | undefined) => void
   }
   model: {
+    target?: ConversationTarget
     selection: ModelSelection
     providerName?: string
     label?: ComposerModelLabel
@@ -116,6 +119,7 @@ export type ComposerSession = {
   current: Accessor<
     | {
         agent?: string
+        team?: string
         model?: { id: string; providerID: string; variant?: string }
         revert?: { messageID: string }
       }

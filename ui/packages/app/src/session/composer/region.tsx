@@ -304,7 +304,7 @@ export function createActiveSessionRegion(input: {
       server.api.session.inbox.cancel({ sessionID, inboxID: messageID }).then(() => undefined, notifyFailed),
   }
 
-  useComposerCommands()
+  useComposerCommands({target:controls().model.target})
   useSessionCommands({
     session: input.session,
     region: input.region,
