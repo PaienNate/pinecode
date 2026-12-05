@@ -15,6 +15,9 @@ import {
 } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useMcpController } from "@/providers/connect/mcp"
+import type { McpScope } from "@/settings/mcps/editor"
+import { Dialog, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
+import { DialogMcpEditor } from "@/settings/mcps/editor-dialog"
 import { mcpRowView } from "@/providers/connect/mcp-machine"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { useServerSDK } from "@/runtime/server/client"
@@ -348,7 +351,48 @@ export const ProjectSettingsExtensions: Component<{
     return status && status !== "pending" ? language.t(statusLabels[status]) : undefined
   }
 
-  const mcpRows = (items: string[]) => (
+  // A declaration was written or removed: both lists read the same server state,
+  // so the shared one and the checkout's are reloaded together.
+  const refreshMcp = () => {
+    const ref = { directory: directorySDK().directory }
+    data.location.mcp.server.invalidate()
+    data.location.mcp.server.invalidate(ref)
+    void data.location.mcp.server.sync().catch(() => undefined)
+    void data.location.mcp.server.sync(ref).catch(() => undefined)
+  }
+
+  // Editing and removing live beside the switch: the switch decides whether the
+  // server runs now, these decide what it is.
+  const mcpRowActions = (name: string, scope: McpScope) => (
+    <>
+      <Button
+        size="small"
+        variant="ghost-muted"
+        aria-label={language.t("settings.mcp.action.edit", { name })}
+        onClick={() =>
+          void dialog.show(() => (
+            <DialogMcpEditor target={{ kind: "edit", name }} directory={directorySDK().directory} onSaved={refreshMcp} />
+          ))
+        }
+      >
+        {language.t("common.edit")}
+      </Button>
+      <Button
+        size="small"
+        variant="ghost-muted"
+        aria-label={language.t("settings.mcp.action.remove", { name })}
+        onClick={() =>
+          void dialog.show(() => (
+            <DialogMcpRemove name={name} scope={scope} directory={directorySDK().directory} onRemoved={refreshMcp} />
+          ))
+        }
+      >
+        {language.t("common.delete")}
+      </Button>
+    </>
+  )
+
+  const mcpRows = (items: string[], scope: McpScope) => (
     <For each={items}>
       {(name) => (
         <ExtensionRow
@@ -357,8 +401,9 @@ export const ProjectSettingsExtensions: Component<{
           console={sources.managed(name) && sources.links(name)?.manage}
           replaces={sources.mcp(name)?.overridden ? sources.links(name)?.manage : undefined}
         >
-          <Show
-            when={sources.connect(name)}
+          <>
+            <Show
+              when={sources.connect(name)}
             fallback={
               <Show
                 when={needsSignIn(name)}
@@ -402,7 +447,9 @@ export const ProjectSettingsExtensions: Component<{
                 {language.t("common.connect")}
               </Button>
             )}
-          </Show>
+            </Show>
+            {mcpRowActions(name, scope)}
+          </>
         </ExtensionRow>
       )}
     </For>
@@ -468,12 +515,28 @@ export const ProjectSettingsExtensions: Component<{
               <ProjectSectionHeader
                 kind="mcps"
                 empty={projectMcpNames().length === 0}
-                action={<span>{language.t("settings.extensions.manageConfig")}</span>}
+                action={
+                  <Button
+                    size="small"
+                    variant="ghost-muted"
+                    onClick={() =>
+                      void dialog.show(() => (
+                        <DialogMcpEditor
+                          target={{ kind: "new", scope: "project" }}
+                          directory={directorySDK().directory}
+                          onSaved={refreshMcp}
+                        />
+                      ))
+                    }
+                  >
+                    {language.t("settings.mcp.action.add")}
+                  </Button>
+                }
               />
               <Show when={projectMcpNames().length > 0}>
-                <ExtensionCard>{mcpRows(projectMcpNames())}</ExtensionCard>
+                <ExtensionCard>{mcpRows(projectMcpNames(), "project")}</ExtensionCard>
               </Show>
-              <SharedSection count={globalMcpNames().length}>{mcpRows(globalMcpNames())}</SharedSection>
+              <SharedSection count={globalMcpNames().length}>{mcpRows(globalMcpNames(), "global")}</SharedSection>
               <Show when={sources.view().status === "error"}>
                 <ExtensionLoadFailed
                   message={language.t("settings.extensions.sources.loadFailed")}
@@ -514,5 +577,49 @@ export const ProjectSettingsExtensions: Component<{
         </Tabs>
       </div>
     </>
+  )
+}
+
+// Removing asks first: the reader typed the command, and there is no undo.
+function DialogMcpRemove(props: { name: string; scope: McpScope; directory: string; onRemoved: () => void }) {
+  const dialog = useDialog()
+  const language = useLanguage()
+  const serverSdk = useServerSDK()
+  const [failed, setFailed] = createSignal("")
+
+  const remove = () => {
+    void serverSdk.api.mcp.server
+      .remove({ server: props.name, scope: props.scope, location: { directory: props.directory } })
+      .then(() => {
+        props.onRemoved()
+        dialog.close()
+      })
+      .catch((error: unknown) => setFailed(formatServerError(error, language.t)))
+  }
+
+  return (
+    <Dialog fit>
+      <DialogHeader>
+        <DialogTitleGroup
+          title={language.t("settings.mcp.remove.title", { name: props.name })}
+          description={
+            <div class="flex flex-col gap-2">
+              <div>{language.t("settings.mcp.remove.confirmation")}</div>
+              <Show when={failed()}>
+                <div class="text-11-regular text-v2-text-text-danger">{failed()}</div>
+              </Show>
+            </div>
+          }
+        />
+      </DialogHeader>
+      <DialogFooter>
+        <Button type="button" variant="neutral" autofocus onClick={() => dialog.close()}>
+          {language.t("common.cancel")}
+        </Button>
+        <Button type="button" variant="danger" disabled={dialog.closing} onClick={remove}>
+          {language.t("settings.mcp.remove.action")}
+        </Button>
+      </DialogFooter>
+    </Dialog>
   )
 }
