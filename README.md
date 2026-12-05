@@ -27,3 +27,6 @@ ui为opencode提取的UI。它提供了openapi.json。故而我们可以根据�
 ui最终要使用heyapi + tanstack query对接huma进行维护，否则我们难以维护。
 考虑使用状态机进行改造维护。但如果对本次对接影响面修改太大，可以先保本，后期我们再挨个处理。
 部分功能可能在原有的coddy或者openapi.json内有，但是我不关心，可以和我讨论，而后降级处理。
+## Web 搜索与服务托盘
+
+多引擎 Web 搜索的配置、逐引擎实网诊断和 Windows 服务托盘用法见 [操作说明](docs/websearch-and-serve-tray.md)。托盘只控制浏览器 Web 服务，不包含桌面壳。
