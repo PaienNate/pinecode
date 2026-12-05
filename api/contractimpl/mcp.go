@@ -2,6 +2,11 @@ package contractimpl
 
 import (
 	"context"
+	"errors"
+	"reflect"
+	"strings"
+
+	"github.com/danielgtaylor/huma/v2"
 
 	"auth/api/contract"
 	"auth/internal/mcp"
@@ -24,7 +29,7 @@ func (d Deps) mcpList(in any) (any, error) {
 		return nil, err
 	}
 
-	servers := mcp.Shared().Servers(dir)
+	servers := d.mcpPool().Servers(dir)
 
 	data := make([]contract.McpServer, 0, len(servers))
 	for _, server := range servers {
@@ -45,7 +50,7 @@ func (d Deps) mcpResourceCatalog(ctx context.Context, in any) (any, error) {
 		return nil, err
 	}
 
-	catalog := mcp.Shared().Resources(ctx, dir)
+	catalog := d.mcpPool().Resources(ctx, dir)
 
 	resources := make([]contract.McpResource, 0, len(catalog.Resources))
 	for _, resource := range catalog.Resources {
@@ -92,7 +97,7 @@ func (d Deps) mcpConnect(ctx context.Context, in any) (any, error) {
 		return nil, humaBadRequest("no server was named")
 	}
 
-	if err := mcp.Shared().Connect(ctx, dir, name); err != nil {
+	if err := d.mcpPool().Connect(ctx, dir, name); err != nil {
 		return nil, humaNotFound(err.Error())
 	}
 
@@ -115,12 +120,20 @@ func (d Deps) mcpDisconnect(ctx context.Context, in any) (any, error) {
 		return nil, humaBadRequest("no server was named")
 	}
 
-	if err := mcp.Shared().Disconnect(ctx, dir, name); err != nil {
+	if err := d.mcpPool().Disconnect(ctx, dir, name); err != nil {
 		return nil, humaNotFound(err.Error())
 	}
 
 	contract.PublishTypedEvent("mcp.status.changed", map[string]any{"server": name})
 	return &contract.ExperimentalMcpDisconnectResponse{}, nil
+}
+
+// mcpPool is the pool these operations talk to.
+func (d Deps) mcpPool() *mcp.Pool {
+	if d.MCP != nil {
+		return d.MCP
+	}
+	return mcp.Shared()
 }
 
 // mcpStatus maps the pool's phase to the contract's tagged union.
@@ -146,4 +159,275 @@ func textPointer(value string) *string {
 		return nil
 	}
 	return &value
+}
+
+// mcpServerGet answers GET /api/mcp/server/{server}.
+func (d Deps) mcpServerGet(in any) (any, error) {
+	dir, err := d.resolve(requestedDirectory(in))
+	if err != nil {
+		return nil, err
+	}
+
+	name, ok := requestedString(in, "Server")
+	if !ok || strings.TrimSpace(name) == "" {
+		return nil, humaBadRequest("no server was named")
+	}
+
+	// The caller does not name a scope: the listing a row comes from does not
+	// carry one. The workspace's own file wins over the shared one, which is the
+	// same rule Load applies when both declare the same name, and the answer says
+	// which file it came from.
+	detail, found := d.resolveDetail(dir, name)
+	if !found {
+		return nil, humaNotFound("MCP server " + name + " is not declared")
+	}
+
+	return &contract.McpServerGetResponse{Body: contract.McpServerDetailResponseBody{
+		Data:     detail,
+		Location: contract.LocationPublicRef{Directory: contract.AbsolutePath(dir)},
+	}}, nil
+}
+
+// mcpServerSet answers PUT /api/mcp/server/{server}: create or replace one
+// declaration, and return it as a read would.
+func (d Deps) mcpServerSet(ctx context.Context, in any) (any, error) {
+	dir, err := d.resolve(requestedDirectory(in))
+	if err != nil {
+		return nil, err
+	}
+
+	name, ok := requestedString(in, "Server")
+	if !ok || strings.TrimSpace(name) == "" {
+		return nil, humaBadRequest("no server was named")
+	}
+
+	scope, err := requestedScope(in)
+	if err != nil {
+		return nil, err
+	}
+
+	fingerprint, _ := requestedString(in, "Fingerprint")
+
+	body, ok := requestedBody[contract.McpServerSetBody](in)
+	if !ok {
+		return nil, humaBadRequest("the request has no body")
+	}
+
+	declaration := mcp.Declaration{
+		Name:          strings.TrimSpace(name),
+		Type:          mcp.Transport(inferTransport(body.Transport, body.Command, body.URL)),
+		Command:       body.Command,
+		Args:          body.Args,
+		Env:           body.Environment,
+		URL:           body.URL,
+		Headers:       body.Headers,
+		Disabled:      body.Disabled,
+		DisabledTools: body.DisabledTools,
+		Project:       scope == mcp.ScopeProject,
+	}
+
+	if err := d.mcpPool().Save(dir, scope, name, declaration, fingerprint); err != nil {
+		return nil, mcpWriteError(err)
+	}
+
+	contract.PublishTypedEvent("mcp.status.changed", map[string]any{"server": name})
+
+	detail, found := d.mcpDetail(dir, name, scope)
+	if !found {
+		// The write succeeded, so this cannot happen; reporting it as a 500 would
+		// at least name the contradiction instead of answering with an empty body.
+		return nil, huma.Error500InternalServerError("the server was saved but cannot be read back")
+	}
+
+	return &contract.McpServerSetResponse{Body: contract.McpServerDetailResponseBody{
+		Data:     detail,
+		Location: contract.LocationPublicRef{Directory: contract.AbsolutePath(dir)},
+	}}, nil
+}
+
+// mcpServerRemove answers DELETE /api/mcp/server/{server}.
+func (d Deps) mcpServerRemove(_ context.Context, in any) (any, error) {
+	dir, err := d.resolve(requestedDirectory(in))
+	if err != nil {
+		return nil, err
+	}
+
+	name, ok := requestedString(in, "Server")
+	if !ok || strings.TrimSpace(name) == "" {
+		return nil, humaBadRequest("no server was named")
+	}
+
+	scope, err := requestedScope(in)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := d.mcpPool().Delete(dir, scope, name); err != nil {
+		return nil, mcpWriteError(err)
+	}
+
+	contract.PublishTypedEvent("mcp.status.changed", map[string]any{"server": name})
+	return &contract.McpServerRemoveResponse{}, nil
+}
+
+// mcpDetail assembles one server as the editor reads it: the declaration from its
+// file, the status from the pool, and the tools the server most recently listed.
+func (d Deps) mcpDetail(dir, name string, scope mcp.Scope) (contract.McpServerDetail, bool) {
+	pool := d.mcpPool()
+
+	read, found := pool.Read(dir, scope, name)
+	if !found {
+		return contract.McpServerDetail{}, false
+	}
+
+	detail := contract.McpServerDetail{
+		Name:      name,
+		Scope:     contract.McpScope(scope),
+		Transport: string(read.Type),
+		Command:   read.Command,
+		// The contract declares these as arrays and maps, so a nil must be sent as
+		// an empty one: a client that reads .map on null crashes the page.
+		Args:          emptyStrings(read.Args),
+		Environment:   emptyMap(read.Env),
+		URL:           read.URL,
+		Headers:       emptyMap(read.Headers),
+		Disabled:      read.Disabled,
+		DisabledTools: emptyStrings(read.DisabledTools),
+		Tools:         []contract.McpToolInfo{},
+		Fingerprint:   read.Fingerprint,
+		Status:        mcpStatus(mcp.Status{Status: mcp.StatusPending}),
+	}
+
+	for _, server := range pool.Servers(dir) {
+		if server.Name != name {
+			continue
+		}
+		detail.Status = mcpStatus(server.Status)
+		if server.Status.Error != "" {
+			message := server.Status.Error
+			detail.Error = &message
+		}
+		break
+	}
+
+	off := make(map[string]bool, len(read.DisabledTools))
+	for _, tool := range read.DisabledTools {
+		off[tool] = true
+	}
+	for _, info := range pool.Tools(dir) {
+		if info.Server != name {
+			continue
+		}
+		detail.Tools = append(detail.Tools, contract.McpToolInfo{
+			Name:        info.Name,
+			Description: textPointer(info.Description),
+			Enabled:     !off[info.Name],
+		})
+	}
+
+	return detail, true
+}
+
+// resolveDetail finds one declaration in either scope, project first.
+func (d Deps) resolveDetail(dir, name string) (contract.McpServerDetail, bool) {
+	for _, scope := range []mcp.Scope{mcp.ScopeProject, mcp.ScopeGlobal} {
+		if detail, found := d.mcpDetail(dir, name, scope); found {
+			return detail, true
+		}
+	}
+	return contract.McpServerDetail{}, false
+}
+
+// requestedScope reads the scope every write requires.
+//
+// There is no default: a request that cannot name its file must not have one
+// guessed for it, because the two files differ in whether they belong to a
+// repository.
+func requestedScope(in any) (mcp.Scope, error) {
+	value, ok := requestedString(in, "Scope")
+	if !ok || strings.TrimSpace(value) == "" {
+		return "", humaBadRequest("scope is required: project or global")
+	}
+
+	switch scope := mcp.Scope(value); scope {
+	case mcp.ScopeProject, mcp.ScopeGlobal:
+		return scope, nil
+	default:
+		return "", humaBadRequest("scope must be project or global")
+	}
+}
+
+// mcpWriteError maps a refused write onto the status its cause deserves.
+func mcpWriteError(err error) error {
+	switch {
+	case errors.Is(err, mcp.ErrDeclarationChanged):
+		// 409 rather than 400: the request was well formed and the file moved
+		// underneath it, which the reader resolves by reopening the declaration.
+		return huma.Error409Conflict(err.Error())
+	case errors.Is(err, mcp.ErrNoSuchServer):
+		return humaNotFound(err.Error())
+	case errors.Is(err, mcp.ErrInvalidName),
+		errors.Is(err, mcp.ErrInvalidDeclaration),
+		errors.Is(err, mcp.ErrNoStoredValue):
+		return humaBadRequest(err.Error())
+	default:
+		return huma.Error500InternalServerError(err.Error())
+	}
+}
+
+// inferTransport resolves a body that names no transport, so a caller that only
+// fills in the fields it has is not punished for it.
+func inferTransport(transport, command, url string) string {
+	if strings.TrimSpace(transport) != "" {
+		return transport
+	}
+	if strings.TrimSpace(command) != "" {
+		return string(mcp.TransportStdio)
+	}
+	if strings.TrimSpace(url) != "" {
+		return string(mcp.TransportHTTP)
+	}
+	return ""
+}
+
+// emptyStrings turns a nil slice into an empty one.
+func emptyStrings(values []string) []string {
+	if values == nil {
+		return []string{}
+	}
+	return values
+}
+
+// emptyMap turns a nil map into an empty one.
+func emptyMap(values map[string]string) map[string]string {
+	if values == nil {
+		return map[string]string{}
+	}
+	return values
+}
+
+// requestedBody reads the Body field of any generated request type.
+func requestedBody[T any](in any) (T, bool) {
+	var zero T
+	if in == nil {
+		return zero, false
+	}
+
+	value := reflect.ValueOf(in)
+	for value.Kind() == reflect.Pointer {
+		if value.IsNil() {
+			return zero, false
+		}
+		value = value.Elem()
+	}
+	if value.Kind() != reflect.Struct {
+		return zero, false
+	}
+
+	field := value.FieldByName("Body")
+	if !field.IsValid() {
+		return zero, false
+	}
+	body, ok := field.Interface().(T)
+	return body, ok
 }

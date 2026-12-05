@@ -1,9 +1,15 @@
 package contractimpl
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"testing"
+	"time"
 
+	"github.com/danielgtaylor/huma/v2"
+
+	"auth/api/contract"
 	"auth/internal/mcp"
 )
 
@@ -90,5 +96,284 @@ func TestMcpToolCallsAskByDefault(t *testing.T) {
 	// edit action and its path rules.
 	if action == "edit" || action == "read" || action == "shell" {
 		t.Fatalf("action = %q, want it treated as its own action", action)
+	}
+}
+
+// mcpTestDeps is a dispatcher whose MCP state lives in a temporary home, so a
+// test never touches the machine's real configuration.
+func mcpTestDeps(t *testing.T, store mcp.Store) Deps {
+	t.Helper()
+
+	home := t.TempDir()
+	cwd := t.TempDir()
+	pool := mcp.NewPool(nil, home, mcp.TrustAllow, time.Minute, store)
+	t.Cleanup(pool.Close)
+
+	return Deps{Directory: cwd, MCP: pool}
+}
+
+// setServer saves one declaration through the operation and returns the response.
+func setServer(t *testing.T, deps Deps, request *contract.McpServerSetRequest) (*contract.McpServerDetailResponseBody, error) {
+	t.Helper()
+
+	out, err := deps.mcpServerSet(context.Background(), request)
+	if err != nil {
+		return nil, err
+	}
+	response, ok := out.(*contract.McpServerSetResponse)
+	if !ok {
+		t.Fatalf("response = %T", out)
+	}
+	return &response.Body, nil
+}
+
+// stdioRequest is a valid stdio declaration.
+func stdioRequest(server string, scope contract.McpScope) *contract.McpServerSetRequest {
+	return &contract.McpServerSetRequest{
+		Server: server,
+		Scope:  scope,
+		Body: contract.McpServerSetBody{
+			Transport:   "stdio",
+			Command:     "run",
+			Args:        []string{"--flag"},
+			Environment: map[string]string{"TOKEN": "s3cret"},
+		},
+	}
+}
+
+func TestMcpServerSetCreatesAndReadsBack(t *testing.T) {
+	deps := mcpTestDeps(t, nil)
+
+	body, err := setServer(t, deps, stdioRequest("ide", contract.McpScopeGlobal))
+	if err != nil {
+		t.Fatalf("set: %v", err)
+	}
+
+	if body.Data.Name != "ide" || body.Data.Command != "run" {
+		t.Fatalf("detail = %+v", body.Data)
+	}
+	// The contract declares these as arrays and maps: null would crash a client
+	// that maps over them.
+	if body.Data.Args == nil || body.Data.Tools == nil || body.Data.Environment == nil {
+		t.Fatalf("detail = %+v, want no nil collections", body.Data)
+	}
+	if body.Data.Fingerprint == "" {
+		t.Fatal("no fingerprint was reported")
+	}
+
+	// A read answers with the same shape a save does.
+	out, err := deps.mcpServerGet(&contract.McpServerGetRequest{Server: "ide"})
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	read := out.(*contract.McpServerGetResponse).Body.Data
+
+	if read.Command != "run" || len(read.Args) != 1 {
+		t.Fatalf("read = %+v", read)
+	}
+}
+
+func TestMcpServerGetNeverCarriesASecret(t *testing.T) {
+	deps := mcpTestDeps(t, nil)
+	if _, err := setServer(t, deps, stdioRequest("ide", contract.McpScopeGlobal)); err != nil {
+		t.Fatalf("set: %v", err)
+	}
+
+	out, err := deps.mcpServerGet(&contract.McpServerGetRequest{Server: "ide"})
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+
+	read := out.(*contract.McpServerGetResponse).Body.Data
+	if value := read.Environment["TOKEN"]; value != mcp.Redacted {
+		t.Fatalf("environment value = %q, want the placeholder", value)
+	}
+}
+
+func TestMcpServerSetRefusesBadInput(t *testing.T) {
+	deps := mcpTestDeps(t, nil)
+
+	cases := map[string]*contract.McpServerSetRequest{
+		"no name": {Scope: contract.McpScopeGlobal, Body: contract.McpServerSetBody{Transport: "stdio", Command: "run"}},
+		"space in name": {
+			Server: "has space", Scope: contract.McpScopeGlobal,
+			Body: contract.McpServerSetBody{Transport: "stdio", Command: "run"},
+		},
+		"nothing to run": {
+			Server: "ide", Scope: contract.McpScopeGlobal,
+			Body: contract.McpServerSetBody{Transport: "stdio"},
+		},
+		"no scope": {Server: "ide", Body: contract.McpServerSetBody{Transport: "stdio", Command: "run"}},
+	}
+
+	for name, request := range cases {
+		if _, err := deps.mcpServerSet(context.Background(), request); err == nil {
+			t.Fatalf("%s: the write was accepted", name)
+		}
+	}
+}
+
+func TestMcpServerSetRefusesAStaleFingerprint(t *testing.T) {
+	deps := mcpTestDeps(t, nil)
+
+	body, err := setServer(t, deps, stdioRequest("ide", contract.McpScopeGlobal))
+	if err != nil {
+		t.Fatalf("set: %v", err)
+	}
+
+	request := stdioRequest("ide", contract.McpScopeGlobal)
+	request.Fingerprint = body.Data.Fingerprint
+	request.Body.Command = "run-mine"
+
+	// Someone else's write lands between the read and this save.
+	other := stdioRequest("ide", contract.McpScopeGlobal)
+	other.Body.Command = "run-theirs"
+	if _, err := setServer(t, deps, other); err != nil {
+		t.Fatalf("the second write: %v", err)
+	}
+
+	_, err = deps.mcpServerSet(context.Background(), request)
+
+	var model *huma.ErrorModel
+	if !errors.As(err, &model) || model.Status != 409 {
+		t.Fatalf("err = %v, want a 409", err)
+	}
+}
+
+func TestMcpServerGetAndRemoveReportAMissingServer(t *testing.T) {
+	deps := mcpTestDeps(t, nil)
+
+	if _, err := deps.mcpServerGet(&contract.McpServerGetRequest{Server: "nope"}); err == nil {
+		t.Fatal("reading an undeclared server succeeded")
+	}
+
+	_, err := deps.mcpServerRemove(context.Background(), &contract.McpServerRemoveRequest{
+		Server: "nope", Scope: contract.McpScopeGlobal,
+	})
+	var model *huma.ErrorModel
+	if !errors.As(err, &model) || model.Status != 404 {
+		t.Fatalf("err = %v, want a 404", err)
+	}
+}
+
+func TestMcpServerRemoveDropsTheDeclaration(t *testing.T) {
+	deps := mcpTestDeps(t, nil)
+	if _, err := setServer(t, deps, stdioRequest("ide", contract.McpScopeGlobal)); err != nil {
+		t.Fatalf("set: %v", err)
+	}
+
+	if _, err := deps.mcpServerRemove(context.Background(), &contract.McpServerRemoveRequest{
+		Server: "ide", Scope: contract.McpScopeGlobal,
+	}); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+
+	if _, err := deps.mcpServerGet(&contract.McpServerGetRequest{Server: "ide"}); err == nil {
+		t.Fatal("the server is still readable after its delete")
+	}
+}
+
+func TestMcpServerSetPersistsSwitchesThroughTheStore(t *testing.T) {
+	store := newStoreStub()
+	deps := mcpTestDeps(t, store)
+
+	request := stdioRequest("ide", contract.McpScopeGlobal)
+	request.Body.Disabled = true
+	request.Body.DisabledTools = []string{"write_file"}
+
+	if _, err := setServer(t, deps, request); err != nil {
+		t.Fatalf("set: %v", err)
+	}
+
+	out, err := deps.mcpServerGet(&contract.McpServerGetRequest{Server: "ide"})
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+
+	read := out.(*contract.McpServerGetResponse).Body.Data
+	if !read.Disabled {
+		t.Fatal("the disabled switch was not persisted")
+	}
+	if len(read.DisabledTools) != 1 || read.DisabledTools[0] != "write_file" {
+		t.Fatalf("disabledTools = %v", read.DisabledTools)
+	}
+}
+
+// storeStub is an in-memory mcp.Store for the handler tests.
+type storeStub struct {
+	states map[string]map[string]mcp.ServerState
+	trust  map[string]map[string]string
+}
+
+func newStoreStub() *storeStub {
+	return &storeStub{states: map[string]map[string]mcp.ServerState{}, trust: map[string]map[string]string{}}
+}
+
+func (s *storeStub) ServerState(workspace string) (map[string]mcp.ServerState, error) {
+	return s.states[workspace], nil
+}
+
+func (s *storeStub) SetServerDisabled(workspace, server string, disabled bool) error {
+	state := s.state(workspace, server)
+	state.Disabled = disabled
+	s.state(workspace, server)
+	s.states[workspace][server] = state
+	return nil
+}
+
+func (s *storeStub) SetDisabledTools(workspace, server string, tools []string) error {
+	state := s.state(workspace, server)
+	state.DisabledTools = tools
+	s.states[workspace][server] = state
+	return nil
+}
+
+func (s *storeStub) Approved(workspace, server, fingerprint string) bool {
+	return s.trust[workspace][server] == fingerprint
+}
+
+func (s *storeStub) Approve(workspace, server, fingerprint string) error {
+	if s.trust[workspace] == nil {
+		s.trust[workspace] = map[string]string{}
+	}
+	s.trust[workspace][server] = fingerprint
+	return nil
+}
+
+func (s *storeStub) state(workspace, server string) mcp.ServerState {
+	if s.states[workspace] == nil {
+		s.states[workspace] = map[string]mcp.ServerState{}
+	}
+	return s.states[workspace][server]
+}
+
+func TestMcpServerSetApprovesAProjectDeclaration(t *testing.T) {
+	store := newStoreStub()
+	deps := mcpTestDeps(t, store)
+
+	request := stdioRequest("ide", contract.McpScopeProject)
+	if _, err := setServer(t, deps, request); err != nil {
+		t.Fatalf("set: %v", err)
+	}
+
+	// Typing a workspace declaration into the editor is the decision the trust
+	// gate asks for, so the save records the approval itself.
+	workspace := mcp.WorkspaceKey(deps.Directory)
+	if len(store.trust[workspace]) != 1 {
+		t.Fatalf("trust = %+v, want one approval for %s", store.trust, workspace)
+	}
+
+	// And an edit withdraws it: the fingerprint moved, so the old receipt covers
+	// a declaration that no longer exists.
+	before := store.trust[workspace]["ide"]
+
+	next := stdioRequest("ide", contract.McpScopeProject)
+	next.Body.Command = "run-something-else"
+	if _, err := setServer(t, deps, next); err != nil {
+		t.Fatalf("second set: %v", err)
+	}
+
+	if store.trust[workspace]["ide"] == before {
+		t.Fatal("the approval still covers the edited declaration")
 	}
 }

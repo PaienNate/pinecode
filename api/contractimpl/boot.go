@@ -17,6 +17,7 @@ import (
 	"gorm.io/gorm"
 
 	"auth/api/contract"
+	"auth/internal/mcp"
 	"auth/model"
 )
 
@@ -32,6 +33,10 @@ type Deps struct {
 	// DB overrides the default connection. Tests inject their own; the server
 	// leaves it nil and uses the process-wide handle.
 	DB *gorm.DB
+	// MCP overrides the pool the MCP operations talk to. The server leaves it nil
+	// and uses the process-wide one; a caller that owns a pool of its own — a test
+	// with a temporary home — supplies it here.
+	MCP *mcp.Pool
 }
 
 // New returns the dispatcher for the implemented operations. An operation it
@@ -123,6 +128,12 @@ func New(d Deps) contract.Handler {
 			return d.mcpConnect(ctx, in)
 		case "experimental.mcp.disconnect":
 			return d.mcpDisconnect(ctx, in)
+		case "mcp.server.get":
+			return d.mcpServerGet(in)
+		case "mcp.server.set":
+			return d.mcpServerSet(ctx, in)
+		case "mcp.server.remove":
+			return d.mcpServerRemove(ctx, in)
 		}
 		return nil, nil
 	}
