@@ -20,6 +20,7 @@ import (
 
 	"auth/api/contract"
 	"auth/internal/mcp"
+	"auth/internal/tools/web"
 	"auth/model"
 )
 
@@ -42,7 +43,8 @@ type Deps struct {
 	// Runs owns each session's live turn. It is a pointer because the dispatcher
 	// has a value receiver: the registry has to outlive any one copy of Deps, or
 	// Stop would look in a map no turn ever wrote to.
-	Runs *runRegistry
+	Runs      *runRegistry
+	WebSearch *web.SearchStore
 }
 
 // New returns the dispatcher for the implemented operations. An operation it
@@ -71,6 +73,14 @@ func New(d Deps) contract.Handler {
 			return d.fileFind(ctx, in.(*contract.FsFindRequest))
 		case "experimental.fs.write":
 			return d.fileWrite(in.(*contract.ExperimentalFsWriteRequest))
+		case "websearch.settings.get":
+			return d.webSearchSettings()
+		case "websearch.settings.update":
+			return d.webSearchUpdate(in.(*contract.WebSearchUpdateRequest))
+		case "websearch.test":
+			return d.webSearchTest(ctx, in.(*contract.WebSearchTestRequest))
+		case "websearch.providers":
+			return d.webSearchProviders(in.(*contract.WebsearchProvidersRequest))
 		case "server.info":
 			return d.serverInfo()
 		case "location.get":

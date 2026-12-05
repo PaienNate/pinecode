@@ -22,6 +22,7 @@ import (
 	"auth/api/oauth"
 	oauthServerAPI "auth/api/oauth_server"
 	"auth/api/user"
+	"auth/internal/tools/web"
 	captchaService "auth/service/captcha"
 	emailService "auth/service/email"
 	oauthService "auth/service/oauth"
@@ -170,7 +171,9 @@ func Init(config *utils.AppConfig) error {
 	// 已实现的领域返回真实数据，未实现的由 contract 层返回其响应类型的零值，
 	// 保证 UI 拿到的是形状正确的空数据而不是 404。
 	workingDir, _ := os.Getwd()
+	h.ProtectWebSearch(api, config.AdminTokens)
 	contract.RegisterAll(api, contractimpl.New(contractimpl.Deps{
+		WebSearch: web.NewSearchStore("./data/websearch.json"),
 		Directory: workingDir,
 		Version:   config.APIVersion,
 	}))

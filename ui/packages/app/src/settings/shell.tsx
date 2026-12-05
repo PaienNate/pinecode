@@ -17,6 +17,7 @@ import { SettingsNotifications } from "./notifications/notifications"
 import { SettingsProviders } from "./providers/providers"
 import { SettingsModels } from "./models/models"
 import { SettingsTeams } from "./teams/teams"
+import { SettingsWebSearch } from "./websearch/websearch"
 import { SettingsServerGeneral, SettingsServerList } from "./servers/servers"
 import { SettingsServerSwitcher } from "./servers/switcher"
 import { SettingsServerUnavailable } from "./servers/unavailable"
@@ -45,6 +46,7 @@ const rootClientTabs = [
 ] as const
 
 const serverTabs = [
+  { value: "websearch", icon: pageIcons.websearch, label: "settings.websearch.title" },
   { value: "providers", icon: pageIcons.providers, label: "settings.providers.title" },
 	{ value: "models", icon: pageIcons.models, label: "settings.models.title" },
 	{ value: "teams", icon: pageIcons.teams, label: "settings.teams.title" },
@@ -55,6 +57,7 @@ const serverTabs = [
 
 // The heading of each per-server page, which its unreachable state keeps.
 const serverPages = {
+  websearch: { title: "settings.websearch.title", description: "settings.websearch.description" },
   providers: { title: "settings.providers.title", description: "settings.providers.description" },
   models: { title: "settings.models.title", description: "settings.models.description" },
   teams: { title: "settings.teams.title", description: "settings.teams.description" },
@@ -300,6 +303,11 @@ function RootSettings() {
       >
         {(server) => (
           <SettingsServerDataScope server={server}>
+            <SettingsPanel value="websearch">
+              <Show when={surface.view().tab === "websearch"}>
+                <SettingsWebSearch headerAction={<SettingsServerSwitcher />} />
+              </Show>
+            </SettingsPanel>
             <SettingsPanel value="providers">
               <SettingsProviders
                 directory={undefined}

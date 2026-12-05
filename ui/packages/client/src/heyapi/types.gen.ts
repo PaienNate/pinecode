@@ -2258,6 +2258,43 @@ export type WebSearchProvider = {
     name: string;
 };
 
+export type WebSearchSettings = {
+    available: Array<string>;
+    enabled: boolean;
+    engineTimeout: number;
+    engines: Array<string>;
+    keyConfigured: {
+        [key: string]: boolean;
+    };
+    maxConcurrent: number;
+    searxngURL: string;
+    totalTimeout: number;
+};
+
+export type WebSearchTestReport = {
+    engine: string;
+    reason?: string;
+    results: number;
+    status: 'ok' | 'empty' | 'blocked' | 'error';
+    tookMs: number;
+};
+
+export type WebSearchTestRequestBody = {
+    engine?: string;
+};
+
+export type WebSearchUpdateRequestBody = {
+    enabled?: boolean;
+    engineTimeout?: number;
+    engines?: Array<string>;
+    keys?: {
+        [key: string]: string;
+    };
+    maxConcurrent?: number;
+    searxngURL?: string;
+    totalTimeout?: number;
+};
+
 export type WebsearchProvidersResponseBody = {
     data: Array<WebSearchProvider>;
     location: LocationPublicRef;
@@ -5547,6 +5584,81 @@ export type WebsearchProvidersResponses = {
 };
 
 export type WebsearchProvidersResponse = WebsearchProvidersResponses[keyof WebsearchProvidersResponses];
+
+export type WebsearchSettingsGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/websearch/settings';
+};
+
+export type WebsearchSettingsGetErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type WebsearchSettingsGetError = WebsearchSettingsGetErrors[keyof WebsearchSettingsGetErrors];
+
+export type WebsearchSettingsGetResponses = {
+    /**
+     * OK
+     */
+    200: WebSearchSettings;
+};
+
+export type WebsearchSettingsGetResponse = WebsearchSettingsGetResponses[keyof WebsearchSettingsGetResponses];
+
+export type WebsearchSettingsUpdateData = {
+    body: WebSearchUpdateRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/websearch/settings';
+};
+
+export type WebsearchSettingsUpdateErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type WebsearchSettingsUpdateError = WebsearchSettingsUpdateErrors[keyof WebsearchSettingsUpdateErrors];
+
+export type WebsearchSettingsUpdateResponses = {
+    /**
+     * OK
+     */
+    200: WebSearchSettings;
+};
+
+export type WebsearchSettingsUpdateResponse = WebsearchSettingsUpdateResponses[keyof WebsearchSettingsUpdateResponses];
+
+export type WebsearchTestData = {
+    body: WebSearchTestRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/websearch/test';
+};
+
+export type WebsearchTestErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type WebsearchTestError = WebsearchTestErrors[keyof WebsearchTestErrors];
+
+export type WebsearchTestResponses = {
+    /**
+     * OK
+     */
+    200: Array<WebSearchTestReport>;
+};
+
+export type WebsearchTestResponse = WebsearchTestResponses[keyof WebsearchTestResponses];
 
 export type WorktreeRemoveData = {
     body: WorktreeRemoveInput;

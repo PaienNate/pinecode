@@ -20,4 +20,7 @@ type Face struct {
 	// declares. It is only read when Tools is non-nil: an unrestricted face
 	// already receives every MCP tool of the workspace.
 	MCP []tooling.Pick
+
+	// WebSearch is the configured built-in; nil keeps it out of the tool registry.
+	WebSearch *tooling.Tool
 }

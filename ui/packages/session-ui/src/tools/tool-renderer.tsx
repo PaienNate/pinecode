@@ -253,6 +253,7 @@ export function displayFolder(path: string | undefined) {
 import { resolveFileDiff } from "../components/session-diff"
 import { factsOf, sameFileFact, summarize, type FileFact } from "../timeline/facts"
 import { contextGroupLabel, webSearchProviderLabel } from "./context-group-label"
+import { parseWebSearchOutput } from "./websearch-output"
 import type { FileRun } from "./file-runs"
 
 export function taskAgentName(raw: string | undefined, list?: readonly { name: string }[]) {
@@ -311,7 +312,8 @@ export function ExaOutput(props: { output?: string }) {
   const i18n = useI18n()
   const [showAll, setShowAll] = createSignal(false)
   let firstRevealedRef: HTMLAnchorElement | undefined
-  const links = createMemo(() => urls(props.output))
+  const search = createMemo(() => parseWebSearchOutput(props.output))
+  const links = createMemo(() => search()?.urls ?? urls(props.output))
 
   const visibleLinks = createMemo(() => {
     const all = links()
@@ -332,8 +334,11 @@ export function ExaOutput(props: { output?: string }) {
   }
 
   return (
-    <Show when={links().length > 0}>
+    <Show when={links().length > 0 || search()?.reports.length}>
       <div data-component="exa-tool-output">
+        <For each={search()?.reports}>
+          {(report) => <div class="text-12-regular">{report.engine}: {report.status} ({report.results})</div>}
+        </For>
         <div data-slot="exa-tool-links">
           <For each={visibleLinks()}>
             {(url, index) => (

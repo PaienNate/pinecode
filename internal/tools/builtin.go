@@ -59,6 +59,10 @@ func Loadout(env *tooling.Env, face Face) []piagent.AgentTool {
 		registry.Register(build())
 	}
 
+	if face.WebSearch != nil {
+		registry.Register(face.WebSearch)
+	}
+
 	var allowed map[string]bool
 	if face.Tools != nil {
 		allowed = make(map[string]bool, len(face.Tools))

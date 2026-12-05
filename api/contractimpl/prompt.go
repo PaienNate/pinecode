@@ -180,7 +180,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string)
 	if turnTeam != nil {
 		face = turnTeam.Face
 	}
-	loadout := tools.Loadout(toolEnv, face)
+	loadout := tools.Loadout(toolEnv, d.searchFace(face))
 	if turnTeam != nil {
 		loadout = append(loadout, delegationTool(turnTeam.Tool, toolEnv))
 	}

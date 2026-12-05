@@ -139,6 +139,9 @@ export type RouteKey =
 	| "vcs.init"
 	| "vcs.status"
 	| "websearch.providers"
+	| "websearch.settings.get"
+	| "websearch.settings.update"
+	| "websearch.test"
 	| "worktree.create"
 	| "worktree.list"
 	| "worktree.refresh"
@@ -277,6 +280,9 @@ export const routes: Record<RouteKey, Route> = {
 	"vcs.init": { op: "vcsInit", path: [], query: ["location[directory]", "provider"], body: false, unwrap: false },
 	"vcs.status": { op: "vcsStatus", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"websearch.providers": { op: "websearchProviders", path: [], query: ["location[directory]"], body: false, unwrap: false },
+	"websearch.settings.get": { op: "websearchSettingsGet", path: [], query: [], body: false, unwrap: false },
+	"websearch.settings.update": { op: "websearchSettingsUpdate", path: [], query: [], body: true, unwrap: false },
+	"websearch.test": { op: "websearchTest", path: [], query: [], body: true, unwrap: false },
 	"worktree.create": { op: "worktreeCreate", path: [], query: [], body: true, unwrap: false },
 	"worktree.list": { op: "worktreeList", path: [], query: ["projectID"], body: false, unwrap: false },
 	"worktree.refresh": { op: "worktreeRefresh", path: [], query: [], body: true, unwrap: false },
@@ -511,6 +517,11 @@ export type ContractApi = {
 	};
 	websearch: {
 		providers: Operation<HeyApi.WebsearchProvidersData, HeyApi.WebsearchProvidersResponse>;
+		settings: {
+			get: Operation<HeyApi.WebsearchSettingsGetData, HeyApi.WebsearchSettingsGetResponse>;
+			update: Operation<HeyApi.WebsearchSettingsUpdateData, HeyApi.WebsearchSettingsUpdateResponse>;
+		};
+		test: Operation<HeyApi.WebsearchTestData, HeyApi.WebsearchTestResponse>;
 	};
 	worktree: {
 		create: Operation<HeyApi.WorktreeCreateData, HeyApi.WorktreeCreateResponse>;

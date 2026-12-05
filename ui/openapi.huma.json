@@ -8401,6 +8401,145 @@
         ],
         "type": "object"
       },
+      "WebSearchSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "engineTimeout": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "engines": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "keyConfigured": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "type": "object"
+          },
+          "maxConcurrent": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "searxngURL": {
+            "type": "string"
+          },
+          "totalTimeout": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "engines",
+          "available",
+          "keyConfigured",
+          "searxngURL",
+          "engineTimeout",
+          "totalTimeout",
+          "maxConcurrent"
+        ],
+        "type": "object"
+      },
+      "WebSearchTestReport": {
+        "additionalProperties": false,
+        "properties": {
+          "engine": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "results": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "empty",
+              "blocked",
+              "error"
+            ],
+            "type": "string"
+          },
+          "tookMs": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "engine",
+          "status",
+          "results",
+          "tookMs"
+        ],
+        "type": "object"
+      },
+      "WebSearchTestRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "engine": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "WebSearchUpdateRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "engineTimeout": {
+            "format": "int64",
+            "maximum": 60,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "engines": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "keys": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "maxConcurrent": {
+            "format": "int64",
+            "maximum": 11,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "searxngURL": {
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "totalTimeout": {
+            "format": "int64",
+            "maximum": 120,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "WebsearchProvidersResponseBody": {
         "additionalProperties": false,
         "properties": {
@@ -13841,6 +13980,120 @@
           }
         },
         "summary": "List web search providers",
+        "tags": [
+          "websearch"
+        ]
+      }
+    },
+    "/api/websearch/settings": {
+      "get": {
+        "operationId": "websearch.settings.get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebSearchSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read web search settings",
+        "tags": [
+          "websearch"
+        ]
+      },
+      "patch": {
+        "operationId": "websearch.settings.update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebSearchUpdateRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebSearchSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Update web search settings",
+        "tags": [
+          "websearch"
+        ]
+      }
+    },
+    "/api/websearch/test": {
+      "post": {
+        "operationId": "websearch.test",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebSearchTestRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WebSearchTestReport"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Test web search engines without using cached responses",
         "tags": [
           "websearch"
         ]
