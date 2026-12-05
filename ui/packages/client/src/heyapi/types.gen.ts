@@ -874,6 +874,7 @@ export type McpToolInfo = {
     description?: string;
     enabled: boolean;
     name: string;
+    schema?: null | string | number | boolean | Array<unknown> | {};
 };
 
 export type ModelCapabilities = {

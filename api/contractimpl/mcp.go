@@ -2,6 +2,7 @@ package contractimpl
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"strings"
@@ -336,11 +337,20 @@ func (d Deps) mcpDetail(dir, name string, scope mcp.Scope) (contract.McpServerDe
 		if info.Server != name {
 			continue
 		}
-		detail.Tools = append(detail.Tools, contract.McpToolInfo{
+		entry := contract.McpToolInfo{
 			Name:        info.Name,
 			Description: textPointer(info.Description),
 			Enabled:     !off[info.Name],
-		})
+		}
+		// A schema the server sent is passed on as it is; one that cannot be decoded
+		// costs the preview its argument block, not the tool its row.
+		if len(info.Schema) > 0 {
+			var schema any
+			if err := json.Unmarshal(info.Schema, &schema); err == nil {
+				entry.Schema = &contract.JSONValue{Value: schema}
+			}
+		}
+		detail.Tools = append(detail.Tools, entry)
 	}
 
 	return detail, true

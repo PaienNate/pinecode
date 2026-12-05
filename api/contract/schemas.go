@@ -1083,11 +1083,16 @@ const (
 
 // McpToolInfo is one tool a server offered, as a screen lists it.
 type McpToolInfo struct {
+	// Description is what the server says the tool does. It is often long, which is
+	// why a screen shows one truncated line of it and the rest behind a click.
 	Description *string `json:"description,omitempty"`
 	// Enabled is false for a tool the reader switched off, which keeps it out of
 	// the model's tool list without removing the server.
 	Enabled bool   `json:"enabled"`
 	Name    string `json:"name"`
+	// Schema is the JSON Schema of the tool's arguments, as the server sent it, so
+	// a reader can see what a call takes without opening the server's own docs.
+	Schema *JSONValue `json:"schema,omitempty"`
 }
 
 // McpServerDetail mirrors the contract schema "Mcp.ServerDetail".

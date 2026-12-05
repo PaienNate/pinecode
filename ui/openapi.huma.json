@@ -2967,6 +2967,30 @@
           },
           "name": {
             "type": "string"
+          },
+          "schema": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "additionalProperties": {},
+                "type": "object"
+              }
+            ]
           }
         },
         "required": [
