@@ -1,0 +1,123 @@
+package contractimpl
+
+import (
+	"auth/api/contract"
+	"auth/internal/piagent"
+	"auth/model"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
+	"testing"
+)
+
+func TestSessionRenameUsesModel(t *testing.T) {
+	db := newCompactionDB(t)
+	if err := db.AutoMigrate(&model.ProviderModel{}); err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var p struct {
+			Tools    []any
+			Model    string
+			Messages []struct{ Role, Content string }
+		}
+		if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+			t.Error(err)
+		}
+		if len(p.Tools) != 0 || p.Model != "fixture" || len(p.Messages) != 2 || p.Messages[1].Content != "诊断编译失败" {
+			t.Errorf("unexpected request: %+v", p)
+		}
+		calls.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"编译失败诊断"},"finish_reason":"stop"}]}`))
+	}))
+	defer srv.Close()
+	if err := db.Create(&model.ProviderModel{ID: "mock", Name: "mock", Type: "openai", BaseURL: srv.URL + "/v1", APIKey: "fixture", DefaultModel: "fixture", Enabled: true}).Error; err != nil {
+		t.Fatal(err)
+	}
+	appendMessage(t, db, "msg_seed", piagent.UserMessage{Content: piagent.UserText("诊断编译失败")})
+	empty := ""
+	req := &contract.SessionUpdateRequest{SessionID: "ses_test", Body: contract.SessionUpdateRequestBody{Title: &empty}}
+	if _, err := New(Deps{DB: db})(context.Background(), "session.update", req); err != nil {
+		t.Fatal(err)
+	}
+	var row model.SessionModel
+	if err := db.First(&row, "id = ?", "ses_test").Error; err != nil {
+		t.Fatal(err)
+	}
+	if row.Title != "编译失败诊断" || calls.Load() != 1 {
+		t.Fatalf("title=%q calls=%d", row.Title, calls.Load())
+	}
+}
+
+func TestSessionRenamePreservesTitleWithoutHistory(t *testing.T) {
+	db := newCompactionDB(t)
+	if err := db.Model(&model.SessionModel{}).Where("id = ?", "ses_test").Update("title", "原名").Error; err != nil {
+		t.Fatal(err)
+	}
+	empty := ""
+	_, err := New(Deps{DB: db})(context.Background(), "session.update", &contract.SessionUpdateRequest{SessionID: "ses_test", Body: contract.SessionUpdateRequestBody{Title: &empty}})
+	var row model.SessionModel
+	if readErr := db.First(&row, "id = ?", "ses_test").Error; readErr != nil {
+		t.Fatal(readErr)
+	}
+	if err == nil || row.Title != "原名" {
+		t.Fatalf("err=%v title=%q", err, row.Title)
+	}
+}
+
+func TestSessionRenameIgnoresUnusableResults(t *testing.T) {
+	for _, mode := range []string{"empty", "cancel", "manual"} {
+		t.Run(mode, func(t *testing.T) {
+			db := newCompactionDB(t)
+			if err := db.AutoMigrate(&model.ProviderModel{}); err != nil {
+				t.Fatal(err)
+			}
+			call := New(Deps{DB: db})
+			update := func(ctx context.Context, title string) error {
+				_, err := call(ctx, "session.update", &contract.SessionUpdateRequest{SessionID: "ses_test", Body: contract.SessionUpdateRequestBody{Title: &title}})
+				return err
+			}
+			if err := update(context.Background(), "original"); err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			expected := "original"
+			if mode == "manual" {
+				expected = "manual"
+			}
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				text := "late"
+				switch mode {
+				case "empty":
+					text = " "
+				case "manual":
+					if err := update(context.Background(), "manual"); err != nil {
+						t.Error(err)
+					}
+				case "cancel":
+					cancel()
+				}
+				w.Header().Set("Content-Type", "application/json")
+				json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"role": "assistant", "content": text}, "finish_reason": "stop"}}})
+			}))
+			defer srv.Close()
+			if err := db.Create(&model.ProviderModel{ID: "mock", Name: "mock", Type: "openai", BaseURL: srv.URL + "/v1", APIKey: "fixture", DefaultModel: "fixture", Enabled: true}).Error; err != nil {
+				t.Fatal(err)
+			}
+			appendMessage(t, db, "msg_seed", piagent.UserMessage{Content: piagent.UserText("question")})
+			err := update(ctx, "")
+			if (err == nil) != (mode == "manual") {
+				t.Fatalf("%s: err=%v", mode, err)
+			}
+			var row model.SessionModel
+			if err := db.First(&row, "id = ?", "ses_test").Error; err != nil || row.Title != expected {
+				t.Fatalf("title=%q err=%v", row.Title, err)
+			}
+		})
+	}
+}

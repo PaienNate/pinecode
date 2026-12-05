@@ -21,7 +21,7 @@ import (
 // the next full read.
 
 // sessionUpdate renames, archives or reconfigures a session.
-func (d Deps) sessionUpdate(in any) (any, error) {
+func (d Deps) sessionUpdate(ctx context.Context, in any) (any, error) {
 	req, ok := in.(*contract.SessionUpdateRequest)
 	if !ok {
 		return nil, humaBadRequest("invalid session update request")
@@ -33,12 +33,19 @@ func (d Deps) sessionUpdate(in any) (any, error) {
 	}
 
 	sessionID := string(req.SessionID)
-	if _, err := d.sessionAt(db, sessionID); err != nil {
+	row, err := d.sessionAt(db, sessionID)
+	if err != nil {
 		return nil, err
 	}
 
 	updates := map[string]any{"time_updated": time.Now().UnixMilli()}
-	if req.Body.Title != nil {
+	regenerate := req.Body.Title != nil && strings.TrimSpace(*req.Body.Title) == ""
+	if regenerate {
+		if err := regenerateSessionTitle(ctx, db, *row); err != nil {
+			return nil, err
+		}
+	}
+	if req.Body.Title != nil && !regenerate {
 		updates["title"] = strings.TrimSpace(*req.Body.Title)
 	}
 	if req.Body.Archived != nil {
@@ -61,7 +68,7 @@ func (d Deps) sessionUpdate(in any) (any, error) {
 		return nil, err
 	}
 
-	if req.Body.Title != nil {
+	if req.Body.Title != nil && !regenerate {
 		contract.PublishTypedEvent("session.renamed", map[string]any{"sessionID": sessionID, "title": updates["title"]})
 	}
 	if req.Body.Archived != nil {

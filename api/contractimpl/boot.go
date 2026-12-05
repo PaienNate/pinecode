@@ -110,7 +110,7 @@ func New(d Deps) contract.Handler {
 		case "session.inbox.update":
 			return d.sessionInboxUpdate(in)
 		case "session.update":
-			return d.sessionUpdate(in)
+			return d.sessionUpdate(ctx, in)
 		case "session.fork":
 			return d.sessionFork(in)
 		case "session.revert.stage":
