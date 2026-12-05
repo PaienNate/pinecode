@@ -130,7 +130,6 @@ export const useComposerCommands = (input: { model?: ModelSelection; target?: Co
             id: "model.speed.cycle",
             title: language.t("command.model.speed.cycle"),
             description: language.t("command.model.speed.cycle.description"),
-            slash: "speed",
             onSelect: () => model.speed?.cycle(),
           }),
         ]
@@ -145,14 +144,12 @@ export const useComposerCommands = (input: { model?: ModelSelection; target?: Co
       id: "provider.connect",
       title: language.t("command.provider.connect"),
       description: language.t("command.provider.connect.description"),
-      slash: "connect",
       onSelect: connectProvider,
     }),
     serverCommand({
       id: "config.reload",
       title: language.t("command.config.reload"),
       description: language.t("command.config.reload.description"),
-      slash: "reload",
       onSelect: () => reloadConfig({ type: "reload.requested" }),
     }),
     agentCommand({
@@ -160,7 +157,6 @@ export const useComposerCommands = (input: { model?: ModelSelection; target?: Co
       title: language.t("command.agent.cycle"),
       description: language.t("command.agent.cycle.description"),
       keybind: "mod+.",
-      slash: "agent",
       disabled: !local.agent.visible(),
       onSelect: () => local.agent.move(1),
     }),

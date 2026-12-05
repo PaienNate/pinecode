@@ -593,7 +593,6 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
       id: "session.export",
       title: language.t("command.session.export"),
       description: language.t("command.session.export.description"),
-      slash: "export",
       disabled:
         !actions.session.identity.params.id ||
         exporter.exporting({ server: server.key, sessionID: actions.session.identity.params.id }),
