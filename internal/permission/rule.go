@@ -48,6 +48,11 @@ func Default() Ruleset {
 		{Action: "edit", Resource: "*", Effect: Ask},
 		{Action: "shell", Resource: "*", Effect: Ask},
 		{Action: "external_directory", Resource: "*", Effect: Ask},
+		// The session's own bookkeeping: a todo list and a question reach no
+		// file, no command and no network, so a reader approving them would be
+		// clicking through their own conversation.
+		{Action: "todowrite", Resource: "*", Effect: Allow},
+		{Action: "question", Resource: "*", Effect: Allow},
 	}
 }
 
