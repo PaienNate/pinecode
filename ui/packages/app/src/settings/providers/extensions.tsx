@@ -19,6 +19,9 @@ import { useServerSDK } from "@/runtime/server/client"
 import { useMcpController } from "@/providers/connect/mcp"
 import { mcpRowView } from "@/providers/connect/mcp-machine"
 import { DialogMcp } from "@/providers/connect/mcp-dialog"
+import type { McpScope } from "@/settings/mcps/editor"
+import { DialogMcpEditor } from "@/settings/mcps/editor-dialog"
+import { DialogMcpRemove } from "@/settings/mcps/remove-dialog"
 import { ExternalLink } from "@/runtime/platform/external-link"
 import { usePlatform } from "@/runtime/platform/platform"
 import { SettingsList } from "@/settings/list"
@@ -62,6 +65,13 @@ export const SettingsExtensions: Component<{
 
     if (props.directory) void data.location.mcp.server.sync(location()).catch(() => undefined)
   })
+
+  // A declaration was written or removed: this page reads the shared list and,
+  // when a workspace is in view, that one too.
+  const refreshMcp = () => {
+    void data.location.mcp.server.sync(data.location.default()).catch(() => undefined)
+    if (props.directory) void data.location.mcp.server.sync(location()).catch(() => undefined)
+  }
 
   const mcps = createMemo(() => {
     const active = data.location.mcp.server.list(location())
@@ -138,9 +148,21 @@ export const SettingsExtensions: Component<{
                 <span class="settings-extension-heading text-13-medium">
                   {language.t("settings.extensions.availableAll")}
                 </span>
-                <span class="text-13-regular text-v2-text-text-muted">
-                  {language.t("settings.extensions.manageConfig")}
-                </span>
+                <Button
+                  size="small"
+                  variant="ghost-muted"
+                  onClick={() =>
+                    void dialog.show(() => (
+                      <DialogMcpEditor
+                        target={{ kind: "new", scope: "global" satisfies McpScope }}
+                        directory={location().directory}
+                        onSaved={refreshMcp}
+                      />
+                    ))
+                  }
+                >
+                  {language.t("settings.mcp.action.add")}
+                </Button>
               </div>
               <SettingsList variant="catalog">
                 <For each={mcps()}>
@@ -237,6 +259,41 @@ export const SettingsExtensions: Component<{
                               </Button>
                             )}
                           </Show>
+                          {/* The servers on this page belong to every workspace, so both
+                              actions here write the global declaration. */}
+                          <Button
+                            size="small"
+                            variant="ghost-muted"
+                            aria-label={language.t("settings.mcp.action.edit", { name: item.name })}
+                            onClick={() =>
+                              void dialog.show(() => (
+                                <DialogMcpEditor
+                                  target={{ kind: "edit", name: item.name }}
+                                  directory={location().directory}
+                                  onSaved={refreshMcp}
+                                />
+                              ))
+                            }
+                          >
+                            {language.t("common.edit")}
+                          </Button>
+                          <Button
+                            size="small"
+                            variant="ghost-muted"
+                            aria-label={language.t("settings.mcp.action.remove", { name: item.name })}
+                            onClick={() =>
+                              void dialog.show(() => (
+                                <DialogMcpRemove
+                                  name={item.name}
+                                  scope={"global" satisfies McpScope}
+                                  directory={location().directory}
+                                  onRemoved={refreshMcp}
+                                />
+                              ))
+                            }
+                          >
+                            {language.t("common.delete")}
+                          </Button>
                         </div>
                       </div>
                     )
