@@ -41,38 +41,41 @@ function tagOf(value: unknown): string | undefined {
 	return typeof tag === "string" ? tag : undefined
 }
 
+// Narrowing to EncodedError<Tag> alone would drop the payload a tagged error
+// carries (sessionID, formID, path, ...), so each guard names the full type it
+// proves: the bare tag by default, a richer exported type where one exists.
 const tagged =
-	<Tag extends string>(tag: Tag) =>
-	(value: unknown): value is EncodedError<Tag> =>
+	<Tag extends string, Narrow extends EncodedError<Tag> = EncodedError<Tag>>(tag: Tag) =>
+	(value: unknown): value is Narrow =>
 		tagOf(value) === tag
 
 /** The request itself was malformed. */
-export const isInvalidRequestError = tagged("InvalidRequestError")
+export const isInvalidRequestError = tagged<"InvalidRequestError", InvalidRequestError>("InvalidRequestError")
 /** The caller's token was missing or expired. */
 export const isUnauthorizedError = tagged("UnauthorizedError")
 /** The caller may not do this here. */
 export const isForbiddenError = tagged("ForbiddenError")
 /** The named directory is not one this server knows. */
-export const isLocationNotFoundError = tagged("LocationNotFoundError")
+export const isLocationNotFoundError = tagged<"LocationNotFoundError", LocationNotFoundError>("LocationNotFoundError")
 /** The server is up but the feature behind it is not. */
-export const isServiceUnavailableError = tagged("ServiceUnavailableError")
+export const isServiceUnavailableError = tagged<"ServiceUnavailableError", ServiceUnavailableError>("ServiceUnavailableError")
 /** No session with that id. */
-export const isSessionNotFoundError = tagged("SessionNotFoundError")
+export const isSessionNotFoundError = tagged<"SessionNotFoundError", SessionNotFoundError>("SessionNotFoundError")
 /** The session is already running a turn. */
-export const isSessionBusyError = tagged("SessionBusyError")
+export const isSessionBusyError = tagged<"SessionBusyError", SessionBusyError>("SessionBusyError")
 /** No message with that id in the session. */
-export const isMessageNotFoundError = tagged("MessageNotFoundError")
+export const isMessageNotFoundError = tagged<"MessageNotFoundError", MessageNotFoundError>("MessageNotFoundError")
 /** No permission request with that id. */
-export const isPermissionNotFoundError = tagged("PermissionNotFoundError")
+export const isPermissionNotFoundError = tagged<"PermissionNotFoundError", PermissionNotFoundError>("PermissionNotFoundError")
 /** No form with that id. */
-export const isFormNotFoundError = tagged("FormNotFoundError")
+export const isFormNotFoundError = tagged<"FormNotFoundError", FormNotFoundError>("FormNotFoundError")
 /** The form was already answered or cancelled. */
-export const isFormAlreadySettledError = tagged("FormAlreadySettledError")
+export const isFormAlreadySettledError = tagged<"FormAlreadySettledError", FormAlreadySettledError>("FormAlreadySettledError")
 /** No shell with that id. */
-export const isShellNotFoundError = tagged("ShellNotFoundError")
+export const isShellNotFoundError = tagged<"ShellNotFoundError", ShellNotFoundError>("ShellNotFoundError")
 /** No file at that path. */
-export const isFileNotFoundError = tagged("FileNotFoundError")
+export const isFileNotFoundError = tagged<"FileNotFoundError", FileNotFoundError>("FileNotFoundError")
 /** The plugin's RPC method failed with an error it declares. */
-export const isRpcError = tagged("RpcError")
+export const isRpcError = tagged<"RpcError", RpcError>("RpcError")
 /** The plugin's RPC method failed with an error it does not declare. */
 export const isRpcInternalError = tagged("RpcInternalError")

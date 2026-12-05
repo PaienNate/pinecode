@@ -203,14 +203,14 @@ function optimisticFiles(files: SessionPromptInput["files"]) {
 
 // Keeps an empty `data:<mime>;base64,` URI so the item still says what it was. It is built from `mime` because any
 // slice of the original URI is a V8 sliced string that keeps the whole payload alive.
-function omitFileData(content: [ToolContent, ...ToolContent[]]): [ToolContent, ...ToolContent[]] {
+function omitFileData(content: ToolContent[]): ToolContent[] {
   const omit = (item: ToolContent): ToolContent =>
     item?.type === "file" && item.uri.startsWith("data:") ? { ...item, uri: `data:${item.mime};base64,` } : item
   // A tool result the server could not fill leaves a hole in the array. Dropping
   // the payload of what is there beats crashing the whole transcript read.
   const kept = content.filter((item): item is ToolContent => !!item)
   if (kept.length === 0) return content
-  return [omit(kept[0]), ...kept.slice(1).map(omit)]
+  return [omit(kept[0]!), ...kept.slice(1).map(omit)]
 }
 
 const hasFileData = (part: Extract<SessionMessageInfo, { type: "assistant" }>["content"][number]) =>
@@ -493,7 +493,7 @@ export function createData(config: CreateDataInput) {
   function settleForm(input: SessionFormCancelInput, ref: LocationRef | undefined, request: Promise<void>) {
     return request
       .catch((error: unknown) => {
-        if ((!isFormNotFoundError(error) && !isFormAlreadySettledError(error)) || error.id !== input.formID) throw error
+        if ((!isFormNotFoundError(error) && !isFormAlreadySettledError(error)) || error.formID !== input.formID) throw error
       })
       .then(() => {
         if (!removeForm(input.sessionID, input.formID, ref)) return

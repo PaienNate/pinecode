@@ -8,7 +8,6 @@
 import type {
 	IntegrationCommandConnectResponseBody,
 	IntegrationOauthConnectResponseBody,
-	LocationGetData,
 	LocationPublicInfo,
 	ProjectUpdateRequestBody,
 	PromptAgentAttachment,
@@ -18,7 +17,10 @@ import type {
 	SessionPermissionReplyRequestBody,
 	SessionFormCancelData,
 	SessionFormReplyData,
+	SessionPermissionReplyData,
+	SessionPromptData,
 	SessionPromptRequestBody,
+	ProjectUpdateData,
 } from "../heyapi/types.gen"
 
 export * from "../heyapi/types.gen"
@@ -42,6 +44,7 @@ export type PromptFileSource = { readonly type: "inline" } | { readonly type: "u
 
 /** A prompt attachment: a file, an agent or a skill. */
 export type PromptAttachment = PromptFileAttachment | PromptAgentAttachment | PromptSkillAttachment
+
 
 /**
  * The flat input of a form reply: the path ids the adapter pulls out, plus the

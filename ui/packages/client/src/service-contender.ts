@@ -9,6 +9,13 @@ export type ServiceContender = {
   readonly release: () => void
 }
 
+// Bun's ChildProcess declaration carries no EventEmitter surface, so the two
+// one-shot listeners this file needs are spelled out here.
+type ChildWithOnce = ChildProcess & {
+  once(event: "error", listener: (cause: unknown) => void): void
+  once(event: "close", listener: () => void): void
+}
+
 const stderrLimit = 8 * 1024
 // Set by the AppImage runtime for Desktop itself. Tools that inherit them can mistake Desktop's AppImage for their own.
 const appImageEnv = Object.fromEntries(["APPIMAGE", "APPDIR", "ARGV0", "OWD"].map((key) => [key, undefined]))
@@ -24,6 +31,7 @@ export function spawnServiceContender(
     stdio: ["ignore", "ignore", "pipe"],
     env: { ...process.env, ...appImageEnv, ...env },
   })
+  const once = child as ChildWithOnce
   let error: Error | undefined
   let closed = false
   let stderr = Buffer.alloc(0)
@@ -36,10 +44,10 @@ export function spawnServiceContender(
   }
   child.stderr?.on("data", onStderr)
   if (child.stderr !== null && "unref" in child.stderr && typeof child.stderr.unref === "function") child.stderr.unref()
-  child.once("error", (cause) => {
+  once.once("error", (cause) => {
     error = new Error("Failed to start server", { cause })
   })
-  child.once("close", () => {
+  once.once("close", () => {
     closed = true
   })
   child.unref()
