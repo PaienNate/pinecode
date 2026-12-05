@@ -15,9 +15,13 @@ import { createStore } from "solid-js/store"
 import { Button } from "@opencode/ui/button"
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "@opencode/ui/dialog"
 import { useDialog } from "@opencode/ui/context/dialog"
-import { createApi, type ContractApi } from "@opencode/client/heyapi-adapter"
+import { balanceApi } from "@/balance/api"
+import { useServerSDK } from "@/runtime/server/client"
+import { usePlatform } from "@/runtime/platform/platform"
+import { balanceDraft, balancePayload } from "./balance-form"
+import { BalanceFields } from "./balance-fields"
+import type { ProviderBalanceConfig } from "@opencode/client/heyapi"
 import type { ModelInfo } from "@opencode/client/heyapi"
-import { getCurrentServerUrl } from "@/runtime/platform/web"
 import { useLanguage } from "@/runtime/i18n/language"
 import { showToast } from "@/shell/notifications/toast"
 
@@ -35,6 +39,8 @@ export const PROVIDER_TYPES = [
 ] as const
 
 export type ProviderDraft = {
+  balance?: ProviderBalanceConfig
+  hasBalanceToken?: boolean
   id: string
   name: string
   displayName: string
@@ -114,7 +120,10 @@ const Info: Component<{ hint: string }> = (props) => (
 
 export const AddProviderDialog: Component<{ onDone?: () => void; provider?: ProviderDraft }> = (props) => {
   const language = useLanguage()
-  const api: ContractApi = createApi({ baseUrl: getCurrentServerUrl() ?? "" })
+  const sdk = useServerSDK()
+  const platform = usePlatform()
+  const api = () => balanceApi(sdk, platform.fetch)
+  const [balance, setBalance] = createStore(balanceDraft(props.provider?.balance))
   const dialog = useDialog()
 
   const editing = () => props.provider !== undefined
@@ -171,11 +180,13 @@ export const AddProviderDialog: Component<{ onDone?: () => void; provider?: Prov
     setList("manual", "")
   }
 
-  const save = async (): Promise<string | undefined> => {
+  const save = async (submitBalance = true): Promise<string | undefined> => {
+    const balanceInput = balancePayload(balance, submitBalance)
     // The row may already exist from a ⟳ press, so the id decides, not the mode.
     const existing = editing() ? props.provider!.id : savedID()
     if (existing) {
-      await api.provider.update({
+      await api().provider.update({
+        ...balanceInput,
         providerID: existing,
         name: draft.name.trim() || undefined,
         displayName: draft.displayName.trim() || undefined,
@@ -195,7 +206,8 @@ export const AddProviderDialog: Component<{ onDone?: () => void; provider?: Prov
       })
       return existing
     }
-    const created = await api.provider.create({
+    const created = await api().provider.create({
+      ...balanceInput,
       name: draft.name.trim(),
       displayName: draft.displayName.trim() || undefined,
       type: draft.type,
@@ -222,9 +234,9 @@ export const AddProviderDialog: Component<{ onDone?: () => void; provider?: Prov
     if (!draft.name.trim()) return
     setFetching(true)
     try {
-      const id = await save()
+      const id = await save(false)
       if (!id) return
-      const advertised = (await api.provider.models({ providerID: id })) ?? []
+      const advertised = (await api().provider.models({ providerID: id })) ?? []
       setList("available", advertised)
       setFetched(true)
     } catch (error) {
@@ -341,6 +353,10 @@ export const AddProviderDialog: Component<{ onDone?: () => void; provider?: Prov
               onInput={(event) => setDraft("apiKey", event.currentTarget.value)}
             />
           </label>
+
+          <Show when={draft.type === "openai" || draft.type === "deepseek"}>
+            <BalanceFields draft={balance} set={setBalance} hasToken={props.provider?.hasBalanceToken} />
+          </Show>
 
           <div class="flex flex-col gap-2">
             <button

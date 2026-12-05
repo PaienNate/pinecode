@@ -79,6 +79,8 @@ export type RouteKey =
 	| "permission.saved.list"
 	| "project.list"
 	| "project.update"
+	| "provider.balance.list"
+	| "provider.balance.refresh"
 	| "provider.create"
 	| "provider.list"
 	| "provider.models"
@@ -217,6 +219,8 @@ export const routes: Record<RouteKey, Route> = {
 	"permission.saved.list": { op: "permissionSavedList", path: [], query: ["projectID"], body: false, unwrap: false },
 	"project.list": { op: "projectList", path: [], query: ["archived"], body: false, unwrap: false },
 	"project.update": { op: "projectUpdate", path: ["projectID"], query: [], body: true, unwrap: false },
+	"provider.balance.list": { op: "providerBalanceList", path: [], query: [], body: false, unwrap: false },
+	"provider.balance.refresh": { op: "providerBalanceRefresh", path: ["providerID"], query: [], body: false, unwrap: true },
 	"provider.create": { op: "providerCreate", path: [], query: [], body: true, unwrap: true },
 	"provider.list": { op: "providerList", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"provider.models": { op: "providerModels", path: ["providerID"], query: [], body: false, unwrap: false },
@@ -417,6 +421,10 @@ export type ContractApi = {
 		update: Operation<HeyApi.ProjectUpdateData, HeyApi.ProjectUpdateResponse>;
 	};
 	provider: {
+		balance: {
+			list: Operation<HeyApi.ProviderBalanceListData, HeyApi.ProviderBalanceListResponse>;
+			refresh: Operation<HeyApi.ProviderBalanceRefreshData, HeyApi.ProviderBalanceRefreshResponseBody["data"]>;
+		};
 		create: Operation<HeyApi.ProviderCreateData, HeyApi.ProviderCreateResponseBody["data"]>;
 		list: Operation<HeyApi.ProviderListData, HeyApi.ProviderListResponse>;
 		models: Operation<HeyApi.ProviderModelsData, HeyApi.ProviderModelsResponse>;

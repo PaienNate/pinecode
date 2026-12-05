@@ -1640,22 +1640,24 @@ type ProviderID string
 
 // ProviderInfo mirrors the contract schema "Provider.Info".
 type ProviderInfo struct {
-	Activation    string                 `json:"activation"`
-	APIKey        *string                `json:"apiKey,omitempty"`
-	BaseURL       *string                `json:"baseURL,omitempty"`
-	Body          map[string]JSONValue   `json:"body,omitempty"`
-	Canonical     *ProviderID            `json:"canonical,omitempty"`
-	Compatibility *ProviderCompatibility `json:"compatibility,omitempty"`
-	DefaultModel  *string                `json:"defaultModel,omitempty"`
-	Headers       map[string]string      `json:"headers,omitempty"`
-	ID            ProviderID             `json:"id"`
-	IntegrationID *IntegrationID         `json:"integrationID,omitempty"`
-	Models        []ProviderModel        `json:"models,omitempty"`
-	Name          string                 `json:"name"`
-	Package       string                 `json:"package"`
-	Settings      *ProviderSettings      `json:"settings,omitempty"`
-	Slug          *string                `json:"slug,omitempty"`
-	Type          *string                `json:"type,omitempty"`
+	Balance         *ProviderBalanceConfig `json:"balance,omitempty"`
+	HasBalanceToken *bool                  `json:"hasBalanceToken,omitempty"`
+	Activation      string                 `json:"activation"`
+	APIKey          *string                `json:"apiKey,omitempty"`
+	BaseURL         *string                `json:"baseURL,omitempty"`
+	Body            map[string]JSONValue   `json:"body,omitempty"`
+	Canonical       *ProviderID            `json:"canonical,omitempty"`
+	Compatibility   *ProviderCompatibility `json:"compatibility,omitempty"`
+	DefaultModel    *string                `json:"defaultModel,omitempty"`
+	Headers         map[string]string      `json:"headers,omitempty"`
+	ID              ProviderID             `json:"id"`
+	IntegrationID   *IntegrationID         `json:"integrationID,omitempty"`
+	Models          []ProviderModel        `json:"models,omitempty"`
+	Name            string                 `json:"name"`
+	Package         string                 `json:"package"`
+	Settings        *ProviderSettings      `json:"settings,omitempty"`
+	Slug            *string                `json:"slug,omitempty"`
+	Type            *string                `json:"type,omitempty"`
 	// WireAPI is the wire protocol an openai row speaks: "chat" (or absent) for
 	// /chat/completions, "responses" for the Responses API.
 	WireAPI *string `json:"wireAPI,omitempty"`
