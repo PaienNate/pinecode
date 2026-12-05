@@ -11,6 +11,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"auth/api/contract"
 	"auth/internal/agent"
 	"auth/internal/agentconfig"
 	"auth/internal/llm"
@@ -38,6 +39,7 @@ type compactionData struct {
 	TokensBefore     int    `json:"tokensBefore,omitempty"`
 	Model            string `json:"model,omitempty"`
 	Status           string `json:"status"`
+	Reason           string `json:"reason"`
 }
 
 // compactionWindow reads the last finished fold out of a session log.
@@ -130,6 +132,7 @@ func replayMessages(db *gorm.DB, sessionID string) ([]piagent.AgentMessage, erro
 
 // compactionSettings is what one fold runs with.
 type compactionSettings struct {
+	inputID, reason string
 	// keepRecentTokens is how much of the newest conversation stays verbatim.
 	keepRecentTokens int
 	// force folds even when no whole turn fits the budget (a manual /compact).
@@ -148,7 +151,7 @@ func runCompaction(
 	sessionID string,
 	summarizer llm.Provider,
 	settings compactionSettings,
-) (agent.Result, error) {
+) (result agent.Result, runErr error) {
 	items, previous, err := replayItems(db, sessionID)
 	if err != nil {
 		return agent.Result{}, err
@@ -173,6 +176,20 @@ func runCompaction(
 	toFold := items[:cut]
 	tokensBefore := agent.EstimateMessages(agent.MessagesOf(items))
 
+	id := settings.inputID
+	if id == "" {
+		id = newMessageID()
+	}
+	reason := settings.reason
+	if reason == "" {
+		reason = "auto"
+	}
+	contract.PublishTypedEvent("session.compaction.started", map[string]any{"sessionID": sessionID, "inputID": id, "reason": reason})
+	defer func() {
+		if runErr != nil {
+			contract.PublishTypedEvent("session.compaction.failed", map[string]any{"sessionID": sessionID, "inputID": id, "reason": reason, "error": structuredFailure(runErr.Error())})
+		}
+	}()
 	response, err := summarizer.Complete(ctx, agent.SummaryRequest(toFold, previous), nil)
 	if err != nil {
 		return agent.Result{}, fmt.Errorf("summarize: %w", err)
@@ -186,11 +203,6 @@ func runCompaction(
 	// detail, so it is refused rather than applied.
 	if !agent.WorthFolding(toFold, summary) {
 		return agent.Result{}, errNothingToCompact
-	}
-
-	id, err := newCompactionID()
-	if err != nil {
-		return agent.Result{}, err
 	}
 
 	// A fold that keeps nothing points at its own entry, so the replay that
@@ -209,11 +221,13 @@ func runCompaction(
 			TokensBefore:     tokensBefore,
 			Model:            settings.model,
 			Status:           "completed",
+			Reason:           reason,
 		},
 	}); err != nil {
 		return agent.Result{}, err
 	}
 
+	contract.PublishTypedEvent("session.compaction.ended", map[string]any{"sessionID": sessionID, "reason": reason, "text": summary})
 	return agent.Result{
 		EntryID:          id,
 		Summary:          summary,

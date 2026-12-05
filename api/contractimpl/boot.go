@@ -63,6 +63,14 @@ func New(d Deps) contract.Handler {
 
 	return func(ctx context.Context, opID string, in any) (any, error) {
 		switch opID {
+		case "fs.read":
+			return d.fileRead(in.(*contract.FsReadRequest))
+		case "fs.list":
+			return d.fileList(in.(*contract.FsListRequest))
+		case "fs.find":
+			return d.fileFind(ctx, in.(*contract.FsFindRequest))
+		case "experimental.fs.write":
+			return d.fileWrite(in.(*contract.ExperimentalFsWriteRequest))
 		case "server.info":
 			return d.serverInfo()
 		case "location.get":
@@ -71,12 +79,16 @@ func New(d Deps) contract.Handler {
 			return d.projectList(in)
 		case "project.update":
 			return d.projectUpdate(in)
+		case "session.active":
+			return &contract.SessionActiveResponse{Body: contract.SessionActiveResponseBody{Data: d.Runs.snapshot()}}, nil
 		case "session.list":
 			return d.sessionList(in)
 		case "session.create":
 			return d.sessionCreate(in)
 		case "session.get":
 			return d.sessionGet(in)
+		case "session.remove":
+			return d.sessionRemove(in.(*contract.SessionRemoveRequest))
 		case "session.view":
 			return d.sessionView(in)
 		case "session.message.list":
@@ -153,6 +165,14 @@ func New(d Deps) contract.Handler {
 			return d.providerModels(ctx, in)
 		case "agent.list":
 			return d.agentList(in)
+		case "team.list":
+			return d.teamList(in)
+		case "team.save":
+			return d.teamSave(in)
+		case "team.delete":
+			return d.teamDelete(in)
+		case "session.team.set":
+			return d.sessionTeamSet(in)
 		case "skill.list":
 			return d.skillList(in)
 		case "skill.get":
@@ -180,7 +200,7 @@ func New(d Deps) contract.Handler {
 		// empty body, which is why a missing feature and an empty one look
 		// identical from the client. Record it once so the gap is greppable.
 		reportUnimplemented(opID)
-		return nil, nil
+		return nil, huma.Error501NotImplemented(opID + " is not supported on this server")
 	}
 }
 
@@ -209,12 +229,16 @@ func (d Deps) rdb() (*gorm.DB, error) {
 }
 
 func (d Deps) serverInfo() (any, error) {
+	uploads, err := privateUploads()
+	if err != nil {
+		return nil, err
+	}
 	hostname, _ := os.Hostname()
 	out := &contract.ServerInfoResponse{}
 	out.Body = contract.ServerInfo{
 		Version: d.Version,
 		Pid:     int64(os.Getpid()),
-		Paths:   contract.ServerInfoPaths{Tmp: os.TempDir()},
+		Paths:   contract.ServerInfoPaths{Tmp: uploads},
 		URLs:    []string{"http://localhost:4007"},
 	}
 	if hostname != "" {

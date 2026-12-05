@@ -201,6 +201,9 @@ func inboxSettle(db *gorm.DB, sessionID, id, status string) error {
 	if result.Error != nil {
 		return result.Error
 	}
+	if result.RowsAffected == 0 {
+		return humaNotFound(errInboxItemGone.Error())
+	}
 
 	switch status {
 	case model.SessionInboxDelivered:
@@ -224,6 +227,9 @@ func inboxSetDelivery(db *gorm.DB, sessionID, id string, delivery contract.Sessi
 		Update("delivery", string(delivery))
 	if result.Error != nil {
 		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return humaNotFound(errInboxItemGone.Error())
 	}
 
 	contract.PublishTypedEvent("session.inbox.delivery.changed", map[string]any{
@@ -264,8 +270,8 @@ func inboxInfoOf(item inboxItem) contract.SessionInboxInfo {
 	switch item.Type {
 	case "user":
 		payload := contract.SessionInboxUserPayload{}
-		if text, ok := item.Payload["text"].(string); ok {
-			payload.Text = text
+		if raw, err := json.Marshal(item.Payload); err == nil {
+			_ = json.Unmarshal(raw, &payload)
 		}
 		return contract.SessionInboxInfo{Value: contract.SessionInboxUser{
 			ID:        contract.SessionMessageID(item.ID),

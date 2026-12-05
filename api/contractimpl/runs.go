@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"auth/api/contract"
 	"auth/internal/piagent"
 )
 
@@ -26,9 +28,13 @@ var errSessionBusy = errors.New("session is already running a turn")
 // replay the same log, append their answers twice and interleave their events.
 // `acquire` enforces it; the gate is released when the turn settles.
 type runRegistry struct {
-	mu    sync.Mutex
-	runs  map[string]*sessionRun
-	gates map[string]chan struct{}
+	admissions sync.Mutex
+	workers    map[string]bool
+	// After Stop, a new admission can reopen the drain. Until then a queue stays parked.
+	afterStop map[string]string
+	mu        sync.Mutex
+	runs      map[string]*sessionRun
+	gates     map[string]chan struct{}
 }
 
 // sessionRun is the handle a second request needs to stop the first.
@@ -39,12 +45,13 @@ type sessionRun struct {
 	// aborted records that Stop was pressed, so the turn reports `interrupted`
 	// rather than `failed`: pi swallows the run error and only leaves the abort
 	// on the last message, which is not enough to tell a crash from a Stop.
-	aborted bool
+	aborted atomic.Bool
 	started time.Time
 }
 
 func newRunRegistry() *runRegistry {
 	return &runRegistry{
+		workers: map[string]bool{}, afterStop: map[string]string{},
 		runs:  map[string]*sessionRun{},
 		gates: map[string]chan struct{}{},
 	}
@@ -118,35 +125,43 @@ func (r *runRegistry) active(sessionID string) *sessionRun {
 // A repeated Stop finds the turn already stopping and reports false, which is
 // what the composer needs to leave the reader's prompt alone: only a Stop that
 // really interrupted may take the prompt back.
-func (r *runRegistry) interrupt(sessionID string) bool {
-	run := r.active(sessionID)
-	if run == nil {
+func (r *runRegistry) interrupt(sessionID string, resume bool) bool {
+	r.mu.Lock()
+	run := r.runs[sessionID]
+	if run == nil || !run.aborted.CompareAndSwap(false, true) {
+		r.mu.Unlock()
 		return false
 	}
-
-	run.abort()
+	r.afterStop[sessionID] = "paused"
+	if resume {
+		r.afterStop[sessionID] = "steer"
+	}
+	r.mu.Unlock()
+	run.cancel()
+	run.agent.Abort()
 	return true
 }
 
-// aborted reports whether Stop ended this turn.
-func (run *sessionRun) abort() {
-	run.cancel()
-	run.agent.Abort()
+func (run *sessionRun) wasAborted() bool { return run.aborted.Load() }
 
-	registryMu.Lock()
-	run.aborted = true
-	registryMu.Unlock()
+func (r *runRegistry) reach(id, requested string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if run := r.runs[id]; run != nil && run.wasAborted() {
+		return "paused"
+	}
+	if reach := r.afterStop[id]; reach != "" {
+		return reach
+	}
+	return requested
 }
 
-// wasAborted reports whether Stop ended this turn.
-func (run *sessionRun) wasAborted() bool {
-	registryMu.Lock()
-	defer registryMu.Unlock()
-
-	return run.aborted
+func (r *runRegistry) snapshot() map[string]contract.JSONValue {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	active := make(map[string]contract.JSONValue, len(r.runs))
+	for id := range r.runs {
+		active[id] = contract.JSONValue{Value: map[string]string{"type": "running"}}
+	}
+	return active
 }
-
-// registryMu guards the per-run flag. The registry's own mutex is held for map
-// access only, so a Stop that arrives while a turn is publishing an event can
-// still mark it.
-var registryMu sync.Mutex

@@ -393,19 +393,25 @@ func TestConfigGetAnswersEmptyDocument(t *testing.T) {
 	}
 }
 
-// TestUnimplementedStreamAnswering keeps the streaming fallback honest: huma
-// calls the Body function to produce a streamed response, so an unimplemented
-// one must answer 200 with a closed stream instead of panicking on a nil func.
-//
-// /api/event is covered by hand instead: it holds the connection open, which an
-// in-memory request cannot exercise.
-func TestUnimplementedStreamAnswering(t *testing.T) {
-	app, _ := newApp(t)
-	for _, path := range []string{"/api/fs/read/some/file", "/api/experimental/skill/s1/file/a/b"} {
-		status, body := get(t, app, path)
-		if status != http.StatusOK {
-			t.Fatalf("%s: status = %d, want 200; body: %s", path, status, body)
-		}
+func TestStreamResponsesDistinguishContentMissingAndUnsupported(t *testing.T) {
+	app, dir := newApp(t)
+	t.Setenv("PINECODE_FILE_ROOT", dir)
+	data := []byte{0x00, 0xff, 0x0a}
+	if err := os.WriteFile(filepath.Join(dir, "sample.bin"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	status, body := get(t, app, "/api/fs/read/sample.bin")
+	if status != http.StatusOK || !bytes.Equal(body, data) {
+		t.Fatalf("existing file: status = %d, body = %x; want 200, %x", status, body, data)
+	}
+	status, body = get(t, app, "/api/fs/read/some/file")
+	var missing contract.FileNotFoundErrorEncoded
+	if err := json.Unmarshal(body, &missing); err != nil || status != http.StatusNotFound || missing.Tag != "FileNotFoundError" || missing.Path != "some/file" {
+		t.Fatalf("missing file: status = %d, body = %s", status, body)
+	}
+	status, body = get(t, app, "/api/experimental/skill/s1/file/a/b")
+	if status != http.StatusNotImplemented {
+		t.Fatalf("unsupported stream: status = %d, want 501; body = %s", status, body)
 	}
 }
 

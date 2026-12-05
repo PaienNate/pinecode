@@ -7,8 +7,10 @@
 package contract
 
 import (
+	"context"
 	"github.com/danielgtaylor/huma/v2"
 	"net/http"
+	"strings"
 )
 
 // RegisterFilesystem mounts the filesystem operations. Every handler goes through the
@@ -21,6 +23,22 @@ func RegisterFilesystem(api huma.API, h Handler) {
 	huma.Register(api, FsFindOp, wrap[FsFindRequest, FsFindResponse]("fs.find", h))
 	huma.Register(api, FsListOp, wrap[FsListRequest, FsListResponse]("fs.list", h))
 	huma.Register(api, FsReadOp, wrap[FsReadRequest, FsReadResponse]("fs.read", h))
+	// Media elements need a path URL for range reads and cannot use the SDK.
+	type mediaRequest struct {
+		Path      string `path:"path"`
+		Directory string `query:"location[directory]"`
+	}
+	for _, method := range []string{http.MethodGet, http.MethodHead} {
+		op := FsReadOp
+		op.Hidden = true
+		op.Path = "/api/fs/read/*path"
+		op.Method = method
+		op.OperationID = "media." + method
+		huma.Register(api, op, func(ctx context.Context, req *mediaRequest) (*FsReadResponse, error) {
+			return wrap[FsReadRequest, FsReadResponse]("fs.read", h)(ctx, &FsReadRequest{Path: strings.TrimPrefix(req.Path, "/"), LocationDirectory: req.Directory})
+		})
+	}
+
 }
 
 // ExperimentalFsUnwatchRequestBody is the request body of experimental.fs.unwatch.
@@ -69,6 +87,7 @@ var ExperimentalFsWatchOp = huma.Operation{
 
 // ExperimentalFsWriteRequest is the request for POST /api/experimental/fs/write.
 type ExperimentalFsWriteRequest struct {
+	RawBody           []byte `contentType:"application/octet-stream"`
 	LocationDirectory string `query:"location[directory]"`
 	Path              string `query:"path"`
 }
@@ -79,11 +98,12 @@ type ExperimentalFsWriteResponse struct {
 }
 
 var ExperimentalFsWriteOp = huma.Operation{
-	Method:      http.MethodPost,
-	Path:        "/api/experimental/fs/write",
-	OperationID: "experimental.fs.write",
-	Summary:     "Write file",
-	Tags:        []string{"filesystem"},
+	Method:       http.MethodPost,
+	Path:         "/api/experimental/fs/write",
+	OperationID:  "experimental.fs.write",
+	MaxBodyBytes: 20 << 20,
+	Summary:      "Write file",
+	Tags:         []string{"filesystem"},
 }
 
 // FsFindRequest is the request for GET /api/fs/find.
@@ -128,6 +148,7 @@ var FsListOp = huma.Operation{
 
 // FsReadRequest is the request for GET /api/fs/read/*.
 type FsReadRequest struct {
+	Path              string `query:"path" required:"true"`
 	LocationDirectory string `query:"location[directory]"`
 }
 
@@ -139,8 +160,13 @@ type FsReadResponse struct {
 
 var FsReadOp = huma.Operation{
 	Method:      http.MethodGet,
-	Path:        "/api/fs/read/*path",
+	Path:        "/api/fs/content",
+	Responses:   fileResponses(),
 	OperationID: "fs.read",
 	Summary:     "Read file",
 	Tags:        []string{"filesystem"},
+}
+
+func fileResponses() map[string]*huma.Response {
+	return map[string]*huma.Response{"200": {Description: "File contents", Content: map[string]*huma.MediaType{"application/octet-stream": {Schema: &huma.Schema{Type: "string", Format: "binary"}}}}}
 }

@@ -32,11 +32,14 @@ type streamTurn struct {
 	// body boundary, independent of how long the tools it asked for then run.
 	firstToken    int64
 	firstTokenSet bool
+	toolInputs    map[string]bool
 	streamed      int64
 }
 
 // start mints the message id and tells the client to create the row.
 func (t *streamTurn) start() {
+	t.firstTokenSet, t.firstToken, t.streamed = false, 0, 0
+	t.toolInputs = make(map[string]bool)
 	t.id = newMessageID()
 	t.appended = false
 	t.started = time.Now().UnixMilli()
@@ -90,21 +93,23 @@ func (t *streamTurn) stream(event piagent.AssistantStreamEvent) {
 	case "thinking_end":
 		t.publish("session.reasoning.ended", map[string]any{"ordinal": event.ContentIndex, "text": event.Content})
 
-	case "toolcall_start":
+	case "toolcall_start", "toolcall_delta", "toolcall_end":
 		call := toolCallOf(event)
-		if call == nil {
+		if call == nil || call.ID == "" {
 			return
 		}
-		t.publish("session.tool.input.started", map[string]any{"id": call.ID, "name": call.Name})
-	case "toolcall_delta":
-		call := toolCallOf(event)
-		if call == nil {
-			return
+		if !t.toolInputs[call.ID] {
+			if call.Name == "" {
+				return
+			}
+			t.toolInputs[call.ID] = true
+			t.publish("session.tool.input.started", map[string]any{"id": call.ID, "name": call.Name})
 		}
-		t.publish("session.tool.input.delta", map[string]any{"id": call.ID, "delta": event.Delta})
-	case "toolcall_end":
-		call := toolCallOf(event)
-		if call == nil {
+		switch event.Type {
+		case "toolcall_start":
+			return
+		case "toolcall_delta":
+			t.publish("session.tool.input.delta", map[string]any{"id": call.ID, "delta": event.Delta})
 			return
 		}
 		// The arguments are partial JSON until the call ends, so the client
@@ -128,19 +133,31 @@ func (t *streamTurn) markOutput() {
 	t.publish("session.step.first-token", map[string]any{})
 }
 
-// end marks the row the stream built as finished.
+func (t *streamTurn) finishStream() {
+	t.streamed = time.Now().UnixMilli()
+	t.publish("session.step.streamed", map[string]any{})
+}
+
+// end settles the step after tools have finished.
 func (t *streamTurn) end(message piagent.AgentMessage) {
 	assistant, ok := assistantOf(message)
 	if !ok || t.id == "" {
 		return
 	}
 
-	t.streamed = time.Now().UnixMilli()
-	t.publish("session.step.streamed", map[string]any{})
+	if assistant.StopReason == piagent.StopError || assistant.StopReason == piagent.StopAborted {
+		failure := structuredFailure(assistant.ErrorMessage)
+		if assistant.StopReason == piagent.StopAborted {
+			failure = contract.SessionStructuredError{Type: "aborted", Message: "Step interrupted"}
+		}
+		t.publish("session.step.failed", map[string]any{"error": failure})
+		return
+	}
 	t.publish("session.step.ended", map[string]any{
 		"finish":    contractFinish(assistant.StopReason),
 		"rawFinish": assistant.RawStopReason,
 		"tokens":    tokensOf(assistant.Usage),
+		"cost":      0,
 	})
 }
 

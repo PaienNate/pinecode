@@ -2,64 +2,87 @@ package contract
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
-	"github.com/danielgtaylor/huma/v2/sse"
 )
 
-// streamKeepAlive is how often the event stream repeats an event so an idle
-// connection is not dropped by a proxy or a browser's idle timer. SSE comments
-// are not part of the sender API, so a real event doubles as the keep-alive.
-const streamKeepAlive = 25 * time.Second
+const streamKeepAlive = 15 * time.Second
 
-// sseEvents declares the event types the stream can carry. The stream reports
-// one thing: that it is alive.
-var sseEvents = map[string]any{
-	"server.connected": map[string]any{},
+func registerSSE(api huma.API, op huma.Operation) {
+	op.Responses = map[string]*huma.Response{"200": {Description: "Session and server events", Content: map[string]*huma.MediaType{"text/event-stream": {Schema: &huma.Schema{Type: huma.TypeString}}}}}
+	huma.Register(api, op, func(_ context.Context, in *EventSubscribeRequest) (*huma.StreamResponse, error) {
+		return &huma.StreamResponse{Body: func(ctx huma.Context) {
+			writer, ok := ctx.BodyWriter().(http.ResponseWriter)
+			if !ok {
+				ctx.SetStatus(http.StatusInternalServerError)
+				return
+			}
+			ctx.SetHeader("Content-Type", "text/event-stream")
+			ctx.SetHeader("Cache-Control", "no-cache, no-transform")
+			ctx.SetHeader("X-Accel-Buffering", "no")
+			events, cancel := SubscribeEvents()
+			defer cancel()
+			ticker := time.NewTicker(streamKeepAlive)
+			defer ticker.Stop()
+			controller := http.NewResponseController(writer)
+			send := func(frame string) error {
+				if err := controller.SetWriteDeadline(time.Now().Add(5 * time.Second)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+					return err
+				}
+				if _, err := io.WriteString(writer, frame); err != nil {
+					return err
+				}
+				return controller.Flush()
+			}
+			_ = writeEventStream(ctx.Context(), events, ticker.C, in.Types, send)
+		}}, nil
+	})
 }
 
-// registerSSE mounts an event stream operation.
-//
-// huma's sse package owns the framing and the per-frame flush; the handler blocks
-// for as long as the stream lives, which is what keeps the connection open for
-// the UI's sync layer.
-func registerSSE(api huma.API, op huma.Operation) {
-	sse.Register(api, op, sseEvents, func(ctx context.Context, in *EventSubscribeRequest, send sse.Sender) {
-		emit := func() bool {
-			return send.Data(map[string]any{
-				"type":    "server.connected",
-				"created": time.Now().UnixMilli(),
-			}) == nil
+// A failed write terminates the connection; the client then reconnects and hydrates state.
+func writeEventStream(ctx context.Context, events <-chan map[string]any, ticks <-chan time.Time, types string, send func(string) error) error {
+	emit := func(event map[string]any) error {
+		data, err := json.Marshal(event)
+		if err != nil {
+			return err
 		}
-
-		if !emit() {
-			return
+		return send(fmt.Sprintf("data: %s\n\n", data))
+	}
+	if err := emit(map[string]any{"id": nextEventID(), "created": time.Now().UnixMilli(), "type": "server.connected", "data": map[string]string{"stream": nextEventID()}}); err != nil {
+		return err
+	}
+	selected := map[string]bool{}
+	for _, t := range strings.Split(types, ",") {
+		if t = strings.TrimSpace(t); t != "" {
+			selected[t] = true
 		}
-
-		// Everything the server does while a stream is open — a prompt turn, a
-		// provider change — arrives through the hub.
-		events, cancel := SubscribeEvents()
-		defer cancel()
-
-		ticker := time.NewTicker(streamKeepAlive)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case event, ok := <-events:
-				if !ok {
-					return
-				}
-				if send.Data(event) != nil {
-					return
-				}
-			case <-ticker.C:
-				if !emit() {
-					return
-				}
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticks:
+			if err := send(": heartbeat\n\n"); err != nil {
+				return err
+			}
+		case event, ok := <-events:
+			if !ok {
+				return nil
+			}
+			kind, _ := event["type"].(string)
+			if len(selected) > 0 && !selected[kind] {
+				continue
+			}
+			if err := emit(event); err != nil {
+				return err
 			}
 		}
-	})
+	}
 }

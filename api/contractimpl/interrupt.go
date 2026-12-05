@@ -27,17 +27,9 @@ func (d Deps) sessionInterrupt(_ context.Context, in any) (any, error) {
 
 	sessionID := string(req.SessionID)
 
-	// `resume` is how the composer says what to do with the input it had queued
-	// behind this turn. Only an explicit `false` drops it: a client that omits
-	// the parameter, or sends anything else, is asking for the queue to survive
-	// so the next turn still answers what the reader typed.
-	if strings.TrimSpace(req.Resume) == "false" {
-		if run := d.Runs.active(sessionID); run != nil {
-			run.agent.ClearQueues()
-		}
-	}
-
-	interrupted := d.Runs.interrupt(sessionID)
+	// A Stop never consumes pending rows. An explicit resume may deliver steers,
+	// but queued next-turn work waits for a new admission.
+	interrupted := d.Runs.interrupt(sessionID, strings.TrimSpace(req.Resume) == "true")
 
 	return &contract.SessionInterruptResponse2{
 		Body: contract.SessionInterruptResponse{Interrupted: interrupted},

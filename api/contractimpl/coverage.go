@@ -5,16 +5,7 @@ import (
 	"sync"
 )
 
-// The contract declares far more operations than this dispatcher answers, and an
-// unanswered one is deliberately served as the zero value of its response: the
-// UI gets a well-shaped empty body instead of a 404 it cannot render.
-//
-// The cost of that decision is that a missing feature looks exactly like a
-// working one that happens to have nothing to show. That is how "the stop button
-// does nothing" and "there are no commands" stayed invisible: both answered 200.
-// Recording the gap once per operation turns a silent hole into a line in the
-// server log, which is where someone looking at a dead button will go.
-
+// Keep one diagnostic per unsupported operation rather than flooding the server log.
 var (
 	unimplementedMu   sync.Mutex
 	unimplementedSeen = map[string]struct{}{}
@@ -35,7 +26,7 @@ func reportUnimplemented(operationID string) {
 	}
 	unimplementedSeen[operationID] = struct{}{}
 
-	log.Printf("[contract] %q is declared but not implemented: answering with an empty body", operationID)
+	log.Printf("[contract] %q is declared but not implemented: returning 501", operationID)
 }
 
 // unimplementedOperations reports what has been asked for and not answered, for

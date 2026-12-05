@@ -149,9 +149,10 @@ type AgentState struct {
 // AgentOptions configure an Agent. Only InitialState and StreamFn matter at the
 // start; everything else is a hook the loop calls.
 type AgentOptions struct {
-	InitialState     *AgentInitialState
-	ConvertToLlm     ConvertToLlm
-	TransformContext TransformContext
+	SteeringSource, FollowUpSource MessageSource
+	InitialState                   *AgentInitialState
+	ConvertToLlm                   ConvertToLlm
+	TransformContext               TransformContext
 	// StreamFn is the provider seam. When nil the default one is used.
 	StreamFn StreamFn
 	// GetAPIKey is read per request, so an expired token is refreshed.
@@ -180,7 +181,8 @@ type activeRun struct {
 
 // Agent is the stateful wrapper around the loop.
 type Agent struct {
-	mu sync.Mutex
+	steeringSource, followUpSource MessageSource
+	mu                             sync.Mutex
 
 	model         ModelRef
 	thinkingLevel string
@@ -243,6 +245,7 @@ func NewAgent(options AgentOptions) *Agent {
 	}
 
 	agent := &Agent{
+		steeringSource: options.SteeringSource, followUpSource: options.FollowUpSource,
 		model:            model,
 		thinkingLevel:    thinkingLevel,
 		tools:            append([]AgentTool{}, initial.Tools...),
@@ -561,9 +564,15 @@ func (a *Agent) loopConfig(skipInitialSteeringPoll bool) AgentLoopConfig {
 				skipPoll = false
 				return nil, nil
 			}
+			if a.steeringSource != nil {
+				return a.steeringSource()
+			}
 			return a.steeringQueue.Drain(), nil
 		},
 		GetFollowUpMessages: func() ([]AgentMessage, error) {
+			if a.followUpSource != nil {
+				return a.followUpSource()
+			}
 			return a.followUpQueue.Drain(), nil
 		},
 	}

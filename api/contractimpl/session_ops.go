@@ -61,7 +61,22 @@ func (d Deps) sessionUpdate(in any) (any, error) {
 		return nil, err
 	}
 
-	contract.PublishTypedEvent("session.updated", map[string]any{"sessionID": sessionID})
+	if req.Body.Title != nil {
+		contract.PublishTypedEvent("session.renamed", map[string]any{"sessionID": sessionID, "title": updates["title"]})
+	}
+	if req.Body.Archived != nil {
+		kind := "session.unarchived"
+		if *req.Body.Archived {
+			kind = "session.archived"
+		}
+		contract.PublishTypedEvent(kind, map[string]any{"sessionID": sessionID})
+	}
+	if req.Body.Metadata != nil {
+		contract.PublishTypedEvent("session.metadata.updated", map[string]any{"sessionID": sessionID, "metadata": req.Body.Metadata})
+	}
+	if req.Body.Permissions != nil {
+		contract.PublishTypedEvent("session.permissions", map[string]any{"sessionID": sessionID, "permissions": req.Body.Permissions})
+	}
 	return &contract.SessionUpdateResponse{}, nil
 }
 
@@ -260,20 +275,15 @@ func (d Deps) sessionRevertCommit(in any) (any, error) {
 		return &contract.SessionRevertCommitResponse{}, nil
 	}
 
-	if err := deleteEntriesFrom(db, sessionID, boundary); err != nil {
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		if err := deleteEntriesFrom(tx, sessionID, boundary); err != nil {
+			return err
+		}
+		return tx.Model(&model.SessionModel{}).Where("id = ?", sessionID).Updates(map[string]any{"revert_message_id": "", "time_updated": time.Now().UnixMilli()}).Error
+	}); err != nil {
 		return nil, err
 	}
-
-	if err := db.Model(&model.SessionModel{}).
-		Where("id = ?", sessionID).
-		Updates(map[string]any{
-			"revert_message_id": "",
-			"time_updated":      time.Now().UnixMilli(),
-		}).Error; err != nil {
-		return nil, err
-	}
-
-	contract.PublishTypedEvent("session.revert.committed", map[string]any{"sessionID": sessionID})
+	contract.PublishTypedEvent("session.revert.committed", map[string]any{"sessionID": sessionID, "to": boundary})
 	return &contract.SessionRevertCommitResponse{}, nil
 }
 
@@ -299,6 +309,21 @@ func deleteEntriesFrom(db *gorm.DB, sessionID, boundaryID string) error {
 		return err
 	}
 
+	// Admission order is authoritative even when several inputs share a millisecond.
+	var admitted model.SessionInboxModel
+	q := db.Where("session_id = ? AND id = ?", sessionID, boundary.ID).Limit(1).Find(&admitted)
+	if q.Error != nil {
+		return q.Error
+	}
+	pending := db.Where("session_id = ?", sessionID)
+	if q.RowsAffected > 0 {
+		pending = pending.Where("row_id >= ?", admitted.RowID)
+	} else {
+		pending = pending.Where("created >= ?", boundary.Created)
+	}
+	if err := pending.Delete(&model.SessionInboxModel{}).Error; err != nil {
+		return err
+	}
 	return db.Where("session_id = ? AND seq >= ?", sessionID, boundary.Seq).
 		Delete(&model.SessionEntryModel{}).Error
 }
@@ -332,6 +357,10 @@ func (d Deps) sessionCompact(ctx context.Context, in any) (any, error) {
 
 	settings := compactionSettings{force: true, model: modelID}
 
+	if req.Body.ID != nil {
+		settings.inputID = string(*req.Body.ID)
+	}
+	settings.reason = "manual"
 	result, err := runCompaction(ctx, db, sessionID, summarizer, settings)
 	if err != nil {
 		if errors.Is(err, errNothingToCompact) {
@@ -339,13 +368,6 @@ func (d Deps) sessionCompact(ctx context.Context, in any) (any, error) {
 		}
 		return nil, err
 	}
-
-	contract.PublishTypedEvent("session.compacted", map[string]any{
-		"sessionID":    sessionID,
-		"messageID":    result.EntryID,
-		"tokensBefore": result.TokensBefore,
-		"folded":       result.Folded,
-	})
 
 	delivery := contract.SessionInboxDeliverySteer
 	if req.Body.Delivery != nil && *req.Body.Delivery != "" {

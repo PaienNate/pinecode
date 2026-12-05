@@ -1,0 +1,356 @@
+package contractimpl
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"mime"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"auth/api/contract"
+	"auth/internal/piagent"
+	"auth/internal/skills"
+	"auth/model"
+	"auth/service/session"
+	"github.com/danielgtaylor/huma/v2"
+	"gorm.io/gorm"
+)
+
+const maxFileBytes = 20 << 20
+
+// openScoped resolves through os.Root so a symlink cannot take a read outside the workspace.
+func openScoped(root *os.Root, directory, path string) (*os.File, error) {
+	if filepath.IsAbs(path) {
+		rel, err := filepath.Rel(directory, path)
+		if err != nil {
+			return nil, err
+		}
+		path = rel
+	}
+	if !filepath.IsLocal(path) {
+		return nil, fmt.Errorf("path is outside workspace")
+	}
+	return root.Open(path)
+}
+func (d Deps) prepareFile(dir string, f contract.PromptInputFileAttachment) (contract.PromptFileAttachment, error) {
+	out := contract.PromptFileAttachment{Name: f.Name, Mention: f.Mention, Description: f.Description}
+	var data []byte
+	var err error
+	switch {
+	case strings.HasPrefix(f.URI, "data:"):
+		header, body, ok := strings.Cut(f.URI[5:], ",")
+		if !ok {
+			return out, errors.New("invalid data URI")
+		}
+		kind, encoding, _ := strings.Cut(header, ";")
+		out.Mime = kind
+		if kind == "" {
+			out.Mime = "text/plain"
+		}
+		if len(body) > base64.StdEncoding.EncodedLen(maxFileBytes) {
+			return out, errors.New("attachment too large")
+		}
+		if encoding == "base64" {
+			data, err = base64.StdEncoding.DecodeString(body)
+		} else {
+			var text string
+			text, err = url.PathUnescape(body)
+			data = []byte(text)
+		}
+		out.Source = map[string]string{"type": "inline"}
+	case strings.HasPrefix(f.URI, "file:"):
+		u, e := url.Parse(f.URI)
+		if e != nil || u.Host != "" && u.Host != "localhost" {
+			return out, errors.New("invalid local file URI")
+		}
+		base, path := dir, u.Path
+		var root *os.Root
+		if rel, ok := uploadRelative(path); ok {
+			base, e = privateUploads()
+			if e != nil {
+				return out, e
+			}
+			path = rel
+			root, e = os.OpenRoot(base)
+		} else {
+			root, e = d.fileRoot(dir)
+		}
+		if e != nil {
+			return out, e
+		}
+		defer root.Close()
+		file, e := openScoped(root, base, path)
+		if e != nil {
+			return out, e
+		}
+		defer file.Close()
+		info, e := file.Stat()
+		if e != nil {
+			return out, e
+		}
+		if !info.Mode().IsRegular() {
+			return out, errors.New("attachment must be a regular file")
+		}
+		data, err = io.ReadAll(io.LimitReader(file, maxFileBytes+1))
+		name := filepath.Base(u.Path)
+		if out.Name == nil {
+			out.Name = &name
+		}
+		out.Mime, _, _ = mime.ParseMediaType(mime.TypeByExtension(filepath.Ext(name)))
+		if out.Mime == "" && utf8.Valid(data) {
+			out.Mime = "text/plain"
+		}
+		out.Source = map[string]string{"type": "uri", "uri": f.URI}
+	default:
+		return out, errors.New("unsupported attachment URI")
+	}
+	if err != nil {
+		return out, err
+	}
+	if len(data) > maxFileBytes {
+		return out, errors.New("attachment too large")
+	}
+	if !strings.HasPrefix(out.Mime, "image/") && !utf8.Valid(data) {
+		return out, fmt.Errorf("model transport does not support %s attachments", out.Mime)
+	}
+	out.Data = contract.PromptBase64(base64.StdEncoding.EncodeToString(data))
+	return out, nil
+}
+func (d Deps) preparePayload(row *model.SessionModel, req contract.SessionPromptRequestBody) (contract.SessionInboxUserPayload, error) {
+	p := contract.SessionInboxUserPayload{Text: req.Text, Metadata: jsonValues(req.Metadata), Agents: req.Agents}
+	for _, f := range req.Files {
+		file, err := d.prepareFile(row.Directory, f)
+		if err != nil {
+			return p, humaBadRequest(err.Error())
+		}
+		p.Files = append(p.Files, file)
+	}
+	if len(req.Skills) > 0 {
+		all := availableSkills(row.Directory)
+		for _, s := range req.Skills {
+			skill, ok := skills.Find(all, string(s.ID))
+			if !ok {
+				return p, humaBadRequest("unknown or disabled skill: " + string(s.ID))
+			}
+			p.Skills = append(p.Skills, contract.PromptSkillAttachment{ID: s.ID, Name: contract.SkillName(skill.Name), Text: &skill.Content, Mention: s.Mention})
+		}
+	}
+	if strings.TrimSpace(p.Text) == "" && len(p.Files)+len(p.Skills)+len(p.Agents) == 0 {
+		return p, humaBadRequest("empty prompt")
+	}
+	return p, nil
+}
+func promptMessage(p contract.SessionInboxUserPayload, created int64) (piagent.UserMessage, error) {
+	m := piagent.UserMessage{Content: piagent.UserText(p.Text), Timestamp: created}
+	if len(p.Files)+len(p.Agents)+len(p.Skills) == 0 {
+		return m, nil
+	}
+	blocks := piagent.UserBlocks{piagent.TextContent{Text: p.Text}}
+	for _, a := range p.Agents {
+		blocks = append(blocks, piagent.TextContent{Text: "\nAgent: " + a.Name})
+	}
+	for _, s := range p.Skills {
+		if s.Text != nil {
+			blocks = append(blocks, piagent.TextContent{Text: "\n" + *s.Text})
+		}
+	}
+	for _, f := range p.Files {
+		if strings.HasPrefix(f.Mime, "image/") {
+			blocks = append(blocks, piagent.ImageContent{Data: string(f.Data), MIMEType: f.Mime})
+			continue
+		}
+		raw, err := base64.StdEncoding.DecodeString(string(f.Data))
+		if err != nil {
+			return m, err
+		}
+		blocks = append(blocks, piagent.TextContent{Text: "\n" + string(raw)})
+	}
+	m.Content = blocks
+	return m, nil
+}
+func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
+	req, ok := in.(*contract.SessionPromptRequest)
+	if !ok {
+		return nil, humaBadRequest("invalid prompt")
+	}
+	db, err := d.db()
+	if err != nil {
+		return nil, err
+	}
+	sid := string(req.SessionID)
+	row, err := d.sessionAt(db, sid)
+	if err != nil {
+		return nil, err
+	}
+	p, err := d.preparePayload(row, req.Body)
+	if err != nil {
+		return nil, err
+	}
+	id := newMessageID()
+	if req.Body.ID != nil {
+		id = string(*req.Body.ID)
+	}
+	delivery := contract.SessionInboxDeliverySteer
+	if req.Body.Delivery != nil {
+		delivery = *req.Body.Delivery
+	}
+	if delivery != "queue" && delivery != "steer" {
+		return nil, humaBadRequest("invalid delivery")
+	}
+	raw, err := json.Marshal(p)
+	if err != nil {
+		return nil, err
+	}
+	var payload map[string]any
+	if err = json.Unmarshal(raw, &payload); err != nil {
+		return nil, err
+	}
+	canonical, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+	created := time.Now().UnixMilli()
+	// Serialize reconciliation and insertion, not model execution.
+	d.Runs.admissions.Lock()
+	var existing model.SessionInboxModel
+	q := db.Where("session_id = ? AND id = ?", sid, id).Limit(1).Find(&existing)
+	switch {
+	case q.Error != nil:
+		err = q.Error
+	case q.RowsAffected == 0:
+		err = inboxAdmit(db, sid, id, "user", delivery, created, payload)
+	case existing.Type != "user" || existing.Payload != string(canonical):
+		err = huma.Error409Conflict("prompt ID already used")
+	default:
+		created = existing.Created
+		delivery = contract.SessionInboxDelivery(existing.Delivery)
+	}
+	d.Runs.admissions.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	if req.Body.Resume == nil || *req.Body.Resume {
+		d.wakePrompts(context.WithoutCancel(ctx), db, sid)
+	}
+	out := admittedPrompt(id, sid, delivery, p.Text, created)
+	out.Body.Data.Payload = p
+	return out, nil
+}
+
+// A wake during the worker's final empty read must schedule another inspection.
+func (d Deps) wakePrompts(ctx context.Context, db *gorm.DB, sid string) {
+	r := d.Runs
+	r.mu.Lock()
+	delete(r.afterStop, sid)
+	if _, running := r.workers[sid]; running {
+		r.workers[sid] = true
+		r.mu.Unlock()
+		return
+	}
+	r.workers[sid] = false
+	r.mu.Unlock()
+	go func() {
+		for {
+			err := d.drivePrompts(ctx, db, sid)
+			if err != nil {
+				log.Printf("session %s execution: %v", sid, err)
+				contract.PublishTypedEvent("session.execution.failed", failureEvent(sid, err.Error()))
+			}
+			r.mu.Lock()
+			if !r.workers[sid] {
+				delete(r.workers, sid)
+				delete(r.afterStop, sid)
+				r.mu.Unlock()
+				return
+			}
+			r.workers[sid] = false
+			r.mu.Unlock()
+		}
+	}()
+}
+func (d Deps) drivePrompts(ctx context.Context, db *gorm.DB, sid string) error {
+	if err := d.Runs.acquire(ctx, sid); err != nil {
+		return err
+	}
+	defer d.Runs.release(sid)
+	for {
+		pending, err := inboxPending(db, sid)
+		if err != nil {
+			return err
+		}
+		reach := d.Runs.reach(sid, "input")
+		if reach == "paused" || len(plan(pending, reach).Prompts) == 0 {
+			return nil
+		}
+		if err := d.executePrompts(ctx, db, sid); err != nil {
+			return err
+		}
+	}
+}
+
+func (d Deps) claimPrompts(db *gorm.DB, sid, reach string) ([]piagent.AgentMessage, error) {
+	reach = d.Runs.reach(sid, reach)
+	if reach == "paused" {
+		return nil, nil
+	}
+	var msgs []piagent.AgentMessage
+	var ids []string
+	err := db.Transaction(func(tx *gorm.DB) error {
+		pending, err := inboxPending(tx, sid)
+		if err != nil {
+			return err
+		}
+		for _, item := range plan(pending, reach).Prompts {
+			payload, err := json.Marshal(item.Payload)
+			if err != nil {
+				return err
+			}
+			var p contract.SessionInboxUserPayload
+			if err = json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			m, err := promptMessage(p, item.Created)
+			if err != nil {
+				return err
+			}
+			encoded, err := piagent.EncodeAgentMessage(m)
+			if err != nil {
+				return err
+			}
+			var record map[string]json.RawMessage
+			if err = json.Unmarshal(encoded, &record); err != nil {
+				return err
+			}
+			record["promptPayload"] = payload
+			q := tx.Model(&model.SessionInboxModel{}).Where("session_id = ? AND id = ? AND status = ?", sid, item.ID, model.SessionInboxPending).Update("status", model.SessionInboxDelivered)
+			if q.Error != nil {
+				return q.Error
+			}
+			if q.RowsAffected == 0 {
+				continue
+			}
+			if err = session.Append(tx, sid, session.Entry{ID: item.ID, Type: "message", Created: item.Created, Data: record}); err != nil {
+				return err
+			}
+			msgs = append(msgs, m)
+			ids = append(ids, item.ID)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		contract.PublishTypedEvent("session.inbox.delivered", map[string]any{"sessionID": sid, "inboxID": id})
+	}
+	return msgs, nil
+}

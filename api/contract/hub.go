@@ -12,9 +12,9 @@ import (
 // The SSE handler is mounted by generated code and cannot take a dependency, so
 // the hub is package state: whoever produces events calls PublishEvent, and
 // every connected stream receives them. A subscriber that cannot keep up loses
-// events instead of stalling the run that produced them.
+// its connection instead of stalling the run that produced them.
 
-const defaultSubscriberBuffer = 64
+const defaultSubscriberBuffer = 4096
 
 var (
 	hubMu     sync.Mutex
@@ -61,7 +61,7 @@ func SubscribeEvents() (<-chan map[string]any, func()) {
 
 // PublishEvent hands one event to every connected stream.
 //
-// A full subscriber drops the event: the UI refetches what it needs, and a slow
+// Disconnect a full subscriber so it can resync rather than project across a gap. A slow
 // or paused tab must never block an agent turn.
 func PublishEvent(event map[string]any) {
 	if event == nil {
@@ -71,10 +71,12 @@ func PublishEvent(event map[string]any) {
 	hubMu.Lock()
 	defer hubMu.Unlock()
 
-	for _, events := range hubSubs {
+	for id, events := range hubSubs {
 		select {
 		case events <- event:
 		default:
+			delete(hubSubs, id)
+			close(events)
 		}
 	}
 }

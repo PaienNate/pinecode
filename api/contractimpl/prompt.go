@@ -18,6 +18,7 @@ import (
 	"auth/internal/permission"
 	"auth/internal/piagent"
 	"auth/internal/piagentcoddy"
+	"auth/internal/prompts"
 	"auth/internal/skills"
 	"auth/internal/tooling"
 	"auth/internal/tools"
@@ -25,6 +26,7 @@ import (
 	"auth/service/provider"
 	"auth/service/session"
 	"auth/utils"
+	"gorm.io/gorm"
 )
 
 // defaultSystemPrompt is what the agent is told about itself.
@@ -90,62 +92,19 @@ func availableSkills(cwd string) []skills.Skill {
 	return skills.Filter(loaded, disabled)
 }
 
-// sessionPrompt runs a turn: it replays the log, calls the model, and appends
-// what the agent produced.
-//
-// The turn is synchronous. The caller is the composer, which shows a working
-// indicator until the request settles and then reads the transcript again, so
-// returning once the turn is finished is exactly what it expects.
-func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
-	req, ok := in.(*contract.SessionPromptRequest)
-	if !ok {
-		return nil, humaBadRequest("invalid prompt request")
-	}
-
-	sessionID := string(req.SessionID)
-	text := strings.TrimSpace(req.Body.Text)
-	if text == "" {
-		return nil, humaBadRequest("prompt text is required")
-	}
-
-	// One turn per session. The gate is held for the whole turn — replay, the
-	// provider call, every append — so two turns can never interleave their
-	// writes on one transcript. A Stop from another request still reaches the
-	// running turn, because the run is registered below rather than owned here.
-	//
-	// The gate is taken only when this prompt would start a turn. Input aimed at
-	// a turn that is already running is admitted below and handed to that turn,
-	// and taking the gate first would park it behind the very turn it is meant to
-	// join — the reader's steer would arrive after the answer it wanted to change.
-	gateHeld := false
-	if d.Runs.active(sessionID) == nil {
-		if err := d.Runs.acquire(ctx, sessionID); err != nil {
-			return nil, err
-		}
-		defer d.Runs.release(sessionID)
-		gateHeld = true
-	}
-
-	db, err := d.db()
+// executePrompts runs a claimed batch independently of the submitting HTTP request.
+func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string) error {
+	row, err := d.sessionAt(db, sessionID)
 	if err != nil {
-		return nil, err
+		return err
 	}
-
-	row, err := session.Get(db, sessionID)
-	if err != nil {
-		if errors.Is(err, session.ErrNotFound) {
-			return nil, sessionNotFound(sessionID)
-		}
-		return nil, err
-	}
-
 	providers, err := provider.List(db)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	providerRow, modelID, err := pickProviderModel(providers, row.Model)
 	if err != nil {
-		return nil, humaBadRequest(err.Error())
+		return humaBadRequest(err.Error())
 	}
 
 	// The model's stored settings are what carry its reasoning level and token
@@ -154,7 +113,7 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 	modelSettings = applySessionVariant(modelSettings, row.Model)
 	streamProvider, err := llm.NewProvider(providerInputFromRow(providerRow, modelID, modelSettings))
 	if err != nil {
-		return nil, humaBadRequest(fmt.Sprintf("provider %s: %v", providerRow.Name, err))
+		return humaBadRequest(fmt.Sprintf("provider %s: %v", providerRow.Name, err))
 	}
 
 	// The context budget this turn folds against. The model's own setting wins,
@@ -175,80 +134,13 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 
 	replayed, err := replayMessages(db, sessionID)
 	if err != nil {
-		return nil, err
+		return err
 	}
 
-	// The composer renders the prompt optimistically under an id it mints, then
-	// reconciles that row with the durable echo. The row it reconciles against is
-	// this prompt's own log entry, so the entry carries the client's id: written
-	// under a fresh id the placeholder and the stored message are two rows, and
-	// the reader sees their own message twice while it still looks unsent.
-	userID := newMessageID()
-	if req.Body.ID != nil {
-		if given := strings.TrimSpace(string(*req.Body.ID)); given != "" {
-			userID = given
-		}
+	initial, err := d.claimPrompts(db, sessionID, "input")
+	if err != nil || len(initial) == 0 {
+		return err
 	}
-	delivery := contract.SessionInboxDeliverySteer
-	if req.Body.Delivery != nil && *req.Body.Delivery != "" {
-		delivery = *req.Body.Delivery
-	}
-	userMessage := piagent.UserMessage{
-		Content:   piagent.UserText(text),
-		Timestamp: time.Now().UnixMilli(),
-	}
-	encodedUser, err := piagent.EncodeAgentMessage(userMessage)
-	if err != nil {
-		return nil, fmt.Errorf("encode prompt: %w", err)
-	}
-	if err := session.Append(db, sessionID, session.Entry{
-		ID:      userID,
-		Type:    "message",
-		Data:    json.RawMessage(encodedUser),
-		Created: userMessage.Timestamp,
-	}); err != nil {
-		return nil, fmt.Errorf("persist prompt: %w", err)
-	}
-
-	// The prompt becomes a visible inbox row before anything runs, so the
-	// composer's list and the transcript agree on what is waiting.
-	if err := inboxAdmit(db, sessionID, userID, "user", delivery, userMessage.Timestamp, map[string]any{"text": text}); err != nil {
-		return nil, fmt.Errorf("admit prompt: %w", err)
-	}
-
-	// Input that arrives while this session already runs joins that turn instead
-	// of starting a second one: pi is told to inject it before the next model
-	// call (steer) or at the end of the turn (queue). This is the whole reason
-	// the running agent is registered — without a handle there is nowhere to
-	// steer, and the only option left would be a second turn over one transcript.
-	if active := d.Runs.active(sessionID); active != nil {
-		if delivery == contract.SessionInboxDeliveryQueue {
-			active.agent.FollowUp(userMessage)
-			// A follow-up is delivered when the turn that owns it ends; the item
-			// stays pending until then so the composer can still show and cancel it.
-		} else {
-			active.agent.Steer(userMessage)
-			// A steer is consumed before the next model call, so it is no longer
-			// waiting on admission.
-			_ = inboxSettle(db, sessionID, userID, model.SessionInboxDelivered)
-		}
-
-		return admittedPrompt(userID, sessionID, delivery, text, userMessage.Timestamp), nil
-	}
-
-	// The turn runs from here, so the prompt is no longer waiting on admission.
-	// Without this the composer keeps the row in its waiting state for the whole
-	// turn, beside the message it was reconciled with.
-	if !gateHeld {
-		// The turn that looked active above settled in the meantime, so this
-		// prompt starts the next one and has to own the transcript first.
-		if err := d.Runs.acquire(ctx, sessionID); err != nil {
-			return nil, err
-		}
-		defer d.Runs.release(sessionID)
-	}
-	_ = inboxSettle(db, sessionID, userID, model.SessionInboxDelivered)
-
 	// The loadout is per turn: the session's working directory decides where a
 	// relative path points, so the tools carry this session's environment.
 	// The shell comes from the agent's configuration, so a reader who picks one
@@ -256,7 +148,19 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 	toolEnv := &tooling.Env{CWD: row.Directory, Shell: agentConfig().Shell.Command}
 	// The catalog is what the model sees of the skills; a body is only read when
 	// it asks for one.
+	//
+	// A session handed to a cadre team runs as a seat: its group decides what it
+	// may know. A session on a single model keeps the face and the catalog it
+	// always had, which is why the team resolution happens after the defaults.
+	turnTeam, err := d.resolveTeamTurn(db, row)
+	if err != nil {
+		return err
+	}
+
 	available := availableSkills(row.Directory)
+	if turnTeam != nil {
+		available = skills.Only(available, turnTeam.Team.Leadership.Scope.Skills)
+	}
 	skillCatalog := skills.Catalog(available)
 	toolEnv.LoadSkillBody = func(name string) (string, []string, bool) {
 		skill, ok := skills.Find(available, name)
@@ -272,7 +176,30 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 	// costs the turn nothing when it cannot.
 	mcp.Flush(ctx, row.Directory)
 
-	loadout := tools.Loadout(toolEnv)
+	face := tools.Face{}
+	if turnTeam != nil {
+		face = turnTeam.Face
+	}
+	loadout := tools.Loadout(toolEnv, face)
+	if turnTeam != nil {
+		loadout = append(loadout, delegationTool(turnTeam.Tool, toolEnv))
+	}
+
+	// Three layers: the mode prompt every session gets, the seat's role block,
+	// and the roster a lead reads. An ordinary session stops at the first.
+	turnPrompt := systemPromptFor(loadout, skillCatalog)
+	if turnTeam != nil {
+		turnPrompt, err = agent.SystemPrompt(agent.SystemPromptRequest{
+			Role:      agent.RoleLeader,
+			Base:      turnPrompt,
+			Templates: prompts.Templates{},
+			Data:      prompts.TemplateData{CWD: row.Directory},
+			Staff:     turnTeam.Roster,
+		})
+		if err != nil {
+			return err
+		}
+	}
 
 	// The turn streams to the client as it is produced: one step per assistant
 	// message, with the text, reasoning and tool blocks inside it, and one log
@@ -288,6 +215,7 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 	policy := permissionSet(db, row.ProjectID)
 
 	agent := piagent.NewAgent(piagent.AgentOptions{
+		SteeringSource: func() ([]piagent.AgentMessage, error) { return d.claimPrompts(db, sessionID, "steer") }, FollowUpSource: func() ([]piagent.AgentMessage, error) { return d.claimPrompts(db, sessionID, "input") },
 		SessionID: sessionID,
 		// Tool failures come back as error results, so a bad call is something the
 		// model can read and correct rather than a turn that dies.
@@ -365,7 +293,7 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 			return streamProvider, nil
 		}),
 		InitialState: &piagent.AgentInitialState{
-			SystemPrompt: systemPromptFor(loadout, skillCatalog),
+			SystemPrompt: turnPrompt,
 			Model: piagent.ModelRef{
 				ID:       modelID,
 				Provider: providerRow.ID,
@@ -380,8 +308,11 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 	appendErrors := make([]error, 0, 1)
 	agent.Subscribe(func(_ context.Context, event piagent.AgentEvent) error {
 		switch event.Type {
+		case piagent.EventTurnEnd:
+			turn.end(event.Message)
+			return nil
 		case piagent.EventMessageStart:
-			if event.Message == nil || event.Message.Role() == "user" {
+			if _, ok := assistantOf(event.Message); !ok {
 				return nil
 			}
 			turn.start()
@@ -415,11 +346,21 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 				})
 				return nil
 			}
+			var result struct{ Details map[string]any }
+			result.Details = map[string]any{}
+			if event.ToolName == "subagent" {
+				if err := json.Unmarshal(event.Result, &result); err != nil {
+					return err
+				}
+			}
+			if result.Details == nil {
+				result.Details = map[string]any{}
+			}
 			contract.PublishTypedEvent("session.tool.success", map[string]any{
 				"sessionID":          sessionID,
 				"assistantMessageID": turn.id,
 				"id":                 event.ToolCallID,
-				"metadata":           map[string]any{},
+				"metadata":           result.Details,
 				"content":            toolContentOf(event.Result),
 				"executed":           true,
 			})
@@ -438,8 +379,6 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 				return nil
 			}
 
-			turn.end(event.Message)
-
 			encoded, err := piagent.EncodeAgentMessage(event.Message)
 			if err != nil {
 				appendErrors = append(appendErrors, err)
@@ -451,18 +390,28 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 				stopped = active.wasAborted()
 			}
 
+			entryID := ""
+			payload := json.RawMessage(encoded)
+			_, assistant := assistantOf(event.Message)
+			if assistant {
+				turn.finishStream()
+				entryID = turn.id
+				payload = turn.stamped(finishedPayload(encoded, stopped))
+			}
 			if err := session.Append(db, sessionID, session.Entry{
 				// The entry carries the id the stream used, so a transcript read
 				// after the turn returns the row the client already built.
-				ID:      turn.id,
+				ID:      entryID,
 				Type:    "message",
-				Data:    turn.stamped(finishedPayload(encoded, stopped)),
+				Data:    payload,
 				Created: time.Now().UnixMilli(),
 			}); err != nil {
 				appendErrors = append(appendErrors, err)
 				return nil
 			}
-			turn.appended = true
+			if assistant {
+				turn.appended = true
+			}
 
 			contract.PublishTypedEvent("message.updated", map[string]any{
 				"sessionID": sessionID,
@@ -483,9 +432,12 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 	run := d.Runs.begin(sessionID, agent, cancel)
 	defer d.Runs.end(sessionID)
 
+	if err := db.Model(&model.SessionModel{}).Where("id = ?", sessionID).Update("time_busy", run.started.UnixMilli()).Error; err != nil {
+		return err
+	}
 	contract.PublishTypedEvent("session.execution.started", map[string]any{"sessionID": sessionID})
 
-	runErr := agent.PromptText(runCtx, text)
+	runErr := agent.Prompt(runCtx, initial...)
 
 	// pi reports the outcome through the agent's state, not the return value:
 	// PromptText swallows the run error and records it on the last message. A
@@ -495,30 +447,11 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 	aborted := run.wasAborted()
 
 	if len(appendErrors) > 0 {
-		contract.PublishTypedEvent("session.execution.failed", failureEvent(sessionID, appendErrors[0].Error()))
-		return nil, fmt.Errorf("persist turn: %w", appendErrors[0])
+		return fmt.Errorf("persist turn: %w", appendErrors[0])
 	}
 	if !aborted && runErr != nil {
-		contract.PublishTypedEvent("session.execution.failed", failureEvent(sessionID, runErr.Error()))
-		return nil, humaBadRequest(runErr.Error())
+		return runErr
 	}
-
-	// A failed turn is recorded as a message rather than returned, which is what
-	// lets the UI show it in the transcript instead of losing it in a toast. A
-	// turn the reader stopped is neither: it ends as `interrupted`, so the
-	// client settles the transcript instead of painting an error.
-	switch state := agent.State(); {
-	case aborted:
-		contract.PublishTypedEvent("session.execution.interrupted", map[string]any{
-			"sessionID": sessionID,
-			"reason":    "user",
-		})
-	case state.ErrorMessage != "":
-		contract.PublishTypedEvent("session.execution.failed", failureEvent(sessionID, state.ErrorMessage))
-	default:
-		contract.PublishTypedEvent("session.execution.succeeded", map[string]any{"sessionID": sessionID})
-	}
-
 	// The turn closes with a stored idle marker. It is what tells a reader where
 	// one turn ends and the next begins, so a turn's duration and token rate are
 	// measured from its own prompt instead of drifting back to the first one in
@@ -556,35 +489,28 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 		idleOutcome = "failed"
 		idleFailure = agent.State().ErrorMessage
 	}
-	if err := session.Append(db, sessionID, session.Entry{
-		ID:      newMessageID(),
-		Type:    "idle",
-		Data:    idleMarkerData(idleOutcome, idleFailure),
-		Created: time.Now().UnixMilli(),
-	}); err != nil {
-		appendErrors = append(appendErrors, fmt.Errorf("persist idle marker: %w", err))
+	if len(appendErrors) > 0 {
+		return appendErrors[0]
 	}
-
-	// Queued prompts handed to pi's follow-up queue are delivered as this turn
-	// ends, so this is the moment they stop waiting. A steer was already
-	// settled when it was handed over; leaving queued ones pending past the turn
-	// that drained them would show the reader a queue that never empties.
-	if waiting, err := inboxPending(db, sessionID); err == nil {
-		for _, item := range waiting {
-			_ = inboxSettle(db, sessionID, item.ID, model.SessionInboxDelivered)
+	id := newMessageID()
+	created := time.Now().UnixMilli()
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		if err := session.Append(tx, sessionID, session.Entry{ID: id, Type: "idle", Data: idleMarkerData(idleOutcome, idleFailure), Created: created}); err != nil {
+			return err
 		}
+		return tx.Model(&model.SessionModel{}).Where("id = ?", sessionID).Update("time_idle", created).Error
+	}); err != nil {
+		return fmt.Errorf("persist idle marker: %w", err)
 	}
-
-	out := &contract.SessionPromptResponse{}
-	out.Body.Data = contract.SessionInboxUser{
-		ID:        contract.SessionMessageID(userID),
-		Type:      "user",
-		SessionID: req.SessionID,
-		Delivery:  delivery,
-		Payload:   contract.SessionInboxUserPayload{Text: text},
-		Time:      contract.SessionInboxUserTime{Created: float64(userMessage.Timestamp)},
+	data := map[string]any{"sessionID": sessionID}
+	if aborted {
+		data["reason"] = "user"
 	}
-	return out, nil
+	if idleFailure != "" {
+		data = failureEvent(sessionID, idleFailure)
+	}
+	contract.PublishEvent(map[string]any{"type": "session.execution." + idleOutcome, "id": "evt_" + strings.TrimPrefix(id, "msg_"), "created": created, "data": data})
+	return nil
 }
 
 // admittedPrompt is the answer to a prompt a running turn took over.

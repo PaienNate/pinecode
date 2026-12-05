@@ -8,7 +8,10 @@ import (
 	"strings"
 
 	"auth/api/contract"
+	"auth/model"
 	"auth/service/session"
+	"github.com/danielgtaylor/huma/v2"
+	"gorm.io/gorm"
 )
 
 // sessionList answers the right-hand panel: the sessions of the selected
@@ -162,4 +165,44 @@ func marshalJSON[T any](value *T) json.RawMessage {
 		return nil
 	}
 	return encoded
+}
+
+func (d Deps) sessionRemove(req *contract.SessionRemoveRequest) (any, error) {
+	db, err := d.db()
+	if err != nil {
+		return nil, err
+	}
+	id := string(req.SessionID)
+	gate := d.Runs.gateFor(id)
+	select {
+	case gate <- struct{}{}:
+		defer d.Runs.release(id)
+	default:
+		return nil, huma.Error409Conflict("session is running")
+	}
+	d.Runs.admissions.Lock()
+	defer d.Runs.admissions.Unlock()
+	err = db.Transaction(func(tx *gorm.DB) error {
+		if err := requireSession(tx, id); err != nil {
+			return err
+		}
+		var children int64
+		if err := tx.Model(&model.SessionModel{}).Where("parent_id = ?", id).Count(&children).Error; err != nil {
+			return err
+		}
+		if children > 0 {
+			return huma.Error409Conflict("remove child sessions before their parent")
+		}
+		for _, table := range []any{&model.SessionInboxModel{}, &model.SessionEntryModel{}} {
+			if err := tx.Where("session_id = ?", id).Delete(table).Error; err != nil {
+				return err
+			}
+		}
+		return tx.Where("id = ?", id).Delete(&model.SessionModel{}).Error
+	})
+	if err != nil {
+		return nil, err
+	}
+	contract.PublishTypedEvent("session.deleted", map[string]any{"sessionID": id})
+	return &contract.SessionRemoveResponse{}, nil
 }

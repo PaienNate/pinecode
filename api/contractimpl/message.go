@@ -1,8 +1,10 @@
 package contractimpl
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -63,17 +65,96 @@ func (d Deps) sessionMessageList(in any) (any, error) {
 		limit = parsed
 	}
 
-	rows, err := session.ListEntries(rdb, sessionID, req.Order, limit)
+	rows, err := session.ListEntries(rdb, sessionID, "asc", 0)
 	if err != nil {
 		return nil, err
 	}
-
-	out := &contract.SessionMessageListResponse{}
-	out.Body = contract.SessionMessagesResponse{
-		Data:   projectEntries(rows),
-		Cursor: contract.SessionMessagesResponseCursor{},
+	page, err := messagePage(projectEntries(rows), req, limit)
+	if err != nil {
+		return nil, err
 	}
-	return out, nil
+	return &contract.SessionMessageListResponse{Body: page}, nil
+}
+
+type messageCursor struct {
+	Direction, Anchor, Kind string
+	Before                  bool
+}
+
+func (c messageCursor) encode() *string {
+	raw, _ := json.Marshal(c)
+	token := base64.RawURLEncoding.EncodeToString(raw)
+	return &token
+}
+
+// Tool results may follow the assistant entry across a page boundary. Page the
+// projected messages, not the underlying agent log, and anchor by stable ID.
+func messagePage(messages []contract.SessionMessageInfo, req *contract.SessionMessageListRequest, limit int) (contract.SessionMessagesResponse, error) {
+	page := contract.SessionMessagesResponse{}
+	c := messageCursor{Direction: req.Order, Kind: req.Type}
+	if c.Direction == "" {
+		c.Direction = "asc"
+	}
+	if req.Cursor != "" {
+		raw, err := base64.RawURLEncoding.DecodeString(req.Cursor)
+		if err != nil || json.Unmarshal(raw, &c) != nil || c.Anchor == "" {
+			return page, humaBadRequest("invalid message cursor")
+		}
+	}
+	if c.Direction != "asc" && c.Direction != "desc" {
+		return page, humaBadRequest("invalid message order")
+	}
+	if c.Kind != "" {
+		messages = slices.DeleteFunc(messages, func(m contract.SessionMessageInfo) bool { return projectedType(m) != c.Kind })
+	}
+	if c.Direction == "desc" {
+		slices.Reverse(messages)
+	}
+	first, last := 0, len(messages)
+	if c.Anchor != "" {
+		i := slices.IndexFunc(messages, func(m contract.SessionMessageInfo) bool { return projectedMessageID(m) == c.Anchor })
+		if i < 0 {
+			return page, humaBadRequest("message cursor no longer exists")
+		}
+		if c.Before {
+			last = i
+			first = max(0, last-limit)
+		} else {
+			first = i + 1
+		}
+	}
+	last = first + min(last-first, limit)
+	page.Data = messages[first:last]
+	if first < last {
+		if last < len(messages) {
+			c.Before = false
+			c.Anchor = projectedMessageID(messages[last-1])
+			page.Cursor.Next = c.encode()
+		}
+		if first > 0 {
+			c.Before = true
+			c.Anchor = projectedMessageID(messages[first])
+			page.Cursor.Previous = c.encode()
+		}
+	}
+	return page, nil
+}
+
+func projectedType(m contract.SessionMessageInfo) string {
+	switch v := m.Value.(type) {
+	case *contract.SessionMessageAssistant:
+		return v.Type
+	case contract.SessionMessageUser:
+		return v.Type
+	case contract.SessionMessageIdle:
+		return v.Type
+	case contract.SessionMessageShell:
+		return v.Type
+	case map[string]any:
+		return stringOf(v["type"])
+	default:
+		return ""
+	}
 }
 
 // projectEntries turns stored entries into contract messages.
@@ -148,18 +229,7 @@ func (d Deps) sessionMessageGet(in any) (any, error) {
 		return nil, err
 	}
 
-	end := -1
-	for index, row := range rows {
-		if string(row.ID) == messageID {
-			end = index + 1
-			break
-		}
-	}
-	if end < 0 {
-		return nil, messageNotFound(sessionID, messageID)
-	}
-
-	for _, message := range projectEntries(rows[:end]) {
+	for _, message := range projectEntries(rows) {
 		if projectedMessageID(message) != messageID {
 			continue
 		}
@@ -242,6 +312,13 @@ func projectMessage(payload map[string]any, row model.SessionEntryModel, out *[]
 
 	switch role {
 	case "user":
+		if raw, ok := payload["promptPayload"]; ok {
+			var p contract.SessionInboxUserPayload
+			if b, err := json.Marshal(raw); err == nil && json.Unmarshal(b, &p) == nil {
+				*out = append(*out, info(contract.SessionMessageUser{ID: messageID(row.ID), Type: "user", Text: p.Text, Agents: p.Agents, Skills: p.Skills, Files: p.Files, Metadata: p.Metadata, Time: contract.SessionMessageUserTime{Created: created}}))
+				return
+			}
+		}
 		*out = append(*out, info(contract.SessionMessageUser{
 			ID:   messageID(row.ID),
 			Type: "user",
@@ -407,6 +484,14 @@ func applyToolResult(out []contract.SessionMessageInfo, ref toolRef, payload map
 			input = jsonValues(mapOfAny(existing))
 		}
 	}
+	metadata := map[string]contract.JSONValue{}
+	if tool.Name == "subagent" {
+		if details, ok := payload["details"].(map[string]any); ok {
+			if id, ok := details["sessionID"].(string); ok && id != "" {
+				metadata["sessionID"] = contract.JSONValue{Value: id}
+			}
+		}
+	}
 	if status == "failed" {
 		tool.State = contract.SessionMessageToolState{Value: contract.SessionMessageToolStateError{
 			Status: "error",
@@ -415,18 +500,21 @@ func applyToolResult(out []contract.SessionMessageInfo, ref toolRef, payload map
 				Type:    "tool.execution",
 				Message: output,
 			},
-			Metadata: map[string]contract.JSONValue{},
+			Metadata: metadata,
 		}}
 	} else {
 		tool.State = contract.SessionMessageToolState{Value: contract.SessionMessageToolStateCompleted{
 			Status:   "completed",
 			Input:    input,
-			Metadata: map[string]contract.JSONValue{},
+			Metadata: metadata,
 			Content:  []contract.ToolContent{{Value: contract.ToolTextContent{Type: "text", Text: output}}},
 		}}
 	}
 	tool.Executed = boolPtr(true)
 	tool.Time.Completed = &created
+	if message.Time.Completed == nil || *message.Time.Completed < created {
+		message.Time.Completed = &created
+	}
 	message.Content[ref.part] = contentOf(tool)
 }
 
@@ -467,10 +555,19 @@ func projectCompaction(payload map[string]any, row model.SessionEntryModel, out 
 	// as plain JSON rather than a generated struct.
 	*out = append(*out, info(map[string]any{
 		"id":      row.ID,
+		"status":  "completed",
+		"reason":  cmpReason(payload),
 		"type":    "compaction",
 		"summary": stringOf(payload["summary"]),
 		"time":    map[string]any{"created": float64(row.Created)},
 	}))
+}
+
+func cmpReason(payload map[string]any) string {
+	if r := stringOf(payload["reason"]); r != "" {
+		return r
+	}
+	return "auto"
 }
 
 // flattenText joins the text of a message content, which pi stores either as a

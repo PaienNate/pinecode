@@ -1,0 +1,169 @@
+package contractimpl
+
+import (
+	"auth/api/contract"
+	"auth/model"
+	"auth/service/session"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestDeferredAdmissionRetainsPayloadAndCancels(t *testing.T) {
+	db := newCompactionDB(t)
+	if err := db.AutoMigrate(&model.SessionInboxModel{}); err != nil {
+		t.Fatal(err)
+	}
+	call := New(Deps{DB: db})
+	resume := false
+	id := contract.SessionMessageID("msg_deferred")
+	req := &contract.SessionPromptRequest{SessionID: "ses_test", Body: contract.SessionPromptRequestBody{ID: &id, Text: "see attachment", Resume: &resume, Metadata: map[string]any{"source": "test"}, Files: []contract.PromptInputFileAttachment{{URI: "data:text/plain;base64,aGVsbG8="}}}}
+	for i := 0; i < 2; i++ {
+		v, err := call(context.Background(), "session.prompt", req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := v.(*contract.SessionPromptResponse).Body.Data.Payload
+		if len(p.Files) != 1 || p.Files[0].Data != "aGVsbG8=" || p.Metadata["source"].Value != "test" {
+			t.Fatalf("payload: %+v", p)
+		}
+	}
+	items, err := inboxPending(db, "ses_test")
+	if err != nil || len(items) != 1 {
+		t.Fatalf("pending=%v err=%v", items, err)
+	}
+	_, err = call(context.Background(), "session.inbox.cancel", &contract.SessionInboxCancelRequest{SessionID: "ses_test", InboxID: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := session.ListEntries(db, "ses_test", "asc", 0)
+	if err != nil || len(rows) != 0 {
+		raw, _ := json.Marshal(rows)
+		t.Fatalf("cancelled input reached transcript: %s, %v", raw, err)
+	}
+}
+
+func TestAdmissionDoesNotWaitForModelOrOwnExecutionContext(t *testing.T) {
+	db := newCompactionDB(t)
+	if err := db.AutoMigrate(&model.SessionInboxModel{}, &model.ProviderModel{}); err != nil {
+		t.Fatal(err)
+	}
+	reached := make(chan string, 1)
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		reached <- string(b)
+		select {
+		case <-release:
+		case <-r.Context().Done():
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, `data: {"id":"demo","object":"chat.completion.chunk","model":"fixture","choices":[{"index":0,"delta":{"role":"assistant","content":"ok"},"finish_reason":null}]}
+
+data: {"id":"demo","object":"chat.completion.chunk","model":"fixture","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+
+data: [DONE]
+
+`)
+	}))
+	defer srv.Close()
+	defer close(release)
+	if err := db.Create(&model.ProviderModel{ID: "mock", Name: "mock", Type: "openai", BaseURL: srv.URL + "/v1", APIKey: "fixture", DefaultModel: "fixture", Enabled: true}).Error; err != nil {
+		t.Fatal(err)
+	}
+	events, unsubscribe := contract.SubscribeEvents()
+	defer unsubscribe()
+	r := newRunRegistry()
+	d := New(Deps{Runs: r, DB: db})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := r.acquire(ctx, "ses_test"); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := d(ctx, "session.prompt", &contract.SessionPromptRequest{SessionID: "ses_test", Body: contract.SessionPromptRequestBody{Text: "receipt first"}})
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		r.release("ses_test")
+		t.Fatal("HTTP waited on execution gate")
+	}
+	cancel()
+	r.release("ses_test")
+	select {
+	case body := <-reached:
+		if !strings.Contains(body, "receipt first") {
+			t.Fatal("lost prompt")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("detached execution did not reach model")
+	}
+	release <- struct{}{}
+	limit := time.Now().Add(5 * time.Second)
+	for {
+		r.mu.Lock()
+		_, running := r.workers["ses_test"]
+		r.mu.Unlock()
+		if !running {
+			break
+		}
+		if time.Now().After(limit) {
+			t.Fatal("execution did not settle")
+		}
+		time.Sleep(time.Millisecond * 10)
+	}
+	entries, err := session.ListEntries(db, "ses_test", "asc", 0)
+	if err != nil || len(entries) < 3 || entries[len(entries)-1].Type != "idle" || !strings.Contains(entries[len(entries)-1].Data, "succeeded") {
+		t.Fatalf("transcript=%v err=%v", entries, err)
+	}
+	var live string
+	for len(events) > 0 {
+		event := <-events
+		if event["type"] == "session.execution.succeeded" {
+			live = "msg_" + strings.TrimPrefix(event["id"].(string), "evt_")
+		}
+	}
+	if live != entries[len(entries)-1].ID {
+		t.Fatalf("idle id: live=%s persisted=%s", live, entries[len(entries)-1].ID)
+	}
+}
+func TestRemoveSessionPersistsAndPublishes(t *testing.T) {
+	db := newCompactionDB(t)
+	if err := db.AutoMigrate(&model.SessionInboxModel{}); err != nil {
+		t.Fatal(err)
+	}
+	d := New(Deps{DB: db})
+	events, stop := contract.SubscribeEvents()
+	defer stop()
+	_, err := d(context.Background(), "session.remove", &contract.SessionRemoveRequest{SessionID: "ses_test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := session.Get(db, "ses_test"); err == nil {
+		t.Fatal("session still exists")
+	}
+	select {
+	case e := <-events:
+		if e["type"] != "session.deleted" {
+			t.Fatal(e)
+		}
+	default:
+		t.Fatal("missing deletion event")
+	}
+}
