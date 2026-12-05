@@ -1,10 +1,10 @@
-// --- Session commands: /compact and opening the /fork, /open and /mcp dialogs ---
+// --- Session commands: /compact and opening the /tree, /open and /mcp dialogs ---
 
 // A dialog's chunk that has not loaded by then is reported as a failed request.
 export const SESSION_DIALOG_LOAD_TIMEOUT_MS = 15_000
 
-/** The lazily loaded dialogs: the /fork picker, the /open file palette and the /mcp list. */
-export type SessionDialogKind = "fork" | "jump" | "palette" | "mcp"
+/** The lazily loaded dialogs: the /tree picker, the /open file palette and the /mcp list. */
+export type SessionDialogKind = "tree" | "jump" | "palette" | "mcp"
 
 /**
  * The session commands stay mounted while tabs switch between sessions, so compactions are keyed by the session they

@@ -1410,14 +1410,6 @@ export type SessionDiffResponseBody = {
     data: Array<FileDiffInfo>;
 };
 
-export type SessionForkRequestBody = {
-    before?: string;
-};
-
-export type SessionForkResponseBody = {
-    data: SessionInfo;
-};
-
 export type SessionFormListResponseBody = {
     data: Array<FormInfo>;
 };
@@ -1529,7 +1521,6 @@ export type SessionInboxUserTime = {
 export type SessionInfo = {
     agent?: string;
     cost: number;
-    fork?: SessionInfoFork;
     id: string;
     location: LocationPublicRef;
     metadata?: {
@@ -1546,11 +1537,6 @@ export type SessionInfo = {
     time: SessionInfoTime;
     title?: string;
     tokens: TokenUsageInfo;
-};
-
-export type SessionInfoFork = {
-    boundary: unknown;
-    sessionID: string;
 };
 
 export type SessionInfoTime = {
@@ -1995,6 +1981,16 @@ export type SessionTeamSetRequestBody = {
     team: string;
 };
 
+export type SessionTreeBody = {
+    leafID: string;
+    nodes: Array<TreeNode>;
+};
+
+export type SessionTreeSelectBody = {
+    entryID: string;
+    expectedLeaf: string;
+};
+
 export type SessionUpdateRequestBody = {
     archived?: boolean;
     metadata?: {
@@ -2168,6 +2164,14 @@ export type ToolFileContent = {
 export type ToolTextContent = {
     text: string;
     type: 'text';
+};
+
+export type TreeNode = {
+    id: string;
+    kind: string;
+    messageID?: string;
+    parentID: string;
+    preview: string;
 };
 
 export type UsageLimitsBudget = {
@@ -4465,33 +4469,6 @@ export type SessionDiffResponses = {
 
 export type SessionDiffResponse = SessionDiffResponses[keyof SessionDiffResponses];
 
-export type SessionForkData = {
-    body: SessionForkRequestBody;
-    path: {
-        sessionID: string;
-    };
-    query?: never;
-    url: '/api/session/{sessionID}/fork';
-};
-
-export type SessionForkErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type SessionForkError = SessionForkErrors[keyof SessionForkErrors];
-
-export type SessionForkResponses = {
-    /**
-     * OK
-     */
-    200: SessionForkResponseBody;
-};
-
-export type SessionForkResponse = SessionForkResponses[keyof SessionForkResponses];
-
 export type SessionFormListData = {
     body?: never;
     path: {
@@ -5046,6 +5023,60 @@ export type SessionTeamSetResponses = {
 };
 
 export type SessionTeamSetResponse = SessionTeamSetResponses[keyof SessionTeamSetResponses];
+
+export type SessionTreeGetData = {
+    body?: never;
+    path: {
+        sessionID: string;
+    };
+    query?: never;
+    url: '/api/session/{sessionID}/tree';
+};
+
+export type SessionTreeGetErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SessionTreeGetError = SessionTreeGetErrors[keyof SessionTreeGetErrors];
+
+export type SessionTreeGetResponses = {
+    /**
+     * OK
+     */
+    200: SessionTreeBody;
+};
+
+export type SessionTreeGetResponse = SessionTreeGetResponses[keyof SessionTreeGetResponses];
+
+export type SessionTreeSelectData = {
+    body: SessionTreeSelectBody;
+    path: {
+        sessionID: string;
+    };
+    query?: never;
+    url: '/api/session/{sessionID}/tree';
+};
+
+export type SessionTreeSelectErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SessionTreeSelectError = SessionTreeSelectErrors[keyof SessionTreeSelectErrors];
+
+export type SessionTreeSelectResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type SessionTreeSelectResponse = SessionTreeSelectResponses[keyof SessionTreeSelectResponses];
 
 export type SessionViewData = {
     body: SessionViewRequestBody;

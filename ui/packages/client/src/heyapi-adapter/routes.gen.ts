@@ -95,7 +95,6 @@ export type RouteKey =
 	| "session.compact"
 	| "session.create"
 	| "session.diff"
-	| "session.fork"
 	| "session.form.cancel"
 	| "session.form.list"
 	| "session.form.reply"
@@ -120,6 +119,8 @@ export type RouteKey =
 	| "session.switch.agent"
 	| "session.switch.model"
 	| "session.team.set"
+	| "session.tree.get"
+	| "session.tree.select"
 	| "session.update"
 	| "session.view"
 	| "shell.get"
@@ -233,7 +234,6 @@ export const routes: Record<RouteKey, Route> = {
 	"session.compact": { op: "sessionCompact", path: ["sessionID"], query: [], body: true, unwrap: true },
 	"session.create": { op: "sessionCreate", path: [], query: [], body: true, unwrap: true },
 	"session.diff": { op: "sessionDiff", path: ["sessionID"], query: ["context", "from", "to"], body: false, unwrap: false },
-	"session.fork": { op: "sessionFork", path: ["sessionID"], query: [], body: true, unwrap: true },
 	"session.form.cancel": { op: "sessionFormCancel", path: ["formID", "sessionID"], query: ["message"], body: false, unwrap: false },
 	"session.form.list": { op: "sessionFormList", path: ["sessionID"], query: [], body: false, unwrap: false },
 	"session.form.reply": { op: "sessionFormReply", path: ["formID", "sessionID"], query: [], body: true, unwrap: false },
@@ -258,6 +258,8 @@ export const routes: Record<RouteKey, Route> = {
 	"session.switch.agent": { op: "sessionSwitchAgent", path: ["sessionID"], query: [], body: true, unwrap: false },
 	"session.switch.model": { op: "sessionSwitchModel", path: ["sessionID"], query: [], body: true, unwrap: false },
 	"session.team.set": { op: "sessionTeamSet", path: ["sessionID"], query: [], body: true, unwrap: false },
+	"session.tree.get": { op: "sessionTreeGet", path: ["sessionID"], query: [], body: false, unwrap: false },
+	"session.tree.select": { op: "sessionTreeSelect", path: ["sessionID"], query: [], body: true, unwrap: false },
 	"session.update": { op: "sessionUpdate", path: ["sessionID"], query: [], body: true, unwrap: false },
 	"session.view": { op: "sessionView", path: ["sessionID"], query: [], body: true, unwrap: false },
 	"shell.get": { op: "shellGet", path: ["id"], query: ["location[directory]"], body: false, unwrap: false },
@@ -441,7 +443,6 @@ export type ContractApi = {
 		compact: Operation<HeyApi.SessionCompactData, HeyApi.SessionCompactResponseBody["data"]>;
 		create: Operation<HeyApi.SessionCreateData, HeyApi.SessionCreateResponseBody["data"]>;
 		diff: Operation<HeyApi.SessionDiffData, HeyApi.SessionDiffResponse>;
-		fork: Operation<HeyApi.SessionForkData, HeyApi.SessionForkResponseBody["data"]>;
 		form: {
 			cancel: Operation<HeyApi.SessionFormCancelData, HeyApi.SessionFormCancelResponse>;
 			list: Operation<HeyApi.SessionFormListData, HeyApi.SessionFormListResponse>;
@@ -479,6 +480,10 @@ export type ContractApi = {
 		};
 		team: {
 			set: Operation<HeyApi.SessionTeamSetData, HeyApi.SessionTeamSetResponse>;
+		};
+		tree: {
+			get: Operation<HeyApi.SessionTreeGetData, HeyApi.SessionTreeGetResponse>;
+			select: Operation<HeyApi.SessionTreeSelectData, HeyApi.SessionTreeSelectResponse>;
 		};
 		update: Operation<HeyApi.SessionUpdateData, HeyApi.SessionUpdateResponse>;
 		view: Operation<HeyApi.SessionViewData, HeyApi.SessionViewResponse>;

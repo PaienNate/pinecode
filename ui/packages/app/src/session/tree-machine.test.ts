@@ -1,52 +1,52 @@
 import { describe, expect, test } from "bun:test"
 import type { SessionInfo } from "@opencode/client/promise"
 import {
-  createSessionForkState,
-  FORK_TIMEOUT_MS,
-  selectSessionForkView,
-  transitionSessionFork,
-  type SessionForkDraft,
-  type SessionForkEvent,
-  type SessionForkState,
-  type SessionForkSurface,
-  type SessionForkTransition,
-} from "./fork-machine"
+  createSessionTreeState,
+  TREE_TIMEOUT_MS,
+  selectSessionTreeView,
+  transitionSessionTree,
+  type SessionTreeDraft,
+  type SessionTreeEvent,
+  type SessionTreeState,
+  type SessionTreeSurface,
+  type SessionTreeTransition,
+} from "./tree-machine"
 
 /* oxlint-disable anti-slop/require-safety-comment-for-type-assertion -- the machine passes the forked session through untouched */
-const forked = { id: "ses_fork", location: { directory: "C:/repo" } } as SessionInfo
+const forked = { id: "ses_1", location: { directory: "C:/repo" } } as SessionInfo
 
-const draft: SessionForkDraft = { prompt: [{ type: "text", content: "retry this", start: 0, end: 10 }], context: [] }
+const draft: SessionTreeDraft = { prompt: [{ type: "text", content: "retry this", start: 0, end: 10 }], context: [] }
 
-const request = (messageID = "msg_1"): SessionForkEvent => ({
+const request = (messageID = "msg_1"): SessionTreeEvent => ({
   type: "fork.requested",
   sessionID: "ses_1",
   boundary: { type: "before", messageID, draft },
 })
 
-function replay(events: SessionForkEvent[], from: SessionForkState) {
-  return events.reduce<SessionForkTransition[]>((steps, event) => {
-    steps.push(transitionSessionFork(steps.at(-1)?.state ?? from, event))
+function replay(events: SessionTreeEvent[], from: SessionTreeState) {
+  return events.reduce<SessionTreeTransition[]>((steps, event) => {
+    steps.push(transitionSessionTree(steps.at(-1)?.state ?? from, event))
 
     return steps
   }, [])
 }
 
-function forking(surface: SessionForkSurface) {
-  return transitionSessionFork(createSessionForkState(surface), request()).state
+function forking(surface: SessionTreeSurface) {
+  return transitionSessionTree(createSessionTreeState(surface), request()).state
 }
 
-describe("transitionSessionFork", () => {
+describe("transitionSessionTree", () => {
   test("a second Enter or row click while a fork runs sends nothing", () => {
-    const [first, second, other] = replay([request(), request(), request("msg_2")], createSessionForkState("dialog"))
+    const [first, second, other] = replay([request(), request(), request("msg_2")], createSessionTreeState("dialog"))
 
     expect(first?.effects).toEqual([
-      { type: "fork.start", attempt: 1, sessionID: "ses_1", before: "msg_1", timeoutMs: FORK_TIMEOUT_MS },
+      { type: "fork.start", attempt: 1, sessionID: "ses_1", target: { type: "before", messageID: "msg_1" }, timeoutMs: TREE_TIMEOUT_MS },
     ])
     expect(second?.state).toBe(first!.state)
     expect(second?.effects).toEqual([])
     expect(other?.state).toBe(first!.state)
     expect(other?.effects).toEqual([])
-    expect(selectSessionForkView(first!.state)).toEqual({
+    expect(selectSessionTreeView(first!.state)).toEqual({
       disabled: true,
       pending: { type: "before", messageID: "msg_1" },
     })
@@ -80,24 +80,24 @@ describe("transitionSessionFork", () => {
       { type: "fork.open", attempt: 1, session: forked, draft },
       { type: "dialog.close" },
     ])
-    expect(selectSessionForkView(opened!.state)).toEqual({ disabled: true, pending: undefined })
+    expect(selectSessionTreeView(opened!.state)).toEqual({ disabled: true, pending: undefined })
     expect(disposed?.state).toBe(opened!.state)
     expect(disposed?.effects).toEqual([])
   })
 
-  test("a full-session fork copies the whole history and opens with an empty composer", () => {
+  test("selecting another leaf switches the existing session without recalling a prompt", () => {
     const [started, opened] = replay(
       [
-        { type: "fork.requested", sessionID: "ses_1", boundary: { type: "full" } },
+        { type: "fork.requested", sessionID: "ses_1", boundary: { type: "node", entryID: "ent_c", expectedLeaf: "ent_d" } },
         { type: "fork.succeeded", attempt: 1, session: forked },
       ],
-      createSessionForkState("dialog"),
+      createSessionTreeState("dialog"),
     )
 
     expect(started?.effects).toEqual([
-      { type: "fork.start", attempt: 1, sessionID: "ses_1", before: undefined, timeoutMs: FORK_TIMEOUT_MS },
+      { type: "fork.start", attempt: 1, sessionID: "ses_1", target: { type: "node", entryID: "ent_c", expectedLeaf: "ent_d" }, timeoutMs: TREE_TIMEOUT_MS },
     ])
-    expect(selectSessionForkView(started!.state)).toEqual({ disabled: true, pending: { type: "full" } })
+    expect(selectSessionTreeView(started!.state)).toEqual({ disabled: true, pending: { type: "node", entryID: "ent_c", expectedLeaf: "ent_d" } })
     expect(opened?.effects).toEqual([
       { type: "fork.open", attempt: 1, session: forked, draft: undefined },
       { type: "dialog.close" },
@@ -113,7 +113,7 @@ describe("transitionSessionFork", () => {
     expect(opened?.state).toEqual({ status: "idle", surface: "inline", attempt: 1 })
     expect(opened?.effects).toEqual([{ type: "fork.open", attempt: 1, session: forked, draft }])
     expect(again?.effects).toEqual([
-      { type: "fork.start", attempt: 2, sessionID: "ses_1", before: "msg_2", timeoutMs: FORK_TIMEOUT_MS },
+      { type: "fork.start", attempt: 2, sessionID: "ses_1", target: { type: "before", messageID: "msg_2" }, timeoutMs: TREE_TIMEOUT_MS },
     ])
   })
 
@@ -125,7 +125,7 @@ describe("transitionSessionFork", () => {
 
     expect(failed?.state).toEqual({ status: "idle", surface: "dialog", attempt: 1 })
     expect(failed?.effects).toEqual([{ type: "fork.fail", attempt: 1, message: "500" }])
-    expect(selectSessionForkView(failed!.state).disabled).toBe(false)
+    expect(selectSessionTreeView(failed!.state).disabled).toBe(false)
     expect(retried?.state).toMatchObject({ status: "forking", attempt: 2 })
   })
 
@@ -151,9 +151,9 @@ describe("transitionSessionFork", () => {
   })
 
   test("another session closes the picker, cancelling its fork", () => {
-    const idle = createSessionForkState("dialog")
-    const fromIdle = transitionSessionFork(idle, { type: "session.changed" })
-    const fromForking = transitionSessionFork(forking("dialog"), { type: "session.changed" })
+    const idle = createSessionTreeState("dialog")
+    const fromIdle = transitionSessionTree(idle, { type: "session.changed" })
+    const fromForking = transitionSessionTree(forking("dialog"), { type: "session.changed" })
 
     expect(fromIdle.state).toEqual({ status: "closed", surface: "dialog", attempt: 0 })
     expect(fromIdle.effects).toEqual([{ type: "dialog.close" }])
@@ -161,9 +161,9 @@ describe("transitionSessionFork", () => {
   })
 
   test("another session cancels a timeline fork, and the fork's own navigation does not", () => {
-    const cancelled = transitionSessionFork(forking("inline"), { type: "session.changed" })
-    const opened = transitionSessionFork(forking("inline"), { type: "fork.succeeded", attempt: 1, session: forked })
-    const navigated = transitionSessionFork(opened.state, { type: "session.changed" })
+    const cancelled = transitionSessionTree(forking("inline"), { type: "session.changed" })
+    const opened = transitionSessionTree(forking("inline"), { type: "fork.succeeded", attempt: 1, session: forked })
+    const navigated = transitionSessionTree(opened.state, { type: "session.changed" })
 
     expect(cancelled.state).toEqual({ status: "idle", surface: "inline", attempt: 1 })
     expect(cancelled.effects).toEqual([{ type: "fork.cancel", attempt: 1 }])

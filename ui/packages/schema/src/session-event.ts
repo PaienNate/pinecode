@@ -189,6 +189,11 @@ export const Deleted = Event.durable({
 })
 export type Deleted = typeof Deleted.Type
 
+export const TreeSelected = Event.ephemeral({
+  type: "session.tree.selected",
+  schema: { ...Base, leafID: Schema.String },
+})
+
 export const Forked = Event.durable({
   type: "session.forked",
   durable: {
@@ -689,6 +694,7 @@ export const Definitions = Event.inventory(
   Unarchived,
   UsageUpdated,
   Deleted,
+  TreeSelected,
   Forked,
   InboxDelivered,
   InboxEnqueued,

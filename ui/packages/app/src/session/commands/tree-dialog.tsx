@@ -1,6 +1,7 @@
-import { Component, createMemo, For, Show } from "solid-js"
+import { Component, createResource, createMemo, For, Show } from "solid-js"
 import { useParams } from "@solidjs/router"
-import { useData } from "@/runtime/server/current"
+import { useServerSDK } from "@/runtime/server/client"
+import { showToast } from "@/shell/notifications/toast"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogBody, DialogTitle, DialogTitleGroup } from "@opencode/ui/dialog"
 import { useFilteredList } from "@opencode/ui/hooks"
@@ -9,77 +10,65 @@ import { Loader } from "@opencode/ui/loader"
 import { MenuScroll } from "@opencode/ui/menu-scroll"
 import { TextInput } from "@opencode/ui/text-input"
 import { useLanguage } from "@/runtime/i18n/language"
-import { createSessionForkController } from "@/session/fork"
-import type { SessionForkTarget } from "@/session/fork-machine"
+import { createSessionTreeController } from "@/session/tree"
+import type { SessionTreeTarget } from "@/session/tree-machine"
 import "@/shell/commands/dialog.css"
 import "@/shell/palette-menu.css"
 import "@/shell/search-list.css"
 
-interface ForkableMessage {
-  id: string
-  text: string
-  time: string
-}
-
-interface ForkOption {
+interface TreeOption {
   id: string
   text: string
   time?: string
-  target: SessionForkTarget
+  target: SessionTreeTarget
 }
 
 // Message IDs start with `msg_`, so the full-session row's key never matches one.
-const FULL_SESSION_KEY = "full"
 
-function targetKey(target: SessionForkTarget) {
-  return target.type === "full" ? FULL_SESSION_KEY : target.messageID
+
+function targetKey(target: SessionTreeTarget) {
+  return target.type === "node" ? target.entryID : target.messageID
 }
 
-function formatTime(date: Date): string {
-  return date.toLocaleTimeString(undefined, { timeStyle: "short" })
-}
-
-export const DialogFork: Component = () => {
+export const DialogTree: Component = () => {
   const params = useParams()
-  const data = useData()
+  const sdk = useServerSDK()
+  const language = useLanguage()
+  const [tree] = createResource(() => params.id, async (sessionID) => {
+    try { return await sdk.api.session.tree.get({sessionID}) }
+    catch (err) {showToast({title:language.t("common.requestFailed"), description:String(err)}); return undefined}
+  })
   const dialog = useDialog()
 
   // A close from inside the dialog targets its own layer, and the controller stops once that layer starts closing.
-  const fork = createSessionForkController({
+  const fork = createSessionTreeController({
     surface: "dialog",
     closing: () => dialog.closing,
     onClose: () => dialog.close(),
   })
 
-  const messages = createMemo((): ForkableMessage[] => {
-    const sessionID = params.id
-
-    if (!sessionID) return []
-
-    const msgs = data.session.message.list(sessionID)
-    const result: ForkableMessage[] = []
-
-    for (const message of msgs) {
-      if (message.type !== "user" || !message.text) continue
-
-      result.push({
-        id: message.id,
-        text: message.text.replace(/\n/g, " ").slice(0, 200),
-        time: formatTime(new Date(message.time.created)),
-      })
-    }
-
-    return result.reverse()
+  const messages = createMemo((): TreeOption[] => {
+    if (tree.state !== "ready" && tree.state !== "refreshing") return []
+    const value = tree.latest
+    if (!value) return []
+    const current = value.leafID
+    const options = value.nodes.toReversed().map((node): TreeOption => ({
+      id: node.id, text: node.preview || `${node.kind} · ${node.id}`,
+      time: node.id === current ? language.t("dialog.tree.current") : undefined,
+      target: {type:"node", entryID:node.id, expectedLeaf:current},
+    }))
+    options.push({id:"root", text:language.t("dialog.tree.root"), time:current ? undefined : language.t("dialog.tree.current"), target:{type:"node", entryID:"", expectedLeaf:current}})
+    return options
   })
 
-  const handleSelect = (target: SessionForkTarget) => {
+  const handleSelect = (target: SessionTreeTarget) => {
     const sessionID = params.id
 
     if (sessionID) void fork.fork({ sessionID, target })
   }
 
   return (
-    <ForkDialog
+    <TreeDialog
       messages={messages()}
       disabled={fork.view().disabled}
       pending={fork.view().pending}
@@ -88,30 +77,19 @@ export const DialogFork: Component = () => {
   )
 }
 
-export function ForkDialog(props: {
-  messages: ForkableMessage[]
+export function TreeDialog(props: {
+  messages: TreeOption[]
   disabled?: boolean
-  pending?: SessionForkTarget
-  onSelect: (target: SessionForkTarget) => void
+  pending?: SessionTreeTarget
+  onSelect: (target: SessionTreeTarget) => void
 }) {
   const language = useLanguage()
 
-  // As in the TUI, "Full session" sits above the prompts, newest first, so a bare Enter forks the whole session.
-  const options = createMemo((): ForkOption[] =>
-    props.messages.length === 0
-      ? []
-      : [
-          { id: FULL_SESSION_KEY, text: language.t("dialog.fork.full"), target: { type: "full" } },
-          ...props.messages.map((message) => ({
-            ...message,
-            target: { type: "before" as const, messageID: message.id },
-          })),
-        ],
-  )
+  const options = () => props.messages
 
   const pendingKey = () => (props.pending ? targetKey(props.pending) : undefined)
 
-  const select = (item: ForkOption | undefined) => {
+  const select = (item: TreeOption | undefined) => {
     if (item && !props.disabled) props.onSelect(item.target)
   }
 
@@ -150,7 +128,7 @@ export function ForkDialog(props: {
   return (
     <Dialog class="command-palette command-palette-compact fork-dialog" size="large" fit>
       <div class="sr-only">
-        <DialogTitle>{language.t("command.session.fork")}</DialogTitle>
+        <DialogTitle>{language.t("command.session.tree")}</DialogTitle>
       </div>
       <DialogBody class="command-palette-body">
         <div class="palette-menu-search" data-slot="search-list-search">
@@ -177,14 +155,14 @@ export function ForkDialog(props: {
           />
         </div>
         <div class="fork-dialog-section">
-          <DialogTitleGroup description={language.t("dialog.fork.description")} />
+          <DialogTitleGroup description={language.t("dialog.tree.description")} />
         </div>
         <MenuScroll class="min-h-0 flex-1" viewportClass="search-list-scroll" viewportRef={(el) => (resultsRef = el)}>
           <Show
             when={list.flat().length > 0}
             fallback={
               <div class="search-list-empty">
-                {language.t(props.messages.length > 0 ? "dialog.fork.search.empty" : "dialog.fork.empty")}
+                {language.t(props.messages.length > 0 ? "dialog.tree.search.empty" : "dialog.tree.empty")}
               </div>
             }
           >

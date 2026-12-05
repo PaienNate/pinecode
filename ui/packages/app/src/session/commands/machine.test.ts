@@ -75,7 +75,7 @@ describe("transitionSessionCommands", () => {
     expect(lateCompact?.effects).toEqual([])
   })
 
-  test.each<SessionDialogKind>(["fork", "palette", "mcp"])(
+  test.each<SessionDialogKind>(["tree", "palette", "mcp"])(
     "a repeated request while the %s dialog loads opens it once",
     (kind) => {
       const [first, repeat, loaded, again] = replay([
@@ -146,7 +146,7 @@ describe("transitionSessionCommands", () => {
   // Moved from the retired session ownership helper: leaving the session, even to come back, drops the load.
   test("a dialog does not open over another session, or after returning to its own", () => {
     const [, moved, back, late] = replay([
-      { type: "dialog.requested", kind: "fork", sessionKey: "A" },
+      { type: "dialog.requested", kind: "tree", sessionKey: "A" },
       { type: "session.changed", sessionKey: "B" },
       { type: "session.changed", sessionKey: "A" },
       { type: "dialog.loaded", attempt: 1 },

@@ -1412,6 +1412,9 @@ function handleEvent(event: OpenCodeEvent) {
         result.session.invalidate(event.data.sessionID)
         refresh(() => result.session.sync(event.data.sessionID))
         return
+      case "session.tree.selected":
+        if (store.session.message[event.data.sessionID]) refresh(() => result.session.message.resetBranch(event.data.sessionID))
+        return
       case "session.revert.staged":
         if (store.session.info[event.data.sessionID])
           setStore("session", "info", event.data.sessionID, "revert", event.data.revert as never)
@@ -2139,6 +2142,12 @@ function handleEvent(event: OpenCodeEvent) {
           const messages = store.session.message[sessionID]
           const position = messageIndex.get(sessionID)?.get(messageID)
           return position === undefined ? undefined : messages?.[position]
+        },
+        async resetBranch(sessionID: string) {
+          const key = `session.message:${sessionID}`
+          if (sync.pending(key)) await sync.run(key, async () => {})
+          evictSession(sessionID)
+          await result.session.message.sync(sessionID)
         },
         /** Re-reads every loaded message whose tool file data was dropped, for a client that starts showing tool files. */
         restoreFiles() {
