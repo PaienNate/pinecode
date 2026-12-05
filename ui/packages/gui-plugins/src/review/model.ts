@@ -786,7 +786,7 @@ export function createReviewModel(input: {
   // Previews read files only to show images and audio, which need the raw bytes and their MIME type.
   const readFile = (path: string) =>
     view()
-      .server.client.file.read({ path, location: { directory: directory() } })
+      .server.client.fs.read({ path, location: { directory: directory() } })
       .then((bytes) => ({
         type: "binary" as const,
         content: bytesToBase64(bytes),
