@@ -42,6 +42,10 @@ export type ProviderDraft = {
   baseURL: string
   apiKey?: string
   defaultModel: string
+  /** wireAPI is an openai row's wire protocol: "chat" (default) or "responses". */
+  wireAPI?: string
+  /** headers are the extra request headers the row's endpoint needs. */
+  headers?: Record<string, string>
   /** models is the list the row already keeps, read back when editing. */
   models?: KeptModel[]
 }
@@ -53,6 +57,35 @@ type Store = {
   baseURL: string
   apiKey: string
   defaultModel: string
+  // wireAPI and headers hold the editor's own spelling: one select value and
+  // the header lines as typed, parsed on save so a half-typed line is dropped
+  // rather than sent as a broken header.
+  wireAPI: string
+  headers: string
+}
+
+// formatHeaders renders a row's headers as one "name: value" line each.
+function formatHeaders(headers?: Record<string, string>): string {
+  return Object.entries(headers ?? {})
+    .map(([name, value]) => `${name}: ${value}`)
+    .join("\n")
+}
+
+// parseHeaders reads the editor's lines back into the object the API takes. A
+// line without a colon or without a value is skipped: it is a typo in progress,
+// not a header.
+function parseHeaders(text: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const line of text.split("\n")) {
+    const trimmed = line.trim()
+    if (!trimmed || trimmed.startsWith("#")) continue
+    const at = trimmed.indexOf(":")
+    if (at <= 0) continue
+    const name = trimmed.slice(0, at).trim()
+    const value = trimmed.slice(at + 1).trim()
+    if (name && value) out[name] = value
+  }
+  return out
 }
 
 // KeptModel is one model the user chose to keep.
@@ -103,6 +136,8 @@ export const AddProviderDialog: Component<{ onDone?: () => void; provider?: Prov
     baseURL: props.provider?.baseURL ?? "",
     apiKey: props.provider?.apiKey ?? "",
     defaultModel: props.provider?.defaultModel ?? "",
+    wireAPI: props.provider?.wireAPI ?? "chat",
+    headers: formatHeaders(props.provider?.headers),
   })
 
   // The provider row is created once, so fixing a key and retrying refreshes the
@@ -148,6 +183,12 @@ export const AddProviderDialog: Component<{ onDone?: () => void; provider?: Prov
         apiKey: draft.apiKey.trim() || undefined,
         baseURL: draft.baseURL.trim() || undefined,
         defaultModel: draft.defaultModel.trim() || undefined,
+        // Only an openai row speaks a wire protocol; on any other type the
+        // server drops the setting rather than storing a value nothing reads.
+        wireAPI: draft.type === "openai" ? draft.wireAPI : undefined,
+        // Sent every time: the server keeps the stored headers only when the
+        // member is absent, and an emptied editor has to clear them.
+        headers: parseHeaders(draft.headers),
         // Only when the dialog holds an authoritative list; a row it never read
         // must keep the selection the server already has.
         models: selection(),
@@ -161,12 +202,16 @@ export const AddProviderDialog: Component<{ onDone?: () => void; provider?: Prov
       apiKey: draft.apiKey.trim() || undefined,
       baseURL: draft.baseURL.trim() || undefined,
       defaultModel: draft.defaultModel.trim() || undefined,
+      wireAPI: draft.type === "openai" ? draft.wireAPI : undefined,
+      headers: parseHeaders(draft.headers),
       // A new row starts from exactly what the user picked; sending the empty
       // list is what keeps the server from falling back to everything the
       // provider advertises.
       models: list.kept.map((entry) => ({ id: entry.id, name: entry.name })),
     })
-    const id = created?.data?.id
+    // provider.create answers with the row itself, not the {data} envelope the
+    // list endpoint uses, so the id is on the row.
+    const id = created?.id
     setSavedID(id)
     return id
   }
@@ -321,6 +366,37 @@ export const AddProviderDialog: Component<{ onDone?: () => void; provider?: Prov
                   onInput={(event) => setDraft("defaultModel", event.currentTarget.value)}
                 />
               </label>
+              <Show when={draft.type === "openai"}>
+                <label class="flex flex-col gap-1">
+                  <span class="flex items-center gap-1 text-[13px] leading-5">
+                    {language.t("settings.providers.custom.wireAPI")}
+                    <Info hint={language.t("settings.providers.custom.wireAPIHint")} />
+                  </span>
+                  <select
+                    class="w-full appearance-none rounded-md border border-v2-border-border-base bg-v2-background-bg-base px-3 py-2 text-[13px] leading-5 outline-none focus:border-v2-border-border-focus"
+                    value={draft.wireAPI}
+                    onChange={(event) => setDraft("wireAPI", event.currentTarget.value)}
+                  >
+                    <option value="chat">{language.t("settings.providers.custom.wireAPIChat")}</option>
+                    <option value="responses">{language.t("settings.providers.custom.wireAPIResponses")}</option>
+                  </select>
+                </label>
+                <label class="flex flex-col gap-1">
+                  <span class="flex items-center gap-1 text-[13px] leading-5">
+                    {language.t("settings.providers.custom.headers")}
+                    <Info hint={language.t("settings.providers.custom.headersHint")} />
+                  </span>
+                  <textarea
+                    class="min-h-[4.5rem] w-full resize-y rounded-md border border-v2-border-border-base bg-v2-background-bg-base px-3 py-2 font-mono text-[12px] leading-5 outline-none focus:border-v2-border-border-focus"
+                    rows={3}
+                    autocomplete="off"
+                    spellcheck={false}
+                    placeholder="x-openai-actor-authorization: local-image-extension"
+                    value={draft.headers}
+                    onInput={(event) => setDraft("headers", event.currentTarget.value)}
+                  />
+                </label>
+              </Show>
             </Show>
           </div>
 

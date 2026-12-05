@@ -1137,9 +1137,13 @@ export type ProviderCreateRequestBody = {
     defaultModel?: string;
     displayName?: string;
     enabled?: boolean;
+    headers?: {
+        [key: string]: string;
+    };
     models?: Array<ProviderModel>;
     name: string;
     type: string;
+    wireAPI?: string;
 };
 
 export type ProviderCreateResponseBody = {
@@ -1165,6 +1169,7 @@ export type ProviderInfo = {
     settings?: unknown;
     slug?: string;
     type?: string;
+    wireAPI?: string;
 };
 
 export type ProviderListResponseBody = {
@@ -1192,9 +1197,13 @@ export type ProviderUpdateRequestBody = {
     defaultModel?: string;
     displayName?: string;
     enabled?: boolean;
+    headers?: {
+        [key: string]: string;
+    };
     models?: Array<ProviderModel>;
     name?: string;
     type?: string;
+    wireAPI?: string;
 };
 
 export type ProviderUpdateResponseBody = {

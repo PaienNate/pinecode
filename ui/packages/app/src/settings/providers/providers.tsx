@@ -73,6 +73,8 @@ export const SettingsProviders: Component<{
         baseURL: row.baseURL ?? "",
         apiKey: row.apiKey ?? "",
         defaultModel: row.defaultModel ?? "",
+        wireAPI: row.wireAPI ?? "chat",
+        headers: row.headers ?? {},
         models: (row.models ?? []).map((model) => ({ id: model.id, name: model.name ?? model.id })),
       }
       void dialog.show(() => <AddProviderDialog provider={draft} onDone={() => void reloadCustom()} />)

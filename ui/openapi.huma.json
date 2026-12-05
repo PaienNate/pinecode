@@ -3663,6 +3663,12 @@
           "enabled": {
             "type": "boolean"
           },
+          "headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
           "models": {
             "items": {
               "$ref": "#/components/schemas/ProviderModel"
@@ -3673,6 +3679,9 @@
             "type": "string"
           },
           "type": {
+            "type": "string"
+          },
+          "wireAPI": {
             "type": "string"
           }
         },
@@ -3748,6 +3757,9 @@
             "type": "string"
           },
           "type": {
+            "type": "string"
+          },
+          "wireAPI": {
             "type": "string"
           }
         },
@@ -3837,6 +3849,12 @@
           "enabled": {
             "type": "boolean"
           },
+          "headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
           "models": {
             "items": {
               "$ref": "#/components/schemas/ProviderModel"
@@ -3847,6 +3865,9 @@
             "type": "string"
           },
           "type": {
+            "type": "string"
+          },
+          "wireAPI": {
             "type": "string"
           }
         },

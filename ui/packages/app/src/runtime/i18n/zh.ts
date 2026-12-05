@@ -518,6 +518,14 @@ export const dict = {
   "settings.providers.custom.id": "提供商 id",
   "settings.providers.custom.idHint": "这一行提供商的稳定标识",
   "settings.providers.custom.displayNameHint": "界面上显示的名称，留空则使用 id",
+  "settings.providers.custom.wireAPI": "接口协议",
+  "settings.providers.custom.wireAPIHint":
+    "Chat Completions 是大多数服务端实现的 OpenAI 兼容接口。Responses 是较新的 OpenAI 协议，官方端点前面的中转站通常用它。",
+  "settings.providers.custom.wireAPIChat": "Chat Completions（/chat/completions）",
+  "settings.providers.custom.wireAPIResponses": "Responses（/responses）",
+  "settings.providers.custom.headers": "自定义请求头",
+  "settings.providers.custom.headersHint":
+    "每行一条，格式为 名称: 值。每个请求都会带上，供需要额外鉴权头的中转站使用；它们最后应用，可以覆盖 Authorization。",
   "settings.providers.custom.typeHint": "处理该提供商的适配器",
   "settings.providers.custom.baseURLHint": "接口根地址，留空使用适配器默认值",
   "settings.providers.custom.apiKeyPlaceholder": "留空时在运行时从 ${OPENAI_API_KEY} 读取",

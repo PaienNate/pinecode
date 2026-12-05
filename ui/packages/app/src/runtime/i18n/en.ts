@@ -1589,6 +1589,14 @@ export const dict = {
   "settings.providers.custom.id": "Provider ID",
   "settings.providers.custom.idHint": "Stable identifier for this provider row",
   "settings.providers.custom.displayNameHint": "Shown in the UI instead of the ID",
+  "settings.providers.custom.wireAPI": "Wire protocol",
+  "settings.providers.custom.wireAPIHint":
+    "Chat Completions is the OpenAI-compatible API most servers speak. Responses is the newer OpenAI protocol, which a relay in front of the official endpoint usually speaks.",
+  "settings.providers.custom.wireAPIChat": "Chat Completions (/chat/completions)",
+  "settings.providers.custom.wireAPIResponses": "Responses (/responses)",
+  "settings.providers.custom.headers": "Extra request headers",
+  "settings.providers.custom.headersHint":
+    "One per line as name: value. Sent with every request, so a relay that wants its own header works; they are applied last, so they can override Authorization.",
   "settings.providers.custom.typeHint": "Adapter that handles this provider",
   "settings.providers.custom.baseURLHint": "API root; leave empty for the adapter default",
   "settings.providers.custom.apiKeyPlaceholder": "Leave empty to read ${OPENAI_API_KEY} at runtime",
