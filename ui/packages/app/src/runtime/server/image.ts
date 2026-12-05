@@ -14,7 +14,7 @@ const types = new Map([
 ])
 
 export async function readLocalImage(
-  api: Pick<OpenCodeClient, "file">,
+  api: Pick<OpenCodeClient, "fs">,
   directory: string,
   path: string,
   signal: AbortSignal,
