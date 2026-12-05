@@ -721,22 +721,13 @@ func streamAssistantResponse(
 		}
 	}
 
-	final, err := finalMessage(AssistantStreamEvent{}, partial, config)
-	if err != nil {
-		return AssistantMessage{}, err
+	if cause := context.Cause(ctx); cause != nil {
+		return AssistantMessage{}, cause
 	}
-	if addedPartial {
-		currentContext.Messages[len(currentContext.Messages)-1] = final
-	} else {
-		currentContext.Messages = append(currentContext.Messages, final)
-		if err := emit(AgentEvent{Type: EventMessageStart, Message: final}); err != nil {
-			return AssistantMessage{}, err
-		}
+	if partial != nil {
+		return AssistantMessage{}, fmt.Errorf("model stream ended before the final message: %w", io.ErrUnexpectedEOF)
 	}
-	if err := emit(AgentEvent{Type: EventMessageEnd, Message: final}); err != nil {
-		return AssistantMessage{}, err
-	}
-	return final, nil
+	return AssistantMessage{}, fmt.Errorf("stream ended without a message: %w", io.ErrUnexpectedEOF)
 }
 
 // finalMessage records the thinking level the loop asked for on the response.
