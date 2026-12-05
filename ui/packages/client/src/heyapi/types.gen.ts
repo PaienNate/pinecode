@@ -1398,6 +1398,7 @@ export type SessionCreateRequestBody = {
     model?: ModelRef;
     parentID?: string;
     permissions?: Array<PermissionRule>;
+    team?: string;
     title?: string;
 };
 

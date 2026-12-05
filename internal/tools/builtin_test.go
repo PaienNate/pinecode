@@ -9,7 +9,7 @@ import (
 func TestLoadoutKeepsTheBuiltInTools(t *testing.T) {
 	env := &tooling.Env{CWD: t.TempDir()}
 
-	loadout := Loadout(env)
+	loadout := Loadout(env, Face{})
 	if len(loadout) == 0 {
 		t.Fatal("the loadout is empty")
 	}
@@ -34,5 +34,47 @@ func TestLoadoutKeepsTheBuiltInTools(t *testing.T) {
 		if !names[name] {
 			t.Fatalf("%q is missing from the loadout: %v", name, names)
 		}
+	}
+}
+
+// A restricted face is the only thing standing between "the leadership group
+// has no write tool" and a model that calls one anyway. So it is asserted from
+// both sides here: what a face names arrives, what it does not name does not.
+func TestLoadoutRoundTripsARestrictedFace(t *testing.T) {
+	env := &tooling.Env{CWD: t.TempDir()}
+
+	face := []string{"read", "grep"}
+	loadout := Loadout(env, Face{Tools: face})
+
+	got := make(map[string]bool, len(loadout))
+	for _, tool := range loadout {
+		got[tool.Name()] = true
+	}
+
+	if len(got) != len(face) {
+		t.Fatalf("restricted loadout has %d tools, want %d: %v", len(got), len(face), got)
+	}
+	for _, name := range face {
+		if !got[name] {
+			t.Errorf("%q was named by the face but is not in the loadout", name)
+		}
+	}
+	for _, name := range []string{"write", "edit", "apply_patch", "mkdir", "mv", "rm", "rmdir", "touch", "shell"} {
+		if got[name] {
+			t.Errorf("%q leaked into a restricted loadout that never named it", name)
+		}
+	}
+}
+
+// An empty (but non-nil) face is a legitimate answer: "this role gets nothing".
+// It must not be confused with nil, which means "every tool".
+func TestLoadoutTreatsAnEmptyFaceAsNothing(t *testing.T) {
+	env := &tooling.Env{CWD: t.TempDir()}
+
+	if loadout := Loadout(env, Face{Tools: []string{}}); len(loadout) != 0 {
+		t.Fatalf("an empty face produced %d tools: %v", len(loadout), loadout)
+	}
+	if loadout := Loadout(env, Face{}); len(loadout) == 0 {
+		t.Fatal("a nil face must offer every built-in tool")
 	}
 }

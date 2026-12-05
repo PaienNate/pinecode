@@ -127,6 +127,10 @@ func (d Deps) prepareFile(dir string, f contract.PromptInputFileAttachment) (con
 }
 func (d Deps) preparePayload(row *model.SessionModel, req contract.SessionPromptRequestBody) (contract.SessionInboxUserPayload, error) {
 	p := contract.SessionInboxUserPayload{Text: req.Text, Metadata: jsonValues(req.Metadata), Agents: req.Agents}
+	team, bound := agentConfig().Team(row.Team)
+	if row.Team != "" && !bound {
+		return p, humaNotFound("team not found: " + row.Team)
+	}
 	for _, f := range req.Files {
 		file, err := d.prepareFile(row.Directory, f)
 		if err != nil {
@@ -136,6 +140,9 @@ func (d Deps) preparePayload(row *model.SessionModel, req contract.SessionPrompt
 	}
 	if len(req.Skills) > 0 {
 		all := availableSkills(row.Directory)
+		if bound {
+			all = skills.Only(all, team.Leadership.Scope.Skills)
+		}
 		for _, s := range req.Skills {
 			skill, ok := skills.Find(all, string(s.ID))
 			if !ok {

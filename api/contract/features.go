@@ -32,6 +32,7 @@ var Features = []Feature{
 	{Name: "model", Enabled: true, Register: RegisterModel},                 // 1 ops
 	{Name: "provider", Enabled: true, Register: RegisterProvider},           // 5 ops
 	{Name: "agent", Enabled: true, Register: RegisterAgent},                 // 1 ops
+	{Name: "team", Enabled: true, Register: RegisterTeam},                   // 4 ops
 	{Name: "session", Enabled: true, Register: RegisterSession},             // 31 ops
 	{Name: "form", Enabled: true, Register: RegisterForm},                   // 1 ops
 	{Name: "permission", Enabled: true, Register: RegisterPermission},       // 4 ops

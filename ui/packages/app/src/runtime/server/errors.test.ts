@@ -1,3 +1,4 @@
+import { ContractError } from "@opencode/client/heyapi-adapter"
 import { describe, expect, test } from "bun:test"
 import type { FileNotFoundError, SessionNotFoundError } from "@opencode/client/promise"
 import type { ConfigInvalidError, ProviderModelNotFoundError } from "./errors"
@@ -61,6 +62,11 @@ describe("parseReadableConfigInvalidError", () => {
 
 describe("formatServerError", () => {
   test.each([
+    {
+      name: "team validation detail",
+      error: new ContractError("teamSave", { detail: "unknown skill: missing" }, 400),
+      expected: "unknown skill: missing",
+    },
     {
       name: "trimmed config message without issues",
       error: {

@@ -40,11 +40,37 @@ type Tool struct {
 // The caller adds them to the turn's loadout beside the built-in ones; there is
 // no second registry and no second execution path.
 func Tools(pool *Pool, dir string, env *tooling.Env) []piagent.AgentTool {
+	return adapt(pool, dir, env, nil, true)
+}
+
+// ToolsWithin adapts only the declarations picks name; no picks means no tools.
+//
+// This is the seam a role's clearance passes through. It is a separate function
+// from Tools rather than a nil-means-everything argument, because "a role that
+// named nothing gets nothing" and "an unrestricted session gets everything" are
+// the two cases this design turns on, and one function cannot say both without
+// the caller guessing.
+func ToolsWithin(pool *Pool, dir string, env *tooling.Env, picks []Pick) []piagent.AgentTool {
+	return adapt(pool, dir, env, picks, false)
+}
+
+// adapt builds the agent tools for the declarations the pool reports.
+//
+// everything selects the whole catalog; otherwise the picks filter it, matched
+// on the (server, tool) pair before any name is composed.
+func adapt(pool *Pool, dir string, env *tooling.Env, picks []Pick, everything bool) []piagent.AgentTool {
 	if pool == nil || dir == "" {
 		return nil
 	}
 
 	infos := pool.Tools(dir)
+	if !everything {
+		infos = pickTools(infos, picks)
+		if len(infos) == 0 {
+			return nil
+		}
+	}
+
 	out := make([]piagent.AgentTool, 0, len(infos))
 	for _, info := range infos {
 		out = append(out, &Tool{pool: pool, dir: dir, info: info, env: env})

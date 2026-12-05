@@ -96,6 +96,7 @@ func (d Deps) sessionCreate(in any) (any, error) {
 	}
 
 	input := session.CreateInput{
+		Team:        strings.TrimSpace(req.Body.Team),
 		ID:          derefString(req.Body.ID),
 		ParentID:    derefString(req.Body.ParentID),
 		Title:       derefString(req.Body.Title),
@@ -104,6 +105,14 @@ func (d Deps) sessionCreate(in any) (any, error) {
 		Model:       marshalJSON(req.Body.Model),
 		Metadata:    marshalJSON(req.Body.Metadata),
 		Permissions: marshalJSON(req.Body.Permissions),
+	}
+
+	if input.Team != "" {
+		lead, err := teamLeadModel(db, input.Team)
+		if err != nil {
+			return nil, err
+		}
+		input.Model = marshalJSON(&lead)
 	}
 
 	// A session created without a model runs on the one the settings page

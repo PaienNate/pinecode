@@ -152,6 +152,7 @@ var SessionCompactOp = huma.Operation{
 
 // SessionCreateRequestBody is the request body of session.create.
 type SessionCreateRequestBody struct {
+	Team        string             `json:"team,omitempty"`
 	Agent       *AgentID           `json:"agent,omitempty"`
 	ID          *SessionID         `json:"id,omitempty"`
 	Location    *LocationPublicRef `json:"location,omitempty"`

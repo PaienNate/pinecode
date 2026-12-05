@@ -49,12 +49,12 @@ func (t *Tool) PrepareArguments(raw json.RawMessage) json.RawMessage { return ra
 // A tool failure is reported as an error result rather than a returned error:
 // the model is told what went wrong and may retry, and the turn survives.
 func (t *Tool) Execute(
-	_ context.Context,
+	ctx context.Context,
 	_ piagent.ToolCall,
 	args json.RawMessage,
 	_ piagent.ToolUpdateFunc,
 ) (piagent.AgentToolResult, error) {
-	out, err := t.Tool.Execute(context.Background(), string(args), t.Env)
+	out, err := t.Tool.Execute(ctx, string(args), t.Env)
 	if err != nil {
 		return piagent.AgentToolResult{
 			Content: piagent.ContentList{piagent.TextContent{Text: tooling.ApplyOutputLimitError(err, t.Tool.Definition.Name, t.Env).Error()}},

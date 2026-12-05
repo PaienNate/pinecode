@@ -42,6 +42,11 @@ type Config struct {
 	// model: its context window, the answer's room, sampling, and the rest.
 	Models []ModelSettings `yaml:"models,omitempty" json:"models,omitempty"`
 
+	// Teams are the cadre teams a session can be run by. An empty list means the
+	// deployment behaves exactly as it did before teams existed: one session, one
+	// model, every tool.
+	Teams []Team `yaml:"teams,omitempty" json:"teams,omitempty"`
+
 	Compaction   Compaction   `yaml:"compaction" json:"compaction"`
 	Experimental Experimental `yaml:"experimental" json:"experimental"`
 

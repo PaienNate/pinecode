@@ -1,3 +1,5 @@
+import type { ConversationTarget } from "./conversation-picker"
+import { useServerSDK } from "@/runtime/server/client"
 import { batch, createEffect, createMemo, on } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { ComposerControls } from "./adapter"
@@ -24,12 +26,31 @@ import { useConfiguredModel } from "@/providers/models/configured"
 import { useGlobal } from "@/runtime/server/runtime"
 import { composerModelLabelKey, composerModelLabels, composerProviderName } from "./model-label"
 
-export function createComposerControls(input: { model?: ModelSelection; sessionID?: () => string | undefined } = {}) {
+export function createComposerControls(input: { model?: ModelSelection; sessionID?: () => string | undefined; draft?: { team: () => string | undefined; setTeam: (name?: string) => void } } = {}) {
   const local = useLocal()
   const sdk = useWorkspaceLocation()
   const data = useData()
   const providers = useProviders(() => sdk().directory)
   const models = useGlobal().models
+  const api = useServerSDK().api
+  const selection = input.model ?? local.model
+  const target: ConversationTarget = {
+    team: () => {
+      const id = input.sessionID?.()
+      return id ? data.session.get(id)?.team : input.draft?.team()
+    },
+    async select(option) {
+      const sessionID = input.sessionID?.()
+      if (sessionID && (option.kind === "team" || target.team())) {
+        if (option.kind === "team") await api.session.team.set({sessionID, team:option.name})
+        else await api.session.switch.model({sessionID, model:{id:option.key.modelID,providerID:option.key.providerID}})
+        data.session.invalidate(sessionID)
+        await data.session.sync(sessionID)
+        if (input.sessionID?.() !== sessionID) return
+      } else input.draft?.setTeam(option.kind === "team" ? option.name : undefined)
+      selection.set(option.key, { recent: option.kind === "model" })
+    },
+  }
   const usage = createUsageLimits({ model: () => (input.model ?? local.model).current(), sessionID: input.sessionID })
 
   const modelLabels = createMemo(() =>
@@ -120,6 +141,7 @@ export function createComposerControls(input: { model?: ModelSelection; sessionI
         select: local.agent.set,
       },
       model: {
+        target,
         selection,
         providerName:
           key &&

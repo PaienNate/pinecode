@@ -61,7 +61,7 @@ func TestLiveLoadoutCarriesMCPServerTools(t *testing.T) {
 	t.Logf("flush took %s", time.Since(started))
 
 	env := &tooling.Env{CWD: workspace}
-	loadout := Loadout(env)
+	loadout := Loadout(env, Face{})
 
 	var mcpTools []string
 	for _, tool := range loadout {

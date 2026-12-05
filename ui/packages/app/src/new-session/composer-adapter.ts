@@ -77,6 +77,7 @@ type Started = Awaited<ReturnType<NewSessionComposerAdapter["start"]>>
 
 export function createNewSessionComposerAdapter(props: {
   draftID: string
+  draftTeam: { team: () => string | undefined; setTeam: (name?: string) => void }
   worktree: () => string
   root: () => string
   branch: () => string | undefined
@@ -93,7 +94,7 @@ export function createNewSessionComposerAdapter(props: {
   const tabs = useTabs()
   const language = useLanguage()
   const model = createComposerModelSelection({ agent: () => local.agent.current() })
-  const controls = createComposerControls({ model })
+  const controls = createComposerControls({ model, draft: props.draftTeam })
 
   const adapter: NewSessionComposerAdapter = {
     kind: "new-session",
@@ -103,6 +104,7 @@ export function createNewSessionComposerAdapter(props: {
     working: () => false,
     submitted: props.submitted,
     start(selection, submission, message) {
+      const team = props.draftTeam.team()
       const projectDirectory = props.root()
       const worktree = props.worktree()
       const directory = worktree === "main" ? projectDirectory : worktree
@@ -207,6 +209,7 @@ export function createNewSessionComposerAdapter(props: {
                   .create({
                     id: effect.sessionID,
                     agent: selection.agent,
+                    team,
                     model: {
                       id: selection.model.modelID,
                       providerID: selection.model.providerID,
@@ -304,6 +307,7 @@ export function createNewSessionComposerAdapter(props: {
 
   return {
     adapter,
+    controls,
     project: createComposerProjectControls({ draftId: props.draftID, worktree: props.worktree }),
     model,
     ready: prompt.ready,

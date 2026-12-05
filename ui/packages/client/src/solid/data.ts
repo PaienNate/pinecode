@@ -1938,6 +1938,7 @@ function handleEvent(event: OpenCodeEvent) {
         model?: ModelRef
         location?: LocationRef
         projectID?: string
+        team?: string
       }) {
         const { projectID, ...payload } = input
         const id = payload.id ?? SessionID.create()
@@ -1950,6 +1951,7 @@ function handleEvent(event: OpenCodeEvent) {
           result.session.remember({
             id,
             projectID: projectID ?? store.location[locationKey(location)]?.info?.project.id ?? "",
+            team: payload.team,
             agent: payload.agent,
             model: payload.model,
             cost: 0,

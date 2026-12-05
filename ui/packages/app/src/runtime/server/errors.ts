@@ -1,3 +1,4 @@
+import { ContractError } from "@opencode/client/heyapi-adapter"
 import { Predicate } from "effect"
 
 export type ConfigInvalidError = {
@@ -30,6 +31,10 @@ function tr(translator: Translator | undefined, key: string, text: string, vars?
 }
 
 export function formatServerError(cause: unknown, translate?: Translator, fallback?: string) {
+  if (cause instanceof ContractError && Predicate.isObjectOrArray(cause.detail) &&
+    Predicate.hasProperty(cause.detail, "detail") && typeof cause.detail.detail === "string" && cause.detail.detail.trim()) {
+    return cause.detail.detail
+  }
   const unwrapped = unwrapNamedError(cause)
 
   if (isConfigInvalidErrorLike(unwrapped)) return parseReadableConfigInvalidError(unwrapped, translate)

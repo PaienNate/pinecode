@@ -33,6 +33,7 @@ type CreateInput struct {
 
 	Title string
 
+	Team        string
 	AgentID     string
 	Model       json.RawMessage
 	Metadata    json.RawMessage
@@ -73,6 +74,7 @@ func Create(db *gorm.DB, in CreateInput) (*model.SessionModel, error) {
 		Title:     in.Title,
 		Slug:      slugFor(id),
 		Version:   ContractVersion,
+		Team:      in.Team,
 		AgentID:   in.AgentID,
 		Model:     jsonText(in.Model),
 		Metadata:  jsonText(in.Metadata),

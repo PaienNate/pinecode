@@ -14,7 +14,7 @@ import (
 // named under a different name than the UI renders falls back to a generic row.
 func TestSystemPromptListsTheRedesignedTools(t *testing.T) {
 	env := &tooling.Env{CWD: t.TempDir()}
-	prompt := systemPromptFor(tools.Loadout(env), "")
+	prompt := systemPromptFor(tools.Loadout(env, tools.Face{}), "")
 
 	for _, want := range []string{"`todowrite`", "`webfetch`", "`question`", "`list`", "`skill`"} {
 		if !strings.Contains(prompt, want) {

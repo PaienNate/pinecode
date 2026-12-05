@@ -898,6 +898,10 @@ async function applySelection(
   track?: ModelSelection["trackSessionCommit"],
   beforeModel?: () => Promise<void>,
 ) {
+  if (session.current()?.team) {
+    await beforeModel?.()
+    return
+  }
   const cancel = track?.(session.id, selection)
 
   try {

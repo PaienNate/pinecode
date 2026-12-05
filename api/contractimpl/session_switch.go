@@ -42,7 +42,7 @@ func (d Deps) sessionSwitchModel(in any) (any, error) {
 		return nil, fmt.Errorf("encode model: %w", err)
 	}
 	if err := db.Model(&model.SessionModel{}).Where("id = ?", sessionID).
-		Update("model", string(encoded)).Error; err != nil {
+		Updates(map[string]any{"model": string(encoded), "team": ""}).Error; err != nil {
 		return nil, fmt.Errorf("store model: %w", err)
 	}
 

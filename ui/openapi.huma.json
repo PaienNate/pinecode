@@ -4816,6 +4816,9 @@
             },
             "type": "array"
           },
+          "team": {
+            "type": "string"
+          },
           "title": {
             "type": "string"
           }

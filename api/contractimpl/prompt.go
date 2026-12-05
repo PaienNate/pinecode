@@ -98,6 +98,10 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string)
 	if err != nil {
 		return err
 	}
+	turnTeam, err := d.resolveTeamTurn(db, row)
+	if err != nil {
+		return err
+	}
 	providers, err := provider.List(db)
 	if err != nil {
 		return err
@@ -152,10 +156,6 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string)
 	// A session handed to a cadre team runs as a seat: its group decides what it
 	// may know. A session on a single model keeps the face and the catalog it
 	// always had, which is why the team resolution happens after the defaults.
-	turnTeam, err := d.resolveTeamTurn(db, row)
-	if err != nil {
-		return err
-	}
 
 	available := availableSkills(row.Directory)
 	if turnTeam != nil {
@@ -562,9 +562,7 @@ func pickProviderModel(rows []model.ProviderModel, sessionModel string) (model.P
 		}
 		// The picker and the stored row may spell the model as
 		// "providerID/modelID"; the provider wants the bare name.
-		if slash := strings.LastIndex(modelID, "/"); slash >= 0 {
-			modelID = modelID[slash+1:]
-		}
+		modelID = strings.TrimPrefix(modelID, row.ID+"/")
 		if modelID == "" {
 			modelID = row.DefaultModel
 		}
