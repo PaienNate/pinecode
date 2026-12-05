@@ -1,4 +1,3 @@
-import type { PluginInfo } from "@opencode/client"
 import { Button } from "@opencode/ui/button"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { ErrorDetails } from "@opencode/ui/error-details"
@@ -727,21 +726,12 @@ function usePlugins(props: ServiceProps): ServiceSource {
     // Only the machine holds the list, so a new data store keeps it on show while it loads again.
     retain: true,
     task: async (signal) => {
-      const result = await props.session.server.client.plugin.list(
-        { location: { directory: props.directory } },
-        { signal },
-      )
+      // The plugin surface is retired: nothing serves a plugin list any more, so
+      // this catalog stays empty rather than reading an endpoint that is gone.
+      void signal
+      void props.directory
 
-      return result.data
-        .filter((plugin) => plugin.source.type !== "builtin")
-        .map(
-          (plugin): CatalogItem => ({
-            name: pluginLabel(plugin),
-            status: plugin.state.status,
-            error: plugin.state.status === "failed" ? plugin.state.error : undefined,
-            path: undefined,
-          }),
-        )
+      return [] as CatalogItem[]
     },
   })
 
@@ -1197,15 +1187,6 @@ function ServiceEmptyFooter(props: { owner: ServiceProps; service: Service }) {
   )
 }
 
-function pluginLabel(plugin: PluginInfo) {
-  if (plugin.id) return plugin.id
-
-  if (plugin.source.type === "package") return plugin.source.target
-
-  if (plugin.source.type === "local") return plugin.source.path
-
-  return plugin.source.type
-}
 
 function focusables(root: HTMLElement) {
   return [
@@ -1416,7 +1397,8 @@ function createMcpController(server: ServerRef, directory: string, release: () =
               integrationID,
               attemptID: started.data.attemptID,
               url: started.data.url,
-              lifetime: started.data.time.expires - started.data.time.created,
+              lifetime:
+                Number(started.data.time.expires) - Number(started.data.time.created),
             }
           : undefined,
       })
@@ -1555,7 +1537,12 @@ function McpSignInDialog(props: {
     url: props.url,
     lifetime: props.lifetime,
     status: (signal) =>
-      props.server.client.integration.oauth.status(attempt(), { signal }).then((response) => response.data),
+      props.server.client.integration.oauth
+        .status(attempt(), { signal })
+        .then(
+          (response) =>
+            response?.data as unknown as Awaited<ReturnType<Parameters<typeof createMcpSignIn>[0]["status"]>>,
+        ),
     complete: (code, signal) => props.server.client.integration.oauth.complete({ ...attempt(), code }, { signal }),
     cancel: () => props.server.client.integration.oauth.cancel(attempt()),
     sync: props.onSync,

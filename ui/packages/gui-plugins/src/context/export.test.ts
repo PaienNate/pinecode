@@ -30,7 +30,7 @@ describe("fetchSessionExport", () => {
           return input.cursor ? { data: [], cursor: {} } : { data: [], cursor: { next: "page-2" } }
         },
       },
-    } as unknown as Pick<OpenCodeClient, "session" | "message">
+    } as unknown as Pick<OpenCodeClient, "session">
 
     await fetchSessionExport({ sessionID: "ses_1", api, signal: controller.signal })
 

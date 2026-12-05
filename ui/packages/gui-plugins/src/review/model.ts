@@ -328,10 +328,13 @@ export function createReviewModel(input: {
       target.kind === "turn"
         ? [ctx.id, target.serverID, "session-turn", target.sessionID]
         : [ctx.id, target.serverID, "session-vcs", target.directory, target.branch, target.defaultBranch, target.mode],
-    request: (target, signal) => {
+    request: async (target, signal) => {
       const client = view().server.client
 
-      if (target.kind === "turn") return client.session.diff({ sessionID: target.sessionID }, { signal })
+      if (target.kind === "turn")
+        return client.session
+          .diff({ sessionID: target.sessionID }, { signal })
+          .then((result) => (result.data ?? []) as readonly FileDiffInfo[])
 
       return client.vcs
         .diff(
@@ -342,7 +345,7 @@ export function createReviewModel(input: {
           },
           { signal },
         )
-        .then((result) => result.data)
+        .then((result) => (result.data ?? []) as readonly FileDiffInfo[])
     },
   })
 
@@ -773,12 +776,12 @@ export function createReviewModel(input: {
                 },
                 { signal: both },
               )
-              .then((result) => result.data)
+              .then((result) => (result.data ?? []) as readonly FileDiffInfo[])
 
       return rows.then((list) => {
         queryClient.setQueryData(detailKey(target, stage), list)
 
-        return validDetail(list, target)
+        return validDetail(list as readonly FileDiffInfo[] | undefined, target)
       })
     },
   }
@@ -789,7 +792,7 @@ export function createReviewModel(input: {
       .server.client.fs.read({ path, location: { directory: directory() } })
       .then((bytes) => ({
         type: "binary" as const,
-        content: bytesToBase64(bytes),
+        content: bytesToBase64(bytes as Uint8Array),
         encoding: "base64" as const,
         mimeType: artifactMime(path),
       }))

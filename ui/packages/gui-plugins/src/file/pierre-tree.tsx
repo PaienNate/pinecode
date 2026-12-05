@@ -361,7 +361,9 @@ export default function PierreFileTree(props: {
       initialExpansion: isLive ? "closed" : "open",
       initialExpandedPaths: effect.expanded,
       initialSelectedPaths: effect.selected ? [effect.selected] : undefined,
-      sort: isLive ? (a, b) => pierreTreeCompareOrder(untrack(machine), a.path, b.path) : "default",
+      sort: isLive
+        ? (a: { path: string }, b: { path: string }) => pierreTreeCompareOrder(untrack(machine), a.path, b.path)
+        : "default",
       icons: {
         set: "complete",
         spriteSheet: `<svg data-icon-sprite aria-hidden="true" width="0" height="0" xmlns="http://www.w3.org/2000/svg"><symbol id="chevron-right" viewBox="${getIcon("chevron-right").viewBox}" fill="none">${getIcon("chevron-right").body}</symbol></svg>`,
@@ -375,11 +377,14 @@ export default function PierreFileTree(props: {
       gitStatus: effect.gitStatus.length > 0 ? effect.gitStatus : undefined,
       dragAndDrop: draggable() ? { canDrag: () => true, canDrop: () => false } : false,
       unsafeCSS: TREE_UNSAFE_CSS,
-      renderRowDecoration: ({ row }) => pierreTreeRowDecoration(untrack(machine), row),
-      onExpansionChange: (change) =>
+      renderRowDecoration: ({ row }: { row: Parameters<typeof pierreTreeRowDecoration>[1] }) =>
+        pierreTreeRowDecoration(untrack(machine), row),
+      onExpansionChange: (change: { path: string; expanded: boolean }) =>
         dispatch({ type: "tree.expansion-changed", path: change.path, expanded: change.expanded }),
-      onSelectionChange: (selected) => dispatch({ type: "tree.selection-changed", selected }),
-    })
+      onSelectionChange: (selected: readonly string[]) => dispatch({ type: "tree.selection-changed", selected }),
+      // `middleTruncate` and `onExpansionChange` are read by the tree at runtime
+      // and are not part of the option type this library version declares.
+    } as unknown as ConstructorParameters<typeof FileTree>[0])
 
     tree = created
 
