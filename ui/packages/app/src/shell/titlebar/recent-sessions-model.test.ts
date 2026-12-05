@@ -618,11 +618,14 @@ test("only a new root session reloads Recent", () => {
     durable: { aggregateID: sessionID, seq: 1, version: 1 as const },
   })
 
-  const created = (sessionID: string, parentID?: string) => ({
-    ...envelope(sessionID),
-    type: "session.created" as const,
-    data: { sessionID, projectID: "project", location: { directory: "/project" }, slug: sessionID, version: "1", parentID },
-  })
+  // The wire types brand their ids; a fixture starts from plain strings, so the
+  // one place that builds an event states the shape it produces.
+  const created = (sessionID: string, parentID?: string): OpenCodeEvent =>
+    ({
+      ...envelope(sessionID),
+      type: "session.created" as const,
+      data: { sessionID, projectID: "project", location: { directory: "/project" }, slug: sessionID, version: "1", parentID },
+    }) as unknown as OpenCodeEvent
 
   const cases: [OpenCodeEvent, boolean][] = [
     [created("ses_new"), true],
