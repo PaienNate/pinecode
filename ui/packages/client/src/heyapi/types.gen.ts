@@ -1229,6 +1229,60 @@ export type PromptTemplateInfo = {
     source: string;
 };
 
+export type ProviderBalance = {
+    adapter: string;
+    available?: boolean;
+    entries: Array<ProviderBalanceEntry>;
+    error?: string;
+    lastAttemptAt?: string;
+    lastSuccessAt?: string;
+    name: string;
+    nextRefreshAt?: string;
+    plan?: string;
+    providerID: string;
+    state: 'off' | 'unqueried' | 'ready' | 'stale' | 'error' | 'disabled';
+    warnings: Array<string>;
+};
+
+export type ProviderBalanceAmount = {
+    granted?: string;
+    id: string;
+    kind: 'balance';
+    remaining: string;
+    toppedUp?: string;
+    unit: string;
+    used?: string;
+};
+
+export type ProviderBalanceConfig = {
+    adapter: 'off' | 'deepseek' | 'newapi' | 'glm-coding';
+    endpoint?: string;
+    quotaPerUnit?: number;
+    unit?: string;
+    userID?: string;
+};
+
+export type ProviderBalanceEntry = ProviderBalanceAmount | ProviderBalanceWindow;
+
+export type ProviderBalanceListResponseBody = {
+    data: Array<ProviderBalance>;
+};
+
+export type ProviderBalanceRefreshResponseBody = {
+    data: ProviderBalance;
+};
+
+export type ProviderBalanceWindow = {
+    id: string;
+    kind: 'window';
+    label: string;
+    remainingPercent: number;
+    resetsAt?: string;
+    sourceUnit?: string;
+    usedPercent: number;
+    window: 'five_hour' | 'weekly' | 'unknown';
+};
+
 export type ProviderCompatibility = {
     cacheFormat?: string;
     maxTokensField?: string;
@@ -1244,6 +1298,8 @@ export type ProviderCompatibility = {
 
 export type ProviderCreateRequestBody = {
     apiKey?: string;
+    balance?: ProviderBalanceConfig;
+    balanceToken?: string;
     baseURL?: string;
     defaultModel?: string;
     displayName?: string;
@@ -1264,6 +1320,7 @@ export type ProviderCreateResponseBody = {
 export type ProviderInfo = {
     activation: string;
     apiKey?: string;
+    balance?: ProviderBalanceConfig;
     baseURL?: string;
     body?: {
         [key: string]: null | string | number | boolean | Array<unknown> | {};
@@ -1271,6 +1328,7 @@ export type ProviderInfo = {
     canonical?: string;
     compatibility?: ProviderCompatibility;
     defaultModel?: string;
+    hasBalanceToken?: boolean;
     headers?: {
         [key: string]: string;
     };
@@ -1321,6 +1379,8 @@ export type ProviderRequest = {
 
 export type ProviderUpdateRequestBody = {
     apiKey?: string;
+    balance?: ProviderBalanceConfig;
+    balanceToken?: string;
     baseURL?: string;
     defaultModel?: string;
     displayName?: string;
@@ -4165,6 +4225,31 @@ export type ProviderCreateResponses = {
 
 export type ProviderCreateResponse = ProviderCreateResponses[keyof ProviderCreateResponses];
 
+export type ProviderBalanceListData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/provider/balances';
+};
+
+export type ProviderBalanceListErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ProviderBalanceListError = ProviderBalanceListErrors[keyof ProviderBalanceListErrors];
+
+export type ProviderBalanceListResponses = {
+    /**
+     * OK
+     */
+    200: ProviderBalanceListResponseBody;
+};
+
+export type ProviderBalanceListResponse = ProviderBalanceListResponses[keyof ProviderBalanceListResponses];
+
 export type ProviderProbeData = {
     body: ProviderProbeRequestBody;
     path?: never;
@@ -4243,6 +4328,33 @@ export type ProviderUpdateResponses = {
 };
 
 export type ProviderUpdateResponse = ProviderUpdateResponses[keyof ProviderUpdateResponses];
+
+export type ProviderBalanceRefreshData = {
+    body?: never;
+    path: {
+        providerID: string;
+    };
+    query?: never;
+    url: '/api/provider/{providerID}/balance/refresh';
+};
+
+export type ProviderBalanceRefreshErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ProviderBalanceRefreshError = ProviderBalanceRefreshErrors[keyof ProviderBalanceRefreshErrors];
+
+export type ProviderBalanceRefreshResponses = {
+    /**
+     * OK
+     */
+    200: ProviderBalanceRefreshResponseBody;
+};
+
+export type ProviderBalanceRefreshResponse = ProviderBalanceRefreshResponses[keyof ProviderBalanceRefreshResponses];
 
 export type ProviderModelsData = {
     body?: never;

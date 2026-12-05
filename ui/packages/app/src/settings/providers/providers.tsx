@@ -71,6 +71,8 @@ export const SettingsProviders: Component<{
         type: row.type ?? row.package ?? "openai",
         baseURL: row.baseURL ?? "",
         hasAPIKey: !!row.apiKey,
+        balance: row.balance,
+        hasBalanceToken: row.hasBalanceToken,
         defaultModel: row.defaultModel ?? "",
         wireAPI: row.wireAPI ?? "chat",
         headers: row.headers ?? {},

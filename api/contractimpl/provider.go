@@ -118,6 +118,13 @@ func providerDTO(row model.ProviderModel) contract.ProviderInfo {
 	}
 	canonical := contract.ProviderID(row.Type)
 	info.Canonical = &canonical
+	if cfg, err := provider.Balance(row); err == nil {
+		info.Balance = &contract.ProviderBalanceConfig{Adapter: cfg.Adapter, Endpoint: cfg.Endpoint, UserID: cfg.UserID, Unit: cfg.Unit, QuotaPerUnit: cfg.QuotaPerUnit}
+	}
+	if row.BalanceToken != "" {
+		hasToken := true
+		info.HasBalanceToken = &hasToken
+	}
 
 	// The editor reads the row back from this list, so everything it has to show
 	// comes with it: the stable identifier, the settings, and the models the
@@ -315,6 +322,7 @@ func (d Deps) providerCreate(ctx context.Context, in any) (any, error) {
 	}
 
 	row, err := provider.Create(ctx, db, provider.Input{
+		Balance: balanceInput(req.Body.Balance), BalanceToken: req.Body.BalanceToken,
 		Name:           req.Body.Name,
 		DisplayName:    derefString(req.Body.DisplayName),
 		Type:           req.Body.Type,
@@ -349,6 +357,7 @@ func (d Deps) providerUpdate(ctx context.Context, in any) (any, error) {
 	id := string(req.ProviderID)
 
 	row, err := provider.Update(db, id, provider.Input{
+		Balance: balanceInput(req.Body.Balance), BalanceToken: req.Body.BalanceToken,
 		Name:           derefString(req.Body.Name),
 		DisplayName:    derefString(req.Body.DisplayName),
 		Type:           derefString(req.Body.Type),
@@ -368,6 +377,7 @@ func (d Deps) providerUpdate(ctx context.Context, in any) (any, error) {
 	}
 
 	out := &contract.ProviderUpdateResponse{}
+	d.Balances.Invalidate(id)
 	out.Body = contract.ProviderUpdateResponseBody{Data: providerDTO(*row)}
 	return out, nil
 }
@@ -388,6 +398,7 @@ func (d Deps) providerRemove(in any) (any, error) {
 	if err := provider.Delete(db, id); err != nil {
 		return nil, err
 	}
+	d.Balances.Invalidate(id)
 	return &contract.ProviderRemoveResponse{}, nil
 }
 

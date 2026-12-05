@@ -4221,6 +4221,226 @@
         ],
         "type": "object"
       },
+      "ProviderBalance": {
+        "additionalProperties": false,
+        "properties": {
+          "adapter": {
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/ProviderBalanceEntry"
+            },
+            "type": "array"
+          },
+          "error": {
+            "type": "string"
+          },
+          "lastAttemptAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lastSuccessAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nextRefreshAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "plan": {
+            "type": "string"
+          },
+          "providerID": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "off",
+              "unqueried",
+              "ready",
+              "stale",
+              "error",
+              "disabled"
+            ],
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "providerID",
+          "name",
+          "adapter",
+          "state",
+          "entries",
+          "warnings"
+        ],
+        "type": "object"
+      },
+      "ProviderBalanceAmount": {
+        "additionalProperties": false,
+        "properties": {
+          "granted": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "balance"
+            ],
+            "type": "string"
+          },
+          "remaining": {
+            "type": "string"
+          },
+          "toppedUp": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "used": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "remaining",
+          "unit"
+        ],
+        "type": "object"
+      },
+      "ProviderBalanceConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "adapter": {
+            "enum": [
+              "off",
+              "deepseek",
+              "newapi",
+              "glm-coding"
+            ],
+            "type": "string"
+          },
+          "endpoint": {
+            "type": "string"
+          },
+          "quotaPerUnit": {
+            "format": "double",
+            "type": "number"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "userID": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "adapter"
+        ],
+        "type": "object"
+      },
+      "ProviderBalanceEntry": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ProviderBalanceAmount"
+          },
+          {
+            "$ref": "#/components/schemas/ProviderBalanceWindow"
+          }
+        ]
+      },
+      "ProviderBalanceListResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ProviderBalance"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "ProviderBalanceRefreshResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ProviderBalance"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "ProviderBalanceWindow": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "window"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "remainingPercent": {
+            "format": "double",
+            "type": "number"
+          },
+          "resetsAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "sourceUnit": {
+            "type": "string"
+          },
+          "usedPercent": {
+            "format": "double",
+            "type": "number"
+          },
+          "window": {
+            "enum": [
+              "five_hour",
+              "weekly",
+              "unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "label",
+          "window",
+          "usedPercent",
+          "remainingPercent"
+        ],
+        "type": "object"
+      },
       "ProviderCompatibility": {
         "additionalProperties": false,
         "properties": {
@@ -4259,6 +4479,12 @@
         "additionalProperties": false,
         "properties": {
           "apiKey": {
+            "type": "string"
+          },
+          "balance": {
+            "$ref": "#/components/schemas/ProviderBalanceConfig"
+          },
+          "balanceToken": {
             "type": "string"
           },
           "baseURL": {
@@ -4322,6 +4548,9 @@
           "apiKey": {
             "type": "string"
           },
+          "balance": {
+            "$ref": "#/components/schemas/ProviderBalanceConfig"
+          },
           "baseURL": {
             "type": "string"
           },
@@ -4360,6 +4589,9 @@
           },
           "defaultModel": {
             "type": "string"
+          },
+          "hasBalanceToken": {
+            "type": "boolean"
           },
           "headers": {
             "additionalProperties": {
@@ -4528,6 +4760,12 @@
         "additionalProperties": false,
         "properties": {
           "apiKey": {
+            "type": "string"
+          },
+          "balance": {
+            "$ref": "#/components/schemas/ProviderBalanceConfig"
+          },
+          "balanceToken": {
             "type": "string"
           },
           "baseURL": {
@@ -11713,6 +11951,37 @@
         ]
       }
     },
+    "/api/provider/balances": {
+      "get": {
+        "operationId": "provider.balance.list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderBalanceListResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List account balance snapshots",
+        "tags": [
+          "provider"
+        ]
+      }
+    },
     "/api/provider/probe": {
       "post": {
         "operationId": "provider.probe",
@@ -11835,6 +12104,47 @@
           }
         },
         "summary": "Update provider",
+        "tags": [
+          "provider"
+        ]
+      }
+    },
+    "/api/provider/{providerID}/balance/refresh": {
+      "post": {
+        "operationId": "provider.balance.refresh",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "providerID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderBalanceRefreshResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Refresh one account balance",
         "tags": [
           "provider"
         ]

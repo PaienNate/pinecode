@@ -39,6 +39,8 @@ type Model struct {
 
 // Input is one provider row to create or update.
 type Input struct {
+	Balance      *BalanceConfig
+	BalanceToken *string
 	Name         string
 	DisplayName  string
 	Type         string
@@ -101,6 +103,10 @@ func Create(ctx context.Context, db *gorm.DB, in Input) (*model.ProviderModel, e
 	if in.SelectedModels != nil {
 		row.SelectedModels = encodeModels(withWindows(*in.SelectedModels))
 	}
+	row.BalanceConfig, row.BalanceToken, err = balanceUpdate(model.ProviderModel{}, in.Type, in.Balance, in.BalanceToken)
+	if err != nil {
+		return nil, err
+	}
 
 	// The listing is best effort: a wrong key must not lose the row.
 	if models, listErr := listModels(ctx, &row); listErr == nil {
@@ -154,6 +160,12 @@ func Update(db *gorm.DB, id string, in Input) (*model.ProviderModel, error) {
 	}
 
 	updates := map[string]any{"time_updated": model.CurrentTimeMillis()}
+	balanceConfig, balanceToken, err := balanceUpdate(*stored, effectiveType, in.Balance, in.BalanceToken)
+	if err != nil {
+		return nil, err
+	}
+	updates["balance_config"] = balanceConfig
+	updates["balance_token"] = balanceToken
 	if strings.TrimSpace(effectiveType) != "openai" {
 		// A protocol belongs to the type that reads it. Moving a row onto a type
 		// with no such switch drops the protocol and its headers, whatever value

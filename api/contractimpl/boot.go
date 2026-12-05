@@ -22,10 +22,12 @@ import (
 	"auth/internal/mcp"
 	"auth/internal/tools/web"
 	"auth/model"
+	"auth/service/balance"
 )
 
 // Deps is what the implemented operations need to answer.
 type Deps struct {
+	Balances *balance.Manager
 	// Directory is the absolute path this server works in. It backs the default
 	// location and the project the UI sees before anything else is opened.
 	Directory string
@@ -51,6 +53,9 @@ type Deps struct {
 // does not handle returns nil, which the contract layer turns into the zero
 // value of that operation's response.
 func New(d Deps) contract.Handler {
+	if d.Balances == nil {
+		d.Balances = balance.NewManager()
+	}
 	if d.StartedAt.IsZero() {
 		d.StartedAt = time.Now()
 	}
@@ -65,6 +70,10 @@ func New(d Deps) contract.Handler {
 
 	return func(ctx context.Context, opID string, in any) (any, error) {
 		switch opID {
+		case "provider.balance.list":
+			return d.providerBalanceList()
+		case "provider.balance.refresh":
+			return d.providerBalanceRefresh(ctx, in.(*contract.ProviderBalanceRefreshRequest))
 		case "fs.read":
 			return d.fileRead(in.(*contract.FsReadRequest))
 		case "fs.list":

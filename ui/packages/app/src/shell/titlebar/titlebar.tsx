@@ -37,6 +37,7 @@ import { makeEventListener } from "@solid-primitives/event-listener"
 import { createMediaQuery } from "@solid-primitives/media"
 import { readSessionTabsRemovedDetail, SESSION_TABS_REMOVED_EVENT } from "@/shell/titlebar/session-events"
 import { useGlobal } from "@/runtime/server/runtime"
+import { BalanceDialog } from "@/balance/dialog"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { tabKey, useTabs, type Tab } from "@/shell/tabs/tabs"
 import type { ComposerState } from "@/composer/persistence"
@@ -266,6 +267,29 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
             const layout = useLayout()
             const global = useGlobal()
             const servers = useServers()
+            const balanceServer = () => {
+              const route = layout.route()
+              const key = route.type === "session" ? route.server : layout.home.selection().server
+              return servers.visible.find((conn) => ServerConnection.key(conn) === key) ?? servers.visible[0]
+            }
+            const balanceButton = (vertical: boolean) => (
+              <button
+                type="button"
+                data-slot="provider-balance-entry"
+                class={vertical
+                  ? "w-full shrink-0 rounded-md px-2 py-1.5 text-start text-[13px] leading-text-compact text-v2-text-text-muted hover:bg-v2-background-bg-layer-02"
+                  : "shrink-0 rounded-md px-2 text-[12px] text-v2-text-text-muted hover:bg-v2-background-bg-layer-02"}
+                onClick={() => {
+                  const conn = balanceServer()
+                  if (!conn) return
+                  const key = ServerConnection.key(conn)
+                  const ctx = global.serverCtx(key)
+                  void dialog.show(() => <BalanceDialog sdk={() => ctx?.sdk} name={servers.label(conn)} />)
+                }}
+              >
+                {language.t("balance.title")}
+              </button>
+            )
 
             const projectNavigation = useProjectNavigation()
 
@@ -1117,11 +1141,12 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                                         </Match>
                                       </Switch>
                                     </div>
-                                    <Show when={titlebarItems.ids().length > 0}>
-                                      <div data-slot="vertical-tabs-footer" class="mt-2 flex w-full shrink-0 flex-col">
+                                    <div data-slot="vertical-tabs-footer" class="mt-2 flex w-full shrink-0 flex-col">
+                                      {balanceButton(true)}
+                                      <Show when={titlebarItems.ids().length > 0}>
                                         <TitlebarItems items={titlebarItems} vertical />
-                                      </div>
-                                    </Show>
+                                      </Show>
+                                    </div>
                                   </Portal>
                                 )}
                               </Show>
@@ -1133,6 +1158,7 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                         </Show>
                         <Show when={!props.verticalTabs}>
                           <div class="relative z-20 flex shrink-0 items-center justify-end gap-0 overflow-visible">
+                            {balanceButton(false)}
                             <TitlebarItems items={titlebarItems} />
                           </div>
                         </Show>

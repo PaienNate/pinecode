@@ -17,6 +17,9 @@ import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from
 import { useDialog } from "@opencode/ui/context/dialog"
 import { useServerSDK } from "@/runtime/server/client"
 import { transitionProbe, type ProbeEvent, type ProbeState } from "./probe-machine"
+import { balanceDraft, balancePayload } from "./balance-form"
+import { BalanceFields } from "./balance-fields"
+import type { ProviderBalanceConfig } from "@opencode/client/heyapi"
 import { useLanguage } from "@/runtime/i18n/language"
 import { showToast } from "@/shell/notifications/toast"
 
@@ -34,6 +37,8 @@ export const PROVIDER_TYPES = [
 ] as const
 
 export type ProviderDraft = {
+  balance?: ProviderBalanceConfig
+  hasBalanceToken?: boolean
   id: string
   name: string
   displayName: string
@@ -112,6 +117,7 @@ const Info: Component<{ hint: string }> = (props) => (
 export const AddProviderDialog: Component<{ onDone?: () => void; onViewModels?: (id: string) => void; provider?: ProviderDraft }> = (props) => {
   const language = useLanguage()
   const { api } = useServerSDK()
+  const [balance, setBalance] = createStore(balanceDraft(props.provider?.balance))
   const dialog = useDialog()
 
   const editing = () => props.provider !== undefined
@@ -182,8 +188,10 @@ export const AddProviderDialog: Component<{ onDone?: () => void; onViewModels?: 
 
   const save = async (): Promise<string | undefined> => {
     const existing = props.provider?.id
+    const balanceInput = balancePayload(balance, true)
     if (existing) {
       await api.provider.update({
+        ...balanceInput,
         providerID: existing,
         name: draft.name.trim() || undefined,
         displayName: draft.displayName.trim() || undefined,
@@ -204,6 +212,7 @@ export const AddProviderDialog: Component<{ onDone?: () => void; onViewModels?: 
       return existing
     }
     const created = await api.provider.create({
+      ...balanceInput,
       name: draft.name.trim(),
       displayName: draft.displayName.trim() || undefined,
       type: draft.type,
@@ -354,6 +363,9 @@ export const AddProviderDialog: Component<{ onDone?: () => void; onViewModels?: 
 
           <Show when={needsReplacementKey()}>
             <p role="alert" class="text-13-regular text-v2-text-text-muted">{language.t("settings.providers.custom.replaceKey")}</p>
+          </Show>
+          <Show when={draft.type === "openai" || draft.type === "deepseek"}>
+            <BalanceFields draft={balance} set={setBalance} hasToken={props.provider?.hasBalanceToken} />
           </Show>
 
           <div class="flex flex-col gap-2">
