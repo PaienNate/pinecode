@@ -2,6 +2,7 @@ package form
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 )
@@ -128,5 +129,56 @@ func TestReplyKeepsOnlyTheDeclaredFields(t *testing.T) {
 	result := <-done
 	if _, ok := result.Answer["injected"]; ok {
 		t.Fatal("an undeclared field reached the tool result")
+	}
+}
+
+// A reply that arrives after another client answered, after a cancel, or after the
+// turn withdrew the form is a no-op for the caller; only an id this server never
+// issued is a fault. The UI reacts differently to the two, so they must differ.
+func TestReplyToASettledFormDiffersFromAnUnknownOne(t *testing.T) {
+	service := New()
+	done := make(chan Result, 1)
+	go func() {
+		done <- service.Ask(context.Background(), Form{
+			SessionID: "ses_1",
+			Title:     "Questions",
+			Fields:    []Field{{Key: "q0", Kind: "string"}},
+		})
+	}()
+
+	waiting := waitForPending(t, service)
+	if err := service.Reply("ses_1", waiting.ID, map[string][]string{"q0": {"Postgres"}}); err != nil {
+		t.Fatalf("first Reply: %v", err)
+	}
+	<-done
+
+	if err := service.Reply("ses_1", waiting.ID, map[string][]string{"q0": {"Postgres"}}); !errors.Is(err, ErrSettled) {
+		t.Fatalf("second Reply = %v, want ErrSettled", err)
+	}
+	if err := service.Reply("ses_1", "frm_unknown", nil); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown Reply = %v, want ErrNotFound", err)
+	}
+}
+
+// Cancelling withdraws the form, so a later answer is settled rather than unknown.
+func TestCancelThenReplyReportsSettled(t *testing.T) {
+	service := New()
+	done := make(chan Result, 1)
+	go func() {
+		done <- service.Ask(context.Background(), Form{
+			SessionID: "ses_1",
+			Title:     "Questions",
+			Fields:    []Field{{Key: "q0", Kind: "string"}},
+		})
+	}()
+
+	waiting := waitForPending(t, service)
+	if err := service.Cancel("ses_1", waiting.ID, "not now"); err != nil {
+		t.Fatalf("Cancel: %v", err)
+	}
+	<-done
+
+	if err := service.Reply("ses_1", waiting.ID, nil); !errors.Is(err, ErrSettled) {
+		t.Fatalf("Reply after Cancel = %v, want ErrSettled", err)
 	}
 }

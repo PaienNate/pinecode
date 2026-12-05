@@ -408,6 +408,21 @@ func formNotFound(formID string) error {
 	}
 }
 
+// formAlreadySettled is the answer for a form that was answered, cancelled, or
+// withdrawn with its turn. The UI settles it silently instead of reporting a
+// failure, because another client or the turn's end got there first.
+func formAlreadySettled(formID string) error {
+	message := "form already settled: " + formID
+	return &taggedError{
+		message: message,
+		body: contract.FormAlreadySettledErrorEncoded{
+			Tag:     "FormAlreadySettledError",
+			Message: message,
+			ID:      formID,
+		},
+	}
+}
+
 // locationNotFound is the answer for a directory this server cannot serve.
 //
 // The client asks `isLocationNotFoundError` before retrying a catalog read, so a

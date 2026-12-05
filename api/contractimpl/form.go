@@ -2,6 +2,7 @@ package contractimpl
 
 import (
 	"context"
+	"errors"
 
 	"auth/api/contract"
 	"auth/internal/form"
@@ -116,7 +117,7 @@ func (d Deps) sessionFormReply(in any) (any, error) {
 	}
 
 	if err := forms.Reply(req.SessionID, string(req.FormID), normalizeFormAnswer(req.Body.Answer)); err != nil {
-		return nil, formNotFound(string(req.FormID))
+		return nil, formAnswerFailure(string(req.FormID), err)
 	}
 
 	return &contract.SessionFormReplyResponse{}, nil
@@ -130,10 +131,26 @@ func (d Deps) sessionFormCancel(in any) (any, error) {
 	}
 
 	if err := forms.Cancel(req.SessionID, string(req.FormID), req.Message); err != nil {
-		return nil, formNotFound(string(req.FormID))
+		return nil, formAnswerFailure(string(req.FormID), err)
 	}
 
 	return &contract.SessionFormCancelResponse{}, nil
+}
+
+// formAnswerFailure turns the service's outcome into the contract's error.
+//
+// A form that was answered, cancelled or withdrawn with its turn is not a fault:
+// another client got there first, or the turn ended before the answer arrived.
+// Only an id this server never issued is a 404 the caller should hear about.
+func formAnswerFailure(formID string, err error) error {
+	switch {
+	case errors.Is(err, form.ErrSettled):
+		return formAlreadySettled(formID)
+	case errors.Is(err, form.ErrNotFound):
+		return formNotFound(formID)
+	default:
+		return err
+	}
 }
 
 // normalizeFormAnswer reads the answer map the client sends.

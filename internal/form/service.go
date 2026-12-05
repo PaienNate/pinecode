@@ -19,8 +19,17 @@ import (
 	"auth/api/contract"
 )
 
-// ErrNotFound reports a reply to a form that is no longer waiting.
+// ErrNotFound reports a reply to a form this server never issued.
 var ErrNotFound = errors.New("form not found")
+
+// ErrSettled reports a reply to a form that was answered, cancelled, or withdrawn
+// with its turn. The two are told apart because the UI reacts differently: a form
+// that is already settled is a no-op, while an unknown id is a fault.
+var ErrSettled = errors.New("form already settled")
+
+// settledLimit caps the ids remembered to make that distinction. It only matters
+// while a client might retry an answer, so a small window is enough.
+const settledLimit = 256
 
 // Option is one choice a reader picks.
 type Option struct {
@@ -70,11 +79,32 @@ type pending struct {
 type Service struct {
 	mu      sync.Mutex
 	pending map[string]*pending
+	// settled remembers the ids this server issued and no longer waits for, with
+	// the session each belonged to. It is bounded by settledLimit.
+	settled      map[string]string
+	settledOrder []string
 }
 
 // New returns a service with nothing waiting.
 func New() *Service {
-	return &Service{pending: map[string]*pending{}}
+	return &Service{pending: map[string]*pending{}, settled: map[string]string{}}
+}
+
+// recordSettledLocked remembers that formID was issued and no longer waits.
+// The caller holds the lock.
+func (s *Service) recordSettledLocked(formID, sessionID string) {
+	if formID == "" {
+		return
+	}
+	if _, exists := s.settled[formID]; !exists {
+		s.settledOrder = append(s.settledOrder, formID)
+	}
+	s.settled[formID] = sessionID
+	for len(s.settledOrder) > settledLimit {
+		oldest := s.settledOrder[0]
+		s.settledOrder = s.settledOrder[1:]
+		delete(s.settled, oldest)
+	}
 }
 
 // Ask registers the form, tells the client, and blocks until answered.
@@ -97,6 +127,7 @@ func (s *Service) Ask(ctx context.Context, f Form) Result {
 		if current, ok := s.pending[f.ID]; ok && current == slot {
 			delete(s.pending, f.ID)
 		}
+		s.recordSettledLocked(f.ID, f.SessionID)
 		s.mu.Unlock()
 	}()
 
@@ -148,9 +179,13 @@ func (s *Service) take(sessionID, formID string) (*pending, error) {
 	if ok {
 		delete(s.pending, formID)
 	}
+	_, wasSettled := s.settled[formID]
 	s.mu.Unlock()
 
 	if !ok {
+		if wasSettled {
+			return nil, ErrSettled
+		}
 		return nil, ErrNotFound
 	}
 	if sessionID != "" && slot.form.SessionID != sessionID {
@@ -160,6 +195,10 @@ func (s *Service) take(sessionID, formID string) (*pending, error) {
 		s.mu.Unlock()
 		return nil, ErrNotFound
 	}
+
+	s.mu.Lock()
+	s.recordSettledLocked(formID, slot.form.SessionID)
+	s.mu.Unlock()
 
 	return slot, nil
 }
@@ -187,6 +226,7 @@ func (s *Service) CancelSession(sessionID string) {
 	for id, slot := range s.pending {
 		if slot.form.SessionID == sessionID {
 			delete(s.pending, id)
+			s.recordSettledLocked(id, sessionID)
 		}
 	}
 	s.mu.Unlock()

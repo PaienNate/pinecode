@@ -27,6 +27,7 @@ func TestNotFoundConstructorsWriteTheContractTags(t *testing.T) {
 		{"message", messageNotFound("ses_1", "msg_1"), "MessageNotFoundError", "messageID", "msg_1"},
 		{"permission", permissionNotFound("per_1"), "PermissionNotFoundError", "requestID", "per_1"},
 		{"form", formNotFound("frm_1"), "FormNotFoundError", "id", "frm_1"},
+		{"form-settled", formAlreadySettled("frm_1"), "FormAlreadySettledError", "id", "frm_1"},
 	}
 
 	for _, test := range cases {
