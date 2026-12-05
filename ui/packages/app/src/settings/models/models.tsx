@@ -30,6 +30,7 @@ import { SettingsRow } from "@/settings/row"
 import { SettingsServerDataScope } from "@/settings/server-scope"
 import { CONSOLE_GROUP_KEY, consoleModelGroup, ProviderModelSections } from "@/providers/models/provider-group"
 import { DialogSelectModel } from "@/providers/models/select-dialog"
+import { DialogModelParams } from "@/providers/models/params-dialog"
 import { LocationProvider } from "@/workspaces/location"
 import { SettingsSearchEmpty } from "@/settings/search-empty"
 import { SettingsSearchField } from "@/settings/search-field"
@@ -149,14 +150,36 @@ export const SettingsModels: Component<{
 
             return (
               <SettingsRow title={item.name} description="">
-                <div data-model-paint-key={modelPaintKey(key)}>
-                  <Switch
-                    checked={models.visible(key)}
-                    onChange={(checked) => models.setVisibility(key, checked)}
-                    hideLabel
+                <div class="flex items-center gap-1">
+                  {/* The switch only hides the model from the picker. Editing its own
+                      settings — the context window above all — is this control, so a
+                      click on the row never means two different things. */}
+                  <Button
+                    size="small"
+                    variant="ghost-muted"
+                    aria-label={language.t("settings.models.params.edit")}
+                    onClick={() =>
+                      void dialog.show(() => (
+                        <DialogModelParams
+                          // `item.id` is already the contract's "<providerID>/<modelID>".
+                          model={item.id}
+                          name={item.name}
+                          provider={item.provider.name}
+                        />
+                      ))
+                    }
                   >
-                    {item.name}
-                  </Switch>
+                    <Icon name="edit" />
+                  </Button>
+                  <div data-model-paint-key={modelPaintKey(key)}>
+                    <Switch
+                      checked={models.visible(key)}
+                      onChange={(checked) => models.setVisibility(key, checked)}
+                      hideLabel
+                    >
+                      {item.name}
+                    </Switch>
+                  </div>
                 </div>
               </SettingsRow>
             )

@@ -16,6 +16,8 @@ import (
 // a valid, empty body instead of a 404 the UI cannot render.
 func RegisterModel(api huma.API, h Handler) {
 	huma.Register(api, ModelListOp, wrap[ModelListRequest, ModelListResponse]("model.list", h))
+	huma.Register(api, ModelConfigListOp, wrap[ModelConfigListRequest, ModelConfigListResponse]("model.config.list", h))
+	huma.Register(api, ModelConfigUpdateOp, wrap[ModelConfigUpdateRequest, ModelConfigUpdateResponse]("model.config.update", h))
 }
 
 // ModelListRequest is the request for GET /api/model.
@@ -34,5 +36,39 @@ var ModelListOp = huma.Operation{
 	Path:        "/api/model",
 	OperationID: "model.list",
 	Summary:     "List models",
+	Tags:        []string{"model"},
+}
+
+// ModelConfigListRequest is the request for GET /api/model/config.
+type ModelConfigListRequest struct {
+	LocationDirectory string `query:"location[directory]"`
+}
+
+// ModelConfigListResponse is the 200 response for model.config.list.
+type ModelConfigListResponse struct {
+	Body ModelConfigListResponseBody
+}
+
+var ModelConfigListOp = huma.Operation{
+	Method:      http.MethodGet,
+	Path:        "/api/model/config",
+	OperationID: "model.config.list",
+	Summary:     "List model settings",
+	Tags:        []string{"model"},
+}
+
+// ModelConfigUpdateRequest is the request for PATCH /api/model/config.
+type ModelConfigUpdateRequest struct {
+	Body ModelParams
+}
+
+// ModelConfigUpdateResponse is the empty model.config.update response.
+type ModelConfigUpdateResponse struct{}
+
+var ModelConfigUpdateOp = huma.Operation{
+	Method:      http.MethodPatch,
+	Path:        "/api/model/config",
+	OperationID: "model.config.update",
+	Summary:     "Update model settings",
 	Tags:        []string{"model"},
 }

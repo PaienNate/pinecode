@@ -18,6 +18,7 @@ import (
 	"gorm.io/gorm"
 
 	"auth/internal/llm"
+	"auth/internal/llm/models"
 	"auth/model"
 )
 
@@ -28,6 +29,12 @@ var ErrNotFound = errors.New("provider not found")
 type Model struct {
 	ID   string `json:"id"`
 	Name string `json:"name,omitempty"`
+	// ContextWindow is the context window in tokens. The provider's listing wins;
+	// a listing that reports none (an OpenAI-compatible endpoint replying with
+	// nothing but ids) falls back to the catalog compiled into the binary, so a
+	// known model keeps its window instead of reading as zero. A model neither
+	// source knows stays 0, which callers treat as "unknown", never as "tiny".
+	ContextWindow int `json:"context_window,omitempty"`
 }
 
 // Input is one provider row to create or update.
@@ -92,7 +99,7 @@ func Create(ctx context.Context, db *gorm.DB, in Input) (*model.ProviderModel, e
 		TimeUpdated:  now,
 	}
 	if in.SelectedModels != nil {
-		row.SelectedModels = encodeModels(*in.SelectedModels)
+		row.SelectedModels = encodeModels(withWindows(*in.SelectedModels))
 	}
 
 	// The listing is best effort: a wrong key must not lose the row.
@@ -187,7 +194,7 @@ func Update(db *gorm.DB, id string, in Input) (*model.ProviderModel, error) {
 		updates["default_model"] = in.DefaultModel
 	}
 	if in.SelectedModels != nil {
-		updates["selected_models"] = encodeModels(*in.SelectedModels)
+		updates["selected_models"] = encodeModels(withWindows(*in.SelectedModels))
 	}
 	if in.Enabled != nil {
 		updates["enabled"] = *in.Enabled
@@ -290,9 +297,43 @@ func listModels(ctx context.Context, row *model.ProviderModel) ([]Model, error) 
 
 	models := make([]Model, 0, len(entries))
 	for _, entry := range entries {
-		models = append(models, Model{ID: entry.ID, Name: entry.Name})
+		models = append(models, Model{ID: entry.ID, Name: entry.Name, ContextWindow: windowOf(entry)})
 	}
 	return models, nil
+}
+
+// windowOf is the context window a listing row stands for: what the provider
+// reported, else what the catalog knows about that model id.
+func windowOf(entry llm.ModelEntry) int {
+	if entry.ContextWindow > 0 {
+		return entry.ContextWindow
+	}
+	if limits, ok := models.Lookup(entry.ID); ok {
+		return limits.ContextWindow
+	}
+
+	return 0
+}
+
+// Window is the context window a cached model is measured against, for callers
+// that hold a provider row rather than a listing: a row cached before windows
+// were stored reads the catalog, so old rows answer correctly without a refresh.
+// 0 means nothing knows this model, and the caller decides what to assume.
+func Window(row model.ProviderModel, modelID string) int {
+	for _, entry := range KeptModels(row) {
+		if entry.ID != modelID {
+			continue
+		}
+		if entry.ContextWindow > 0 {
+			return entry.ContextWindow
+		}
+		break
+	}
+	if limits, ok := models.Lookup(modelID); ok {
+		return limits.ContextWindow
+	}
+
+	return 0
 }
 
 func encodeModels(models []Model) string {
@@ -306,6 +347,27 @@ func encodeModels(models []Model) string {
 		return ""
 	}
 	return string(encoded)
+}
+
+// withWindows fills in the context window of every model the caller reported no
+// window for, from the catalog.
+//
+// The settings screen round-trips the picker's {id, name} pairs, and the window
+// is a fact the server derives: filling it here keeps a save from erasing what
+// the listing reported, and leaves the client out of it.
+func withWindows(list []Model) []Model {
+	out := make([]Model, len(list))
+	for i, entry := range list {
+		out[i] = entry
+		if out[i].ContextWindow > 0 {
+			continue
+		}
+		if limits, ok := models.Lookup(out[i].ID); ok {
+			out[i].ContextWindow = limits.ContextWindow
+		}
+	}
+
+	return out
 }
 
 func newID() (string, error) {

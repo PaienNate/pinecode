@@ -1567,8 +1567,11 @@ type ProviderInfo struct {
 
 // ProviderModel mirrors the contract schema "Provider.Model".
 type ProviderModel struct {
-	ID   string  `json:"id"`
-	Name *string `json:"name,omitempty"`
+	// ContextWindow is the window in tokens the provider reports, else the one the
+	// built-in catalog knows for this model id. Absent when neither says.
+	ContextWindow *int64  `json:"context_window,omitempty"`
+	ID            string  `json:"id"`
+	Name          *string `json:"name,omitempty"`
 }
 
 // ProviderRequest mirrors the contract schema "Provider.Request".
@@ -3372,6 +3375,36 @@ type McpResourceCatalogResponseBody struct {
 type ModelListResponseBody struct {
 	Data     []ModelInfo       `json:"data"`
 	Location LocationPublicRef `json:"location"`
+}
+
+// ModelParams mirrors the contract schema "Model.Params": what the settings
+// screen edits when a logical model is opened. An omitted field keeps whatever
+// the file already had; a zero or empty value clears it.
+type ModelParams struct {
+	AllowReasoningOff *bool    `json:"allow_reasoning_off,omitempty"`
+	MaxContextTokens  *int64   `json:"max_context_tokens,omitempty"`
+	MaxTokens         *int64   `json:"max_tokens,omitempty"`
+	Model             string   `json:"model"`
+	Multimodal        *bool    `json:"multimodal,omitempty"`
+	ReasoningDefault  *string  `json:"reasoning_default,omitempty"`
+	ReasoningLevels   []string `json:"reasoning_levels,omitempty"`
+	Stream            *bool    `json:"stream,omitempty"`
+	Temperature       *float64 `json:"temperature,omitempty"`
+	Toolset           *string  `json:"toolset,omitempty"`
+}
+
+// ModelConfig mirrors the contract schema "Model.Config": one logical model's
+// stored settings beside the context window its provider or the built-in catalog
+// reports, which the editor offers as the value to pin.
+type ModelConfig struct {
+	Params ModelParams `json:"params"`
+	// ReportedContextWindow is the window nobody edited: what the provider's
+	// listing or the catalog says. 0 means neither reports one.
+	ReportedContextWindow int64 `json:"reported_context_window"`
+}
+
+type ModelConfigListResponseBody struct {
+	Data []ModelConfig `json:"data"`
 }
 
 // PermissionRequestListResponseBody mirrors the contract schema "permission.request.list".

@@ -91,6 +91,10 @@ func New(d Deps) contract.Handler {
 			return d.experimentalConfigUpdate(in)
 		case "model.list":
 			return d.modelList(in)
+		case "model.config.list":
+			return d.modelConfigList(in)
+		case "model.config.update":
+			return d.modelConfigUpdate(in)
 		case "provider.list":
 			return d.providerList(in)
 		case "provider.create":

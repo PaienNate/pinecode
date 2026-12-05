@@ -1660,6 +1660,37 @@ export const dict = {
   "settings.models.titleModel.title": "Title generation model",
   "settings.models.titleModel.description": "Model used to generate and regenerate session titles",
   "settings.models.titleModel.automatic": "Automatic",
+  "settings.models.params.context.label": "Context window (tokens)",
+  "settings.models.params.context.description":
+    "What the composer measures against and compaction judges by. Leave it empty to use the window the provider or the built-in catalog reports.",
+  "settings.models.params.context.reported": "{{tokens}} reported for this model",
+  "settings.models.params.context.use": "Use {{tokens}}",
+  "settings.models.params.context.unreported":
+    "No window is reported for this model; 128,000 is assumed until one is set here.",
+  "settings.models.params.context.default": "Not set",
+  "settings.models.params.maxTokens.label": "Max output tokens",
+  "settings.models.params.maxTokens.description": "Upper bound on the completion tokens of one reply.",
+  "settings.models.params.temperature.label": "Temperature",
+  "settings.models.params.temperature.description":
+    "Sampling temperature: 0 is deterministic, higher is more random.",
+  "settings.models.params.multimodal.label": "Multimodal",
+  "settings.models.params.multimodal.description": "The model accepts image and file inputs besides text.",
+  "settings.models.params.stream.label": "Stream responses",
+  "settings.models.params.stream.description":
+    "On by default. Turn it off for a server that handles event streams badly: the answer then arrives in one piece.",
+  "settings.models.params.reasoningLevels.label": "Reasoning levels",
+  "settings.models.params.reasoningLevels.description":
+    "Comma separated, for example low, medium, high. Empty detects them from the model id.",
+  "settings.models.params.reasoningDefault.label": "Default reasoning level",
+  "settings.models.params.reasoningDefault.description":
+    "Preselected for new chats with this model. Ignored when it is not one of the levels above.",
+  "settings.models.params.reasoningOff.label": "Allow turning reasoning off",
+  "settings.models.params.reasoningOff.description":
+    "Offers Off in the reasoning selector. Enable it only for a deployment that honours the request.",
+  "settings.models.params.toolset.label": "Toolset",
+  "settings.models.params.toolset.description":
+    "The toolset a session on this model is offered unless it picks another. Empty offers every tool the mode would.",
+  "settings.models.params.edit": "Edit model settings",
 
   "settings.permissions.tool.read.title": "Read",
   "settings.permissions.tool.read.description": "Reading a file (matches the file path)",

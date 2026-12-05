@@ -87,7 +87,11 @@ func providerModelsInput(entries []contract.ProviderModel) *[]provider.Model {
 	}
 	out := make([]provider.Model, 0, len(entries))
 	for _, entry := range entries {
-		out = append(out, provider.Model{ID: entry.ID, Name: derefString(entry.Name)})
+		model := provider.Model{ID: entry.ID, Name: derefString(entry.Name)}
+		if entry.ContextWindow != nil {
+			model.ContextWindow = int(*entry.ContextWindow)
+		}
+		out = append(out, model)
 	}
 	return &out
 }
@@ -138,7 +142,14 @@ func providerDTO(row model.ProviderModel) contract.ProviderInfo {
 		if label == "" {
 			label = entry.ID
 		}
-		kept = append(kept, contract.ProviderModel{ID: entry.ID, Name: &label})
+		item := contract.ProviderModel{ID: entry.ID, Name: &label}
+		// A row cached before windows were stored has none; the catalog still
+		// knows the model, and this is the read every client round-trips.
+		if window := provider.Window(row, entry.ID); window > 0 {
+			value := int64(window)
+			item.ContextWindow = &value
+		}
+		kept = append(kept, item)
 	}
 	info.Models = kept
 	return info
@@ -150,6 +161,11 @@ func modelDTO(row model.ProviderModel, entry provider.Model) contract.ModelInfo 
 	if name == "" {
 		name = entry.ID
 	}
+
+	// The window the composer measures against and compaction will judge by: the
+	// reader's own value first, then the provider's, then the catalog's, so a
+	// model that never reported one is not read as zero.
+	window := modelWindow(row, entry.ID)
 
 	return contract.ModelInfo{
 		// The id is unique across providers; modelID is the provider's own name.
@@ -164,7 +180,7 @@ func modelDTO(row model.ProviderModel, entry provider.Model) contract.ModelInfo 
 			Output: []string{"text"},
 			Tools:  true,
 		},
-		Limit:    contract.ModelInfoLimit{},
+		Limit:    contract.ModelInfoLimit{Context: int64(window)},
 		Cost:     []contract.ModelCost{},
 		Variants: []contract.ModelVariant{},
 	}

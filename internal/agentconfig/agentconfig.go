@@ -38,8 +38,65 @@ type Config struct {
 	// they live where the provider's login put them.
 	Providers map[string]Provider `yaml:"providers" json:"providers"`
 
+	// Models are the per-model settings a reader edits by opening a logical
+	// model: its context window, the answer's room, sampling, and the rest.
+	Models []ModelSettings `yaml:"models,omitempty" json:"models,omitempty"`
+
 	Compaction   Compaction   `yaml:"compaction" json:"compaction"`
 	Experimental Experimental `yaml:"experimental" json:"experimental"`
+}
+
+// ModelSettings is one logical model's settings, keyed by Model:
+// "<providerID>/<modelID>", the same reference the model list reports.
+//
+// Every field is a choice the provider cannot make for us. The context window is
+// the one that matters most: a listing that reports none leaves the window
+// unknown, and compaction has to measure against something.
+type ModelSettings struct {
+	// Model is the reference this entry belongs to.
+	Model string `yaml:"model" json:"model"`
+
+	// MaxTokens bounds the answer's length for one assistant message.
+	MaxTokens int `yaml:"max_tokens,omitempty" json:"max_tokens,omitempty" mapstructure:"max_tokens"`
+
+	// Temperature is the sampling temperature.
+	Temperature float64 `yaml:"temperature,omitempty" json:"temperature,omitempty"`
+
+	// MaxContextTokens pins the context window, overriding what the provider's
+	// listing or the built-in catalog reports. 0 leaves that order in charge.
+	MaxContextTokens int `yaml:"max_context_tokens,omitempty" json:"max_context_tokens,omitempty" mapstructure:"max_context_tokens"`
+
+	// Multimodal says the model accepts image and file inputs.
+	Multimodal bool `yaml:"multimodal,omitempty" json:"multimodal,omitempty"`
+
+	// Stream selects SSE. Nil means streaming, the default; an explicit false
+	// asks for one blocking request, for servers that handle SSE badly.
+	Stream *bool `yaml:"stream,omitempty" json:"stream,omitempty"`
+
+	// ReasoningLevels overrides the levels offered for this model. Nil
+	// auto-detects from the model id; an empty list hides the selector.
+	ReasoningLevels []string `yaml:"reasoning_levels,omitempty" json:"reasoning_levels,omitempty" mapstructure:"reasoning_levels"`
+
+	// ReasoningDefault is the level preselected for new chats.
+	ReasoningDefault string `yaml:"reasoning_default,omitempty" json:"reasoning_default,omitempty" mapstructure:"reasoning_default"`
+
+	// AllowReasoningOff offers Off in the reasoning selector.
+	AllowReasoningOff bool `yaml:"allow_reasoning_off,omitempty" json:"allow_reasoning_off,omitempty" mapstructure:"allow_reasoning_off"`
+
+	// Toolset names the toolset a session on this model is offered.
+	Toolset string `yaml:"toolset,omitempty" json:"toolset,omitempty"`
+}
+
+// ModelSettingsFor returns the entry a model reference names, if the file has one.
+func (c Config) ModelSettingsFor(ref string) (ModelSettings, bool) {
+	ref = strings.TrimSpace(ref)
+	for _, entry := range c.Models {
+		if entry.Model == ref {
+			return entry, true
+		}
+	}
+
+	return ModelSettings{}, false
 }
 
 // Shell selects the shell a command runs in.

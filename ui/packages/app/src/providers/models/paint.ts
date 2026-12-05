@@ -35,6 +35,13 @@ function rowPaintKey(target: EventTarget | null, container: HTMLElement | undefi
   return row.querySelector<HTMLElement>("[data-model-paint-key]")?.dataset.modelPaintKey
 }
 
+// A button or a link inside a row has its own click action. A press on one must
+// neither toggle the row under it nor let the paint swallow the click that
+// follows, or the control would toggle the model instead of doing its own job.
+function onControl(target: EventTarget | null) {
+  return target instanceof Element && target.closest("button, a[href]") !== null
+}
+
 /**
  * Wires press-and-drag visibility painting onto a model list container. Pressing a row with a mouse or pen toggles it
  * and paints that value onto every row crossed until release; touch and keyboard stay on their native click paths.
@@ -67,6 +74,12 @@ export function createModelPaint(options: {
       return
     }
 
+    if (onControl(event.target)) {
+      dispatch({ type: "pointer.ignored" })
+
+      return
+    }
+
     const key = rowPaintKey(event.target, container)
 
     if (!key) {
@@ -82,6 +95,13 @@ export function createModelPaint(options: {
   // Keyboard activation (`detail` 0) and touch taps (which did not start a paint) pass through untouched.
   const onClick = (event: MouseEvent) => {
     if (event.detail === 0 || !suppressesClick(state())) return
+    // The paint never started on this control, so its click is the control's.
+    if (onControl(event.target)) {
+      dispatch({ type: "click.consumed" })
+
+      return
+    }
+
     const key = rowPaintKey(event.target, container)
 
     dispatch({ type: "click.consumed" })

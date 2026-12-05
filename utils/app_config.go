@@ -217,7 +217,10 @@ func ReadConfig() (*AppConfig, error) {
 	}
 
 	config := defaults
-	if err := configStore.Unmarshal("", &config); err != nil {
+	// The key names in the file are the YAML ones, snake_case included
+	// ("max_context_tokens"). Without a tag name koanf matches a key against the
+	// lowercased Go field name, so a two-word key would be dropped in silence.
+	if err := configStore.UnmarshalWithConf("", &config, koanf.UnmarshalConf{Tag: "mapstructure"}); err != nil {
 		return nil, fmt.Errorf("unmarshal config failed: %w", err)
 	}
 	currentConfig = &config
