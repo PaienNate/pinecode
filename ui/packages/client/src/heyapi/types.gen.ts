@@ -801,8 +801,32 @@ export type McpResourceTemplate = {
 export type McpServer = {
     integrationID?: string;
     name: string;
-    status: unknown;
+    status: McpStatus;
     title?: string;
+};
+
+export type McpStatus = McpStatusPending | McpStatusConnected | McpStatusDisabled | McpStatusFailed | McpStatusNeedsAuth;
+
+export type McpStatusConnected = {
+    status: 'connected';
+};
+
+export type McpStatusDisabled = {
+    status: 'disabled';
+};
+
+export type McpStatusFailed = {
+    error: string;
+    status: 'failed';
+};
+
+export type McpStatusNeedsAuth = {
+    error: string;
+    status: 'needs_auth';
+};
+
+export type McpStatusPending = {
+    status: 'pending';
 };
 
 export type ModelCapabilities = {

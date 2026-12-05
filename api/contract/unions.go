@@ -30,6 +30,13 @@ func namedUnion(r huma.Registry, name string, branches ...reflect.Type) *huma.Sc
 	return &huma.Schema{Ref: schemaPrefix + name}
 }
 
+func (McpStatus) Schema(r huma.Registry) *huma.Schema {
+	return namedUnion(r, "McpStatus", reflect.TypeOf(McpStatusPending{}), reflect.TypeOf(McpStatusConnected{}), reflect.TypeOf(McpStatusDisabled{}), reflect.TypeOf(McpStatusFailed{}), reflect.TypeOf(McpStatusNeedsAuth{}))
+}
+
+func (u McpStatus) MarshalJSON() ([]byte, error)  { return json.Marshal(u.Value) }
+func (u *McpStatus) UnmarshalJSON(b []byte) error { return json.Unmarshal(b, &u.Value) }
+
 func (JSONValue) Schema(r huma.Registry) *huma.Schema {
 	// Every JSON shape a loose record can hold. Naming the branches is what gives
 	// the generated record an index signature; with a bare `{}` the generator

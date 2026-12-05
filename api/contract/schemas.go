@@ -1062,35 +1062,42 @@ type McpResourceTemplate struct {
 type McpServer struct {
 	IntegrationID *IntegrationID `json:"integrationID,omitempty"`
 	Name          string         `json:"name"`
-	Status        any            `json:"status"`
+	Status        McpStatus      `json:"status"`
 	Title         *string        `json:"title,omitempty"`
+}
+
+// McpStatus is an MCP server's status, one of the branches below. The field used
+// to be `any`, which the generator could only publish as `unknown`, so no screen
+// could read the state it renders.
+type McpStatus struct {
+	Value any `json:"-"`
 }
 
 // McpStatusConnected mirrors the contract schema "Mcp.Status.Connected".
 type McpStatusConnected struct {
-	Status string `json:"status"`
+	Status string `json:"status" enum:"connected"`
 }
 
 // McpStatusDisabled mirrors the contract schema "Mcp.Status.Disabled".
 type McpStatusDisabled struct {
-	Status string `json:"status"`
+	Status string `json:"status" enum:"disabled"`
 }
 
 // McpStatusFailed mirrors the contract schema "Mcp.Status.Failed".
 type McpStatusFailed struct {
 	Error  string `json:"error"`
-	Status string `json:"status"`
+	Status string `json:"status" enum:"failed"`
 }
 
 // McpStatusNeedsAuth mirrors the contract schema "Mcp.Status.NeedsAuth".
 type McpStatusNeedsAuth struct {
 	Error  string `json:"error"`
-	Status string `json:"status"`
+	Status string `json:"status" enum:"needs_auth"`
 }
 
 // McpStatusPending mirrors the contract schema "Mcp.Status.Pending".
 type McpStatusPending struct {
-	Status string `json:"status"`
+	Status string `json:"status" enum:"pending"`
 }
 
 type McpServerNotFoundErrorEncoded struct {

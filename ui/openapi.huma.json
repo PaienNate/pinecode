@@ -2686,13 +2686,117 @@
           "name": {
             "type": "string"
           },
-          "status": {},
+          "status": {
+            "$ref": "#/components/schemas/McpStatus"
+          },
           "title": {
             "type": "string"
           }
         },
         "required": [
           "name",
+          "status"
+        ],
+        "type": "object"
+      },
+      "McpStatus": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/McpStatusPending"
+          },
+          {
+            "$ref": "#/components/schemas/McpStatusConnected"
+          },
+          {
+            "$ref": "#/components/schemas/McpStatusDisabled"
+          },
+          {
+            "$ref": "#/components/schemas/McpStatusFailed"
+          },
+          {
+            "$ref": "#/components/schemas/McpStatusNeedsAuth"
+          }
+        ]
+      },
+      "McpStatusConnected": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "enum": [
+              "connected"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
+      "McpStatusDisabled": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "enum": [
+              "disabled"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
+      "McpStatusFailed": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "status"
+        ],
+        "type": "object"
+      },
+      "McpStatusNeedsAuth": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "needs_auth"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "status"
+        ],
+        "type": "object"
+      },
+      "McpStatusPending": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "enum": [
+              "pending"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
           "status"
         ],
         "type": "object"
