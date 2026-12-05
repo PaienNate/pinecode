@@ -2156,7 +2156,7 @@ type SessionMessageToolState struct {
 type SessionMessageToolStateCompleted struct {
 	Content  []ToolContent        `json:"content"`
 	Input    map[string]JSONValue `json:"input"`
-	Metadata map[string]JSONValue `json:"metadata"`
+	Metadata map[string]JSONValue `json:"metadata,omitempty"`
 	Status   string               `json:"status" enum:"completed"`
 }
 

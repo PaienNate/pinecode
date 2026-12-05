@@ -6688,7 +6688,6 @@
         "required": [
           "content",
           "input",
-          "metadata",
           "status"
         ],
         "type": "object"

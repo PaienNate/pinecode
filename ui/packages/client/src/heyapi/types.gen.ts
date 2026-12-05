@@ -1810,7 +1810,7 @@ export type SessionMessageToolStateCompleted = {
     input: {
         [key: string]: null | string | number | boolean | Array<unknown> | {};
     };
-    metadata: {
+    metadata?: {
         [key: string]: null | string | number | boolean | Array<unknown> | {};
     };
     status: 'completed';
