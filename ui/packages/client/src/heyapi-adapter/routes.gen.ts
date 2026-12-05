@@ -82,6 +82,7 @@ export type RouteKey =
 	| "provider.create"
 	| "provider.list"
 	| "provider.models"
+	| "provider.probe"
 	| "provider.remove"
 	| "provider.update"
 	| "reference.list"
@@ -220,6 +221,7 @@ export const routes: Record<RouteKey, Route> = {
 	"provider.create": { op: "providerCreate", path: [], query: [], body: true, unwrap: true },
 	"provider.list": { op: "providerList", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"provider.models": { op: "providerModels", path: ["providerID"], query: [], body: false, unwrap: false },
+	"provider.probe": { op: "providerProbe", path: [], query: [], body: true, unwrap: false },
 	"provider.remove": { op: "providerRemove", path: ["providerID"], query: [], body: false, unwrap: false },
 	"provider.update": { op: "providerUpdate", path: ["providerID"], query: [], body: true, unwrap: true },
 	"reference.list": { op: "referenceList", path: [], query: ["location[directory]"], body: false, unwrap: false },
@@ -420,6 +422,7 @@ export type ContractApi = {
 		create: Operation<HeyApi.ProviderCreateData, HeyApi.ProviderCreateResponseBody["data"]>;
 		list: Operation<HeyApi.ProviderListData, HeyApi.ProviderListResponse>;
 		models: Operation<HeyApi.ProviderModelsData, HeyApi.ProviderModelsResponse>;
+		probe: Operation<HeyApi.ProviderProbeData, HeyApi.ProviderProbeResponse>;
 		remove: Operation<HeyApi.ProviderRemoveData, HeyApi.ProviderRemoveResponse>;
 		update: Operation<HeyApi.ProviderUpdateData, HeyApi.ProviderUpdateResponseBody["data"]>;
 	};

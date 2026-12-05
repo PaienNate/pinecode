@@ -1279,6 +1279,19 @@ export type ProviderModel = {
     name?: string;
 };
 
+export type ProviderProbeRequestBody = {
+    apiKey?: string;
+    baseURL?: string;
+    defaultModel?: string;
+    headers?: {
+        [key: string]: string;
+    };
+    name: string;
+    providerID?: string;
+    type: string;
+    wireAPI?: string;
+};
+
 export type ProviderRequest = {
     body: {
         [key: string]: null | string | number | boolean | Array<unknown> | {};
@@ -4021,6 +4034,31 @@ export type ProviderCreateResponses = {
 };
 
 export type ProviderCreateResponse = ProviderCreateResponses[keyof ProviderCreateResponses];
+
+export type ProviderProbeData = {
+    body: ProviderProbeRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/provider/probe';
+};
+
+export type ProviderProbeErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ProviderProbeError = ProviderProbeErrors[keyof ProviderProbeErrors];
+
+export type ProviderProbeResponses = {
+    /**
+     * OK
+     */
+    200: Array<ProviderModel>;
+};
+
+export type ProviderProbeResponse = ProviderProbeResponses[keyof ProviderProbeResponses];
 
 export type ProviderRemoveData = {
     body?: never;

@@ -70,6 +70,7 @@ export function ProviderModelSections<T extends ModelItem>(props: {
   /** Shows direct providers as cards like the Console's providers, instead of section headers. */
   cards?: boolean
   /** `free`: the free models' section, which holds the provider's free models and only them. */
+  visibilityCount?: (providerID: string, free: boolean) => number
   onSetVisibility?: (providerID: string, visible: boolean, free: boolean) => void
   ref?: (providerID: string, element: HTMLElement) => void
 }) {
@@ -158,6 +159,7 @@ export function ProviderModelSections<T extends ModelItem>(props: {
                               <Show when={props.onSetVisibility} keyed>
                                 {(setVisibility) => (
                                   <ProviderVisibilityMenu
+                                    count={props.visibilityCount?.(group().items[0].provider.id, !!section.free)}
                                     onSelect={(visible) =>
                                       setVisibility(group().items[0].provider.id, visible, !!section.free)
                                     }
@@ -185,6 +187,7 @@ export function ProviderModelSections<T extends ModelItem>(props: {
                         ? (visible) => props.onSetVisibility?.(group().items[0].provider.id, visible, !!section.free)
                         : undefined
                     }
+                    visibilityCount={props.visibilityCount?.(group().items[0].provider.id, !!section.free)}
                     onExpandedChange={(value) => props.onExpandedChange(group().category, value)}
                   >
                     {props.rows(group().items)}
@@ -231,6 +234,7 @@ export function ProviderModelSections<T extends ModelItem>(props: {
                             ? (visible) => props.onSetVisibility?.(group.category, visible, false)
                             : undefined
                         }
+                        visibilityCount={props.visibilityCount?.(group.category, false)}
                         onExpandedChange={(value) => props.onExpandedChange(group.category, value)}
                       >
                         {props.rows(group.items)}
@@ -247,7 +251,7 @@ export function ProviderModelSections<T extends ModelItem>(props: {
   )
 }
 
-function ProviderVisibilityMenu(props: { onSelect: (visible: boolean) => void }) {
+function ProviderVisibilityMenu(props: { count?: number; onSelect: (visible: boolean) => void }) {
   const language = useLanguage()
 
   return (
@@ -262,8 +266,8 @@ function ProviderVisibilityMenu(props: { onSelect: (visible: boolean) => void })
       />
       <Menu.Portal>
         <Menu.Content>
-          <Menu.Item onSelect={() => props.onSelect(true)}>{language.t("settings.models.enableAll")}</Menu.Item>
-          <Menu.Item onSelect={() => props.onSelect(false)}>{language.t("settings.models.disableAll")}</Menu.Item>
+          <Menu.Item onSelect={() => props.onSelect(true)}>{props.count === undefined ? language.t("settings.models.enableAll") : language.t("settings.models.showGroup", { count: props.count })}</Menu.Item>
+          <Menu.Item onSelect={() => props.onSelect(false)}>{props.count === undefined ? language.t("settings.models.disableAll") : language.t("settings.models.hideGroup", { count: props.count })}</Menu.Item>
         </Menu.Content>
       </Menu.Portal>
     </Menu>
@@ -275,6 +279,7 @@ export function ProviderModelGroup(props: {
   name?: string
   expanded: boolean
   disabled?: boolean
+  visibilityCount?: number
   onSetVisibility?: (visible: boolean) => void
   children: JSX.Element
   ref?: (element: HTMLElement) => void
@@ -308,7 +313,7 @@ export function ProviderModelGroup(props: {
         <Show when={props.onSetVisibility} keyed>
           {(setVisibility) => (
             <div class="provider-model-group-actions">
-              <ProviderVisibilityMenu onSelect={setVisibility} />
+              <ProviderVisibilityMenu onSelect={setVisibility} count={props.visibilityCount} />
             </div>
           )}
         </Show>

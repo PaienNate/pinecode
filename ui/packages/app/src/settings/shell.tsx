@@ -317,6 +317,7 @@ function RootSettings() {
                 provider={state.modelProvider}
                 headerAction={<SettingsServerSwitcher />}
                 onConsumeTarget={() => setState("modelProvider", undefined)}
+                onOpenProviders={() => surface.select("providers")}
               />
             </SettingsPanel>
             <SettingsPanel value="teams">

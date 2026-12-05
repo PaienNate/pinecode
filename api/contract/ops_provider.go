@@ -18,6 +18,7 @@ func RegisterProvider(api huma.API, h Handler) {
 	huma.Register(api, ProviderCreateOp, wrap[ProviderCreateRequest, ProviderCreateResponse]("provider.create", h))
 	huma.Register(api, ProviderListOp, wrap[ProviderListRequest, ProviderListResponse]("provider.list", h))
 	huma.Register(api, ProviderModelsOp, wrap[ProviderModelsRequest, ProviderModelsResponse]("provider.models", h))
+	huma.Register(api, ProviderProbeOp, wrap[ProviderProbeRequest, ProviderProbeResponse]("provider.probe", h))
 	huma.Register(api, ProviderRemoveOp, wrap[ProviderRemoveRequest, ProviderRemoveResponse]("provider.remove", h))
 	huma.Register(api, ProviderUpdateOp, wrap[ProviderUpdateRequest, ProviderUpdateResponse]("provider.update", h))
 }
@@ -92,6 +93,29 @@ var ProviderModelsOp = huma.Operation{
 	Path:        "/api/provider/{providerID}/models",
 	OperationID: "provider.models",
 	Summary:     "Refresh provider models",
+	Tags:        []string{"provider"},
+}
+
+type ProviderProbeRequest struct {
+	Body struct {
+		ProviderID   *ProviderID       `json:"providerID,omitempty"`
+		Name         string            `json:"name"`
+		Type         string            `json:"type"`
+		APIKey       *string           `json:"apiKey,omitempty"`
+		BaseURL      *string           `json:"baseURL,omitempty"`
+		DefaultModel *string           `json:"defaultModel,omitempty"`
+		WireAPI      *string           `json:"wireAPI,omitempty"`
+		Headers      map[string]string `json:"headers,omitempty"`
+	}
+}
+
+type ProviderProbeResponse struct{ Body []ProviderModel }
+
+var ProviderProbeOp = huma.Operation{
+	Method:      http.MethodPost,
+	Path:        "/api/provider/probe",
+	OperationID: "provider.probe",
+	Summary:     "Discover models without saving a provider",
 	Tags:        []string{"provider"},
 }
 
