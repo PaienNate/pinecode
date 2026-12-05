@@ -40,6 +40,11 @@ type Env struct {
 	// model can correct itself instead of guessing.
 	LoadSkillBody func(name string) (body string, available []string, found bool)
 
+	// AskQuestions puts structured questions to the reader and blocks until one
+	// is answered. Nil where no client can answer, and `question` then refuses
+	// the call instead of hanging the turn.
+	AskQuestions AskQuestions
+
 	// OutputLineLimits caps how many lines each tool result or error may
 	// contribute to the model's context, keyed by tool name; the empty-string key
 	// carries the default applied to unlisted tools. A positive value also

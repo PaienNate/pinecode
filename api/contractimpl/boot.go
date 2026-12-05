@@ -119,6 +119,14 @@ func New(d Deps) contract.Handler {
 			return d.sessionPermissionList(in)
 		case "session.permission.reply":
 			return d.sessionPermissionReply(in)
+		case "form.list":
+			return d.formList(in)
+		case "session.form.list":
+			return d.sessionFormList(in)
+		case "session.form.reply":
+			return d.sessionFormReply(in)
+		case "session.form.cancel":
+			return d.sessionFormCancel(in)
 		case "config.get":
 			return d.configGet()
 		case "config.shells":

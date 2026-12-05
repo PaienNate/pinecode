@@ -1,0 +1,287 @@
+// Package form holds the questions a turn asks the reader and waits for.
+//
+// It mirrors internal/permission: a tool call blocks, an HTTP handler on another
+// goroutine answers it, and the session UI learns about both ends through the
+// event stream. A form is wider than a permission prompt — it carries fields a
+// reader fills in — which is why it is a type of its own rather than another
+// decision.
+package form
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"auth/api/contract"
+)
+
+// ErrNotFound reports a reply to a form that is no longer waiting.
+var ErrNotFound = errors.New("form not found")
+
+// Option is one choice a reader picks.
+type Option struct {
+	Label       string
+	Description string
+}
+
+// Field is one question in a form.
+//
+// Kind is "string" for a single-choice question and "multiselect" for one that
+// takes several. The session UI reads exactly those two.
+type Field struct {
+	Key         string
+	Title       string
+	Description string
+	Kind        string
+	Options     []Option
+	Custom      bool
+}
+
+// Form is a batch of questions one tool call asks.
+type Form struct {
+	ID        string
+	SessionID string
+	Title     string
+	Fields    []Field
+	Metadata  map[string]any
+}
+
+// Result is what the reader did.
+type Result struct {
+	// Answer maps a field key to the labels chosen for it. A single-choice
+	// question holds at most one value.
+	Answer map[string][]string
+	// Cancelled reports that the reader dismissed the form instead of answering.
+	Cancelled bool
+	// Message carries the reader's note on a cancellation, when one was sent.
+	Message string
+}
+
+type pending struct {
+	form   Form
+	answer chan Result
+}
+
+// Service holds the forms waiting for an answer.
+type Service struct {
+	mu      sync.Mutex
+	pending map[string]*pending
+}
+
+// New returns a service with nothing waiting.
+func New() *Service {
+	return &Service{pending: map[string]*pending{}}
+}
+
+// Ask registers the form, tells the client, and blocks until answered.
+//
+// A cancelled turn ends the wait: the reader cannot answer a question whose tool
+// call is already gone, so the form is withdrawn from the client's list instead
+// of hanging on screen.
+func (s *Service) Ask(ctx context.Context, f Form) Result {
+	if f.ID == "" {
+		f.ID = NewID()
+	}
+	slot := &pending{form: f, answer: make(chan Result, 1)}
+
+	s.mu.Lock()
+	s.pending[f.ID] = slot
+	s.mu.Unlock()
+
+	defer func() {
+		s.mu.Lock()
+		if current, ok := s.pending[f.ID]; ok && current == slot {
+			delete(s.pending, f.ID)
+		}
+		s.mu.Unlock()
+	}()
+
+	publishCreated(f)
+
+	select {
+	case result := <-slot.answer:
+		return result
+	case <-ctx.Done():
+		publishCancelled(f.SessionID, f.ID)
+		return Result{Cancelled: true}
+	}
+}
+
+// Reply answers a waiting form.
+func (s *Service) Reply(sessionID, formID string, answer map[string][]string) error {
+	slot, err := s.take(sessionID, formID)
+	if err != nil {
+		return err
+	}
+
+	normalized := normalize(slot.form, answer)
+	slot.answer <- Result{Answer: normalized}
+	publishReplied(slot.form.SessionID, formID, normalized)
+
+	return nil
+}
+
+// Cancel withdraws a waiting form without answering it.
+//
+// A message makes the cancellation model-facing: the model is told the reader
+// declined, and continues instead of treating the turn as ended.
+func (s *Service) Cancel(sessionID, formID, message string) error {
+	slot, err := s.take(sessionID, formID)
+	if err != nil {
+		return err
+	}
+
+	slot.answer <- Result{Cancelled: true, Message: message}
+	publishCancelled(slot.form.SessionID, formID)
+
+	return nil
+}
+
+// take removes a waiting form and returns it.
+func (s *Service) take(sessionID, formID string) (*pending, error) {
+	s.mu.Lock()
+	slot, ok := s.pending[formID]
+	if ok {
+		delete(s.pending, formID)
+	}
+	s.mu.Unlock()
+
+	if !ok {
+		return nil, ErrNotFound
+	}
+	if sessionID != "" && slot.form.SessionID != sessionID {
+		// Put it back: it belongs to another session.
+		s.mu.Lock()
+		s.pending[formID] = slot
+		s.mu.Unlock()
+		return nil, ErrNotFound
+	}
+
+	return slot, nil
+}
+
+// Pending lists the forms waiting for an answer. An empty sessionID lists every
+// session's forms.
+func (s *Service) Pending(sessionID string) []Form {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	out := make([]Form, 0, len(s.pending))
+	for _, slot := range s.pending {
+		if sessionID != "" && slot.form.SessionID != sessionID {
+			continue
+		}
+		out = append(out, slot.form)
+	}
+
+	return out
+}
+
+// CancelSession drops every form of a session without answering it.
+func (s *Service) CancelSession(sessionID string) {
+	s.mu.Lock()
+	for id, slot := range s.pending {
+		if slot.form.SessionID == sessionID {
+			delete(s.pending, id)
+		}
+	}
+	s.mu.Unlock()
+}
+
+// normalize keeps only the fields the form declared, so a client cannot invent
+// a key the tool never asked about.
+func normalize(f Form, answer map[string][]string) map[string][]string {
+	out := make(map[string][]string, len(f.Fields))
+	for _, field := range f.Fields {
+		if values, ok := answer[field.Key]; ok {
+			out[field.Key] = values
+		}
+	}
+
+	return out
+}
+
+// NewID mints the frm_ id the contract's form schema requires.
+func NewID() string {
+	buf := make([]byte, 8)
+	if _, err := rand.Read(buf); err != nil {
+		return fmt.Sprintf("frm_%d", time.Now().UnixNano())
+	}
+
+	return "frm_" + hex.EncodeToString(buf)
+}
+
+// Info is the wire shape of a form, matching the contract's Form.Info.
+func (f Form) Info() map[string]any {
+	fields := make([]any, 0, len(f.Fields))
+	for _, field := range f.Fields {
+		options := make([]any, 0, len(field.Options))
+		for _, option := range field.Options {
+			entry := map[string]any{"label": option.Label, "value": option.Label}
+			if option.Description != "" {
+				entry["description"] = option.Description
+			}
+			options = append(options, entry)
+		}
+
+		kind := field.Kind
+		if kind == "" {
+			kind = "string"
+		}
+		fields = append(fields, map[string]any{
+			"key":         field.Key,
+			"title":       field.Title,
+			"description": field.Description,
+			"type":        kind,
+			"options":     options,
+			"custom":      field.Custom,
+		})
+	}
+
+	info := map[string]any{
+		"id":        f.ID,
+		"sessionID": f.SessionID,
+		"title":     f.Title,
+		"fields":    fields,
+	}
+	if len(f.Metadata) > 0 {
+		info["metadata"] = f.Metadata
+	}
+
+	return info
+}
+
+// publishCreated tells the client to show the form.
+func publishCreated(f Form) {
+	contract.PublishTypedEvent("form.created", map[string]any{"form": f.Info()})
+}
+
+// publishReplied tells the client the form was answered.
+func publishReplied(sessionID, formID string, answer map[string][]string) {
+	flat := make(map[string]any, len(answer))
+	for key, values := range answer {
+		if len(values) == 1 {
+			flat[key] = values[0]
+			continue
+		}
+		flat[key] = values
+	}
+
+	contract.PublishTypedEvent("form.replied", map[string]any{
+		"id":        formID,
+		"sessionID": sessionID,
+		"answer":    flat,
+	})
+}
+
+// publishCancelled tells the client the form is gone.
+func publishCancelled(sessionID, formID string) {
+	contract.PublishTypedEvent("form.cancelled", map[string]any{
+		"id":        formID,
+		"sessionID": sessionID,
+	})
+}
