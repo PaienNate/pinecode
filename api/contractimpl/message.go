@@ -407,6 +407,14 @@ func applyToolResult(out []contract.SessionMessageInfo, ref toolRef, payload map
 			input = jsonValues(mapOfAny(existing))
 		}
 	}
+	metadata := map[string]contract.JSONValue{}
+	if tool.Name == "subagent" {
+		if details, ok := payload["details"].(map[string]any); ok {
+			if id, ok := details["sessionID"].(string); ok && id != "" {
+				metadata["sessionID"] = contract.JSONValue{Value: id}
+			}
+		}
+	}
 	if status == "failed" {
 		tool.State = contract.SessionMessageToolState{Value: contract.SessionMessageToolStateError{
 			Status: "error",
@@ -415,18 +423,21 @@ func applyToolResult(out []contract.SessionMessageInfo, ref toolRef, payload map
 				Type:    "tool.execution",
 				Message: output,
 			},
-			Metadata: map[string]contract.JSONValue{},
+			Metadata: metadata,
 		}}
 	} else {
 		tool.State = contract.SessionMessageToolState{Value: contract.SessionMessageToolStateCompleted{
 			Status:   "completed",
 			Input:    input,
-			Metadata: map[string]contract.JSONValue{},
+			Metadata: metadata,
 			Content:  []contract.ToolContent{{Value: contract.ToolTextContent{Type: "text", Text: output}}},
 		}}
 	}
 	tool.Executed = boolPtr(true)
 	tool.Time.Completed = &created
+	if message.Time.Completed == nil || *message.Time.Completed < created {
+		message.Time.Completed = &created
+	}
 	message.Content[ref.part] = contentOf(tool)
 }
 

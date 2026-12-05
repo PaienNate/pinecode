@@ -16,6 +16,7 @@ import { SettingsKeybinds } from "./keybinds/keybinds"
 import { SettingsNotifications } from "./notifications/notifications"
 import { SettingsProviders } from "./providers/providers"
 import { SettingsModels } from "./models/models"
+import { SettingsTeams } from "./teams/teams"
 import { SettingsServerGeneral, SettingsServerList } from "./servers/servers"
 import { SettingsServerSwitcher } from "./servers/switcher"
 import { SettingsServerUnavailable } from "./servers/unavailable"
@@ -45,8 +46,9 @@ const rootClientTabs = [
 
 const serverTabs = [
   { value: "providers", icon: pageIcons.providers, label: "settings.providers.title" },
-  { value: "models", icon: pageIcons.models, label: "settings.models.title" },
-  { value: "extensions", icon: pageIcons.extensions, label: "settings.tab.extensions" },
+	{ value: "models", icon: pageIcons.models, label: "settings.models.title" },
+	{ value: "teams", icon: pageIcons.teams, label: "settings.teams.title" },
+	{ value: "extensions", icon: pageIcons.extensions, label: "settings.tab.extensions" },
   { value: "projects", icon: pageIcons.projects, label: "settings.tab.projects" },
   { value: "workspaces", icon: pageIcons.workspaces, label: "settings.tab.workspaces" },
 ] as const
@@ -55,6 +57,7 @@ const serverTabs = [
 const serverPages = {
   providers: { title: "settings.providers.title", description: "settings.providers.description" },
   models: { title: "settings.models.title", description: "settings.models.description" },
+  teams: { title: "settings.teams.title", description: "settings.teams.description" },
   extensions: { title: "settings.tab.extensions", description: "settings.extensions.description" },
   projects: { title: "settings.projects.title", description: "settings.projects.description" },
   workspaces: { title: "settings.tab.workspaces", description: "settings.workspaces.description" },
@@ -315,6 +318,9 @@ function RootSettings() {
                 headerAction={<SettingsServerSwitcher />}
                 onConsumeTarget={() => setState("modelProvider", undefined)}
               />
+            </SettingsPanel>
+            <SettingsPanel value="teams">
+              <SettingsTeams headerAction={<SettingsServerSwitcher />} />
             </SettingsPanel>
             <SettingsPanel value="extensions">
               <SettingsExtensions

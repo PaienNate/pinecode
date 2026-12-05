@@ -159,6 +159,7 @@ func autoMigrate() error {
 		&ProjectModel{},
 		&SessionModel{},
 		&SessionEntryModel{},
+		&SessionInboxModel{},
 		&ProviderModel{},
 		&PermissionSavedModel{},
 		&MCPServerStateModel{},

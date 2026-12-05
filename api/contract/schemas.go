@@ -1936,6 +1936,7 @@ type SessionInfo struct {
 	ProjectID   ProjectID          `json:"projectID"`
 	Revert      *SessionRevert     `json:"revert,omitempty"`
 	Subpath     *RelativePath      `json:"subpath,omitempty"`
+	Team        *string            `json:"team,omitempty"`
 	Time        SessionInfoTime    `json:"time"`
 	Title       *string            `json:"title,omitempty"`
 	Tokens      TokenUsageInfo     `json:"tokens"`
@@ -2858,6 +2859,7 @@ type SessionCreatedData struct {
 	SessionID   SessionID          `json:"sessionID"`
 	Slug        string             `json:"slug"`
 	Subpath     *RelativePath      `json:"subpath,omitempty"`
+	Team        *string            `json:"team,omitempty"`
 	Title       *string            `json:"title,omitempty"`
 	Version     string             `json:"version"`
 }

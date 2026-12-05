@@ -109,6 +109,7 @@ export type RouteKey =
 	| "session.shell"
 	| "session.switch.agent"
 	| "session.switch.model"
+	| "session.team.set"
 	| "session.update"
 	| "session.view"
 	| "shell.get"
@@ -119,6 +120,9 @@ export type RouteKey =
 	| "skill.enable"
 	| "skill.get"
 	| "skill.list"
+	| "team.delete"
+	| "team.list"
+	| "team.save"
 	| "vcs.branch.list"
 	| "vcs.diff"
 	| "vcs.get"
@@ -241,6 +245,7 @@ export const routes: Record<RouteKey, Route> = {
 	"session.shell": { op: "sessionShell", path: ["sessionID"], query: [], body: true, unwrap: false },
 	"session.switch.agent": { op: "sessionSwitchAgent", path: ["sessionID"], query: [], body: true, unwrap: false },
 	"session.switch.model": { op: "sessionSwitchModel", path: ["sessionID"], query: [], body: true, unwrap: false },
+	"session.team.set": { op: "sessionTeamSet", path: ["sessionID"], query: [], body: true, unwrap: false },
 	"session.update": { op: "sessionUpdate", path: ["sessionID"], query: [], body: true, unwrap: false },
 	"session.view": { op: "sessionView", path: ["sessionID"], query: [], body: true, unwrap: false },
 	"shell.get": { op: "shellGet", path: ["id"], query: ["location[directory]"], body: false, unwrap: false },
@@ -251,6 +256,9 @@ export const routes: Record<RouteKey, Route> = {
 	"skill.enable": { op: "skillEnable", path: ["name"], query: [], body: false, unwrap: false },
 	"skill.get": { op: "skillGet", path: ["name"], query: ["location[directory]"], body: false, unwrap: true },
 	"skill.list": { op: "skillList", path: [], query: ["location[directory]"], body: false, unwrap: false },
+	"team.delete": { op: "teamDelete", path: ["name"], query: [], body: false, unwrap: false },
+	"team.list": { op: "teamList", path: [], query: [], body: false, unwrap: false },
+	"team.save": { op: "teamSave", path: [], query: ["location[directory]"], body: true, unwrap: false },
 	"vcs.branch.list": { op: "vcsBranchList", path: [], query: ["limit", "location[directory]", "search"], body: false, unwrap: false },
 	"vcs.diff": { op: "vcsDiff", path: [], query: ["base", "context", "location[directory]", "mode", "untracked"], body: false, unwrap: false },
 	"vcs.get": { op: "vcsGet", path: [], query: ["location[directory]"], body: false, unwrap: false },
@@ -457,6 +465,9 @@ export type ContractApi = {
 			agent: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionSwitchAgentResponse>;
 			model: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionSwitchModelResponse>;
 		};
+		team: {
+			set: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionTeamSetResponse>;
+		};
 		update: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionUpdateResponse>;
 		view: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionViewResponse>;
 	};
@@ -471,6 +482,11 @@ export type ContractApi = {
 		enable: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SkillEnableResponse>;
 		get: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SkillGetResponseBody["data"]>;
 		list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SkillListResponse>;
+	};
+	team: {
+		delete: (input?: unknown, options?: CallOptions) => Promise<HeyApi.TeamDeleteResponse>;
+		list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.TeamListResponse>;
+		save: (input?: unknown, options?: CallOptions) => Promise<HeyApi.TeamSaveResponse>;
 	};
 	vcs: {
 		branch: {

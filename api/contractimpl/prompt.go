@@ -18,6 +18,7 @@ import (
 	"auth/internal/permission"
 	"auth/internal/piagent"
 	"auth/internal/piagentcoddy"
+	"auth/internal/prompts"
 	"auth/internal/skills"
 	"auth/internal/tooling"
 	"auth/internal/tools"
@@ -139,6 +140,11 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 		return nil, err
 	}
 
+	turnTeam, err := d.resolveTeamTurn(db, row)
+	if err != nil {
+		return nil, err
+	}
+
 	providers, err := provider.List(db)
 	if err != nil {
 		return nil, err
@@ -256,7 +262,15 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 	toolEnv := &tooling.Env{CWD: row.Directory, Shell: agentConfig().Shell.Command}
 	// The catalog is what the model sees of the skills; a body is only read when
 	// it asks for one.
+	//
+	// A session handed to a cadre team runs as a seat: its group decides what it
+	// may know. A session on a single model keeps the face and the catalog it
+	// always had, which is why the team resolution happens after the defaults.
+
 	available := availableSkills(row.Directory)
+	if turnTeam != nil {
+		available = skills.Only(available, turnTeam.Team.Leadership.Scope.Skills)
+	}
 	skillCatalog := skills.Catalog(available)
 	toolEnv.LoadSkillBody = func(name string) (string, []string, bool) {
 		skill, ok := skills.Find(available, name)
@@ -272,7 +286,30 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 	// costs the turn nothing when it cannot.
 	mcp.Flush(ctx, row.Directory)
 
-	loadout := tools.Loadout(toolEnv)
+	face := tools.Face{}
+	if turnTeam != nil {
+		face = turnTeam.Face
+	}
+	loadout := tools.Loadout(toolEnv, face)
+	if turnTeam != nil {
+		loadout = append(loadout, delegationTool(turnTeam.Tool, toolEnv))
+	}
+
+	// Three layers: the mode prompt every session gets, the seat's role block,
+	// and the roster a lead reads. An ordinary session stops at the first.
+	turnPrompt := systemPromptFor(loadout, skillCatalog)
+	if turnTeam != nil {
+		turnPrompt, err = agent.SystemPrompt(agent.SystemPromptRequest{
+			Role:      agent.RoleLeader,
+			Base:      turnPrompt,
+			Templates: prompts.Templates{},
+			Data:      prompts.TemplateData{CWD: row.Directory},
+			Staff:     turnTeam.Roster,
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
 
 	// The turn streams to the client as it is produced: one step per assistant
 	// message, with the text, reasoning and tool blocks inside it, and one log
@@ -365,7 +402,7 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 			return streamProvider, nil
 		}),
 		InitialState: &piagent.AgentInitialState{
-			SystemPrompt: systemPromptFor(loadout, skillCatalog),
+			SystemPrompt: turnPrompt,
 			Model: piagent.ModelRef{
 				ID:       modelID,
 				Provider: providerRow.ID,
@@ -415,11 +452,21 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 				})
 				return nil
 			}
+			var result struct{ Details map[string]any }
+			result.Details = map[string]any{}
+			if event.ToolName == "subagent" {
+				if err := json.Unmarshal(event.Result, &result); err != nil {
+					return err
+				}
+			}
+			if result.Details == nil {
+				result.Details = map[string]any{}
+			}
 			contract.PublishTypedEvent("session.tool.success", map[string]any{
 				"sessionID":          sessionID,
 				"assistantMessageID": turn.id,
 				"id":                 event.ToolCallID,
-				"metadata":           map[string]any{},
+				"metadata":           result.Details,
 				"content":            toolContentOf(event.Result),
 				"executed":           true,
 			})
@@ -636,9 +683,7 @@ func pickProviderModel(rows []model.ProviderModel, sessionModel string) (model.P
 		}
 		// The picker and the stored row may spell the model as
 		// "providerID/modelID"; the provider wants the bare name.
-		if slash := strings.LastIndex(modelID, "/"); slash >= 0 {
-			modelID = modelID[slash+1:]
-		}
+		modelID = strings.TrimPrefix(modelID, row.ID+"/")
 		if modelID == "" {
 			modelID = row.DefaultModel
 		}

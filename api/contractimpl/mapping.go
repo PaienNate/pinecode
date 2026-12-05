@@ -106,6 +106,10 @@ func sessionDTO(row model.SessionModel) contract.SessionInfo {
 		agent := contract.AgentID(row.AgentID)
 		out.Agent = &agent
 	}
+	if row.Team != "" {
+		team := row.Team
+		out.Team = &team
+	}
 	if ref, ok := parseSessionModel(row.Model); ok {
 		out.Model = &ref
 	}
@@ -167,7 +171,7 @@ func parseSessionModel(raw string) (contract.ModelRef, bool) {
 		return contract.ModelRef{}, false
 	}
 	// A client that sends only the bare model id still gets a usable catalog key.
-	if !strings.Contains(modelID, "/") && stored.ProviderID != "" {
+	if stored.ProviderID != "" && !strings.HasPrefix(modelID, stored.ProviderID+"/") {
 		modelID = stored.ProviderID + "/" + modelID
 	}
 

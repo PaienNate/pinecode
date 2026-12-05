@@ -32,6 +32,13 @@ type SessionModel struct {
 	// contract allows a provider, a model and a variant.
 	AgentID string `gorm:"column:agent;type:text"`
 	Model   string `gorm:"column:model;type:text"`
+
+	// Team names the cadre team this session runs on, empty for a session on a
+	// single model. The lead's model is also written into Model, so a turn reads
+	// the same reference a hand-over left behind instead of resolving the team
+	// again mid-request.
+	Team string `gorm:"column:team;type:text"`
+
 	// Permissions and Metadata are JSON documents.
 	Permissions string `gorm:"column:permission;type:text"`
 	Metadata    string `gorm:"column:metadata;type:text"`
@@ -49,6 +56,12 @@ type SessionModel struct {
 	TimeIdle     int64 `gorm:"column:time_idle"`
 	TimeViewed   int64 `gorm:"column:time_viewed"`
 	TimeArchived int64 `gorm:"column:time_archived;index"`
+
+	// RevertMessageID is the staged revert boundary: the message the transcript
+	// would be cut back to if the reader confirms. It lives on the session
+	// because a staged revert outlives the request that made it and has to be
+	// visible to every client watching the session.
+	RevertMessageID string `gorm:"column:revert_message_id;type:text"`
 }
 
 // TableName keeps the table name the reference implementation uses.

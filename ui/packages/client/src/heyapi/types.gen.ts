@@ -1398,6 +1398,7 @@ export type SessionCreateRequestBody = {
     model?: ModelRef;
     parentID?: string;
     permissions?: Array<PermissionRule>;
+    team?: string;
     title?: string;
 };
 
@@ -1541,6 +1542,7 @@ export type SessionInfo = {
     projectID: string;
     revert?: SessionRevert;
     subpath?: string;
+    team?: string;
     time: SessionInfoTime;
     title?: string;
     tokens: TokenUsageInfo;
@@ -1989,6 +1991,10 @@ export type SessionSwitchModelRequestBody = {
     model: ModelRef;
 };
 
+export type SessionTeamSetRequestBody = {
+    team: string;
+};
+
 export type SessionUpdateRequestBody = {
     archived?: boolean;
     metadata?: {
@@ -2073,6 +2079,69 @@ export type SkillInfo = {
 export type SkillListResponseBody = {
     data: Array<SkillInfo>;
     location: LocationPublicRef;
+};
+
+export type TeamGroupInfo = {
+    members: Array<TeamMemberInfo>;
+    scope: TeamScopeInfo;
+};
+
+export type TeamInfo = {
+    leadership: TeamGroupInfo;
+    name: string;
+    staff: TeamGroupInfo;
+};
+
+export type TeamListResponseBody = {
+    data: Array<TeamInfo>;
+};
+
+export type TeamMemberInfo = {
+    context_window?: number;
+    context_window_override?: number;
+    model: string;
+    net_tokens: number;
+    price_input?: number;
+};
+
+export type TeamSaveGroup = {
+    members: Array<TeamSaveMember>;
+    scope: TeamSaveScope;
+};
+
+export type TeamSaveMember = {
+    context_window_override?: number;
+    model: string;
+};
+
+export type TeamSaveRequestBody = {
+    team: TeamSaveTeam;
+};
+
+export type TeamSaveResponseBody = {
+    warnings: Array<TeamWarningInfo>;
+};
+
+export type TeamSaveScope = {
+    mcp: Array<string>;
+    skills: Array<string>;
+};
+
+export type TeamSaveTeam = {
+    leadership: TeamSaveGroup;
+    name: string;
+    staff: TeamSaveGroup;
+};
+
+export type TeamScopeInfo = {
+    mcp: Array<string>;
+    skills: Array<string>;
+};
+
+export type TeamWarningInfo = {
+    detail: string;
+    field: string;
+    team: string;
 };
 
 export type TokenUsageInfo = {
@@ -4962,6 +5031,33 @@ export type SessionShellResponses = {
 
 export type SessionShellResponse = SessionShellResponses[keyof SessionShellResponses];
 
+export type SessionTeamSetData = {
+    body: SessionTeamSetRequestBody;
+    path: {
+        sessionID: string;
+    };
+    query?: never;
+    url: '/api/session/{sessionID}/team';
+};
+
+export type SessionTeamSetErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SessionTeamSetError = SessionTeamSetErrors[keyof SessionTeamSetErrors];
+
+export type SessionTeamSetResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type SessionTeamSetResponse = SessionTeamSetResponses[keyof SessionTeamSetResponses];
+
 export type SessionViewData = {
     body: SessionViewRequestBody;
     path: {
@@ -5214,6 +5310,85 @@ export type SkillEnableResponses = {
 };
 
 export type SkillEnableResponse = SkillEnableResponses[keyof SkillEnableResponses];
+
+export type TeamListData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/team';
+};
+
+export type TeamListErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type TeamListError = TeamListErrors[keyof TeamListErrors];
+
+export type TeamListResponses = {
+    /**
+     * OK
+     */
+    200: TeamListResponseBody;
+};
+
+export type TeamListResponse = TeamListResponses[keyof TeamListResponses];
+
+export type TeamSaveData = {
+    body: TeamSaveRequestBody;
+    path?: never;
+    query?: {
+        'location[directory]'?: string;
+    };
+    url: '/api/team';
+};
+
+export type TeamSaveErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type TeamSaveError = TeamSaveErrors[keyof TeamSaveErrors];
+
+export type TeamSaveResponses = {
+    /**
+     * OK
+     */
+    200: TeamSaveResponseBody;
+};
+
+export type TeamSaveResponse = TeamSaveResponses[keyof TeamSaveResponses];
+
+export type TeamDeleteData = {
+    body?: never;
+    path: {
+        name: string;
+    };
+    query?: never;
+    url: '/api/team/{name}';
+};
+
+export type TeamDeleteErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type TeamDeleteError = TeamDeleteErrors[keyof TeamDeleteErrors];
+
+export type TeamDeleteResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type TeamDeleteResponse = TeamDeleteResponses[keyof TeamDeleteResponses];
 
 export type VcsGetData = {
     body?: never;

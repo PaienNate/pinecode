@@ -20,7 +20,14 @@ import (
 // The set is deliberately small: a tool nobody can approve, or one that needs a
 // runtime this server does not have, would only give the model something to fail
 // with.
-func Loadout(env *tooling.Env) []piagent.AgentTool {
+//
+// face is what the caller offers: an unrestricted face (Tools nil) is every
+// built-in tool plus every MCP tool the workspace declares, which is what an
+// ordinary session gets; a restricted face is exactly the tools it names plus
+// the MCP picks it names. The restricted shape exists because a role's tool face
+// is meant to be a property of the code (see agent.LeaderTools), not something a
+// prompt asks the model to respect.
+func Loadout(env *tooling.Env, face Face) []piagent.AgentTool {
 	registry := tooling.NewRegistry()
 	for _, build := range []func() *tooling.Tool{
 		// Reading.
@@ -52,8 +59,19 @@ func Loadout(env *tooling.Env) []piagent.AgentTool {
 		registry.Register(build())
 	}
 
+	var allowed map[string]bool
+	if face.Tools != nil {
+		allowed = make(map[string]bool, len(face.Tools))
+		for _, name := range face.Tools {
+			allowed[name] = true
+		}
+	}
+
 	tools := make([]piagent.AgentTool, 0, 16)
 	for _, definition := range registry.AllToolDefinitions() {
+		if allowed != nil && !allowed[definition.Name] {
+			continue
+		}
 		tool, ok := registry.Get(definition.Name)
 		if !ok {
 			continue
@@ -65,8 +83,18 @@ func Loadout(env *tooling.Env) []piagent.AgentTool {
 	// They are not registered in the registry above and have no second execution
 	// path: each one is an AgentTool like any other, which is what keeps the loop
 	// from knowing where a tool came from.
+	//
+	// A restricted face never gains them implicitly: an MCP server declares its
+	// own tools, and one of them may write files, so a role that named no tool
+	// must not receive a stranger's tool either. The picks name the exception,
+	// tool by tool.
 	if env != nil {
-		tools = append(tools, mcpserver.Tools(mcpserver.Shared(), env.CWD, env)...)
+		switch {
+		case allowed == nil:
+			tools = append(tools, mcpserver.Tools(mcpserver.Shared(), env.CWD, env)...)
+		case len(face.MCP) > 0:
+			tools = append(tools, mcpserver.ToolsWithin(mcpserver.Shared(), env.CWD, env, face.MCP)...)
+		}
 	}
 
 	return tools
