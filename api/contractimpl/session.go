@@ -133,7 +133,7 @@ func (d Deps) sessionGet(in any) (any, error) {
 	id, _ := requestedString(in, "SessionID")
 	row, err := session.Get(rdb, id)
 	if errors.Is(err, session.ErrNotFound) {
-		return nil, humaNotFound(fmt.Sprintf("session not found: %s", id))
+		return nil, sessionNotFound(id)
 	}
 	if err != nil {
 		return nil, err

@@ -98,7 +98,7 @@ func requireSession(db *gorm.DB, sessionID string) error {
 		return nil
 	}
 	if errors.Is(err, session.ErrNotFound) {
-		return humaNotFound(fmt.Sprintf("session not found: %s", sessionID))
+		return sessionNotFound(sessionID)
 	}
 	return err
 }

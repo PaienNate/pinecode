@@ -233,7 +233,7 @@ func (d Deps) sessionAt(db *gorm.DB, sessionID string) (*model.SessionModel, err
 	row, err := session.Get(db, sessionID)
 	if err != nil {
 		if errors.Is(err, session.ErrNotFound) {
-			return nil, humaNotFound("session not found: " + sessionID)
+			return nil, sessionNotFound(sessionID)
 		}
 		return nil, err
 	}

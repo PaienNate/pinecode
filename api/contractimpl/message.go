@@ -3,7 +3,6 @@ package contractimpl
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strconv"
 	"strings"
 
@@ -54,7 +53,7 @@ func (d Deps) sessionMessageList(in any) (any, error) {
 
 	if _, err := session.Get(rdb, sessionID); err != nil {
 		if errors.Is(err, session.ErrNotFound) {
-			return nil, humaNotFound(fmt.Sprintf("session not found: %s", sessionID))
+			return nil, sessionNotFound(sessionID)
 		}
 		return nil, err
 	}
@@ -139,7 +138,7 @@ func (d Deps) sessionMessageGet(in any) (any, error) {
 
 	if _, err := session.Get(rdb, sessionID); err != nil {
 		if errors.Is(err, session.ErrNotFound) {
-			return nil, humaNotFound(fmt.Sprintf("session not found: %s", sessionID))
+			return nil, sessionNotFound(sessionID)
 		}
 		return nil, err
 	}
@@ -157,7 +156,7 @@ func (d Deps) sessionMessageGet(in any) (any, error) {
 		}
 	}
 	if end < 0 {
-		return nil, humaNotFound(fmt.Sprintf("message not found: %s", messageID))
+		return nil, messageNotFound(sessionID, messageID)
 	}
 
 	for _, message := range projectEntries(rows[:end]) {
@@ -170,7 +169,7 @@ func (d Deps) sessionMessageGet(in any) (any, error) {
 		return out, nil
 	}
 
-	return nil, humaNotFound(fmt.Sprintf("message not found: %s", messageID))
+	return nil, messageNotFound(sessionID, messageID)
 }
 
 // projectedMessageID reads the id out of a projected message.

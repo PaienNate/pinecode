@@ -493,7 +493,7 @@ export function createData(config: CreateDataInput) {
   function settleForm(input: SessionFormCancelInput, ref: LocationRef | undefined, request: Promise<void>) {
     return request
       .catch((error: unknown) => {
-        if ((!isFormNotFoundError(error) && !isFormAlreadySettledError(error)) || error.formID !== input.formID) throw error
+        if ((!isFormNotFoundError(error) && !isFormAlreadySettledError(error)) || error.id !== input.formID) throw error
       })
       .then(() => {
         if (!removeForm(input.sessionID, input.formID, ref)) return

@@ -25,16 +25,16 @@ func (d Deps) locationGet(in any) (any, error) {
 		requested = d.Directory
 	}
 	if requested == "" {
-		return nil, humaNotFound("no location available")
+		return nil, locationNotFound("", "no location available")
 	}
 
 	resolved, err := project.ResolveDirectory(requested)
 	if err != nil {
-		return nil, humaNotFound(err.Error())
+		return nil, locationNotFound(requested, err.Error())
 	}
 	info, statErr := os.Stat(resolved.Directory)
 	if statErr != nil || !info.IsDir() {
-		return nil, humaNotFound(fmt.Sprintf("location %q is not a directory", requested))
+		return nil, locationNotFound(requested, fmt.Sprintf("location %q is not a directory", requested))
 	}
 
 	row, err := project.Resolve(db, resolved.Directory)

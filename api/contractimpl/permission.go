@@ -111,11 +111,11 @@ func (d Deps) sessionPermissionReply(in any) (any, error) {
 		}
 	}
 	if target == nil {
-		return nil, humaNotFound("permission request not found")
+		return nil, permissionNotFound(requestID)
 	}
 
 	if err := permissions.Reply(string(req.SessionID), requestID, decision); err != nil {
-		return nil, humaNotFound("permission request not found")
+		return nil, permissionNotFound(requestID)
 	}
 
 	if decision == permission.Always {

@@ -8,7 +8,9 @@ package contractimpl
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"reflect"
 	"time"
@@ -266,7 +268,10 @@ func (d Deps) resolve(requested string) (string, error) {
 		dir = d.Directory
 	}
 	if dir == "" {
-		return "", humaNotFound("no location available")
+		// Nothing to name as a directory: the client's location guard carries
+		// `location.directory`, and an empty one still tells it this server has no
+		// location to retry, instead of an untagged 404 it treats as a fault.
+		return "", locationNotFound("", "no location available")
 	}
 	return dir, nil
 }
@@ -325,6 +330,97 @@ func humaUnavailable() error {
 // humaNotFound answers 404 with a detail the UI can show.
 func humaNotFound(detail string) error {
 	return huma.Error404NotFound(detail)
+}
+
+// taggedError answers a failed lookup with the `_tag` body the UI reads.
+//
+// humaNotFound builds a generic problem document, which carries no tag, so a
+// caller cannot tell one 404 from another. The client's error guards in
+// ui/packages/client/src/promise/errors.ts match on `_tag` alone, so a not-found
+// that skips it arrives as an unexpected error: it surfaces as a toast, a catalog
+// read retries a location that will never exist, and a deleted session is never
+// dropped. Huma writes whatever StatusError it is handed, so the error value is
+// its own response body.
+//
+// The body is one of the contract's *Encoded structs, so a field renamed in the
+// contract breaks the build here instead of silently changing the wire shape.
+type taggedError struct {
+	body    any
+	message string
+}
+
+func (e *taggedError) Error() string { return e.message }
+
+func (e *taggedError) GetStatus() int { return http.StatusNotFound }
+
+func (e *taggedError) MarshalJSON() ([]byte, error) { return json.Marshal(e.body) }
+
+// sessionNotFound is the answer for a session id this server does not know.
+func sessionNotFound(sessionID string) error {
+	message := "session not found: " + sessionID
+	return &taggedError{
+		message: message,
+		body: contract.SessionNotFoundErrorEncoded{
+			Tag:       "SessionNotFoundError",
+			Message:   message,
+			SessionID: sessionID,
+		},
+	}
+}
+
+// messageNotFound is the answer for a message id absent from the session.
+func messageNotFound(sessionID, messageID string) error {
+	message := "message not found: " + messageID
+	return &taggedError{
+		message: message,
+		body: contract.MessageNotFoundErrorEncoded{
+			Tag:       "MessageNotFoundError",
+			Message:   message,
+			MessageID: messageID,
+			SessionID: sessionID,
+		},
+	}
+}
+
+// permissionNotFound is the answer for a permission request that is no longer waiting.
+func permissionNotFound(requestID string) error {
+	message := "permission request not found: " + requestID
+	return &taggedError{
+		message: message,
+		body: contract.PermissionNotFoundErrorEncoded{
+			Tag:       "PermissionNotFoundError",
+			Message:   message,
+			RequestID: requestID,
+		},
+	}
+}
+
+// formNotFound is the answer for a form that is no longer waiting.
+func formNotFound(formID string) error {
+	message := "form not found: " + formID
+	return &taggedError{
+		message: message,
+		body: contract.FormNotFoundErrorEncoded{
+			Tag:     "FormNotFoundError",
+			Message: message,
+			ID:      formID,
+		},
+	}
+}
+
+// locationNotFound is the answer for a directory this server cannot serve.
+//
+// The client asks `isLocationNotFoundError` before retrying a catalog read, so a
+// location that will never resolve has to say so or the read retries forever.
+func locationNotFound(directory, detail string) error {
+	return &taggedError{
+		message: detail,
+		body: contract.LocationNotFoundErrorEncoded{
+			Tag:      "LocationNotFoundError",
+			Message:  detail,
+			Location: contract.LocationPublicRef{Directory: contract.AbsolutePath(directory)},
+		},
+	}
 }
 
 // humaBadRequest answers 400 for a request the contract cannot accept.

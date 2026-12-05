@@ -116,7 +116,7 @@ func (d Deps) sessionFormReply(in any) (any, error) {
 	}
 
 	if err := forms.Reply(req.SessionID, string(req.FormID), normalizeFormAnswer(req.Body.Answer)); err != nil {
-		return nil, humaNotFound("form not found")
+		return nil, formNotFound(string(req.FormID))
 	}
 
 	return &contract.SessionFormReplyResponse{}, nil
@@ -130,7 +130,7 @@ func (d Deps) sessionFormCancel(in any) (any, error) {
 	}
 
 	if err := forms.Cancel(req.SessionID, string(req.FormID), req.Message); err != nil {
-		return nil, humaNotFound("form not found")
+		return nil, formNotFound(string(req.FormID))
 	}
 
 	return &contract.SessionFormCancelResponse{}, nil
