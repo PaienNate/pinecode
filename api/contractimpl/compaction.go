@@ -14,9 +14,9 @@ import (
 
 	"auth/api/contract"
 	"auth/internal/agent"
-	"auth/internal/agentconfig"
 	"auth/internal/llm"
 	"auth/internal/piagent"
+	"auth/internal/prompts"
 	"auth/model"
 	"auth/service/provider"
 	"auth/service/session"
@@ -192,7 +192,17 @@ func runCompaction(
 			contract.PublishTypedEvent("session.compaction.failed", map[string]any{"sessionID": sessionID, "inputID": id, "reason": reason, "error": structuredFailure(runErr.Error())})
 		}
 	}()
-	response, err := summarizer.Complete(ctx, agent.SummaryRequest(toFold, previous), nil)
+	templates, err := readTemplates(db)
+	if err != nil {
+		return agent.Result{}, err
+	}
+	messages := agent.SummaryRequest(toFold, previous)
+	key := "summary"
+	if previous != "" {
+		key = "summary-update"
+	}
+	messages[0].Content = prompts.Source(key, templates.Overrides)
+	response, err := summarizer.Complete(ctx, messages, nil)
 	if err != nil {
 		return agent.Result{}, fmt.Errorf("summarize: %w", err)
 	}
@@ -309,22 +319,6 @@ func (d Deps) summarizerFor(db *gorm.DB, row model.SessionModel) (llm.Provider, 
 	}
 
 	return summarizer, modelID, nil
-}
-
-// contextWindowFor is the budget a fold measures against.
-//
-// The model's own setting wins, then the window its provider listing reports,
-// then the default. A window of zero would make "close to full" meaningless, so
-// there is always one.
-func contextWindowFor(settings agentconfig.ModelSettings, row model.ProviderModel, modelID string) int {
-	if settings.MaxContextTokens > 0 {
-		return settings.MaxContextTokens
-	}
-	if reported := reportedWindow(row, modelID); reported > 0 {
-		return reported
-	}
-
-	return defaultContextWindow
 }
 
 // reportedWindow reads the context window a provider's cached listing reports

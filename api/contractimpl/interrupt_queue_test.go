@@ -17,6 +17,9 @@ func TestInterruptDoesNotPromoteQueuedNextTurn(t *testing.T) {
 	for _, resume := range []string{"false", "true"} {
 		t.Run(resume, func(t *testing.T) {
 			db := newCompactionDB(t)
+			if err := db.Model(&model.SessionModel{}).Where("id = ?", "ses_test").Update("title", "已有标题").Error; err != nil {
+				t.Fatal(err)
+			}
 			if err := db.AutoMigrate(&model.SessionInboxModel{}, &model.ProviderModel{}); err != nil {
 				t.Fatal(err)
 			}

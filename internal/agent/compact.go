@@ -6,6 +6,7 @@ import (
 
 	"auth/internal/llm"
 	"auth/internal/piagent"
+	"auth/internal/prompts"
 )
 
 // Defaults for a fold. They mirror the reference implementation: a reserve wide
@@ -112,75 +113,15 @@ func estimateUserText(content piagent.UserContent) string {
 	return ""
 }
 
-// summarizationPrompt instructs the summarizer.
-//
-// The section list is the reference implementation's, because it is what makes
-// a summary usable by the next turn: goals and constraints first, then what is
-// done and what is not, then the exact names needed to continue.
-const summarizationPrompt = `You are compacting the conversation history of a coding agent so the session can continue in a smaller context window.
-
-Write a structured checkpoint summary that another model will use to continue the work. Use this EXACT format:
-
-## Goal
-[What the user is trying to accomplish. More than one item when the session covered several tasks.]
-
-## Constraints & Preferences
-- [Constraints, preferences or requirements the user stated]
-- [Or "(none)" if none were mentioned]
-
-## Progress
-### Done
-- [x] [Completed work]
-
-### In Progress
-- [ ] [Work underway]
-
-### Blocked
-- [Anything preventing progress, if any]
-
-## Key Decisions
-- **[Decision]**: [Brief rationale]
-
-## Next Steps
-1. [Ordered list of what should happen next]
-
-## Critical Context
-- [Data, examples or references needed to continue]
-- [Or "(none)" if not applicable]
-
-Keep each section concise. Preserve exact file paths, function names, commands and error messages. Do not invent facts that are not in the transcript.`
-
-// updateSummarizationPrompt is used when the conversation already carries a
-// summary: the fold extends it instead of replacing it.
-const updateSummarizationPrompt = `You are compacting more of a coding agent's conversation. A previous summary of the earlier part is provided first, followed by the new messages to fold in.
-
-Update the existing summary with the new information. RULES:
-- PRESERVE all existing information from the previous summary
-- ADD new progress, decisions and context from the new messages
-- MOVE items from "In Progress" to "Done" when they are finished
-- Keep the exact section format below
-
-## Goal
-## Constraints & Preferences
-## Progress
-### Done
-### In Progress
-### Blocked
-## Key Decisions
-## Next Steps
-## Critical Context
-
-Keep each section concise. Preserve exact file paths, function names, commands and error messages. Do not invent facts.`
-
 // SummaryRequest builds the messages sent to the summarizer.
 //
 // previousSummary is the summary this fold extends, when the conversation was
 // already folded once; empty starts a fresh one.
 func SummaryRequest(items []Item, previousSummary string) []llm.Message {
-	system := summarizationPrompt
+	system := prompts.Default("summary")
 	body := Transcript(items)
 	if strings.TrimSpace(previousSummary) != "" {
-		system = updateSummarizationPrompt
+		system = prompts.Default("summary-update")
 		body = "<previous-summary>\n" + strings.TrimSpace(previousSummary) + "\n</previous-summary>\n\n" +
 			"<new-messages>\n" + body + "\n</new-messages>"
 	}

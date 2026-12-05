@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -166,7 +167,9 @@ func (d Deps) subagentTool(db *gorm.DB, row *model.SessionModel, team agentconfi
 			return subagent.Result{}, err
 		}
 
-		result := runMember(ctx, memberRun{
+		memberCtx, cancel := memberContext(ctx, time.Duration(member.TimeoutSeconds)*time.Second)
+		defer cancel()
+		result := runMember(memberCtx, memberRun{
 			db:          db,
 			child:       child,
 			providerRow: providerRow,
@@ -177,8 +180,19 @@ func (d Deps) subagentTool(db *gorm.DB, row *model.SessionModel, team agentconfi
 			req:       req,
 			team:      team,
 		})
+		if cause := context.Cause(memberCtx); cause != nil {
+			result.Status = "failed"
+			result.Blocked = cause.Error()
+		}
 		return result, nil
 	}
+}
+
+func memberContext(parent context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	if limit <= 0 {
+		return context.WithCancel(parent)
+	}
+	return context.WithTimeoutCause(parent, limit, fmt.Errorf("成员派工超时（时限 %s）", limit))
 }
 
 // teamMember picks the member a delegation names, or the team's first.
@@ -236,15 +250,21 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 		return skill.Content, skills.Names(available), true
 	}
 
+	templates, err := readTemplates(in.db)
+	if err != nil {
+		return subagent.Result{Status: "blocked", Blocked: err.Error(), TranscriptID: in.child.ID}
+	}
 	systemPrompt, err := agent.SystemPrompt(agent.SystemPromptRequest{
 		Role:      agent.RoleStaff,
-		Templates: prompts.Templates{},
+		Templates: templates,
 		Data:      prompts.TemplateData{CWD: in.directory},
 	})
 	if err != nil {
 		return subagent.Result{Status: "blocked", Blocked: err.Error(), TranscriptID: in.child.ID}
 	}
 
+	loadout := tools.Loadout(toolEnv, tools.Face{Tools: agent.StaffTools(), MCP: picks})
+	systemPrompt = promptWithCatalog(systemPrompt, loadout, skills.Catalog(available))
 	policy := permissionSet(in.db, in.projectID)
 	child := piagent.NewAgent(piagent.AgentOptions{
 		SessionID: in.child.ID,
@@ -282,7 +302,7 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 			},
 		},
 	})
-	child.SetTools(tools.Loadout(toolEnv, tools.Face{Tools: agent.StaffTools(), MCP: picks}))
+	child.SetTools(loadout)
 
 	var finalText strings.Builder
 	var runErr error

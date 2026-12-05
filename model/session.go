@@ -21,7 +21,8 @@ type SessionModel struct {
 	Directory string `gorm:"column:directory;type:text;not null"`
 	Subpath   string `gorm:"column:subpath;type:text"`
 
-	Title string `gorm:"column:title;type:text"`
+	TitleAttempted bool   `gorm:"column:title_attempted;not null;default:false"`
+	Title          string `gorm:"column:title;type:text"`
 
 	// Slug is the stable, human-readable handle for the session; Version is the
 	// contract version the row was written against.

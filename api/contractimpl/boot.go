@@ -127,7 +127,7 @@ func New(d Deps) contract.Handler {
 		case "session.inbox.update":
 			return d.sessionInboxUpdate(in)
 		case "session.update":
-			return d.sessionUpdate(in)
+			return d.sessionUpdate(ctx, in)
 		case "session.fork":
 			return d.sessionFork(in)
 		case "session.revert.stage":
@@ -158,6 +158,10 @@ func New(d Deps) contract.Handler {
 			return d.sessionFormReply(in)
 		case "session.form.cancel":
 			return d.sessionFormCancel(in)
+		case "config.prompts.list":
+			return d.listTemplates()
+		case "config.prompts.save":
+			return d.saveTemplate(in.(*contract.ConfigPromptsSaveRequest))
 		case "config.get":
 			return d.configGet()
 		case "config.shells":

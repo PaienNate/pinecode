@@ -218,15 +218,14 @@ func (s *stream) run(provider llm.Provider, model piagent.ModelRef, messages []l
 
 	response, err := provider.Stream(s.ctx, messages, tools, builder.chunk)
 	if err != nil {
-		// A cancelled turn ends quietly: the caller already knows, and the agent
-		// records the abort itself.
-		if errors.Is(err, context.Canceled) || s.ctx.Err() != nil {
-			return
-		}
 		s.send(item{err: overflowError{err: err}})
 		return
 	}
 
+	if response == nil || (response.Content == "" && response.Reasoning == "" && len(response.ToolCalls) == 0) {
+		s.send(item{err: errors.New("provider returned an empty response")})
+		return
+	}
 	builder.finish(response)
 }
 
@@ -266,6 +265,10 @@ func (s *stream) Next() (piagent.AssistantStreamEvent, error) {
 	}
 
 	it, ok := <-s.items
+	if cause := context.Cause(s.ctx); cause != nil {
+		s.done = true
+		return piagent.AssistantStreamEvent{}, cause
+	}
 	if !ok {
 		s.done = true
 		return piagent.AssistantStreamEvent{}, io.EOF

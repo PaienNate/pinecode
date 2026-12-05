@@ -169,7 +169,7 @@ func modelDTO(row model.ProviderModel, entry provider.Model, settings agentconfi
 	// The window the composer measures against and compaction will judge by: the
 	// reader's own value first, then the provider's, then the catalog's, so a
 	// model that never reported one is not read as zero.
-	window := modelWindow(row, entry.ID)
+	window, estimated := modelWindow(row, entry.ID)
 	variants := modelVariantsFrom(settings)
 
 	return contract.ModelInfo{
@@ -185,7 +185,7 @@ func modelDTO(row model.ProviderModel, entry provider.Model, settings agentconfi
 			Output: []string{"text"},
 			Tools:  true,
 		},
-		Limit:         contract.ModelInfoLimit{Context: int64(window)},
+		Limit:         contract.ModelInfoLimit{Context: int64(window), Estimated: estimated},
 		Cost:          []contract.ModelCost{},
 		Variants:      variants,
 		Compatibility: modelCompatibility(variants),

@@ -111,6 +111,7 @@ export function buildSaveTeam(draft: TeamInfo, name: string): TeamSaveTeam {
     .filter((member) => member.model.trim() !== "")
     .map((member) => ({
       model: member.model.trim(),
+      ...(member.timeout_seconds ? { timeout_seconds: member.timeout_seconds } : {}),
       ...(member.context_window_override ? { context_window_override: member.context_window_override } : {}),
     }))
 

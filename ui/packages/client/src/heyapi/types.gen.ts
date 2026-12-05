@@ -265,6 +265,15 @@ export type ConfigPatchAgentsTitle = {
     model?: string;
 };
 
+export type ConfigPromptsListResponseBody = {
+    data: Array<PromptTemplateInfo>;
+};
+
+export type ConfigPromptsSaveRequestBody = {
+    reset?: boolean;
+    source?: string;
+};
+
 export type ConfigProviderEncoded = {
     body?: {
         [key: string]: null | string | number | boolean | Array<unknown> | {};
@@ -960,6 +969,7 @@ export type ModelInfoExperimental = {
 
 export type ModelInfoLimit = {
     context: number;
+    estimated?: boolean;
     input?: number;
     output: number;
 };
@@ -1210,6 +1220,13 @@ export type PromptSkillAttachment = {
     mention?: PromptMention;
     name: string;
     text?: string;
+};
+
+export type PromptTemplateInfo = {
+    custom: boolean;
+    default: string;
+    key: string;
+    source: string;
 };
 
 export type ProviderCompatibility = {
@@ -2118,6 +2135,8 @@ export type TeamMemberInfo = {
     model: string;
     net_tokens: number;
     price_input?: number;
+    timeout_seconds?: number;
+    window_estimated?: boolean;
 };
 
 export type TeamSaveGroup = {
@@ -2128,6 +2147,7 @@ export type TeamSaveGroup = {
 export type TeamSaveMember = {
     context_window_override?: number;
     model: string;
+    timeout_seconds?: number;
 };
 
 export type TeamSaveRequestBody = {
@@ -2423,6 +2443,58 @@ export type ConfigGetResponses = {
 };
 
 export type ConfigGetResponse = ConfigGetResponses[keyof ConfigGetResponses];
+
+export type ConfigPromptsListData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/config/prompts';
+};
+
+export type ConfigPromptsListErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ConfigPromptsListError = ConfigPromptsListErrors[keyof ConfigPromptsListErrors];
+
+export type ConfigPromptsListResponses = {
+    /**
+     * OK
+     */
+    200: ConfigPromptsListResponseBody;
+};
+
+export type ConfigPromptsListResponse = ConfigPromptsListResponses[keyof ConfigPromptsListResponses];
+
+export type ConfigPromptsSaveData = {
+    body: ConfigPromptsSaveRequestBody;
+    path: {
+        key: string;
+    };
+    query?: never;
+    url: '/api/config/prompts/{key}';
+};
+
+export type ConfigPromptsSaveErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ConfigPromptsSaveError = ConfigPromptsSaveErrors[keyof ConfigPromptsSaveErrors];
+
+export type ConfigPromptsSaveResponses = {
+    /**
+     * OK
+     */
+    200: PromptTemplateInfo;
+};
+
+export type ConfigPromptsSaveResponse = ConfigPromptsSaveResponses[keyof ConfigPromptsSaveResponses];
 
 export type ConfigShellsData = {
     body?: never;

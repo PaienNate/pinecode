@@ -42,7 +42,7 @@ func newDB(t *testing.T) *gorm.DB {
 			_ = pool.Close()
 		}
 	})
-	if err := handle.AutoMigrate(&model.ProjectModel{}, &model.SessionModel{}, &model.SessionEntryModel{}, &model.ProviderModel{}); err != nil {
+	if err := handle.AutoMigrate(&model.ProjectModel{}, &model.SessionModel{}, &model.PromptOverrideModel{}, &model.SessionEntryModel{}, &model.ProviderModel{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	return handle

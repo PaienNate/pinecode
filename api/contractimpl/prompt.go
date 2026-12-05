@@ -29,14 +29,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// defaultSystemPrompt is what the agent is told about itself.
-//
-// pi's whole thesis is that a frontier model already knows what a coding agent
-// is, so this stays short on purpose. The coddy prompt package is not wired yet;
-// when it is, this is the place it replaces.
-const defaultSystemPrompt = "You are a coding agent working in the user's project directory. " +
-	"Be brief. Use tools when they help, and answer in the language the user writes in."
-
 // replayLimit bounds how much history a prompt replays into the agent.
 const replayLimit = 2000
 
@@ -47,23 +39,27 @@ const replayLimit = 2000
 // twice; the duplication was worst exactly where it cost most, since the MCP
 // tools carry paragraph-length descriptions.
 func systemPromptFor(loadout []piagent.AgentTool, skillCatalog string) string {
+	return promptWithCatalog(prompts.Default("agent"), loadout, skillCatalog)
+}
+
+func promptWithCatalog(base string, loadout []piagent.AgentTool, skillCatalog string) string {
 	if len(loadout) == 0 && skillCatalog == "" {
-		return defaultSystemPrompt
+		return base
 	}
 
 	var prompt strings.Builder
-	prompt.WriteString(defaultSystemPrompt)
+	prompt.WriteString(base)
 	if len(loadout) > 0 {
 		names := make([]string, 0, len(loadout))
 		for _, tool := range loadout {
 			names = append(names, "`"+tool.Name()+"`")
 		}
-		prompt.WriteString("\n\nTools in this session: ")
+		prompt.WriteString("\n\n本回合可用工具：")
 		prompt.WriteString(strings.Join(names, ", "))
 		prompt.WriteByte('\n')
 	}
 	if skillCatalog != "" {
-		prompt.WriteString("\n\nSkills you can pull in with the `skill` tool:\n")
+		prompt.WriteString("\n\n本回合可通过 `skill` 读取的技能：\n")
 		prompt.WriteString(skillCatalog)
 		prompt.WriteByte('\n')
 	}
@@ -122,7 +118,10 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 
 	// The context budget this turn folds against. The model's own setting wins,
 	// then the window its provider reports, then the default.
-	contextWindow := contextWindowFor(modelSettings, providerRow, modelID)
+	contextWindow, _ := effectiveWindow(modelSettings, providerRow, modelID)
+	if turnTeam != nil && turnTeam.Team.Leadership.Lead.ContextWindowOverride > 0 {
+		contextWindow = turnTeam.Team.Leadership.Lead.ContextWindowOverride
+	}
 	compactionConfig := agentConfig().Compaction
 	compactionEnabled := compactionConfig.Auto == nil || *compactionConfig.Auto
 	keepRecentTokens := agent.DefaultKeepRecentTokens
@@ -149,6 +148,12 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	}
 	if err != nil || len(initial) == 0 {
 		return err
+	}
+	for _, message := range initial {
+		if text := titleText(message); text != "" {
+			startSessionTitle(db, *row, text)
+			break
+		}
 	}
 	// The loadout is per turn: the session's working directory decides where a
 	// relative path points, so the tools carry this session's environment.
@@ -192,12 +197,21 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 
 	// Three layers: the mode prompt every session gets, the seat's role block,
 	// and the roster a lead reads. An ordinary session stops at the first.
-	turnPrompt := systemPromptFor(loadout, skillCatalog)
+	templates, err := readTemplates(db)
+	if err != nil {
+		return err
+	}
+	templateData := prompts.TemplateData{CWD: row.Directory}
+	base, err := prompts.RenderSource("agent", prompts.Source("agent", templates.Overrides), templateData)
+	if err != nil {
+		return err
+	}
+	turnPrompt := promptWithCatalog(base, loadout, skillCatalog)
 	if turnTeam != nil {
 		turnPrompt, err = agent.SystemPrompt(agent.SystemPromptRequest{
 			Role:      agent.RoleLeader,
 			Base:      turnPrompt,
-			Templates: prompts.Templates{},
+			Templates: templates,
 			Data:      prompts.TemplateData{CWD: row.Directory},
 			Staff:     turnTeam.Roster,
 		})

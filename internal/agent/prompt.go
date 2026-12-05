@@ -29,6 +29,7 @@ type StaffEntry struct {
 	Model string
 	// NetTokens is the member's usable context.
 	NetTokens int
+	Estimated bool
 	// Price is the preformatted per-million input price, or a word such as
 	// "本地" when the model runs on this machine and costs nothing per token.
 	Price string
@@ -52,6 +53,9 @@ func Roster(entries []StaffEntry) string {
 		b.WriteString(entry.Model)
 		b.WriteString(" · 净 ")
 		b.WriteString(formatTokens(entry.NetTokens))
+		if entry.Estimated {
+			b.WriteString("（按估算窗口）")
+		}
 		if price := strings.TrimSpace(entry.Price); price != "" {
 			b.WriteString(" · ")
 			b.WriteString(price)
@@ -118,6 +122,10 @@ func SystemPrompt(req SystemPromptRequest) (string, error) {
 
 	switch role {
 	case RoleLeader:
+		// The roster is runtime data even when a custom template omits the placeholder.
+		if data.Subagents != "" && !strings.Contains(block, data.Subagents) {
+			block += "\n\n" + data.Subagents
+		}
 		if strings.TrimSpace(req.Base) == "" {
 			return block, nil
 		}

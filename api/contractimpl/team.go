@@ -285,13 +285,13 @@ func teamInfo(providers []model.ProviderModel, team agentconfig.Team) contract.T
 
 // memberInfo reports what one seat can hold and what it costs.
 func memberInfo(providers []model.ProviderModel, member agentconfig.Member, face []string) contract.TeamMemberInfo {
-	out := contract.TeamMemberInfo{Model: member.Model, ContextWindowOverride: member.ContextWindowOverride}
+	out := contract.TeamMemberInfo{TimeoutSeconds: member.TimeoutSeconds, Model: member.Model, ContextWindowOverride: member.ContextWindowOverride}
 	row, apiModel, err := resolveTeamModel(providers, member.Model)
 	window := member.ContextWindowOverride
 	if err == nil {
 		out.Model = modelReference(row, apiModel)
 		if window == 0 {
-			window = modelWindow(row, apiModel)
+			window, out.WindowEstimated = modelWindow(row, apiModel)
 		}
 	}
 	out.ContextWindow = int64(window)

@@ -57,8 +57,8 @@ func (d Deps) resolveTeamTurn(db *gorm.DB, row *model.SessionModel) (*teamTurn, 
 		info := memberInfo(providers, member, agentpkg.StaffTools())
 		roster = append(roster, agentpkg.StaffEntry{
 			Model:     member.Model,
-			NetTokens: int(info.NetTokens),
-			Price:     formatPrice(info.PriceInput),
+			NetTokens: int(info.NetTokens), Estimated: info.WindowEstimated,
+			Price: formatPrice(info.PriceInput),
 		})
 	}
 
