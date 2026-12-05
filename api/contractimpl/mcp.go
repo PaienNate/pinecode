@@ -40,7 +40,15 @@ func (d Deps) mcpList(in any) (any, error) {
 		})
 	}
 
-	return &contract.McpListResponse{Body: contract.McpListResponseBody{Data: data}}, nil
+	// The location must come back, not just the rows: the client files what it
+	// receives under the location the response names, and a client that looks up
+	// the directory it asked for would miss a response that named none. That is
+	// what made the MCP page render an empty list while this endpoint answered
+	// with the server.
+	return &contract.McpListResponse{Body: contract.McpListResponseBody{
+		Data:     data,
+		Location: contract.LocationPublicRef{Directory: contract.AbsolutePath(dir)},
+	}}, nil
 }
 
 // mcpResourceCatalog answers GET /api/mcp/resource.
@@ -76,7 +84,8 @@ func (d Deps) mcpResourceCatalog(ctx context.Context, in any) (any, error) {
 
 	return &contract.McpResourceCatalogResponse{
 		Body: contract.McpResourceCatalogResponseBody{
-			Data: contract.McpResourceCatalog{Resources: resources, Templates: templates},
+			Data:     contract.McpResourceCatalog{Resources: resources, Templates: templates},
+			Location: contract.LocationPublicRef{Directory: contract.AbsolutePath(dir)},
 		},
 	}, nil
 }

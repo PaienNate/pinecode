@@ -377,3 +377,43 @@ func TestMcpServerSetApprovesAProjectDeclaration(t *testing.T) {
 		t.Fatal("the approval still covers the edited declaration")
 	}
 }
+
+// TestMcpListNamesTheDirectoryItAnsweredFor guards the one field the client
+// cannot work without.
+//
+// The client files what it receives under the location the response names, and
+// looks it up by the directory it asked for. An endpoint that answered with rows
+// but no location put them in a slot nothing reads: the MCP page rendered an
+// empty list while this operation was returning the server all along.
+func TestMcpListNamesTheDirectoryItAnsweredFor(t *testing.T) {
+	deps := mcpTestDeps(t, nil)
+
+	if _, err := setServer(t, deps, stdioRequest("ide", contract.McpScopeGlobal)); err != nil {
+		t.Fatalf("set: %v", err)
+	}
+
+	out, err := deps.mcpList(&contract.McpListRequest{LocationDirectory: deps.Directory})
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+
+	body := out.(*contract.McpListResponse).Body
+	if got := string(body.Location.Directory); got != deps.Directory {
+		t.Fatalf("location.directory = %q, want %q", got, deps.Directory)
+	}
+	if len(body.Data) != 1 || body.Data[0].Name != "ide" {
+		t.Fatalf("data = %+v, want the saved server", body.Data)
+	}
+
+	// The catalog names it too, for the same reason.
+	catalogOut, err := deps.mcpResourceCatalog(context.Background(), &contract.McpResourceCatalogRequest{
+		LocationDirectory: deps.Directory,
+	})
+	if err != nil {
+		t.Fatalf("catalog: %v", err)
+	}
+	catalog := catalogOut.(*contract.McpResourceCatalogResponse).Body
+	if got := string(catalog.Location.Directory); got != deps.Directory {
+		t.Fatalf("catalog location.directory = %q, want %q", got, deps.Directory)
+	}
+}
