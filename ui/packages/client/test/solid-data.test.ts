@@ -107,30 +107,21 @@ test("counts every subagent page in a root session's cost", async () => {
   }
 })
 
-test("keeps the previous model in a live variant notice until the projected message arrives", async () => {
-  const projected = Promise.withResolvers<void>()
+test("keeps a live model notice local instead of fetching a message nobody stores", async () => {
   const previous = { providerID: "provider", id: "model", variant: "high" }
   const model = { providerID: "provider", id: "model" }
   const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
+  const requests: string[] = []
   const api = OpenCode.make({
     baseUrl: "http://opencode.local",
     fetch: async (input, init) => {
       const request = input instanceof Request ? input : new Request(input, init)
       const pathname = new URL(request.url).pathname
+      requests.push(pathname)
       if (pathname === "/api/session/ses_refresh/message") return Response.json({ data: [], cursor: {} })
-      if (pathname === "/api/session/ses_refresh/message/msg_variant") {
-        await projected.promise
-        return Response.json({
-          data: {
-            id: "msg_variant",
-            type: "model-switched",
-            model,
-            previous,
-            metadata: { refetched: true },
-            time: { created: 2 },
-          },
-        })
-      }
+      // No endpoint stores a model-switched message, so a message.get for the id
+      // `fromEvent` mints can only answer 404 — the toast the reader saw on every
+      // model switch. The row has to stay local.
       throw new Error(`Unexpected request: ${request.url}`)
     },
   })
@@ -163,11 +154,11 @@ test("keeps the previous model in a live variant notice until the projected mess
       type: "model-switched",
       model,
       previous,
+      time: { created: 2 },
     })
-    projected.resolve()
-    await wait(() => setup.data.session.message.get("ses_refresh", "msg_variant")?.metadata?.refetched === true)
+    // refresh() runs its loader immediately, so a refetch would already be here.
+    expect(requests).toEqual(["/api/session/ses_refresh/message"])
   } finally {
-    projected.resolve()
     setup.dispose()
   }
 })

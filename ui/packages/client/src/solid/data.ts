@@ -972,6 +972,8 @@ function handleEvent(event: OpenCodeEvent) {
         if (store.session.info[event.data.sessionID])
           setStore("session", "info", event.data.sessionID, "model", event.data.model)
         if (!store.session.message[event.data.sessionID]) return
+        // The row is local only: no endpoint stores a model-switched message, so
+        // asking for the id `fromEvent` mints here can only ever answer 404.
         message.insert(event.data.sessionID, {
           id: SessionMessage.ID.fromEvent(event.id),
           type: "model-switched",
@@ -979,17 +981,6 @@ function handleEvent(event: OpenCodeEvent) {
           previous,
           time: { created: event.created },
         })
-        refresh(() =>
-          api()
-            .session.message.get({ sessionID: event.data.sessionID, messageID: SessionMessage.ID.fromEvent(event.id) })
-            .then((item) => {
-              message.update(event.data.sessionID, (draft, index) => {
-                const position = index.get(item.id)
-                if (position === undefined) return message.append(draft, index, item)
-                draft[position] = item
-              })
-            }),
-        )
         return
       }
       case "session.renamed": {
