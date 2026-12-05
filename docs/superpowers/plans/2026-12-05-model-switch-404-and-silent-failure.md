@@ -93,12 +93,31 @@
   另加 `TestNotFoundConstructorsWriteTheContractTags` 钉住 5 个构造器的 `_tag` 与载荷字段。
 - 删掉 idle 判定里那个永远走不到的 `case runErr != nil`（`runErr` 非空时上面已经提前返回）。
 
-有意**不**改的两处，记录在此：
+有意**不**改的，只有这一处，并说明理由：
 
-- `boot.go` / `project.go` 的 `no location available`：请求里根本没给目录，拿不出
-  `location.directory`，语义是「服务端没配默认目录」而不是「这个目录不存在」。
-- `FormAlreadySettledError`：契约声明了它，但服务端把 reply/cancel 的失败合并成同一个 404，
-  没有可用信息区分「已结束」与「不存在」。要拆是另一件事。
+- 其余资源（MCP、command、project、provider、skill、team）的 404 仍是通用 problem 文档：
+  客户端 `errors.ts` 里没有对应谓词，没有任何消费者靠 `_tag` 区分它们。
+
+原先列为「不改」的两处，最终都修了：
+
+- `no location available`（`boot.go` / `project.go`）→ 改为 `locationNotFound("", …)`。
+  请求根本没给目录时拿不出 `location.directory`，但空目录仍让客户端的
+  `isLocationNotFoundError` 命中，停止对一个不存在的 location 无限重试。
+- `FormAlreadySettledError` → `form.Service` 记住发过的 id（有界 256 条），
+  `take` 区分 `ErrSettled` 与 `ErrNotFound`，`form.go` 映射成
+  `FormAlreadySettledError` / `FormNotFoundError`。顺带发现客户端的 `data.ts` 读
+  `error.formID` 而契约字段是 `id`，已一并改齐，否则已结束的表单仍会抛错。
+
+### 任务 5 — 表单「已结束」与「不存在」分开
+
+- 层：`internal/form/service.go` + `api/contractimpl/form.go` + `boot.go`。
+- 改法：服务记住发过的 id（有界 256），`take` 区分 `ErrSettled` / `ErrNotFound`；
+  `formAnswerFailure` 映射成 `FormAlreadySettledError` / `FormNotFoundError`；
+  客户端 `errors.ts` 的载荷字段与 `data.ts` 的读取对齐契约的 `id`。
+- 回归测试：`internal/form/service_test.go` 的
+  「TestReplyToASettledFormDiffersFromAnUnknownOne」「TestCancelThenReplyReportsSettled」，
+  以及 `tagged_error_test.go` 的 `form-settled` 子用例。
+- 验证：`go test ./internal/form/ ./api/contractimpl/ -run 'TestReplyToASettled|TestCancelThenReply|TestNotFoundConstructors'`
 
 ## 不做（并说明原因）
 
