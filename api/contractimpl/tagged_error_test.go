@@ -3,7 +3,12 @@ package contractimpl
 import (
 	"encoding/json"
 	"net/http"
+	"path/filepath"
 	"testing"
+
+	"github.com/ncruces/go-sqlite3/gormlite"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 // Every not-found this server answers has to carry the `_tag` the client's
@@ -82,6 +87,82 @@ func TestNotFoundConstructorsWriteTheContractTags(t *testing.T) {
 		}
 		if body.Message == "" {
 			t.Error("message is empty")
+		}
+	})
+}
+
+// newTestDB opens a throwaway SQLite database. These handlers only ask whether one
+// is configured before they look at the location, so no schema is needed.
+func newTestDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	handle, err := gorm.Open(gormlite.Open(filepath.Join(t.TempDir(), "contract.db")), &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Silent),
+	})
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	t.Cleanup(func() {
+		if pool, poolErr := handle.DB(); poolErr == nil {
+			_ = pool.Close()
+		}
+	})
+	return handle
+}
+
+// assertLocationMissing checks that a handler refused a server with no directory
+// using the tag the client's catalog retry loop reads before it tries again.
+func assertLocationMissing(t *testing.T, err error) {
+	t.Helper()
+	if err == nil {
+		t.Fatal("err = nil, want a location-not-found answer")
+	}
+	encoded, marshalErr := json.Marshal(err)
+	if marshalErr != nil {
+		t.Fatalf("marshal: %v", marshalErr)
+	}
+	var body struct {
+		Tag     string `json:"_tag"`
+		Message string `json:"message"`
+	}
+	if unmarshalErr := json.Unmarshal(encoded, &body); unmarshalErr != nil {
+		t.Fatalf("decode: %v (%s)", unmarshalErr, encoded)
+	}
+	if body.Tag != "LocationNotFoundError" {
+		t.Fatalf("_tag = %q, want LocationNotFoundError (body: %s)", body.Tag, encoded)
+	}
+	if body.Message != "no location available" {
+		t.Errorf("message = %q, want the no-location detail", body.Message)
+	}
+}
+
+// A server started without a directory cannot serve a location. That used to be an
+// untagged 404, which the client's catalog retry loop reads as a server fault and
+// retries forever; it has to say the location is missing instead.
+//
+// New() fills an empty Directory from the process working directory, so the
+// handlers are called on a bare Deps to reach the branch where there is none.
+func TestMissingLocationDefaultAnswersTaggedNotFound(t *testing.T) {
+	bare := Deps{Directory: "", DB: newTestDB(t)}
+
+	t.Run("resolve", func(t *testing.T) {
+		_, err := bare.resolve("")
+		assertLocationMissing(t, err)
+	})
+
+	t.Run("locationGet", func(t *testing.T) {
+		_, err := bare.locationGet(nil)
+		assertLocationMissing(t, err)
+	})
+
+	// A directory the caller named is still served: the guard only fires when
+	// there is nothing to name at all.
+	t.Run("named directory is untouched", func(t *testing.T) {
+		dir, err := bare.resolve(t.TempDir())
+		if err != nil {
+			t.Fatalf("resolve named directory: %v", err)
+		}
+		if dir == "" {
+			t.Error("dir is empty")
 		}
 	})
 }
