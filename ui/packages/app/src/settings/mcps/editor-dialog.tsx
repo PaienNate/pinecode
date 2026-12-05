@@ -178,7 +178,7 @@ export const DialogMcpEditor: Component<{
     issueOf("json.invalid") ?? issueOf("json.object") ?? issueOf("transport.required")
 
   return (
-    <Dialog size="large" preventBackdropDismiss={!canClose()}>
+    <Dialog size="x-large" preventBackdropDismiss={!canClose()}>
       <DialogHeader hideClose={!canClose()} closeLabel={language.t("common.close")}>
         <DialogTitleGroup
           title={language.t(editing() ? "settings.mcp.editor.title.edit" : "settings.mcp.editor.title.new")}
@@ -247,32 +247,45 @@ export const DialogMcpEditor: Component<{
                   />
                 </div>
 
-                <Field>
-                  <Field.Label>{language.t("settings.mcp.editor.field.entry")}</Field.Label>
+                <div class="flex flex-col gap-2">
+                  <span class="text-13-regular font-medium text-v2-text-text-base">
+                    {language.t("settings.mcp.editor.field.entry")}
+                  </span>
+                  {/* The code font and the full width are what make an entry readable: the
+                      component's own width is its `cols`, which is a third of the dialog. */}
                   <Textarea
+                    class="!w-full [&_[data-slot=textarea-v2-textarea]]:font-mono [&_[data-slot=textarea-v2-textarea]]:text-12-regular [&_[data-slot=textarea-v2-textarea]]:leading-5"
                     value={current().json}
-                    rows={16}
+                    rows={18}
                     disabled={saving()}
                     spellcheck={false}
                     autocomplete="off"
                     invalid={!!entryIssue()}
+                    aria-label={language.t("settings.mcp.editor.field.entry")}
                     onInput={(event) => change({ json: event.currentTarget.value })}
                   />
-                  <span class="text-11-regular text-v2-text-text-muted">
-                    {language.t("settings.mcp.editor.field.entry.hint")}
-                  </span>
-                  <Show when={entryIssue()}>
-                    {(text) => <Field.Suffix class="!text-v2-state-fg-danger">{text()}</Field.Suffix>}
-                  </Show>
-                </Field>
+                  <div class="flex items-baseline justify-between gap-3">
+                    <span class="text-11-regular text-v2-text-text-muted">
+                      {language.t("settings.mcp.editor.field.entry.hint")}
+                    </span>
+                    <Show when={entryIssue()}>
+                      {(text) => <span class="text-11-regular text-v2-state-fg-danger">{text()}</span>}
+                    </Show>
+                  </div>
+                </div>
 
                 {/* What this server offers, as it last reported. The switches edit the
                     "disabledTools" of the entry above, so the text stays the one source of truth
                     and a reader can still write the list by hand. */}
                 <div class="flex flex-col gap-2">
-                  <span class="text-13-regular font-medium text-v2-text-text-base">
-                    {language.t("settings.mcp.editor.tools.title", { count: tools().length })}
-                  </span>
+                  <div class="flex items-baseline gap-2">
+                    <span class="text-13-regular font-medium text-v2-text-text-base">
+                      {language.t("settings.mcp.editor.tools.title")}
+                    </span>
+                    <span class="text-11-regular text-v2-text-text-muted">
+                      {language.t("settings.mcp.editor.tools.count", { count: tools().length })}
+                    </span>
+                  </div>
                   <Show
                     when={tools().length > 0}
                     fallback={
@@ -285,7 +298,7 @@ export const DialogMcpEditor: Component<{
                       </span>
                     }
                   >
-                    <div class="flex flex-col gap-2">
+                    <div class="flex max-h-64 flex-col gap-1.5 overflow-y-auto pr-1" data-scrollable>
                       <For each={tools()}>
                         {(tool) => (
                           <Switch
