@@ -13,6 +13,7 @@ import (
 type Command struct {
 	Action, Objective, Model string
 	TokenBudget              int64
+	HasTokenBudget           bool
 	Replace                  bool
 }
 
@@ -64,6 +65,7 @@ func ParseCommand(text string) (Command, error) {
 				return Command{}, fmt.Errorf("invalid token budget %q", v)
 			}
 			c.TokenBudget = int64(x) * mul
+			c.HasTokenBudget = true
 		case "--":
 			goto objective
 		default:

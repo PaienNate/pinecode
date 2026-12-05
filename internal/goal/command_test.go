@@ -11,7 +11,7 @@ func TestParseGoalCommand(t *testing.T) {
 		want Command
 	}{
 		{"", Command{Action: "status"}}, {"status", Command{Action: "status"}}, {"pause", Command{Action: "pause"}}, {"resume", Command{Action: "resume"}}, {"stop", Command{Action: "clear"}}, {"off", Command{Action: "clear"}}, {"reset", Command{Action: "clear"}}, {"none", Command{Action: "clear"}}, {"cancel", Command{Action: "clear"}}, {"clear", Command{Action: "clear"}},
-		{"--replace --tokens 2k --model fixture 检查  --model 参数", Command{Action: "set", Replace: true, Model: "fixture", TokenBudget: 2000, Objective: "检查  --model 参数"}}, {strings.Repeat("字", 4000), Command{Action: "set", Objective: strings.Repeat("字", 4000)}},
+		{"--replace --tokens 2k --model fixture 检查  --model 参数", Command{Action: "set", Replace: true, Model: "fixture", TokenBudget: 2000, HasTokenBudget: true, Objective: "检查  --model 参数"}}, {strings.Repeat("字", 4000), Command{Action: "set", Objective: strings.Repeat("字", 4000)}},
 	} {
 		got, err := ParseCommand(tc.in)
 		if err != nil || got != tc.want {

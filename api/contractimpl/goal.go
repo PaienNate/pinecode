@@ -74,7 +74,7 @@ func (d Deps) goalCommand(db *gorm.DB, sid, text string) (*contract.SessionGoalR
 	if c.Model == "" {
 		c.Model = cfg.Model
 	}
-	if c.TokenBudget == 0 && !strings.Contains(text, "--tokens") {
+	if !c.HasTokenBudget {
 		c.TokenBudget = cfg.TokenBudget
 	}
 	return d.goalAction(db, sid, c, "")
