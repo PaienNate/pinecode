@@ -99,6 +99,8 @@ func New(d Deps) contract.Handler {
 			return d.sessionPrompt(ctx, in)
 		case "session.interrupt":
 			return d.sessionInterrupt(ctx, in)
+		case "experimental.session.wait":
+			return d.sessionWait(ctx, in.(*contract.ExperimentalSessionWaitRequest))
 		case "session.command":
 			return d.sessionCommand(ctx, in)
 		case "command.list":
