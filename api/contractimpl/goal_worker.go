@@ -7,6 +7,7 @@ import (
 	"auth/internal/piagent"
 	"auth/model"
 	"auth/service/session"
+	"auth/utils"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,7 @@ type goalWork struct {
 	synthetic        bool
 	kind             string
 	outcome, failure string
+	cause            error
 	tokens           int64
 	tools            int
 }
@@ -106,6 +108,10 @@ func (d Deps) saveGoal(db *gorm.DB, sid string, was, next *goal.State) error {
 		return err
 	}
 	contract.PublishTypedEvent("session.goal.changed", map[string]any{"sessionID": sid, "goal": goalView(next)})
+	if next == nil {
+		contract.PublishTypedEvent("session.goal.ended", map[string]any{"sessionID": sid, "id": was.ID, "status": "cleared", "reason": "Provider or storage unavailable; fix the issue and set the goal again"})
+		return nil
+	}
 	if next.Status == "complete" {
 		contract.PublishTypedEvent("session.goal.ended", map[string]any{"sessionID": sid, "id": next.ID, "status": next.Status, "reason": next.Reason})
 	}
@@ -120,34 +126,53 @@ func (d Deps) finishGoal(ctx context.Context, db *gorm.DB, sid string, w *goalWo
 	next := *g
 	next.TokensUsed += w.tokens
 	if w.outcome != "succeeded" {
-		next.Status = "paused"
-		next.Reason = w.failure
+		if w.cause == nil {
+			w.cause = errors.New(w.failure)
+		}
+		return d.failGoal(db, sid, g, next, w.cause)
+	}
+	if w.kind == "wrapup" {
+		next = goal.EndBudget(next)
 		return d.saveGoal(db, sid, g, &next)
 	}
-	digest, err := goalDigest(db, sid, g.ID, 24000)
+	if next.NextKind() == "wrapup" {
+		next.Reason = "Token budget exhausted; summarizing"
+		return d.saveGoal(db, sid, g, &next)
+	}
+	pending, err := inboxPending(db, sid)
+	if err != nil {
+		return err
+	}
+	if len(pending) > 0 {
+		return d.saveGoal(db, sid, g, &next)
+	}
+	cfg := utils.Current().Goal.Defaults()
+	digest, err := goalDigest(db, sid, g.ID, cfg.DigestBudget)
 	if err != nil {
 		return err
 	}
 	v, err := d.reviewGoal(ctx, db, sid, g, digest, false)
 	if err != nil {
-		next.Status = "paused"
-		next.Reason = err.Error()
+		return d.failGoal(db, sid, g, next, err)
 	} else {
-		next.Reason = v.Reason
-		switch v.Verdict {
-		case "met":
-			next.Status = "complete"
-		case "impossible", "needs_user":
-			next.Status = "paused"
-		default:
-			next.Rounds++
-			if v.NextStep != "" {
-				next.Reason += "\n" + v.NextStep
-			}
-			if next.Rounds >= g.MaxRounds {
-				next.Status = "paused"
-				next.Reason = "Continuation limit reached"
-			}
+		next.Failures = 0
+		next = goal.Advance(next, v, w.tools, cfg.MaxStalls)
+	}
+	return d.saveGoal(db, sid, g, &next)
+}
+
+func (d Deps) failGoal(db *gorm.DB, sid string, g *goal.State, next goal.State, cause error) error {
+	next.Reason = cause.Error()
+	switch goal.FailurePolicy(cause, g.Failures) {
+	case "clear":
+		return d.saveGoal(db, sid, g, nil)
+	case "retry":
+		next.Failures++
+		next.Reason = "Temporary provider failure: " + next.Reason
+	default:
+		next.Status = "paused"
+		if llm.IsContextOverflow(cause) {
+			next.Reason = "Context full; compact the session or start a new one"
 		}
 	}
 	return d.saveGoal(db, sid, g, &next)

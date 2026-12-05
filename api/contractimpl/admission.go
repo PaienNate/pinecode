@@ -327,9 +327,7 @@ func (d Deps) drivePrompts(ctx context.Context, db *gorm.DB, sid string) error {
 		}
 		w := goalWork{state: g, synthetic: !user, kind: "kickoff"}
 		if !user {
-			if g.Reason != "" {
-				w.kind = "continue"
-			}
+			w.kind = g.NextKind()
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
@@ -340,8 +338,12 @@ func (d Deps) drivePrompts(ctx context.Context, db *gorm.DB, sid string) error {
 			if g != nil {
 				w.outcome = "failed"
 				w.failure = err.Error()
+				w.cause = err
 				if saveErr := d.finishGoal(ctx, db, sid, &w); saveErr != nil {
 					return errors.Join(err, saveErr)
+				}
+				if g != nil && goal.FailurePolicy(err, g.Failures) == "retry" {
+					continue
 				}
 			}
 			return err

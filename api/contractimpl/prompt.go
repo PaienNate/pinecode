@@ -308,6 +308,9 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 			Messages: replayed,
 		},
 	})
+	if w.kind == "wrapup" {
+		loadout = nil
+	}
 	agent.SetTools(loadout)
 
 	appendErrors := make([]error, 0, 1)

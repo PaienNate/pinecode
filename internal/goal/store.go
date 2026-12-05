@@ -14,18 +14,20 @@ import (
 var ErrConflict = errors.New("goal changed or action not applicable")
 
 type State struct {
-	ID          string `json:"id"`
-	Objective   string `json:"objective"`
-	Status      string `json:"status"`
-	Reason      string `json:"reason,omitempty"`
-	Rounds      int    `json:"rounds"`
-	MaxRounds   int    `json:"maxRounds"`
-	Stalls      int    `json:"stalls"`
-	Boot        string `json:"boot"`
-	UpdatedAt   int64  `json:"updatedAt"`
-	Model       string `json:"model,omitempty"`
-	TokenBudget int64  `json:"tokenBudget,omitempty"`
-	TokensUsed  int64  `json:"tokensUsed,omitempty"`
+	Failures    int      `json:"failures,omitempty"`
+	LastCheck   *Verdict `json:"lastCheck,omitempty"`
+	ID          string   `json:"id"`
+	Objective   string   `json:"objective"`
+	Status      string   `json:"status"`
+	Reason      string   `json:"reason,omitempty"`
+	Rounds      int      `json:"rounds"`
+	MaxRounds   int      `json:"maxRounds"`
+	Stalls      int      `json:"stalls"`
+	Boot        string   `json:"boot"`
+	UpdatedAt   int64    `json:"updatedAt"`
+	Model       string   `json:"model,omitempty"`
+	TokenBudget int64    `json:"tokenBudget,omitempty"`
+	TokensUsed  int64    `json:"tokensUsed,omitempty"`
 }
 
 type Store struct {
@@ -34,12 +36,14 @@ type Store struct {
 }
 
 type progress struct {
-	Status     string `json:"status"`
-	Reason     string `json:"reason"`
-	Rounds     int    `json:"rounds"`
-	Stalls     int    `json:"stalls"`
-	TokensUsed int64  `json:"tokensUsed"`
-	UpdatedAt  int64  `json:"updatedAt"`
+	Failures   int      `json:"failures,omitempty"`
+	LastCheck  *Verdict `json:"lastCheck,omitempty"`
+	Status     string   `json:"status"`
+	Reason     string   `json:"reason"`
+	Rounds     int      `json:"rounds"`
+	Stalls     int      `json:"stalls"`
+	TokensUsed int64    `json:"tokensUsed"`
+	UpdatedAt  int64    `json:"updatedAt"`
 }
 type record struct {
 	Kind     string    `json:"kind"`
@@ -80,6 +84,8 @@ func Latest(db *gorm.DB, sid string) (*State, error) {
 		return nil, fmt.Errorf("goal event does not match snapshot")
 	}
 	p := e.Progress
+	g.LastCheck = p.LastCheck
+	g.Failures = p.Failures
 	g.Status, g.Reason, g.Rounds, g.Stalls, g.TokensUsed, g.UpdatedAt = p.Status, p.Reason, p.Rounds, p.Stalls, p.TokensUsed, p.UpdatedAt
 	return g, nil
 }
@@ -128,13 +134,15 @@ func (s Store) Apply(db *gorm.DB, sid string, c Command, reason string) (*State,
 			g.Reason = reason
 			changed = true
 		case "resume":
-			if g == nil || g.Status != "paused" {
+			if g == nil || g.Status != "paused" || (g.TokenBudget > 0 && g.TokensUsed >= g.TokenBudget) {
 				return ErrConflict
 			}
 			g.Status = "active"
 			g.Boot = s.Boot
 			g.Rounds = 0
 			g.Stalls = 0
+			g.LastCheck = nil
+			g.Failures = 0
 			g.Reason = ""
 			changed = true
 		case "clear":
@@ -164,10 +172,13 @@ func (s Store) Save(db *gorm.DB, sid string, was, next *State) error {
 		if err != nil {
 			return err
 		}
-		if g == nil || was == nil || next == nil || g.ID != was.ID || g.ID != next.ID || g.UpdatedAt != was.UpdatedAt || g.Status != "active" || g.Boot != s.Boot {
+		if g == nil || was == nil || g.ID != was.ID || (next != nil && g.ID != next.ID) || g.UpdatedAt != was.UpdatedAt || g.Status != "active" || g.Boot != s.Boot {
 			return ErrConflict
 		}
+		if next == nil {
+			return appendRecord(tx, sid, record{Kind: "snapshot"})
+		}
 		next.UpdatedAt = version(g)
-		return appendRecord(tx, sid, record{Kind: "event", ID: g.ID, Progress: &progress{next.Status, next.Reason, next.Rounds, next.Stalls, next.TokensUsed, next.UpdatedAt}})
+		return appendRecord(tx, sid, record{Kind: "event", ID: g.ID, Progress: &progress{Failures: next.Failures, LastCheck: next.LastCheck, Status: next.Status, Reason: next.Reason, Rounds: next.Rounds, Stalls: next.Stalls, TokensUsed: next.TokensUsed, UpdatedAt: next.UpdatedAt}})
 	})
 }

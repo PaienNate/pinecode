@@ -16,5 +16,6 @@ type Config struct {
 	Models    []ModelEntry     `yaml:"models"`
 	Agent     Agent            `yaml:"agent"`
 
+	Goal       Goal       `yaml:"goal"`
 	Compaction Compaction `yaml:"compaction"`
 }

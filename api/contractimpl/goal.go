@@ -3,6 +3,7 @@ package contractimpl
 import (
 	"auth/api/contract"
 	"auth/internal/goal"
+	"auth/utils"
 	"context"
 	"errors"
 	"github.com/danielgtaylor/huma/v2"
@@ -26,7 +27,7 @@ func goalView(g *goal.State) *contract.SessionGoal {
 	return &contract.SessionGoal{ID: g.ID, Objective: g.Objective, Status: g.Status, Rounds: g.Rounds, MaxRounds: g.MaxRounds, Stalls: g.Stalls, Boot: g.Boot, UpdatedAt: g.UpdatedAt, Reason: g.Reason}
 }
 func (d Deps) goalStore() goal.Store {
-	return goal.Store{Boot: d.StartedAt.UTC().Format("20060102T150405.000000000Z"), MaxRounds: 8}
+	return goal.Store{Boot: d.StartedAt.UTC().Format("20060102T150405.000000000Z"), MaxRounds: utils.Current().Goal.Defaults().MaxRounds}
 }
 func (d Deps) goalAction(db *gorm.DB, sid string, c goal.Command, reason string) (*contract.SessionGoalResponse, error) {
 	d.Runs.admissions.Lock()
@@ -68,6 +69,13 @@ func (d Deps) goalCommand(db *gorm.DB, sid, text string) (*contract.SessionGoalR
 	c, err := goal.ParseCommand(text)
 	if err != nil {
 		return nil, humaBadRequest(err.Error())
+	}
+	cfg := utils.Current().Goal.Defaults()
+	if c.Model == "" {
+		c.Model = cfg.Model
+	}
+	if c.TokenBudget == 0 && !strings.Contains(text, "--tokens") {
+		c.TokenBudget = cfg.TokenBudget
 	}
 	return d.goalAction(db, sid, c, "")
 }
