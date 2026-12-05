@@ -273,3 +273,17 @@ func mapOfAny(value any) map[string]any {
 
 	return map[string]any{}
 }
+
+// jsonValues wraps a loose map for the contract's open records, whose values are
+// the named JSONValue the generator needs to publish an index signature.
+func jsonValues(in map[string]any) map[string]contract.JSONValue {
+	if in == nil {
+		return nil
+	}
+	out := make(map[string]contract.JSONValue, len(in))
+	for key, value := range in {
+		out[key] = contract.JSONValue{Value: value}
+	}
+
+	return out
+}

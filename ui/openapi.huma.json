@@ -148,7 +148,30 @@
         "additionalProperties": false,
         "properties": {
           "body": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "headers": {
@@ -307,7 +330,30 @@
             "type": "object"
           },
           "references": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "share": {
@@ -486,7 +532,30 @@
         "additionalProperties": false,
         "properties": {
           "servers": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "timeout": {
@@ -624,7 +693,30 @@
         "additionalProperties": false,
         "properties": {
           "body": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "capabilities": {
@@ -694,7 +786,30 @@
         "additionalProperties": false,
         "properties": {
           "body": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "headers": {
@@ -747,7 +862,30 @@
         "additionalProperties": false,
         "properties": {
           "body": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "canonical": {
@@ -1347,7 +1485,30 @@
             "type": "string"
           },
           "metadata": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "sessionID": {
@@ -1943,7 +2104,30 @@
             "type": "string"
           },
           "metadata": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "methods": {
@@ -2687,7 +2871,30 @@
         "additionalProperties": false,
         "properties": {
           "body": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "canonical": {
@@ -2919,7 +3126,30 @@
         "additionalProperties": false,
         "properties": {
           "body": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "headers": {
@@ -2980,7 +3210,30 @@
             "type": "string"
           },
           "metadata": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "resources": {
@@ -3716,7 +3969,30 @@
             "type": "string"
           },
           "body": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "canonical": {
@@ -3813,7 +4089,30 @@
         "additionalProperties": false,
         "properties": {
           "body": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "headers": {
@@ -4071,7 +4370,30 @@
         "additionalProperties": false,
         "properties": {
           "data": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           }
         },
@@ -4154,7 +4476,30 @@
             "$ref": "#/components/schemas/LocationPublicRef"
           },
           "metadata": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "model": {
@@ -4481,7 +4826,30 @@
             "type": "string"
           },
           "metadata": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "text": {
@@ -4569,7 +4937,30 @@
             "type": "array"
           },
           "metadata": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "skills": {
@@ -4620,7 +5011,30 @@
             "$ref": "#/components/schemas/LocationPublicRef"
           },
           "metadata": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "model": {
@@ -4737,7 +5151,30 @@
             "type": "string"
           },
           "metadata": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "previous": {
@@ -4800,14 +5237,60 @@
             "type": "string"
           },
           "metadata": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "model": {
             "$ref": "#/components/schemas/ModelRef"
           },
           "native": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "rawFinish": {
@@ -4859,7 +5342,30 @@
         "additionalProperties": false,
         "properties": {
           "native": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "text": {
@@ -4942,7 +5448,30 @@
         "additionalProperties": false,
         "properties": {
           "native": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "text": {
@@ -4999,7 +5528,30 @@
             "type": "string"
           },
           "native": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "state": {
@@ -5069,14 +5621,60 @@
             "type": "string"
           },
           "metadata": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "model": {
             "$ref": "#/components/schemas/ModelRef"
           },
           "native": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "reason": {
@@ -5141,7 +5739,30 @@
             "type": "string"
           },
           "metadata": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "reason": {
@@ -5196,7 +5817,30 @@
             "type": "string"
           },
           "metadata": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "reason": {
@@ -5266,7 +5910,30 @@
             "type": "string"
           },
           "metadata": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "outcome": {
@@ -5350,7 +6017,30 @@
             "$ref": "#/components/schemas/LocationPublicRef"
           },
           "metadata": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "previous": {
@@ -5418,7 +6108,30 @@
             "type": "string"
           },
           "metadata": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "model": {
@@ -5469,7 +6182,30 @@
             "type": "string"
           },
           "metadata": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "output": {
@@ -5551,7 +6287,30 @@
             "type": "string"
           },
           "metadata": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "name": {
@@ -5606,7 +6365,30 @@
             "type": "string"
           },
           "metadata": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "text": {
@@ -5653,7 +6435,30 @@
             "type": "string"
           },
           "metadata": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "text": {
@@ -5716,11 +6521,57 @@
             "type": "array"
           },
           "input": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "metadata": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "status": {
@@ -5751,11 +6602,57 @@
             "$ref": "#/components/schemas/SessionStructuredError"
           },
           "input": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "metadata": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "status": {
@@ -5777,11 +6674,57 @@
         "properties": {
           "data": {},
           "input": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "metadata": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "status": {
@@ -5836,7 +6779,30 @@
             "type": "string"
           },
           "metadata": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "skills": {
@@ -6146,7 +7112,30 @@
             "type": "boolean"
           },
           "metadata": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "permissions": {
@@ -6241,7 +7230,30 @@
             "type": "string"
           },
           "metadata": {
-            "additionalProperties": {},
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {},
+                  "type": "array"
+                },
+                {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              ]
+            },
             "type": "object"
           },
           "pid": {

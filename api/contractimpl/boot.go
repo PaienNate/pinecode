@@ -189,9 +189,9 @@ func defaultAgent() contract.AgentInfo {
 		Hidden:      false,
 		Permissions: contract.PermissionRuleset{},
 		Request: contract.ProviderRequest{
-			Body:     map[string]any{},
+			Body:     map[string]contract.JSONValue{},
 			Headers:  map[string]string{},
-			Settings: map[string]any{},
+			Settings: map[string]contract.JSONValue{},
 		},
 	}
 }

@@ -44,7 +44,9 @@ export type ConfigAgentEncoded = {
 };
 
 export type ConfigAgentEncodedRequest = {
-    body?: {};
+    body?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     headers?: {
         [key: string]: string;
     };
@@ -97,7 +99,9 @@ export type ConfigInfoEncoded = {
     providers?: {
         [key: string]: ConfigProviderEncoded;
     };
-    references?: {};
+    references?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     share?: string;
     shell?: string;
     skills?: Array<string>;
@@ -162,7 +166,9 @@ export type ConfigInfoEncodedExperimentalPoliciesItem = {
 };
 
 export type ConfigInfoEncodedMcp = {
-    servers?: {};
+    servers?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     timeout?: ConfigInfoEncodedMcpTimeout;
 };
 
@@ -208,7 +214,9 @@ export type ConfigModelCapabilities = {
 };
 
 export type ConfigModelEncoded = {
-    body?: {};
+    body?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     capabilities?: ConfigModelCapabilities;
     compatibility?: ModelCompatibility;
     cost?: unknown;
@@ -234,7 +242,9 @@ export type ConfigModelEncodedLimit = {
 };
 
 export type ConfigModelEncodedVariantsItem = {
-    body?: {};
+    body?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     headers?: {
         [key: string]: string;
     };
@@ -256,7 +266,9 @@ export type ConfigPatchAgentsTitle = {
 };
 
 export type ConfigProviderEncoded = {
-    body?: {};
+    body?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     canonical?: string;
     compatibility?: ProviderCompatibility;
     env?: Array<string>;
@@ -458,7 +470,9 @@ export type FormField = FormStringField | FormNumberField | FormIntegerField | F
 export type FormInfo = {
     fields: Array<FormField>;
     id: string;
-    metadata?: {};
+    metadata?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     sessionID: string;
     title: string;
 };
@@ -631,7 +645,9 @@ export type IntegrationGetResponseBody = {
 export type IntegrationInfo = {
     connections: Array<ConnectionInfo>;
     id: string;
-    metadata?: {};
+    metadata?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     methods: Array<IntegrationMethod>;
     name: string;
 };
@@ -840,7 +856,9 @@ export type ModelCostTier = {
 };
 
 export type ModelInfo = {
-    body?: {};
+    body?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     canonical?: string;
     capabilities: ModelCapabilities;
     compatibility?: ModelCompatibility;
@@ -909,7 +927,9 @@ export type ModelSpeed = {
 };
 
 export type ModelVariant = {
-    body?: {};
+    body?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     headers?: {
         [key: string]: string;
     };
@@ -930,7 +950,9 @@ export type PermissionRequest = {
     action: string;
     id: string;
     message?: string;
-    metadata?: {};
+    metadata?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     resources: Array<string>;
     save?: Array<string>;
     sessionID: string;
@@ -1154,7 +1176,9 @@ export type ProviderInfo = {
     activation: string;
     apiKey?: string;
     baseURL?: string;
-    body?: {};
+    body?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     canonical?: string;
     compatibility?: ProviderCompatibility;
     defaultModel?: string;
@@ -1184,7 +1208,9 @@ export type ProviderModel = {
 };
 
 export type ProviderRequest = {
-    body: {};
+    body: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     headers: {
         [key: string]: string;
     };
@@ -1267,7 +1293,9 @@ export type ServerInfoPaths = {
 };
 
 export type SessionActiveResponseBody = {
-    data: {};
+    data: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
 };
 
 export type SessionCommandRequestBody = {
@@ -1292,7 +1320,9 @@ export type SessionCreateRequestBody = {
     agent?: string;
     id?: string;
     location?: LocationPublicRef;
-    metadata?: {};
+    metadata?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     model?: ModelRef;
     parentID?: string;
     permissions?: Array<PermissionRule>;
@@ -1386,7 +1416,9 @@ export type SessionInboxSynthetic = {
 
 export type SessionInboxSyntheticPayload = {
     description?: string;
-    metadata?: {};
+    metadata?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     text: string;
 };
 
@@ -1410,7 +1442,9 @@ export type SessionInboxUser = {
 export type SessionInboxUserPayload = {
     agents?: Array<PromptAgentAttachment>;
     files?: Array<PromptFileAttachment>;
-    metadata?: {};
+    metadata?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     skills?: Array<PromptSkillAttachment>;
     text: string;
 };
@@ -1425,7 +1459,9 @@ export type SessionInfo = {
     fork?: SessionInfoFork;
     id: string;
     location: LocationPublicRef;
-    metadata?: {};
+    metadata?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     model?: ModelRef;
     outcome?: string;
     parentID?: string;
@@ -1459,7 +1495,9 @@ export type SessionInterruptResponse = {
 export type SessionMessageAgentSelected = {
     agent: string;
     id: string;
-    metadata?: {};
+    metadata?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     previous?: string;
     time: SessionMessageAgentSelectedTime;
     type: 'agent-switched';
@@ -1476,9 +1514,13 @@ export type SessionMessageAssistant = {
     error?: SessionStructuredError;
     finish?: string;
     id: string;
-    metadata?: {};
+    metadata?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     model: ModelRef;
-    native?: {};
+    native?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     rawFinish?: string;
     retry?: SessionMessageAssistantRetry;
     snapshot?: SessionMessageAssistantSnapshot;
@@ -1490,7 +1532,9 @@ export type SessionMessageAssistant = {
 export type SessionMessageAssistantContent = SessionMessageAssistantText | SessionMessageAssistantReasoning | SessionMessageAssistantTool;
 
 export type SessionMessageAssistantReasoning = {
-    native?: {};
+    native?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     text: string;
     time?: SessionMessageAssistantReasoningTime;
     type: 'reasoning';
@@ -1514,7 +1558,9 @@ export type SessionMessageAssistantSnapshot = {
 };
 
 export type SessionMessageAssistantText = {
-    native?: {};
+    native?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     text: string;
     type: 'text';
 };
@@ -1530,7 +1576,9 @@ export type SessionMessageAssistantTool = {
     executed?: boolean;
     id: string;
     name: string;
-    native?: {};
+    native?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     state: SessionMessageToolState;
     time: SessionMessageAssistantToolTime;
     type: 'tool';
@@ -1547,9 +1595,13 @@ export type SessionMessageCompaction = SessionMessageCompactionRunning | Session
 export type SessionMessageCompactionCompleted = {
     cost?: number;
     id: string;
-    metadata?: {};
+    metadata?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     model?: ModelRef;
-    native?: {};
+    native?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     reason: string;
     status: 'completed';
     summary: string;
@@ -1566,7 +1618,9 @@ export type SessionMessageCompactionFailed = {
     cost?: number;
     error: SessionStructuredError;
     id: string;
-    metadata?: {};
+    metadata?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     reason: string;
     status: 'failed';
     time: SessionMessageCompactionFailedTime;
@@ -1580,7 +1634,9 @@ export type SessionMessageCompactionFailedTime = {
 
 export type SessionMessageCompactionRunning = {
     id: string;
-    metadata?: {};
+    metadata?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     reason: string;
     status: 'running';
     summary: string;
@@ -1599,7 +1655,9 @@ export type SessionMessageGetResponseBody = {
 export type SessionMessageIdle = {
     error?: SessionStructuredError;
     id: string;
-    metadata?: {};
+    metadata?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     outcome: string;
     time: SessionMessageIdleTime;
     type: 'idle';
@@ -1614,7 +1672,9 @@ export type SessionMessageInfo = SessionMessageAgentSelected | SessionMessageMod
 export type SessionMessageLocationSwitched = {
     id: string;
     location: LocationPublicRef;
-    metadata?: {};
+    metadata?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     previous?: SessionMessageLocationSwitchedPrevious;
     projectID?: string;
     subpath?: string;
@@ -1634,7 +1694,9 @@ export type SessionMessageLocationSwitchedTime = {
 
 export type SessionMessageModelSelected = {
     id: string;
-    metadata?: {};
+    metadata?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     model: ModelRef;
     previous?: ModelRef;
     time: SessionMessageModelSelectedTime;
@@ -1649,7 +1711,9 @@ export type SessionMessageShell = {
     command: string;
     exit?: unknown;
     id: string;
-    metadata?: {};
+    metadata?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     output?: SessionMessageShellOutput;
     shellID: string;
     status: string;
@@ -1671,7 +1735,9 @@ export type SessionMessageShellTime = {
 
 export type SessionMessageSkill = {
     id: string;
-    metadata?: {};
+    metadata?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     name: string;
     skill: string;
     text: string;
@@ -1686,7 +1752,9 @@ export type SessionMessageSkillTime = {
 export type SessionMessageSynthetic = {
     description?: string;
     id: string;
-    metadata?: {};
+    metadata?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     text: string;
     time: SessionMessageSyntheticTime;
     type: 'synthetic';
@@ -1699,7 +1767,9 @@ export type SessionMessageSyntheticTime = {
 export type SessionMessageSystem = {
     description?: string;
     id: string;
-    metadata?: {};
+    metadata?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     text: string;
     time: SessionMessageSystemTime;
     type: 'system';
@@ -1713,23 +1783,35 @@ export type SessionMessageToolState = SessionMessageToolStateStreaming | Session
 
 export type SessionMessageToolStateCompleted = {
     content: Array<ToolContent>;
-    input: {};
-    metadata: {};
+    input: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
+    metadata: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     status: 'completed';
 };
 
 export type SessionMessageToolStateError = {
     content?: Array<ToolContent>;
     error: SessionStructuredError;
-    input: {};
-    metadata?: {};
+    input: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
+    metadata?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     status: 'error';
 };
 
 export type SessionMessageToolStateRunning = {
     data?: unknown;
-    input: {};
-    metadata: {};
+    input: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
+    metadata: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     status: 'running';
 };
 
@@ -1742,7 +1824,9 @@ export type SessionMessageUser = {
     agents?: Array<PromptAgentAttachment>;
     files?: Array<PromptFileAttachment>;
     id: string;
-    metadata?: {};
+    metadata?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     skills?: Array<PromptSkillAttachment>;
     text: string;
     time: SessionMessageUserTime;
@@ -1835,7 +1919,9 @@ export type SessionSwitchModelRequestBody = {
 
 export type SessionUpdateRequestBody = {
     archived?: boolean;
-    metadata?: {};
+    metadata?: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     permissions?: Array<PermissionRule>;
     title?: string;
 };
@@ -1865,7 +1951,9 @@ export type ShellInfo = {
     exit?: number;
     file: string;
     id: string;
-    metadata: {};
+    metadata: {
+        [key: string]: null | string | number | boolean | Array<unknown> | {};
+    };
     pid?: number;
     shell: string;
     signal?: string;

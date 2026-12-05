@@ -50,8 +50,8 @@ type CommandNotFoundErrorEncoded struct {
 }
 
 type ConfigAgentEncodedRequest struct {
-	Body    map[string]any    `json:"body,omitempty"`
-	Headers map[string]string `json:"headers,omitempty"`
+	Body    map[string]JSONValue `json:"body,omitempty"`
+	Headers map[string]string    `json:"headers,omitempty"`
 }
 
 // ConfigAgentEncoded mirrors the contract schema "Config.AgentEncoded".
@@ -96,6 +96,16 @@ type ConfigDocumentEncoded struct {
 }
 
 // Config.Entry mirrors the contract schema "Config.Entry".
+// JSONValue is one JSON value: what an open record holds.
+//
+// The contract keeps a few shapes loose on purpose (metadata, native, tool
+// input), and `map[string]JSONValue` publishes as a bare object the generator can only
+// write as `{}` - a type nothing can read a key from. Naming the value gives the
+// record an index signature.
+type JSONValue struct {
+	Value any `json:"-"`
+}
+
 type ConfigEntry struct {
 	Value any `json:"-"`
 }
@@ -164,7 +174,7 @@ type ConfigInfoEncodedMCPTimeout struct {
 }
 
 type ConfigInfoEncodedMCP struct {
-	Servers map[string]any               `json:"servers,omitempty"`
+	Servers map[string]JSONValue         `json:"servers,omitempty"`
 	Timeout *ConfigInfoEncodedMCPTimeout `json:"timeout,omitempty"`
 }
 
@@ -214,7 +224,7 @@ type ConfigInfoEncoded struct {
 	Plugins      []any                            `json:"plugins,omitempty"`
 	Policies     []ConfigInfoEncodedPoliciesItem  `json:"policies,omitempty"`
 	Providers    map[string]ConfigProviderEncoded `json:"providers,omitempty"`
-	References   map[string]any                   `json:"references,omitempty"`
+	References   map[string]JSONValue             `json:"references,omitempty"`
 	Share        *string                          `json:"share,omitempty"`
 	Shell        *string                          `json:"shell,omitempty"`
 	Skills       []string                         `json:"skills,omitempty"`
@@ -231,11 +241,11 @@ type ConfigInfoEncoded struct {
 
 // ConfigLSPServerEncoded mirrors the contract schema "Config.LSP.ServerEncoded".
 type ConfigLSPServerEncoded struct {
-	Command        []string          `json:"command"`
-	Disabled       *bool             `json:"disabled,omitempty"`
-	Env            map[string]string `json:"env,omitempty"`
-	Extensions     []string          `json:"extensions,omitempty"`
-	Initialization map[string]any    `json:"initialization,omitempty"`
+	Command        []string             `json:"command"`
+	Disabled       *bool                `json:"disabled,omitempty"`
+	Env            map[string]string    `json:"env,omitempty"`
+	Extensions     []string             `json:"extensions,omitempty"`
+	Initialization map[string]JSONValue `json:"initialization,omitempty"`
 }
 
 // ConfigModelCapabilities mirrors the contract schema "Config.Model.Capabilities".
@@ -282,7 +292,7 @@ type ConfigModelEncodedLimit struct {
 }
 
 type ConfigModelEncodedVariantsItem struct {
-	Body     map[string]any              `json:"body,omitempty"`
+	Body     map[string]JSONValue        `json:"body,omitempty"`
 	Headers  map[string]string           `json:"headers,omitempty"`
 	ID       string                      `json:"id"`
 	Settings *ConfigModelVariantSettings `json:"settings,omitempty"`
@@ -290,7 +300,7 @@ type ConfigModelEncodedVariantsItem struct {
 
 // ConfigModelEncoded mirrors the contract schema "Config.ModelEncoded".
 type ConfigModelEncoded struct {
-	Body          map[string]any           `json:"body,omitempty"`
+	Body          map[string]JSONValue     `json:"body,omitempty"`
 	Capabilities  *ConfigModelCapabilities `json:"capabilities,omitempty"`
 	Compatibility *ModelCompatibility      `json:"compatibility,omitempty"`
 	Cost          any                      `json:"cost,omitempty"`
@@ -327,8 +337,8 @@ type ConfigPatch struct {
 
 // ConfigPluginEntryEncoded mirrors the contract schema "Config.Plugin.EntryEncoded".
 type ConfigPluginEntryEncoded struct {
-	Options map[string]any `json:"options,omitempty"`
-	Package string         `json:"package"`
+	Options map[string]JSONValue `json:"options,omitempty"`
+	Package string               `json:"package"`
 }
 
 // Config.Provider.Settings mirrors the contract schema "Config.Provider.Settings".
@@ -336,7 +346,7 @@ type ConfigProviderSettings any
 
 // ConfigProviderEncoded mirrors the contract schema "Config.ProviderEncoded".
 type ConfigProviderEncoded struct {
-	Body          map[string]any                `json:"body,omitempty"`
+	Body          map[string]JSONValue          `json:"body,omitempty"`
 	Canonical     *ProviderID                   `json:"canonical,omitempty"`
 	Compatibility *ProviderCompatibility        `json:"compatibility,omitempty"`
 	Env           []string                      `json:"env,omitempty"`
@@ -572,7 +582,7 @@ type FormIntegerField1 struct {
 }
 
 // Form.Metadata mirrors the contract schema "Form.Metadata".
-type FormMetadata map[string]any
+type FormMetadata map[string]JSONValue
 
 // FormMultiselectField mirrors the contract schema "Form.MultiselectField".
 type FormMultiselectField struct {
@@ -784,11 +794,11 @@ type IntegrationID string
 
 // IntegrationInfo mirrors the contract schema "Integration.Info".
 type IntegrationInfo struct {
-	Connections []ConnectionInfo    `json:"connections"`
-	ID          IntegrationID       `json:"id"`
-	Metadata    map[string]any      `json:"metadata,omitempty"`
-	Methods     []IntegrationMethod `json:"methods"`
-	Name        string              `json:"name"`
+	Connections []ConnectionInfo     `json:"connections"`
+	ID          IntegrationID        `json:"id"`
+	Metadata    map[string]JSONValue `json:"metadata,omitempty"`
+	Methods     []IntegrationMethod  `json:"methods"`
+	Name        string               `json:"name"`
 }
 
 // IntegrationKeyMethod mirrors the contract schema "Integration.KeyMethod".
@@ -1167,7 +1177,7 @@ type ModelInfoTime struct {
 
 // ModelInfo mirrors the contract schema "Model.Info".
 type ModelInfo struct {
-	Body          map[string]any         `json:"body,omitempty"`
+	Body          map[string]JSONValue   `json:"body,omitempty"`
 	Canonical     *ProviderID            `json:"canonical,omitempty"`
 	Capabilities  ModelCapabilities      `json:"capabilities"`
 	Compatibility *ModelCompatibility    `json:"compatibility,omitempty"`
@@ -1231,7 +1241,7 @@ type ModelType any
 
 // ModelVariant mirrors the contract schema "Model.Variant".
 type ModelVariant struct {
-	Body     map[string]any        `json:"body,omitempty"`
+	Body     map[string]JSONValue  `json:"body,omitempty"`
 	Headers  map[string]string     `json:"headers,omitempty"`
 	ID       string                `json:"id"`
 	Settings *ModelVariantSettings `json:"settings,omitempty"`
@@ -1278,14 +1288,14 @@ const (
 
 // PermissionRequest mirrors the contract schema "Permission.Request".
 type PermissionRequest struct {
-	Action    string            `json:"action"`
-	ID        PermissionID      `json:"id"`
-	Message   *string           `json:"message,omitempty"`
-	Metadata  map[string]any    `json:"metadata,omitempty"`
-	Resources []string          `json:"resources"`
-	Save      []string          `json:"save,omitempty"`
-	SessionID SessionID         `json:"sessionID"`
-	Source    *PermissionSource `json:"source,omitempty"`
+	Action    string               `json:"action"`
+	ID        PermissionID         `json:"id"`
+	Message   *string              `json:"message,omitempty"`
+	Metadata  map[string]JSONValue `json:"metadata,omitempty"`
+	Resources []string             `json:"resources"`
+	Save      []string             `json:"save,omitempty"`
+	SessionID SessionID            `json:"sessionID"`
+	Source    *PermissionSource    `json:"source,omitempty"`
 }
 
 // PermissionRule mirrors the contract schema "Permission.Rule".
@@ -1547,7 +1557,7 @@ type ProviderInfo struct {
 	Activation    string                 `json:"activation"`
 	APIKey        *string                `json:"apiKey,omitempty"`
 	BaseURL       *string                `json:"baseURL,omitempty"`
-	Body          map[string]any         `json:"body,omitempty"`
+	Body          map[string]JSONValue   `json:"body,omitempty"`
 	Canonical     *ProviderID            `json:"canonical,omitempty"`
 	Compatibility *ProviderCompatibility `json:"compatibility,omitempty"`
 	DefaultModel  *string                `json:"defaultModel,omitempty"`
@@ -1576,9 +1586,9 @@ type ProviderModel struct {
 
 // ProviderRequest mirrors the contract schema "Provider.Request".
 type ProviderRequest struct {
-	Body     map[string]any    `json:"body"`
-	Headers  map[string]string `json:"headers"`
-	Settings ProviderSettings  `json:"settings"`
+	Body     map[string]JSONValue `json:"body"`
+	Headers  map[string]string    `json:"headers"`
+	Settings ProviderSettings     `json:"settings"`
 }
 
 // Provider.Settings mirrors the contract schema "Provider.Settings".
@@ -1783,9 +1793,9 @@ type SessionInboxSynthetic struct {
 
 // SessionInboxSyntheticPayload mirrors the contract schema "Session.Inbox.SyntheticPayload".
 type SessionInboxSyntheticPayload struct {
-	Description *string        `json:"description,omitempty"`
-	Metadata    map[string]any `json:"metadata,omitempty"`
-	Text        string         `json:"text"`
+	Description *string              `json:"description,omitempty"`
+	Metadata    map[string]JSONValue `json:"metadata,omitempty"`
+	Text        string               `json:"text"`
 }
 
 type SessionInboxUserTime struct {
@@ -1806,7 +1816,7 @@ type SessionInboxUser struct {
 type SessionInboxUserPayload struct {
 	Agents   []PromptAgentAttachment `json:"agents,omitempty"`
 	Files    []PromptFileAttachment  `json:"files,omitempty"`
-	Metadata map[string]any          `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue    `json:"metadata,omitempty"`
 	Skills   []PromptSkillAttachment `json:"skills,omitempty"`
 	Text     string                  `json:"text"`
 }
@@ -1853,7 +1863,7 @@ type SessionMessageAgentSelectedTime struct {
 type SessionMessageAgentSelected struct {
 	Agent    AgentID                         `json:"agent"`
 	ID       SessionMessageID                `json:"id"`
-	Metadata map[string]any                  `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue            `json:"metadata,omitempty"`
 	Previous *AgentID                        `json:"previous,omitempty"`
 	Time     SessionMessageAgentSelectedTime `json:"time"`
 	Type     string                          `json:"type" enum:"agent-switched"`
@@ -1886,7 +1896,7 @@ type SessionMessageAssistant struct {
 	Error     *SessionStructuredError          `json:"error,omitempty"`
 	Finish    *string                          `json:"finish,omitempty"`
 	ID        SessionMessageID                 `json:"id"`
-	Metadata  map[string]any                   `json:"metadata,omitempty"`
+	Metadata  map[string]JSONValue             `json:"metadata,omitempty"`
 	Model     ModelRef                         `json:"model"`
 	Native    *SessionMessageNative            `json:"native,omitempty"`
 	RawFinish *string                          `json:"rawFinish,omitempty"`
@@ -1954,7 +1964,7 @@ type SessionMessageCompactionCompletedTime struct {
 type SessionMessageCompactionCompleted struct {
 	Cost     *MoneyUSD                             `json:"cost,omitempty"`
 	ID       SessionMessageID                      `json:"id"`
-	Metadata map[string]any                        `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue                  `json:"metadata,omitempty"`
 	Model    *ModelRef                             `json:"model,omitempty"`
 	Native   *SessionMessageNative                 `json:"native,omitempty"`
 	Reason   string                                `json:"reason"`
@@ -1974,7 +1984,7 @@ type SessionMessageCompactionFailed struct {
 	Cost     *MoneyUSD                          `json:"cost,omitempty"`
 	Error    SessionStructuredError             `json:"error"`
 	ID       SessionMessageID                   `json:"id"`
-	Metadata map[string]any                     `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue               `json:"metadata,omitempty"`
 	Reason   string                             `json:"reason"`
 	Status   string                             `json:"status" enum:"failed"`
 	Time     SessionMessageCompactionFailedTime `json:"time"`
@@ -1989,7 +1999,7 @@ type SessionMessageCompactionRunningTime struct {
 // SessionMessageCompactionRunning mirrors the contract schema "Session.Message.Compaction.Running".
 type SessionMessageCompactionRunning struct {
 	ID       SessionMessageID                    `json:"id"`
-	Metadata map[string]any                      `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue                `json:"metadata,omitempty"`
 	Reason   string                              `json:"reason"`
 	Status   string                              `json:"status" enum:"running"`
 	Summary  string                              `json:"summary"`
@@ -2008,7 +2018,7 @@ type SessionMessageIdleTime struct {
 type SessionMessageIdle struct {
 	Error    *SessionStructuredError `json:"error,omitempty"`
 	ID       SessionMessageID        `json:"id"`
-	Metadata map[string]any          `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue    `json:"metadata,omitempty"`
 	Outcome  string                  `json:"outcome"`
 	Time     SessionMessageIdleTime  `json:"time"`
 	Type     string                  `json:"type" enum:"idle"`
@@ -2033,7 +2043,7 @@ type SessionMessageLocationSwitchedTime struct {
 type SessionMessageLocationSwitched struct {
 	ID        SessionMessageID                        `json:"id"`
 	Location  LocationPublicRef                       `json:"location"`
-	Metadata  map[string]any                          `json:"metadata,omitempty"`
+	Metadata  map[string]JSONValue                    `json:"metadata,omitempty"`
 	Previous  *SessionMessageLocationSwitchedPrevious `json:"previous,omitempty"`
 	ProjectID *ProjectID                              `json:"projectID,omitempty"`
 	Subpath   *RelativePath                           `json:"subpath,omitempty"`
@@ -2048,7 +2058,7 @@ type SessionMessageModelSelectedTime struct {
 // SessionMessageModelSelected mirrors the contract schema "Session.Message.ModelSelected".
 type SessionMessageModelSelected struct {
 	ID       SessionMessageID                `json:"id"`
-	Metadata map[string]any                  `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue            `json:"metadata,omitempty"`
 	Model    ModelRef                        `json:"model"`
 	Previous *ModelRef                       `json:"previous,omitempty"`
 	Time     SessionMessageModelSelectedTime `json:"time"`
@@ -2056,7 +2066,7 @@ type SessionMessageModelSelected struct {
 }
 
 // Session.Message.Native mirrors the contract schema "Session.Message.Native".
-type SessionMessageNative map[string]any
+type SessionMessageNative map[string]JSONValue
 
 type SessionMessageShellOutput struct {
 	Cursor    int64  `json:"cursor"`
@@ -2075,7 +2085,7 @@ type SessionMessageShell struct {
 	Command  string                     `json:"command"`
 	Exit     any                        `json:"exit,omitempty"`
 	ID       SessionMessageID           `json:"id"`
-	Metadata map[string]any             `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue       `json:"metadata,omitempty"`
 	Output   *SessionMessageShellOutput `json:"output,omitempty"`
 	ShellID  ShellID                    `json:"shellID"`
 	Status   string                     `json:"status"`
@@ -2090,7 +2100,7 @@ type SessionMessageSkillTime struct {
 // SessionMessageSkill mirrors the contract schema "Session.Message.Skill".
 type SessionMessageSkill struct {
 	ID       SessionMessageID        `json:"id"`
-	Metadata map[string]any          `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue    `json:"metadata,omitempty"`
 	Name     SkillName               `json:"name"`
 	Skill    SkillID                 `json:"skill"`
 	Text     string                  `json:"text"`
@@ -2106,7 +2116,7 @@ type SessionMessageSyntheticTime struct {
 type SessionMessageSynthetic struct {
 	Description *string                     `json:"description,omitempty"`
 	ID          SessionMessageID            `json:"id"`
-	Metadata    map[string]any              `json:"metadata,omitempty"`
+	Metadata    map[string]JSONValue        `json:"metadata,omitempty"`
 	Text        string                      `json:"text"`
 	Time        SessionMessageSyntheticTime `json:"time"`
 	Type        string                      `json:"type" enum:"synthetic"`
@@ -2120,7 +2130,7 @@ type SessionMessageSystemTime struct {
 type SessionMessageSystem struct {
 	Description *string                  `json:"description,omitempty"`
 	ID          SessionMessageID         `json:"id"`
-	Metadata    map[string]any           `json:"metadata,omitempty"`
+	Metadata    map[string]JSONValue     `json:"metadata,omitempty"`
 	Text        string                   `json:"text"`
 	Time        SessionMessageSystemTime `json:"time"`
 	Type        string                   `json:"type" enum:"system"`
@@ -2137,27 +2147,27 @@ type SessionMessageToolState struct {
 
 // SessionMessageToolStateCompleted mirrors the contract schema "Session.Message.ToolState.Completed".
 type SessionMessageToolStateCompleted struct {
-	Content  []ToolContent  `json:"content"`
-	Input    map[string]any `json:"input"`
-	Metadata map[string]any `json:"metadata"`
-	Status   string         `json:"status" enum:"completed"`
+	Content  []ToolContent        `json:"content"`
+	Input    map[string]JSONValue `json:"input"`
+	Metadata map[string]JSONValue `json:"metadata"`
+	Status   string               `json:"status" enum:"completed"`
 }
 
 // SessionMessageToolStateError mirrors the contract schema "Session.Message.ToolState.Error".
 type SessionMessageToolStateError struct {
 	Content  []ToolContent          `json:"content,omitempty"`
 	Error    SessionStructuredError `json:"error"`
-	Input    map[string]any         `json:"input"`
-	Metadata map[string]any         `json:"metadata,omitempty"`
+	Input    map[string]JSONValue   `json:"input"`
+	Metadata map[string]JSONValue   `json:"metadata,omitempty"`
 	Status   string                 `json:"status" enum:"error"`
 }
 
 // SessionMessageToolStateRunning mirrors the contract schema "Session.Message.ToolState.Running".
 type SessionMessageToolStateRunning struct {
-	Data     any            `json:"data,omitempty"`
-	Input    map[string]any `json:"input"`
-	Metadata map[string]any `json:"metadata"`
-	Status   string         `json:"status" enum:"running"`
+	Data     any                  `json:"data,omitempty"`
+	Input    map[string]JSONValue `json:"input"`
+	Metadata map[string]JSONValue `json:"metadata"`
+	Status   string               `json:"status" enum:"running"`
 }
 
 // SessionMessageToolStateStreaming mirrors the contract schema "Session.Message.ToolState.Streaming".
@@ -2175,7 +2185,7 @@ type SessionMessageUser struct {
 	Agents   []PromptAgentAttachment `json:"agents,omitempty"`
 	Files    []PromptFileAttachment  `json:"files,omitempty"`
 	ID       SessionMessageID        `json:"id"`
-	Metadata map[string]any          `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue    `json:"metadata,omitempty"`
 	Skills   []PromptSkillAttachment `json:"skills,omitempty"`
 	Text     string                  `json:"text"`
 	Time     SessionMessageUserTime  `json:"time"`
@@ -2183,7 +2193,7 @@ type SessionMessageUser struct {
 }
 
 // Session.Metadata mirrors the contract schema "Session.Metadata".
-type SessionMetadata map[string]any
+type SessionMetadata map[string]JSONValue
 
 // SessionRevert mirrors the contract schema "Session.Revert".
 type SessionRevert struct {
@@ -2272,17 +2282,17 @@ type ShellInfoTime struct {
 
 // ShellInfo mirrors the contract schema "Shell.Info".
 type ShellInfo struct {
-	Command  string         `json:"command"`
-	Cwd      string         `json:"cwd"`
-	Exit     *float64       `json:"exit,omitempty"`
-	File     string         `json:"file"`
-	ID       ShellID        `json:"id"`
-	Metadata map[string]any `json:"metadata"`
-	Pid      *int64         `json:"pid,omitempty"`
-	Shell    string         `json:"shell"`
-	Signal   *string        `json:"signal,omitempty"`
-	Status   string         `json:"status"`
-	Time     ShellInfoTime  `json:"time"`
+	Command  string               `json:"command"`
+	Cwd      string               `json:"cwd"`
+	Exit     *float64             `json:"exit,omitempty"`
+	File     string               `json:"file"`
+	ID       ShellID              `json:"id"`
+	Metadata map[string]JSONValue `json:"metadata"`
+	Pid      *int64               `json:"pid,omitempty"`
+	Shell    string               `json:"shell"`
+	Signal   *string              `json:"signal,omitempty"`
+	Status   string               `json:"status"`
+	Time     ShellInfoTime        `json:"time"`
 }
 
 type ShellNotFoundErrorEncoded struct {
@@ -2449,7 +2459,7 @@ type V2EventServerConnected struct {
 	Data     V2EventServerConnectedData `json:"data"`
 	ID       EventID                    `json:"id"`
 	Location *LocationPublicRef         `json:"location,omitempty"`
-	Metadata map[string]any             `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue       `json:"metadata,omitempty"`
 	Type     string                     `json:"type" enum:"server.connected"`
 }
 
@@ -2557,22 +2567,22 @@ type WorktreeErrorEncoded struct {
 
 // AgentUpdated mirrors the contract schema "agent.updated".
 type AgentUpdated struct {
-	Created  float64        `json:"created"`
-	Data     any            `json:"data"`
-	ID       EventID        `json:"id"`
-	Location *LocationRef   `json:"location,omitempty"`
-	Metadata map[string]any `json:"metadata,omitempty"`
-	Type     string         `json:"type" enum:"agent.updated"`
+	Created  float64              `json:"created"`
+	Data     any                  `json:"data"`
+	ID       EventID              `json:"id"`
+	Location *LocationRef         `json:"location,omitempty"`
+	Metadata map[string]JSONValue `json:"metadata,omitempty"`
+	Type     string               `json:"type" enum:"agent.updated"`
 }
 
 // ConfigUpdated mirrors the contract schema "config.updated".
 type ConfigUpdated struct {
-	Created  float64        `json:"created"`
-	Data     any            `json:"data"`
-	ID       EventID        `json:"id"`
-	Location *LocationRef   `json:"location,omitempty"`
-	Metadata map[string]any `json:"metadata,omitempty"`
-	Type     string         `json:"type" enum:"config.updated"`
+	Created  float64              `json:"created"`
+	Data     any                  `json:"data"`
+	ID       EventID              `json:"id"`
+	Location *LocationRef         `json:"location,omitempty"`
+	Metadata map[string]JSONValue `json:"metadata,omitempty"`
+	Type     string               `json:"type" enum:"config.updated"`
 }
 
 type ExperimentalJobUpdatedData struct {
@@ -2585,7 +2595,7 @@ type ExperimentalJobUpdated struct {
 	Data     ExperimentalJobUpdatedData `json:"data"`
 	ID       EventID                    `json:"id"`
 	Location *LocationRef               `json:"location,omitempty"`
-	Metadata map[string]any             `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue       `json:"metadata,omitempty"`
 	Type     string                     `json:"type" enum:"experimental.job.updated"`
 }
 
@@ -2600,7 +2610,7 @@ type FilesystemChanged struct {
 	Data     FilesystemChangedData `json:"data"`
 	ID       EventID               `json:"id"`
 	Location *LocationRef          `json:"location,omitempty"`
-	Metadata map[string]any        `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue  `json:"metadata,omitempty"`
 	Type     string                `json:"type" enum:"filesystem.changed"`
 }
 
@@ -2611,12 +2621,12 @@ type FormCancelledData struct {
 
 // FormCancelled mirrors the contract schema "form.cancelled".
 type FormCancelled struct {
-	Created  float64           `json:"created"`
-	Data     FormCancelledData `json:"data"`
-	ID       EventID           `json:"id"`
-	Location *LocationRef      `json:"location,omitempty"`
-	Metadata map[string]any    `json:"metadata,omitempty"`
-	Type     string            `json:"type" enum:"form.cancelled"`
+	Created  float64              `json:"created"`
+	Data     FormCancelledData    `json:"data"`
+	ID       EventID              `json:"id"`
+	Location *LocationRef         `json:"location,omitempty"`
+	Metadata map[string]JSONValue `json:"metadata,omitempty"`
+	Type     string               `json:"type" enum:"form.cancelled"`
 }
 
 type FormCreatedData struct {
@@ -2625,12 +2635,12 @@ type FormCreatedData struct {
 
 // FormCreated mirrors the contract schema "form.created".
 type FormCreated struct {
-	Created  float64         `json:"created"`
-	Data     FormCreatedData `json:"data"`
-	ID       EventID         `json:"id"`
-	Location *LocationRef    `json:"location,omitempty"`
-	Metadata map[string]any  `json:"metadata,omitempty"`
-	Type     string          `json:"type" enum:"form.created"`
+	Created  float64              `json:"created"`
+	Data     FormCreatedData      `json:"data"`
+	ID       EventID              `json:"id"`
+	Location *LocationRef         `json:"location,omitempty"`
+	Metadata map[string]JSONValue `json:"metadata,omitempty"`
+	Type     string               `json:"type" enum:"form.created"`
 }
 
 type FormRepliedData struct {
@@ -2641,33 +2651,33 @@ type FormRepliedData struct {
 
 // FormReplied mirrors the contract schema "form.replied".
 type FormReplied struct {
-	Created  float64         `json:"created"`
-	Data     FormRepliedData `json:"data"`
-	ID       EventID         `json:"id"`
-	Location *LocationRef    `json:"location,omitempty"`
-	Metadata map[string]any  `json:"metadata,omitempty"`
-	Type     string          `json:"type" enum:"form.replied"`
+	Created  float64              `json:"created"`
+	Data     FormRepliedData      `json:"data"`
+	ID       EventID              `json:"id"`
+	Location *LocationRef         `json:"location,omitempty"`
+	Metadata map[string]JSONValue `json:"metadata,omitempty"`
+	Type     string               `json:"type" enum:"form.replied"`
 }
 
 type PermissionAskedData struct {
-	Action    string            `json:"action"`
-	ID        PermissionID      `json:"id"`
-	Message   *string           `json:"message,omitempty"`
-	Metadata  map[string]any    `json:"metadata,omitempty"`
-	Resources []string          `json:"resources"`
-	Save      []string          `json:"save,omitempty"`
-	SessionID SessionID         `json:"sessionID"`
-	Source    *PermissionSource `json:"source,omitempty"`
+	Action    string               `json:"action"`
+	ID        PermissionID         `json:"id"`
+	Message   *string              `json:"message,omitempty"`
+	Metadata  map[string]JSONValue `json:"metadata,omitempty"`
+	Resources []string             `json:"resources"`
+	Save      []string             `json:"save,omitempty"`
+	SessionID SessionID            `json:"sessionID"`
+	Source    *PermissionSource    `json:"source,omitempty"`
 }
 
 // PermissionAsked mirrors the contract schema "permission.asked".
 type PermissionAsked struct {
-	Created  float64             `json:"created"`
-	Data     PermissionAskedData `json:"data"`
-	ID       EventID             `json:"id"`
-	Location *LocationRef        `json:"location,omitempty"`
-	Metadata map[string]any      `json:"metadata,omitempty"`
-	Type     string              `json:"type" enum:"permission.asked"`
+	Created  float64              `json:"created"`
+	Data     PermissionAskedData  `json:"data"`
+	ID       EventID              `json:"id"`
+	Location *LocationRef         `json:"location,omitempty"`
+	Metadata map[string]JSONValue `json:"metadata,omitempty"`
+	Type     string               `json:"type" enum:"permission.asked"`
 }
 
 type PermissionRepliedData struct {
@@ -2682,7 +2692,7 @@ type PermissionReplied struct {
 	Data     PermissionRepliedData `json:"data"`
 	ID       EventID               `json:"id"`
 	Location *LocationRef          `json:"location,omitempty"`
-	Metadata map[string]any        `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue  `json:"metadata,omitempty"`
 	Type     string                `json:"type" enum:"permission.replied"`
 }
 
@@ -2699,12 +2709,12 @@ type ProjectUpdatedData struct {
 
 // ProjectUpdated mirrors the contract schema "project.updated".
 type ProjectUpdated struct {
-	Created  float64            `json:"created"`
-	Data     ProjectUpdatedData `json:"data"`
-	ID       EventID            `json:"id"`
-	Location *LocationRef       `json:"location,omitempty"`
-	Metadata map[string]any     `json:"metadata,omitempty"`
-	Type     string             `json:"type" enum:"project.updated"`
+	Created  float64              `json:"created"`
+	Data     ProjectUpdatedData   `json:"data"`
+	ID       EventID              `json:"id"`
+	Location *LocationRef         `json:"location,omitempty"`
+	Metadata map[string]JSONValue `json:"metadata,omitempty"`
+	Type     string               `json:"type" enum:"project.updated"`
 }
 
 type SessionAgentSelectedData struct {
@@ -2726,7 +2736,7 @@ type SessionAgentSelected struct {
 	Durable  SessionAgentSelectedDurable `json:"durable"`
 	ID       EventID                     `json:"id"`
 	Location *LocationRef                `json:"location,omitempty"`
-	Metadata map[string]any              `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue        `json:"metadata,omitempty"`
 	Type     string                      `json:"type" enum:"session.agent.selected"`
 }
 
@@ -2747,7 +2757,7 @@ type SessionArchived struct {
 	Durable  SessionArchivedDurable `json:"durable"`
 	ID       EventID                `json:"id"`
 	Location *LocationRef           `json:"location,omitempty"`
-	Metadata map[string]any         `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue   `json:"metadata,omitempty"`
 	Type     string                 `json:"type" enum:"session.archived"`
 }
 
@@ -2779,7 +2789,7 @@ type SessionCreated struct {
 	Durable  SessionCreatedDurable `json:"durable"`
 	ID       EventID               `json:"id"`
 	Location *LocationRef          `json:"location,omitempty"`
-	Metadata map[string]any        `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue  `json:"metadata,omitempty"`
 	Type     string                `json:"type" enum:"session.created"`
 }
 
@@ -2800,7 +2810,7 @@ type SessionDeleted struct {
 	Durable  SessionDeletedDurable `json:"durable"`
 	ID       EventID               `json:"id"`
 	Location *LocationRef          `json:"location,omitempty"`
-	Metadata map[string]any        `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue  `json:"metadata,omitempty"`
 	Type     string                `json:"type" enum:"session.deleted"`
 }
 
@@ -2822,7 +2832,7 @@ type SessionExecutionFailed struct {
 	Durable  SessionExecutionFailedDurable `json:"durable"`
 	ID       EventID                       `json:"id"`
 	Location *LocationRef                  `json:"location,omitempty"`
-	Metadata map[string]any                `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue          `json:"metadata,omitempty"`
 	Type     string                        `json:"type" enum:"session.execution.failed"`
 }
 
@@ -2844,7 +2854,7 @@ type SessionExecutionInterrupted struct {
 	Durable  SessionExecutionInterruptedDurable `json:"durable"`
 	ID       EventID                            `json:"id"`
 	Location *LocationRef                       `json:"location,omitempty"`
-	Metadata map[string]any                     `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue               `json:"metadata,omitempty"`
 	Type     string                             `json:"type" enum:"session.execution.interrupted"`
 }
 
@@ -2865,7 +2875,7 @@ type SessionExecutionStarted struct {
 	Durable  SessionExecutionStartedDurable `json:"durable"`
 	ID       EventID                        `json:"id"`
 	Location *LocationRef                   `json:"location,omitempty"`
-	Metadata map[string]any                 `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue           `json:"metadata,omitempty"`
 	Type     string                         `json:"type" enum:"session.execution.started"`
 }
 
@@ -2886,7 +2896,7 @@ type SessionExecutionSucceeded struct {
 	Durable  SessionExecutionSucceededDurable `json:"durable"`
 	ID       EventID                          `json:"id"`
 	Location *LocationRef                     `json:"location,omitempty"`
-	Metadata map[string]any                   `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue             `json:"metadata,omitempty"`
 	Type     string                           `json:"type" enum:"session.execution.succeeded"`
 }
 
@@ -2908,7 +2918,7 @@ type SessionInboxCancelled struct {
 	Durable  SessionInboxCancelledDurable `json:"durable"`
 	ID       EventID                      `json:"id"`
 	Location *LocationRef                 `json:"location,omitempty"`
-	Metadata map[string]any               `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue         `json:"metadata,omitempty"`
 	Type     string                       `json:"type" enum:"session.inbox.cancelled"`
 }
 
@@ -2930,7 +2940,7 @@ type SessionInboxDelivered struct {
 	Durable  SessionInboxDeliveredDurable `json:"durable"`
 	ID       EventID                      `json:"id"`
 	Location *LocationRef                 `json:"location,omitempty"`
-	Metadata map[string]any               `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue         `json:"metadata,omitempty"`
 	Type     string                       `json:"type" enum:"session.inbox.delivered"`
 }
 
@@ -2953,7 +2963,7 @@ type SessionInboxDeliveryChanged struct {
 	Durable  SessionInboxDeliveryChangedDurable `json:"durable"`
 	ID       EventID                            `json:"id"`
 	Location *LocationRef                       `json:"location,omitempty"`
-	Metadata map[string]any                     `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue               `json:"metadata,omitempty"`
 	Type     string                             `json:"type" enum:"session.inbox.delivery.changed"`
 }
 
@@ -2976,7 +2986,7 @@ type SessionInboxEnqueued struct {
 	Durable  SessionInboxEnqueuedDurable `json:"durable"`
 	ID       EventID                     `json:"id"`
 	Location *LocationRef                `json:"location,omitempty"`
-	Metadata map[string]any              `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue        `json:"metadata,omitempty"`
 	Type     string                      `json:"type" enum:"session.inbox.enqueued"`
 }
 
@@ -2999,7 +3009,7 @@ type SessionModelSelected struct {
 	Durable  SessionModelSelectedDurable `json:"durable"`
 	ID       EventID                     `json:"id"`
 	Location *LocationRef                `json:"location,omitempty"`
-	Metadata map[string]any              `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue        `json:"metadata,omitempty"`
 	Type     string                      `json:"type" enum:"session.model.selected"`
 }
 
@@ -3018,13 +3028,13 @@ type SessionMovedDurable struct {
 
 // SessionMoved mirrors the contract schema "session.moved".
 type SessionMoved struct {
-	Created  float64             `json:"created"`
-	Data     SessionMovedData    `json:"data"`
-	Durable  SessionMovedDurable `json:"durable"`
-	ID       EventID             `json:"id"`
-	Location *LocationRef        `json:"location,omitempty"`
-	Metadata map[string]any      `json:"metadata,omitempty"`
-	Type     string              `json:"type" enum:"session.moved"`
+	Created  float64              `json:"created"`
+	Data     SessionMovedData     `json:"data"`
+	Durable  SessionMovedDurable  `json:"durable"`
+	ID       EventID              `json:"id"`
+	Location *LocationRef         `json:"location,omitempty"`
+	Metadata map[string]JSONValue `json:"metadata,omitempty"`
+	Type     string               `json:"type" enum:"session.moved"`
 }
 
 type SessionRenamedData struct {
@@ -3045,7 +3055,7 @@ type SessionRenamed struct {
 	Durable  SessionRenamedDurable `json:"durable"`
 	ID       EventID               `json:"id"`
 	Location *LocationRef          `json:"location,omitempty"`
-	Metadata map[string]any        `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue  `json:"metadata,omitempty"`
 	Type     string                `json:"type" enum:"session.renamed"`
 }
 
@@ -3066,7 +3076,7 @@ type SessionRevertCleared struct {
 	Durable  SessionRevertClearedDurable `json:"durable"`
 	ID       EventID                     `json:"id"`
 	Location *LocationRef                `json:"location,omitempty"`
-	Metadata map[string]any              `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue        `json:"metadata,omitempty"`
 	Type     string                      `json:"type" enum:"session.revert.cleared"`
 }
 
@@ -3088,7 +3098,7 @@ type SessionRevertCommitted struct {
 	Durable  SessionRevertCommittedDurable `json:"durable"`
 	ID       EventID                       `json:"id"`
 	Location *LocationRef                  `json:"location,omitempty"`
-	Metadata map[string]any                `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue          `json:"metadata,omitempty"`
 	Type     string                        `json:"type" enum:"session.revert.committed"`
 }
 
@@ -3110,7 +3120,7 @@ type SessionRevertStaged struct {
 	Durable  SessionRevertStagedDurable `json:"durable"`
 	ID       EventID                    `json:"id"`
 	Location *LocationRef               `json:"location,omitempty"`
-	Metadata map[string]any             `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue       `json:"metadata,omitempty"`
 	Type     string                     `json:"type" enum:"session.revert.staged"`
 }
 
@@ -3139,7 +3149,7 @@ type SessionStepEnded struct {
 	Durable  SessionStepEndedDurable `json:"durable"`
 	ID       EventID                 `json:"id"`
 	Location *LocationRef            `json:"location,omitempty"`
-	Metadata map[string]any          `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue    `json:"metadata,omitempty"`
 	Type     string                  `json:"type" enum:"session.step.ended"`
 }
 
@@ -3169,7 +3179,7 @@ type SessionStepFailed struct {
 	Durable  SessionStepFailedDurable `json:"durable"`
 	ID       EventID                  `json:"id"`
 	Location *LocationRef             `json:"location,omitempty"`
-	Metadata map[string]any           `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue     `json:"metadata,omitempty"`
 	Type     string                   `json:"type" enum:"session.step.failed"`
 }
 
@@ -3195,15 +3205,15 @@ type SessionStepStarted struct {
 	Durable  SessionStepStartedDurable `json:"durable"`
 	ID       EventID                   `json:"id"`
 	Location *LocationRef              `json:"location,omitempty"`
-	Metadata map[string]any            `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue      `json:"metadata,omitempty"`
 	Type     string                    `json:"type" enum:"session.step.started"`
 }
 
 type SessionSyntheticData struct {
-	Description *string        `json:"description,omitempty"`
-	Metadata    map[string]any `json:"metadata,omitempty"`
-	SessionID   SessionID      `json:"sessionID"`
-	Text        string         `json:"text"`
+	Description *string              `json:"description,omitempty"`
+	Metadata    map[string]JSONValue `json:"metadata,omitempty"`
+	SessionID   SessionID            `json:"sessionID"`
+	Text        string               `json:"text"`
 }
 
 type SessionSyntheticDurable struct {
@@ -3219,7 +3229,7 @@ type SessionSynthetic struct {
 	Durable  SessionSyntheticDurable `json:"durable"`
 	ID       EventID                 `json:"id"`
 	Location *LocationRef            `json:"location,omitempty"`
-	Metadata map[string]any          `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue    `json:"metadata,omitempty"`
 	Type     string                  `json:"type" enum:"session.synthetic"`
 }
 
@@ -3240,18 +3250,18 @@ type SessionUnarchived struct {
 	Durable  SessionUnarchivedDurable `json:"durable"`
 	ID       EventID                  `json:"id"`
 	Location *LocationRef             `json:"location,omitempty"`
-	Metadata map[string]any           `json:"metadata,omitempty"`
+	Metadata map[string]JSONValue     `json:"metadata,omitempty"`
 	Type     string                   `json:"type" enum:"session.unarchived"`
 }
 
 // SkillUpdated mirrors the contract schema "skill.updated".
 type SkillUpdated struct {
-	Created  float64        `json:"created"`
-	Data     any            `json:"data"`
-	ID       EventID        `json:"id"`
-	Location *LocationRef   `json:"location,omitempty"`
-	Metadata map[string]any `json:"metadata,omitempty"`
-	Type     string         `json:"type" enum:"skill.updated"`
+	Created  float64              `json:"created"`
+	Data     any                  `json:"data"`
+	ID       EventID              `json:"id"`
+	Location *LocationRef         `json:"location,omitempty"`
+	Metadata map[string]JSONValue `json:"metadata,omitempty"`
+	Type     string               `json:"type" enum:"skill.updated"`
 }
 
 type WorktreeUpdatedData struct {
@@ -3260,12 +3270,12 @@ type WorktreeUpdatedData struct {
 
 // WorktreeUpdated mirrors the contract schema "worktree.updated".
 type WorktreeUpdated struct {
-	Created  float64             `json:"created"`
-	Data     WorktreeUpdatedData `json:"data"`
-	ID       EventID             `json:"id"`
-	Location *LocationRef        `json:"location,omitempty"`
-	Metadata map[string]any      `json:"metadata,omitempty"`
-	Type     string              `json:"type" enum:"worktree.updated"`
+	Created  float64              `json:"created"`
+	Data     WorktreeUpdatedData  `json:"data"`
+	ID       EventID              `json:"id"`
+	Location *LocationRef         `json:"location,omitempty"`
+	Metadata map[string]JSONValue `json:"metadata,omitempty"`
+	Type     string               `json:"type" enum:"worktree.updated"`
 }
 
 // AgentListResponseBody mirrors the contract schema "agent.list".
@@ -3486,7 +3496,7 @@ type ReferenceListResponseBody struct {
 
 // SessionActiveResponseBody mirrors the contract schema "session.active".
 type SessionActiveResponseBody struct {
-	Data map[string]any `json:"data"`
+	Data map[string]JSONValue `json:"data"`
 }
 
 // SessionCompactResponseBody mirrors the contract schema "session.compact".

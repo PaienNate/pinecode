@@ -339,8 +339,8 @@ func projectAssistantContent(message *contract.SessionMessageAssistant, content 
 				// renderer as soon as the transcript is read.
 				State: contract.SessionMessageToolState{Value: contract.SessionMessageToolStateRunning{
 					Status:   "running",
-					Input:    mapOfAny(part["arguments"]),
-					Metadata: map[string]any{},
+					Input:    jsonValues(mapOfAny(part["arguments"])),
+					Metadata: map[string]contract.JSONValue{},
 				}},
 				Time: contract.SessionMessageAssistantToolTime{Created: float64(row.Created)},
 			}
@@ -377,13 +377,13 @@ func applyToolResult(out []contract.SessionMessageInfo, ref toolRef, payload map
 	// carries a structured error instead of content.
 	// The state the caller wrote is a typed branch now, so its input is read
 	// from the branch rather than out of a loose map.
-	input := map[string]any{}
+	input := map[string]contract.JSONValue{}
 	switch current := tool.State.Value.(type) {
 	case contract.SessionMessageToolStateRunning:
 		input = current.Input
 	case map[string]any:
 		if existing, exists := current["input"]; exists && existing != nil {
-			input = mapOfAny(existing)
+			input = jsonValues(mapOfAny(existing))
 		}
 	}
 	if status == "failed" {
@@ -394,13 +394,13 @@ func applyToolResult(out []contract.SessionMessageInfo, ref toolRef, payload map
 				Type:    "tool.execution",
 				Message: output,
 			},
-			Metadata: map[string]any{},
+			Metadata: map[string]contract.JSONValue{},
 		}}
 	} else {
 		tool.State = contract.SessionMessageToolState{Value: contract.SessionMessageToolStateCompleted{
 			Status:   "completed",
 			Input:    input,
-			Metadata: map[string]any{},
+			Metadata: map[string]contract.JSONValue{},
 			Content:  []contract.ToolContent{{Value: contract.ToolTextContent{Type: "text", Text: output}}},
 		}}
 	}

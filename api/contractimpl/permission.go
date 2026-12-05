@@ -178,7 +178,7 @@ func permissionRequests(waiting []permission.Request) []contract.PermissionReque
 			request.Message = &message
 		}
 		if item.Metadata != nil {
-			request.Metadata = item.Metadata
+			request.Metadata = jsonValues(item.Metadata)
 		}
 		if item.Source != nil {
 			request.Source = &contract.PermissionSource{
@@ -256,4 +256,3 @@ func unattendedTurn() bool {
 
 	return false
 }
-

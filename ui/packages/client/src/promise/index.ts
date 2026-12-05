@@ -21,6 +21,11 @@ import type {
 	SessionPromptData,
 	SessionPromptRequestBody,
 	ProjectUpdateData,
+	LocationPublicRef,
+	SessionStructuredError,
+	TokenUsageInfo,
+	FormInfo,
+	ProjectListResponse,
 } from "../heyapi/types.gen"
 
 export * from "../heyapi/types.gen"
@@ -131,22 +136,32 @@ export type ShellOutputOutput = {
 }
 
 export type SessionStepFailed = {
-  id: EventID
+  id: string
   created: number
-  metadata?: { [x: string]: any }
+  metadata?: Record<string, unknown>
   type: "session.step.failed"
-  durable: { aggregateID: string; seq: EventSeq; version: 1 }
+  durable: { aggregateID: string; seq: number; version: 1 }
   location?: LocationRef
   data: {
-    sessionID: SessionID
-    assistantMessageID: SessionMessageID
+    sessionID: string
+    assistantMessageID: string
     error: SessionStructuredError
     finish?: "content-filter"
     rawFinish?: string
-    native?: SessionMessageNative1
-    cost?: MoneyUSD
+    native?: Record<string, unknown>
+    cost?: number
     tokens?: TokenUsageInfo
-    snapshot?: SnapshotID
-    files?: Array<RelativePath>
+    snapshot?: string
+    files?: string[]
   }
 }
+
+
+/** The 200 answer of `project.list`, named as the screens name it. */
+export type ProjectListOutput = ProjectListResponse
+
+/** A form's payload as the `form.created` event carries it. */
+export type FormCreated = { data: { form: FormInfo } }
+
+/** A form the store keeps together with the location it was created in. */
+export type FormWithLocation = FormInfo & { location?: LocationPublicRef }
