@@ -1516,6 +1516,21 @@ function handleEvent(event: OpenCodeEvent) {
       case "permission.replied":
         removePermission(event.data.sessionID, event.data.requestID)
         return
+      // A question is asked while the timeline is already open, and the event
+      // carries no Location: the form belongs to the Session named inside it.
+      // The Location-scoped branch below handles `form.created` too, but it
+      // drops every event without a location, so a question asked mid-turn only
+      // ever reached the store on the next read. Mirroring `permission.asked`
+      // here is what makes the dock appear without a reload.
+      case "form.created":
+        if (store.session.form[event.data.form.sessionID]?.some((form) => form.id === event.data.form.id)) return
+        setStore("session", "form", event.data.form.sessionID, [
+          ...(store.session.form[event.data.form.sessionID] ?? []),
+          (event.location && event.data.form.sessionID === "global"
+            ? { ...event.data.form, location: event.location }
+            : event.data.form) as unknown as FormWithLocation,
+        ])
+        return
       case "form.replied":
       case "form.cancelled":
         removeForm(event.data.sessionID, event.data.id, event.location)
@@ -1579,15 +1594,6 @@ function handleEvent(event: OpenCodeEvent) {
         // The event names only the current branch. Reload the rest: the default branch and provider can change with
         // it, and a read served before the location's VCS provider loaded has neither.
         refreshLocation("vcs", result.location.vcs, location)
-        break
-      case "form.created":
-        if (store.session.form[event.data.form.sessionID]?.some((form) => form.id === event.data.form.id)) break
-        setStore("session", "form", event.data.form.sessionID, [
-          ...(store.session.form[event.data.form.sessionID] ?? []),
-          (event.data.form.sessionID === "global"
-            ? { ...event.data.form, location }
-            : event.data.form) as unknown as FormWithLocation,
-        ])
         break
       case "shell.created":
         setStore("location", locationKey(location), (data) => ({
