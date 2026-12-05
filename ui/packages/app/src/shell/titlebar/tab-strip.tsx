@@ -74,6 +74,19 @@ const hiddenTabView: SessionTabView = {
   fallbackDirectory: undefined,
 }
 
+// Solid's compiler wraps a conditional written straight into a JSX attribute in a
+// memo. These two attributes are also read from pointer handlers, outside any
+// reactive root, so that memo was created on every read and never disposed — the
+// "computations created outside a createRoot" warning. A plain call keeps the
+// read cheap and creates no computation.
+const isDragging = (sortable: ReturnType<typeof useSortable>, props: { customDrag?: boolean; dragSource?: boolean }) =>
+  props.customDrag ? !!props.dragSource : sortable.isDragSource()
+
+const isActive = (props: { active: boolean; highlightActive?: boolean }) =>
+  props.active && props.highlightActive !== false
+
+const dragSourceAttr = (props: { dragSource?: boolean }) => (props.dragSource ? "true" : undefined)
+
 function SessionTabSlot(
   props: TabCloseActions & {
     tab: SessionTab
@@ -136,7 +149,7 @@ function SessionTabSlot(
       data-titlebar-tab-slot
       data-tab-key={props.id}
       data-active={props.active}
-      data-drag-source={props.dragSource ? "true" : undefined}
+      data-drag-source={dragSourceAttr(props)}
       data-lane-shift={props.laneShift}
       data-combine-target={props.combineColor ? "true" : undefined}
       data-combine-order={props.combineOrder}
@@ -174,7 +187,7 @@ function SessionTabSlot(
         onCloseOthers={props.onCloseOthers}
         onCloseAfter={props.onCloseAfter}
         active={props.active}
-        dragging={props.customDrag ? !!props.dragSource : sortable.isDragSource()}
+        dragging={isDragging(sortable, props)}
         orientation={props.orientation}
         contextMenuExtra={props.contextMenuExtra}
       />
@@ -270,7 +283,7 @@ function SessionTabEntry(
         footer={props.footer}
         label={props.label}
         hideAvatar={props.hideAvatar}
-        active={props.active && props.highlightActive !== false}
+        active={isActive(props)}
         orientation={props.orientation}
         session={session()}
         preparing={props.view.phase === "preparing"}
@@ -603,7 +616,7 @@ function DraftTabSlot(
       data-titlebar-tab-slot
       data-tab-key={props.id}
       data-active={props.active}
-      data-drag-source={props.dragSource ? "true" : undefined}
+      data-drag-source={dragSourceAttr(props)}
       data-lane-shift={props.laneShift}
       data-combine-target={props.combineColor ? "true" : undefined}
       data-combine-order={props.combineOrder}
@@ -630,7 +643,7 @@ function DraftTabSlot(
         onCloseOthers={props.onCloseOthers}
         onCloseAfter={props.onCloseAfter}
         active={props.active}
-        dragging={props.customDrag ? !!props.dragSource : sortable.isDragSource()}
+        dragging={isDragging(sortable, props)}
         orientation={props.orientation}
         contextMenuExtra={props.contextMenuExtra}
       />

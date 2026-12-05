@@ -7,6 +7,7 @@ import {
   getOwner,
   on,
   onCleanup,
+  runWithOwner,
   untrack,
   type Accessor,
   type Owner,
@@ -281,12 +282,26 @@ export function createSessionStore<T extends object>(input: {
 
   // Drops the stores of sessions whose tabs closed. The routed session keeps its store, and so does one no tab has
   // listed yet, up to a bound: a deep link or a new session routes and preloads before the titlebar adds its tab.
-  createRenderEffect(() => {
-    const listed = new Set(input.sessions.list().map((session) => session.key))
-    const routed = input.sessions.current()?.key
+  const sync = () =>
+    createRenderEffect(() => {
+      const listed = new Set(input.sessions.list().map((session) => session.key))
+      const routed = input.sessions.current()?.key
 
-    untrack(() => dispatch({ type: "sync", listed, routed }))
-  })
+      untrack(() => dispatch({ type: "sync", listed, routed }))
+    })
+
+  // The effect has to live in an owner. A plugin's session stores are opened from
+  // an async prepare, where there is no reactive root, and a computation created
+  // there is never disposed.
+  const stop = input.owner
+    ? runWithOwner(input.owner, () => {
+        sync()
+        return () => {}
+      })
+    : createRoot((dispose) => {
+        sync()
+        return dispose
+      })
 
   const create = (session: SessionRef) => {
     // The first ref stands in until the host lists the key, and again if its tab closes before the store drops.
@@ -334,6 +349,9 @@ export function createSessionStore<T extends object>(input: {
 
       return created.handle
     },
-    dispose: () => dispatch({ type: "disposed" }),
+    dispose: () => {
+      stop()
+      dispatch({ type: "disposed" })
+    },
   }
 }

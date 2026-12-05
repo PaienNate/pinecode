@@ -67,6 +67,12 @@ const SECTION: Section = {
 
 const noop = () => {}
 
+// Solid's compiler wraps a conditional written into a JSX attribute in a memo,
+// and these attributes are read from pointer handlers, outside any reactive
+// root — the memo was then created per read and never disposed. A plain call
+// keeps the read cheap and creates no computation.
+const flagAttr = (on: boolean) => (on ? "" : undefined)
+
 const isRowItem = (value: unknown): value is RowItem => ROW_ITEMS.some((item) => item === value)
 
 const isFormItem = (item: RowItem): item is FormItem => FORM_ITEMS.some((entry) => entry === item)
@@ -405,8 +411,8 @@ function Chip(
       role="listitem"
       data-slot="navigation-layout-chip"
       data-item={props.item}
-      data-dragging={draggable.isDragSource() ? "" : undefined}
-      data-drop-target={droppable.isDropTarget() ? "" : undefined}
+      data-dragging={flagAttr(draggable.isDragSource())}
+      data-drop-target={flagAttr(droppable.isDropTarget())}
       class="relative flex h-6 shrink-0 touch-none items-center gap-1 rounded-[6px] border border-v2-border-border-base bg-v2-background-bg-raised ps-1 pe-0.5 text-[12px] leading-4 font-medium text-v2-text-text-base shadow-xs select-none data-[dragging]:z-20 data-[dragging]:shadow-md"
     >
       <Show when={droppable.isDropTarget()}>
