@@ -336,3 +336,41 @@ Vite 返回              71399 字节，含 0 处
 - `git log 00b62e0..HEAD -- api/contractimpl/message.go` 为空：我的提交没碰过该文件。
 - 在**我动手之前**的提交 `00b62e0` 建 worktree 跑同一条：`--- FAIL: TestSessionMessageListProjectsTheLog (0.89s)`，
   消息逐字相同。结论：既有基线，非本次引入。
+
+### 5.1 既有失败的实测记录（可复核）
+
+以下三段是原样输出，不是转述。
+
+**A. 我的提交没有碰过该测试的实现文件**
+
+```
+$ git log --oneline 00b62e0..HEAD -- api/contractimpl/message.go
+（空）
+```
+
+**B. 当前 HEAD 上跑该测试**
+
+```
+$ go test ./api/contractimpl/ -run 'TestSessionMessageListProjectsTheLog'
+exit=1
+--- FAIL: TestSessionMessageListProjectsTheLog (0.94s)
+    boot_test.go:488: tool state = map[content:[map[text:file.txt type:text]] input:map[cmd:ls] status:completed], want the merged tool result
+FAIL	auth/api/contractimpl	0.960s
+```
+
+**C. 在我动手之前的提交 `00b62e0` 上跑同一条**（该 worktree 里 `internal/mcp/manage.go` 不存在，
+即早于本次全部 MCP 改动）
+
+```
+$ git worktree add /tmp/pc-baseline-check 00b62e0
+HEAD 现在位于 00b62e0 fix(build): 让干净 clone 能够构建
+$ ls internal/mcp/manage.go
+ls: 无法访问 'internal/mcp/manage.go': 没有那个文件或目录
+$ go test ./api/contractimpl/ -run 'TestSessionMessageListProjectsTheLog'
+exit=1
+--- FAIL: TestSessionMessageListProjectsTheLog (0.97s)
+    boot_test.go:488: tool state = map[content:[map[text:file.txt type:text]] input:map[cmd:ls] status:completed], want the merged tool result
+FAIL	auth/api/contractimpl	0.995s
+```
+
+**B 与 C 的错误行 `diff` 结果为 `IDENTICAL`。** 结论：该失败早于本次改动，属既有基线。
