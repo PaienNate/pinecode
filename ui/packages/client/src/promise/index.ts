@@ -165,3 +165,17 @@ export type FormCreated = { data: { form: FormInfo } }
 
 /** A form the store keeps together with the location it was created in. */
 export type FormWithLocation = FormInfo & { location?: LocationPublicRef }
+
+/**
+ * A plugin as its screens read it.
+ *
+ * The contract retired the plugin surface, so nothing generates this shape any
+ * more; the GUI plugin host still describes one, permissively: only the fields
+ * those screens actually read are named.
+ */
+export type PluginInfo = {
+  id?: string
+  source: { type: string }
+  state: { status: string }
+  features: { gui?: boolean; rpc?: boolean; server?: boolean; tui?: boolean }
+}
