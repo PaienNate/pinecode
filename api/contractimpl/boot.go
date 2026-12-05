@@ -106,7 +106,7 @@ func New(d Deps) contract.Handler {
 		case "session.revert.clear":
 			return d.sessionRevertClear(in)
 		case "session.compact":
-			return d.sessionCompact(in)
+			return d.sessionCompact(ctx, in)
 		case "session.switchModel":
 			return d.sessionSwitchModel(in)
 		case "session.switchAgent":

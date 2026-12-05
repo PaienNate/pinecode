@@ -11,9 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"gorm.io/gorm"
-
 	"auth/api/contract"
+	"auth/internal/agent"
 	"auth/internal/llm"
 	"auth/internal/mcp"
 	"auth/internal/permission"
@@ -272,11 +271,61 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 	// already approved.
 	policy := permissionSet(db, row.ProjectID)
 
+	// The context budget this turn folds against. The model's own setting wins,
+	// then the window its provider reports, then the default.
+	contextWindow := contextWindowFor(modelSettings, providerRow, modelID)
+	compaction := agentConfig().Compaction
+	compactionEnabled := compaction.Auto == nil || *compaction.Auto
+	keepRecentTokens := agent.DefaultKeepRecentTokens
+
 	agent := piagent.NewAgent(piagent.AgentOptions{
 		SessionID: sessionID,
 		// Tool failures come back as error results, so a bad call is something the
 		// model can read and correct rather than a turn that dies.
 		Validate: tools.Validator{},
+		// Superseded tool results are rewritten for the request only: the stored
+		// transcript keeps every page a reader could ask for again.
+		TransformContext: func(messages []piagent.AgentMessage) ([]piagent.AgentMessage, error) {
+			return agent.EvictResults(messages, evictionOptions()), nil
+		},
+		// Between turns is where the context has just grown by a whole response
+		// and its tool results, so that is where the threshold is checked. A fold
+		// that cannot run never fails the turn.
+		PrepareNextTurn: func(ctx context.Context, turn piagent.AgentTurnContext) (*piagent.AgentLoopTurnUpdate, error) {
+			if !compactionEnabled {
+				return nil, nil
+			}
+
+			return autoCompact(
+				ctx, db, sessionID, streamProvider, modelID,
+				contextWindow,
+				agent.DefaultReserveTokens,
+				agent.DefaultThresholdPercent,
+				keepRecentTokens,
+				turn,
+			)
+		},
+		// A provider that refused the request as too large gets one fold and one
+		// retry. The tail is kept when it fits, so the exchange being answered
+		// survives the recovery.
+		RecoverOverflow: func(ctx context.Context, turn piagent.AgentTurnContext) (*piagent.AgentLoopTurnUpdate, error) {
+			if _, err := runCompaction(ctx, db, sessionID, streamProvider, compactionSettings{
+				keepRecentTokens: keepRecentTokens,
+				force:            true,
+				model:            modelID,
+			}); err != nil {
+				return nil, err
+			}
+
+			messages, err := replayMessages(db, sessionID)
+			if err != nil {
+				return nil, err
+			}
+
+			return &piagent.AgentLoopTurnUpdate{
+				Context: &piagent.AgentContext{Messages: messages, Tools: turn.Context.Tools},
+			}, nil
+		},
 		// Every call passes the reader once. Allowed actions run, denied ones come
 		// back to the model as a refusal, and the rest wait for an answer.
 		BeforeToolCall: func(ctx context.Context, call piagent.BeforeToolCallContext) (piagent.BeforeToolCallResult, error) {
@@ -552,32 +601,6 @@ func admittedPrompt(userID, sessionID string, delivery contract.SessionInboxDeli
 		Time:      contract.SessionInboxUserTime{Created: float64(created)},
 	}
 	return out
-}
-
-// replayMessages turns the stored log back into agent messages.
-//
-// Only message entries replay; a compaction or a model change is state about
-// the log, not something a model reads.
-func replayMessages(db *gorm.DB, sessionID string) ([]piagent.AgentMessage, error) {
-	rows, err := session.ListEntries(db, sessionID, "asc", replayLimit)
-	if err != nil {
-		return nil, err
-	}
-
-	messages := make([]piagent.AgentMessage, 0, len(rows))
-	for _, row := range rows {
-		if row.Type != "message" {
-			continue
-		}
-		message, decodeErr := piagent.DecodeAgentMessage(json.RawMessage(row.Data))
-		if decodeErr != nil {
-			// One unreadable row must not refuse the turn: skip it and let the
-			// rest of the conversation carry on.
-			continue
-		}
-		messages = append(messages, message)
-	}
-	return messages, nil
 }
 
 // pickProviderModel chooses the provider row and model a turn runs on.

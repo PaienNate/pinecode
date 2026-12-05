@@ -1,9 +1,9 @@
 package contractimpl
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -303,12 +303,12 @@ func deleteEntriesFrom(db *gorm.DB, sessionID, boundaryID string) error {
 		Delete(&model.SessionEntryModel{}).Error
 }
 
-// sessionCompact records a compaction checkpoint in the transcript.
+// sessionCompact folds the conversation on the reader's request.
 //
-// The checkpoint is a marker the reader can see and the client can render; the
-// summary it carries is built from the transcript itself rather than by asking
-// the model, so compaction never spends a turn the reader did not ask for.
-func (d Deps) sessionCompact(in any) (any, error) {
+// Unlike the automatic trigger this never declines for a short session: a
+// manual /compact folds everything and keeps nothing verbatim, so a reader can
+// reclaim the window whenever they want to.
+func (d Deps) sessionCompact(ctx context.Context, in any) (any, error) {
 	req, ok := in.(*contract.SessionCompactRequest)
 	if !ok {
 		return nil, humaBadRequest("invalid compact request")
@@ -320,38 +320,31 @@ func (d Deps) sessionCompact(in any) (any, error) {
 	}
 
 	sessionID := string(req.SessionID)
-	if _, err := d.sessionAt(db, sessionID); err != nil {
-		return nil, err
-	}
-
-	rows, err := session.ListEntries(db, sessionID, "asc", replayLimit)
+	row, err := d.sessionAt(db, sessionID)
 	if err != nil {
 		return nil, err
 	}
 
-	summary := compactionSummary(rows)
-	id := newMessageID()
-	if req.Body.ID != nil {
-		if given := strings.TrimSpace(string(*req.Body.ID)); given != "" {
-			id = given
-		}
+	summarizer, modelID, err := d.summarizerFor(db, *row)
+	if err != nil {
+		return nil, err
 	}
 
-	if err := session.Append(db, sessionID, session.Entry{
-		ID:      id,
-		Type:    "compaction",
-		Created: time.Now().UnixMilli(),
-		Data: map[string]any{
-			"summary": summary,
-			"status":  "completed",
-		},
-	}); err != nil {
+	settings := compactionSettings{force: true, model: modelID}
+
+	result, err := runCompaction(ctx, db, sessionID, summarizer, settings)
+	if err != nil {
+		if errors.Is(err, errNothingToCompact) {
+			return nil, humaBadRequest("nothing to compact")
+		}
 		return nil, err
 	}
 
 	contract.PublishTypedEvent("session.compacted", map[string]any{
-		"sessionID": sessionID,
-		"messageID": id,
+		"sessionID":    sessionID,
+		"messageID":    result.EntryID,
+		"tokensBefore": result.TokensBefore,
+		"folded":       result.Folded,
 	})
 
 	delivery := contract.SessionInboxDeliverySteer
@@ -361,27 +354,17 @@ func (d Deps) sessionCompact(in any) (any, error) {
 
 	out := &contract.SessionCompactResponse{}
 	out.Body = contract.SessionCompactResponseBody{Data: contract.SessionInboxCompaction{
-		ID:        contract.SessionMessageID(id),
+		ID:        contract.SessionMessageID(result.EntryID),
 		SessionID: req.SessionID,
 		Type:      "compaction",
 		Delivery:  delivery,
-		Payload:   map[string]any{},
-		Time:      contract.SessionInboxCompactionTime{Created: float64(time.Now().UnixMilli())},
+		Payload: map[string]any{
+			"summary":      result.Summary,
+			"tokensBefore": result.TokensBefore,
+			"folded":       result.Folded,
+		},
+		Time: contract.SessionInboxCompactionTime{Created: float64(time.Now().UnixMilli())},
 	}}
-	return out, nil
-}
 
-// compactionSummary describes what the checkpoint covers.
-//
-// It counts the conversation instead of summarising it: a summary written by the
-// model would cost a turn and could drop exactly the detail the reader compacts
-// to keep, while a count is honest about what is now behind the marker.
-func compactionSummary(rows []model.SessionEntryModel) string {
-	messages := 0
-	for _, row := range rows {
-		if row.Type == "message" {
-			messages++
-		}
-	}
-	return fmt.Sprintf("%d messages compacted", messages)
+	return out, nil
 }

@@ -1,0 +1,373 @@
+package contractimpl
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"gorm.io/gorm"
+
+	"auth/internal/agent"
+	"auth/internal/agentconfig"
+	"auth/internal/llm"
+	"auth/internal/piagent"
+	"auth/model"
+	"auth/service/provider"
+	"auth/service/session"
+)
+
+// defaultContextWindow is the budget a fold measures against when neither the
+// model's settings nor its provider report a window. Without one there is no
+// way to say the context is "close to full", so a fold would never be due.
+const defaultContextWindow = 128_000
+
+// errNothingToCompact reports a fold with no whole turn to remove.
+var errNothingToCompact = errors.New("nothing to compact")
+
+// compactionData is the payload of a "compaction" session entry.
+//
+// It is appended, never written over: the log stays append-only, and this entry
+// points back at the last message a replay still sends.
+type compactionData struct {
+	Summary          string `json:"summary"`
+	FirstKeptEntryID string `json:"firstKeptEntryID"`
+	TokensBefore     int    `json:"tokensBefore,omitempty"`
+	Model            string `json:"model,omitempty"`
+	Status           string `json:"status"`
+}
+
+// compactionWindow reads the last finished fold out of a session log.
+//
+// It returns the index a replay starts at and the summary to open with. A log
+// that was never folded returns (0, "").
+func compactionWindow(rows []model.SessionEntryModel) (int, string) {
+	start, summary := 0, ""
+
+	for index, row := range rows {
+		if row.Type != "compaction" {
+			continue
+		}
+		var data compactionData
+		if json.Unmarshal([]byte(row.Data), &data) != nil {
+			continue
+		}
+		if data.Status != "" && data.Status != "completed" {
+			continue
+		}
+		if strings.TrimSpace(data.Summary) == "" {
+			continue
+		}
+
+		// A retain-none fold points at itself, so its replay starts after it.
+		from := index + 1
+		if data.FirstKeptEntryID != "" && data.FirstKeptEntryID != row.ID {
+			for i := 0; i < index; i++ {
+				if rows[i].ID == data.FirstKeptEntryID {
+					from = i
+					break
+				}
+			}
+		}
+		start, summary = from, data.Summary
+	}
+
+	return start, summary
+}
+
+// replayItems is the replayed window, keeping the entry ids a fold points at.
+func replayItems(db *gorm.DB, sessionID string) ([]agent.Item, string, error) {
+	rows, err := session.ListEntries(db, sessionID, "asc", replayLimit)
+	if err != nil {
+		return nil, "", err
+	}
+	start, summary := compactionWindow(rows)
+
+	items := make([]agent.Item, 0, len(rows))
+	for _, row := range rows[start:] {
+		if row.Type != "message" {
+			continue
+		}
+		message, decodeErr := piagent.DecodeAgentMessage(json.RawMessage(row.Data))
+		if decodeErr != nil {
+			// One unreadable row must not refuse the turn: skip it and let the
+			// rest of the conversation carry on.
+			continue
+		}
+		items = append(items, agent.Item{EntryID: row.ID, Message: message})
+	}
+
+	return items, summary, nil
+}
+
+// replayMessages turns the stored log back into agent messages.
+//
+// A fold is honoured here: the replay starts at the boundary the last
+// compaction left, and opens with its summary. Only message entries replay;
+// every other type is state about the log, not something a model reads.
+func replayMessages(db *gorm.DB, sessionID string) ([]piagent.AgentMessage, error) {
+	items, summary, err := replayItems(db, sessionID)
+	if err != nil {
+		return nil, err
+	}
+
+	messages := make([]piagent.AgentMessage, 0, len(items)+1)
+	if summary != "" {
+		messages = append(messages, agent.SummaryMessage(summary))
+	}
+	for _, item := range items {
+		messages = append(messages, item.Message)
+	}
+
+	return messages, nil
+}
+
+// compactionSettings is what one fold runs with.
+type compactionSettings struct {
+	// keepRecentTokens is how much of the newest conversation stays verbatim.
+	keepRecentTokens int
+	// force folds even when no whole turn fits the budget (a manual /compact).
+	force bool
+	// model names the summarizer, for the entry's own record.
+	model string
+}
+
+// runCompaction folds the conversation and appends the entry that records it.
+//
+// The summary is generated before the entry is written: a failed summarization
+// leaves the log exactly as it was, so a retry has nothing to undo.
+func runCompaction(
+	ctx context.Context,
+	db *gorm.DB,
+	sessionID string,
+	summarizer llm.Provider,
+	settings compactionSettings,
+) (agent.Result, error) {
+	items, previous, err := replayItems(db, sessionID)
+	if err != nil {
+		return agent.Result{}, err
+	}
+	if len(items) == 0 {
+		return agent.Result{}, errNothingToCompact
+	}
+
+	cut, ok := agent.FindCut(items, settings.keepRecentTokens)
+	if !ok {
+		if !settings.force {
+			return agent.Result{}, errNothingToCompact
+		}
+		// A manual fold of a session shorter than the budget: summarize all of
+		// it and keep nothing verbatim.
+		cut = len(items)
+	}
+	if cut <= 0 || cut > len(items) {
+		return agent.Result{}, errNothingToCompact
+	}
+
+	toFold := items[:cut]
+	tokensBefore := agent.EstimateMessages(agent.MessagesOf(items))
+
+	response, err := summarizer.Complete(ctx, agent.SummaryRequest(toFold, previous), nil)
+	if err != nil {
+		return agent.Result{}, fmt.Errorf("summarize: %w", err)
+	}
+	summary := strings.TrimSpace(response.Content)
+	if summary == "" {
+		return agent.Result{}, fmt.Errorf("summarize: the model returned no summary")
+	}
+	// Folding a few short messages into a structured summary makes the context
+	// bigger: the summary has a fixed cost of its own. Such a fold only loses
+	// detail, so it is refused rather than applied.
+	if !agent.WorthFolding(toFold, summary) {
+		return agent.Result{}, errNothingToCompact
+	}
+
+	id, err := newCompactionID()
+	if err != nil {
+		return agent.Result{}, err
+	}
+
+	// A fold that keeps nothing points at its own entry, so the replay that
+	// follows it starts clean.
+	firstKept := id
+	if cut < len(items) {
+		firstKept = items[cut].EntryID
+	}
+
+	if err := session.Append(db, sessionID, session.Entry{
+		ID:   id,
+		Type: "compaction",
+		Data: compactionData{
+			Summary:          summary,
+			FirstKeptEntryID: firstKept,
+			TokensBefore:     tokensBefore,
+			Model:            settings.model,
+			Status:           "completed",
+		},
+	}); err != nil {
+		return agent.Result{}, err
+	}
+
+	return agent.Result{
+		EntryID:          id,
+		Summary:          summary,
+		FirstKeptEntryID: firstKept,
+		TokensBefore:     tokensBefore,
+		Folded:           len(toFold),
+	}, nil
+}
+
+// trimReplay bounds how much history a turn replays.
+//
+// The cut moves forward to a user message, so a tool call never loses the
+// results that answer it. A limit of zero leaves the replay alone.
+func trimReplay(messages []piagent.AgentMessage, limit int) []piagent.AgentMessage {
+	if limit <= 0 || len(messages) <= limit {
+		return messages
+	}
+
+	cut := 0
+	for index := len(messages) - limit; index < len(messages); index++ {
+		if index < 0 {
+			continue
+		}
+		if agent.IsValidCut(messages[index]) && messages[index].Role() == "user" {
+			cut = index
+			break
+		}
+	}
+	if cut <= 0 {
+		// No user message in the window: leave it whole rather than split a
+		// tool call from its result.
+		return messages
+	}
+
+	return messages[cut:]
+}
+
+// evictionOptions is the projection policy for one request.
+func evictionOptions() agent.EvictOptions {
+	return agent.EvictOptions{
+		KeepRecent: agent.DefaultEvictKeepRecent,
+		MinBytes:   agent.DefaultEvictMinBytes,
+	}
+}
+
+// newCompactionID mints the identifier of a compaction entry.
+func newCompactionID() (string, error) {
+	var buf [10]byte
+	if _, err := rand.Read(buf[:]); err != nil {
+		return "", fmt.Errorf("generate compaction id: %w", err)
+	}
+
+	return "cmp_" + hex.EncodeToString(buf[:]), nil
+}
+
+// summarizerFor builds the provider a fold runs on.
+//
+// It resolves the same row a turn runs on, so a session that switched models
+// summarizes with the model it is actually talking to.
+func (d Deps) summarizerFor(db *gorm.DB, row model.SessionModel) (llm.Provider, string, error) {
+	providers, err := provider.List(db)
+	if err != nil {
+		return nil, "", err
+	}
+
+	providerRow, modelID, err := pickProviderModel(providers, row.Model)
+	if err != nil {
+		return nil, "", humaBadRequest(err.Error())
+	}
+
+	settings, _ := agentConfig().ModelSettingsFor(modelReference(providerRow, modelID))
+	settings = applySessionVariant(settings, row.Model)
+
+	summarizer, err := llm.NewProvider(providerInputFromRow(providerRow, modelID, settings))
+	if err != nil {
+		return nil, "", err
+	}
+
+	return summarizer, modelID, nil
+}
+
+// contextWindowFor is the budget a fold measures against.
+//
+// The model's own setting wins, then the window its provider listing reports,
+// then the default. A window of zero would make "close to full" meaningless, so
+// there is always one.
+func contextWindowFor(settings agentconfig.ModelSettings, row model.ProviderModel, modelID string) int {
+	if settings.MaxContextTokens > 0 {
+		return settings.MaxContextTokens
+	}
+	if reported := reportedWindow(row, modelID); reported > 0 {
+		return reported
+	}
+
+	return defaultContextWindow
+}
+
+// reportedWindow reads the context window a provider's cached listing reports
+// for one model.
+func reportedWindow(row model.ProviderModel, modelID string) int {
+	if strings.TrimSpace(row.Models) == "" {
+		return 0
+	}
+
+	var entries []map[string]any
+	if json.Unmarshal([]byte(row.Models), &entries) != nil {
+		return 0
+	}
+	for _, entry := range entries {
+		if id, ok := entry["id"].(string); !ok || id != modelID {
+			continue
+		}
+		for _, key := range []string{"context_window", "contextWindow"} {
+			if value, ok := entry[key].(float64); ok && value > 0 {
+				return int(value)
+			}
+		}
+	}
+
+	return 0
+}
+
+// autoCompact folds the conversation when it is close to the model's window.
+//
+// It runs between turns, which is where the context has just grown by a whole
+// assistant response and its tool results. A fold that cannot run is not a turn
+// error: the run continues either way, which is why every failure path returns
+// no update rather than an error.
+func autoCompact(
+	ctx context.Context,
+	db *gorm.DB,
+	sessionID string,
+	summarizer llm.Provider,
+	modelName string,
+	window, reserve, threshold, keepRecent int,
+	turn piagent.AgentTurnContext,
+) (*piagent.AgentLoopTurnUpdate, error) {
+	if summarizer == nil || window <= 0 {
+		return nil, nil
+	}
+	if !agent.ShouldCompact(agent.ContextTokens(turn.Context.Messages), window, reserve, threshold) {
+		return nil, nil
+	}
+
+	if _, err := runCompaction(ctx, db, sessionID, summarizer, compactionSettings{
+		keepRecentTokens: keepRecent,
+		model:            modelName,
+	}); err != nil {
+		return nil, nil
+	}
+
+	messages, err := replayMessages(db, sessionID)
+	if err != nil {
+		return nil, nil
+	}
+
+	return &piagent.AgentLoopTurnUpdate{
+		Context: &piagent.AgentContext{Messages: messages, Tools: turn.Context.Tools},
+	}, nil
+}
