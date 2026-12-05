@@ -64,8 +64,7 @@ export function createPersistentPtyClient(api: OpenCodeClient, options: PtyClien
     async connect(input: PersistentPtyConnectInput) {
       const token = await api.experimental.persistent.pty.connect.token({
         ptyID: input.ptyID,
-        "x-opencode-ticket": "1",
-      })
+      }, { headers: { "x-opencode-ticket": "1" } })
       const baseUrl = new URL(options.url)
       if (!baseUrl.pathname.endsWith("/")) baseUrl.pathname += "/"
       const url = new URL(`api/experimental/persistent-pty/${encodeURIComponent(input.ptyID)}/connect`, baseUrl)

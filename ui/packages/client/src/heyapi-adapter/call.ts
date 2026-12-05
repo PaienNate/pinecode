@@ -7,6 +7,7 @@
 
 import * as sdk from "../heyapi/sdk.gen"
 import { ClientError } from "../client-error.js"
+import type { Client } from "@hey-api/client-fetch"
 import type { Route } from "./routes.gen"
 
 /** What the fetch client resolves to; `error` is set for non-2xx answers. */
@@ -24,6 +25,13 @@ export class ContractError extends Error {
 		this.op = op
 		this.detail = detail
 		this.status = status
+		if (detail && typeof detail === "object" && "_tag" in detail && typeof detail._tag === "string") {
+			const payload = detail as Record<string, unknown>
+			if (typeof payload.message === "string") this.message = payload.message
+			for (const key of ["_tag", "sessionID", "messageID", "requestID", "id", "path", "location", "shellID", "kind", "field", "service", "type", "data"]) {
+				if (Object.hasOwn(payload, key)) Object.defineProperty(this, key, { value: payload[key], enumerable: true })
+			}
+		}
 	}
 }
 
@@ -55,11 +63,13 @@ export function split(route: Route, input: Record<string, unknown>) {
 			grouped.add(match[1])
 			continue
 		}
-		if (input[key] !== undefined) query[key] = input[key]
+		if (input[key] !== undefined) query[key] = input[key] === null && key === "parentID" ? "null" : input[key]
 	}
 
 	let body: unknown
-	if (route.body) {
+	if (route.binaryInput) {
+		body = input.payload
+	} else if (route.body) {
 		const reserved = new Set([...route.path, ...route.query, ...grouped])
 		const fields: Record<string, unknown> = {}
 		for (const [key, value] of Object.entries(input)) {
@@ -86,13 +96,18 @@ export async function call<T>(
 	route: Route,
 	input: Record<string, unknown> = {},
 	options: { headers?: HeadersInit; signal?: AbortSignal } = {},
+	client?: Client,
 ): Promise<T> {
 	const fn = (sdk as unknown as Record<string, (options: unknown) => Promise<Result<T>>>)[route.op]
 	if (!fn) throw new ContractError(route.op, `no generated function named ${route.op}`)
 
 	let result: Result<T>
 	try {
-		result = await fn({ ...split(route, input), headers: options.headers, signal: options.signal })
+		result = await fn({
+			client, ...split(route, input), headers: options.headers, signal: options.signal,
+			...(route.binaryInput ? { bodySerializer: null } : {}),
+			...(route.binaryOutput ? { parseAs: "arrayBuffer" } : {}),
+		})
 	} catch (cause) {
 		if (cause instanceof ClientError) throw cause
 		// The request never produced an answer: DNS, connection refused, an aborted fetch.
@@ -106,6 +121,11 @@ export async function call<T>(
 	// cursor beside `data` and callers read both, so only the single-value
 	// envelope is unwrapped here. Doing it once, in the transport, keeps every
 	// call site working with the payload rather than the wrapper.
+	if (route.binaryOutput) {
+		if (result.response?.headers.get("Content-Length") === "0") return new Uint8Array(0) as T
+		if (!(result.data instanceof ArrayBuffer)) throw new ClientError("MalformedResponse")
+		return new Uint8Array(result.data) as T
+	}
 	if (route.unwrap) {
 		const wrapped = result.data as { data?: unknown } | undefined
 		return wrapped?.data as T

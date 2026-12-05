@@ -206,7 +206,7 @@ export function createSessionRequestModel() {
     void serverSDK.api.experimental.job
       .list({ sessionID, descendants: true, status: "running" })
       .then((list) => {
-        if (jobUpdates === updates && params.id === sessionID) setJobs(mergeJobList(list, updates))
+        if (jobUpdates === updates && params.id === sessionID) setJobs(mergeJobList(list.data, updates))
       })
       .catch(() => undefined)
       .finally(() => {

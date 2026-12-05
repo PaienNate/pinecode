@@ -1,5 +1,3 @@
-import type { ContractApi } from "../heyapi-adapter/index.js"
-
 const MEDIA_REF = /^media:([0-9a-f]{64})$/
 
 /** `mediaRefs: false` reads stored media as inline bytes, for callers such as export that need self-contained messages. */
@@ -19,6 +17,6 @@ export function mediaHashFromUri(uri: string | undefined): string | undefined {
  * that form, and this one sends inline bytes. The hook stays so call sites keep
  * their shape when it changes.
  */
-export function withMediaRefs(api: ContractApi): ContractApi {
+export function withMediaRefs<T>(api: T): T {
   return api
 }

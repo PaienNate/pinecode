@@ -54,13 +54,15 @@ type parameter struct {
 
 // entry is one operation as the UI calls it.
 type entry struct {
-	key          string
-	sdkFn        string
-	responseType string
-	pathParams   []string
-	queryParams  []string
-	hasBody      bool
-	unwrap       bool
+	key                       string
+	sdkFn                     string
+	responseType              string
+	inputType                 string
+	pathParams                []string
+	queryParams               []string
+	hasBody                   bool
+	binaryInput, binaryOutput bool
+	unwrap                    bool
 }
 
 // resolve follows a single $ref into the document's component schemas.
@@ -135,6 +137,7 @@ func Run(docPath, typesFile, out string) error {
 				sdkFn:  camel(op.OperationID),
 				unwrap: doc.unwraps(op),
 			}
+			e.inputType = pascal(op.OperationID) + "Data"
 			e.responseType = responseTypeName(op, available, e.unwrap)
 			if e.key == "" {
 				e.key = op.OperationID
@@ -150,6 +153,10 @@ func Run(docPath, typesFile, out string) error {
 			sort.Strings(e.pathParams)
 			sort.Strings(e.queryParams)
 			e.hasBody = op.RequestBody != nil && op.RequestBody.Content["application/json"] != nil
+			e.binaryInput = op.RequestBody != nil && op.RequestBody.Content["application/octet-stream"] != nil
+			if r := op.Responses["200"]; r != nil {
+				e.binaryOutput = r.Content["application/octet-stream"] != nil
+			}
 			entries = append(entries, e)
 		}
 	}
@@ -168,11 +175,18 @@ func Run(docPath, typesFile, out string) error {
 	}
 	b.WriteString("\n// Route is how one operation's request is split from the flat input the UI\n")
 	b.WriteString("// passes: named path and query parameters, everything else is the body.\nexport type Route = {\n")
-	b.WriteString("\top: string;\n\tpath: readonly string[];\n\tquery: readonly string[];\n\tbody: boolean;\n\t/** The 200 body is the contract's single-value `{ data }` envelope; the call returns its payload. */\n\tunwrap: boolean;\n};\n\n")
+	b.WriteString("\top: string;\n\tpath: readonly string[];\n\tquery: readonly string[];\n\tbody: boolean;\n\tbinaryInput?: boolean;\n\tbinaryOutput?: boolean;\n\t/** The 200 body is the contract's single-value `{ data }` envelope; the call returns its payload. */\n\tunwrap: boolean;\n};\n\n")
 	b.WriteString("export const routes: Record<RouteKey, Route> = {\n")
 	for _, e := range entries {
-		fmt.Fprintf(&b, "\t%q: { op: %q, path: %s, query: %s, body: %t, unwrap: %t },\n",
-			e.key, e.sdkFn, stringList(e.pathParams), stringList(e.queryParams), e.hasBody, e.unwrap)
+		extra := ""
+		if e.binaryInput {
+			extra += ", binaryInput: true"
+		}
+		if e.binaryOutput {
+			extra += ", binaryOutput: true"
+		}
+		fmt.Fprintf(&b, "\t%q: { op: %q, path: %s, query: %s, body: %t, unwrap: %t%s },\n",
+			e.key, e.sdkFn, stringList(e.pathParams), stringList(e.queryParams), e.hasBody || e.binaryInput, e.unwrap, extra)
 	}
 	b.WriteString("};\n\n")
 
@@ -201,6 +215,16 @@ import type * as HeyApi from "../heyapi/types.gen";
 
 /** What a call site may pass besides the request itself. */
 export type CallOptions = { headers?: HeadersInit; signal?: AbortSignal };
+type Data = { path?: unknown; query?: unknown; body?: unknown };
+type Part<T> = [NonNullable<T>] extends [never] ? {} : NonNullable<T>;
+type WireQuery<T> = { [K in keyof T]: T[K] | (K extends "limit" | "context" ? number : K extends "archived" | "descendants" ? boolean : K extends "parentID" ? null : never) };
+type Query<T> = WireQuery<Omit<T, "location[directory]">> & ("location[directory]" extends keyof T ? { location?: { directory?: string } } : {});
+export type FlatInput<D extends Data> = Part<D["path"]> & Query<Part<D["query"]>> & ([NonNullable<D["body"]>] extends [never] ? {} : NonNullable<D["body"]> extends Blob ? { payload: NonNullable<D["body"]> } : Part<D["body"]>);
+type Operation<D extends Data, R> = keyof FlatInput<D> extends never
+  ? (options?: CallOptions, overrides?: CallOptions) => Promise<R>
+  : {} extends FlatInput<D> ? (input?: FlatInput<D>, options?: CallOptions) => Promise<R>
+  : (input: FlatInput<D>, options?: CallOptions) => Promise<R>;
+
 `
 
 func camel(s string) string {
@@ -244,7 +268,7 @@ func stringList(items []string) string {
 // tree is the nested namespace shape built from dotted keys.
 type tree struct {
 	children map[string]*tree
-	leaf     string // response type, empty for a namespace
+	leaf     *entry
 }
 
 func buildTree(entries []entry) *tree {
@@ -258,7 +282,7 @@ func buildTree(entries []entry) *tree {
 			}
 			node = node.children[p]
 		}
-		node.children[parts[len(parts)-1]] = &tree{leaf: e.responseType}
+		node.children[parts[len(parts)-1]] = &tree{leaf: &e}
 	}
 	return root
 }
@@ -272,8 +296,12 @@ func writeTree(b *strings.Builder, t *tree, depth int) {
 	ind := strings.Repeat("\t", depth)
 	for _, n := range names {
 		child := t.children[n]
-		if child.leaf != "" {
-			fmt.Fprintf(b, "%s%s: (input?: unknown, options?: CallOptions) => Promise<HeyApi.%s>;\n", ind, n, child.leaf)
+		if child.leaf != nil {
+			r := "HeyApi." + child.leaf.responseType
+			if child.leaf.binaryOutput {
+				r = "Uint8Array<ArrayBuffer>"
+			}
+			fmt.Fprintf(b, "%s%s: Operation<HeyApi.%s, %s>;\n", ind, n, child.leaf.inputType, r)
 			continue
 		}
 		fmt.Fprintf(b, "%s%s: {\n", ind, n)

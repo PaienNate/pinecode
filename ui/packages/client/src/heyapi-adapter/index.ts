@@ -9,7 +9,7 @@
 //   const api = createApi({ baseUrl: "http://localhost:4007" })
 //   const session = await api.session.get({ sessionID: "ses_1" })
 
-import { client } from "../heyapi/client.gen"
+import { createClient, createConfig } from "@hey-api/client-fetch"
 import { call } from "./call"
 import { routes, type ContractApi } from "./routes.gen"
 
@@ -34,11 +34,11 @@ export type ApiConfig = {
  * contract makes it appear here without touching this file.
  */
 export function createApi(config: ApiConfig = {}): ContractApi {
-	client.setConfig({
+	const client = createClient(createConfig({
 		baseUrl: config.baseUrl ?? "",
 		headers: config.headers,
-		fetch: config.fetch,
-	})
+		fetch: config.fetch ?? globalThis.fetch,
+	}))
 
 	const api: Record<string, unknown> = {}
 	for (const [key, route] of Object.entries(routes)) {
@@ -51,7 +51,11 @@ export function createApi(config: ApiConfig = {}): ContractApi {
 		node[parts[parts.length - 1]] = (
 			input?: unknown,
 			options?: { headers?: HeadersInit; signal?: AbortSignal },
-		) => call(route, (input ?? {}) as Record<string, unknown>, options)
+		) => {
+			const noInput = !route.path.length && !route.query.length && !route.body
+			const requestOptions = options ?? (noInput ? input as typeof options : undefined)
+			return call(route, (input ?? {}) as Record<string, unknown>, requestOptions, client)
+		}
 	}
 
 	return api as unknown as ContractApi

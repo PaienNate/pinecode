@@ -42,6 +42,7 @@ import type {
   OpenCodeClient,
   WebSearchProvider,
 } from "../promise"
+import { ContractError } from "../heyapi-adapter/call"
 import { Worktree } from "@opencode/schema/worktree"
 import { SessionID } from "@opencode/schema/session-id"
 import { SessionMessage } from "@opencode/schema/session-message"
@@ -1423,18 +1424,15 @@ function handleEvent(event: OpenCodeEvent) {
         if (store.session.info[event.data.sessionID]) {
           setStore("session", "info", event.data.sessionID, "revert", undefined)
         }
-        // The projector also deletes inbox items enqueued at or after the boundary without a cancel event.
-        setStore(
-          "session",
-          "pending",
-          event.data.sessionID,
-          (store.session.pending[event.data.sessionID] ?? []).filter((item) => item.id < event.data.to),
-        )
+        result.session.pending.invalidate(event.data.sessionID)
+        refresh(() => result.session.pending.sync(event.data.sessionID))
         message.update(event.data.sessionID, (draft, index) => {
-          const position = draft.findIndex((item) => item.id >= event.data.to)
-          if (position === -1) return
+          const position = index.get(event.data.to)
+          if (position === undefined) return
           for (const item of draft.splice(position)) index.delete(item.id)
         })
+        result.session.message.invalidate(event.data.sessionID)
+        refresh(() => result.session.message.sync(event.data.sessionID))
         return
       case "session.compaction.delta":
         if (!store.session.message[event.data.sessionID]) return
@@ -1690,7 +1688,7 @@ function handleEvent(event: OpenCodeEvent) {
   function locationResource<Field extends keyof LocationData>(
     field: Field,
     load: (location: ReturnType<typeof locationQuery>) => Promise<{ location: LocationRef; data: LocationData[Field] }>,
-    options?: { alias?: boolean },
+    options?: { alias?: boolean; optional?: boolean },
   ) {
     const publish = (key: string, value: LocationData[Field]) => setStore("location", key, { [field]: value })
     return {
@@ -1699,7 +1697,11 @@ function handleEvent(event: OpenCodeEvent) {
         const location = ref ?? defaultLocation()
         const id = locationKey(location)
         return sync.run(`location.${field}:${id}`, async () => {
-          const response = await load(locationQuery(location))
+          const response = await load(locationQuery(location)).catch((error: unknown) => {
+            if (options?.optional && error instanceof ContractError && error.status === 501) return undefined
+            throw error
+          })
+          if (!response) return
           const key = locationKey(response.location)
           publish(key, response.data)
           if (options?.alias && key !== id) publish(id, response.data)
@@ -1709,7 +1711,7 @@ function handleEvent(event: OpenCodeEvent) {
     }
   }
 
-  const vcs = locationResource("vcs", (location) => api().vcs.get({ location }))
+  const vcs = locationResource("vcs", (location) => api().vcs.get({ location }), { optional: true })
   const usageLimits = locationResource("usageLimits", (location) => api().experimental.usage.limits({ location }))
   // Locations whose flags were invalidated by location.shutdown; reconnects skip them until something syncs them again.
   const dormantFlags = new Set<string>()
@@ -1723,7 +1725,7 @@ function handleEvent(event: OpenCodeEvent) {
     api()
       .experimental.flag.get({ location })
       .catch((error) => {
-        if (!missingEndpoint(error)) throw error
+        if (!missingEndpoint(error) && !(error instanceof ContractError && error.status === 501)) throw error
         return { location: { directory: location.directory }, data: {} }
       }),
   )
@@ -1746,7 +1748,7 @@ function handleEvent(event: OpenCodeEvent) {
       location: response.location,
       data: Object.fromEntries(response.data.map((info) => [info.id, { ...info, location: ref }])),
     }
-  })
+  }, { optional: true })
 
   // Whether a session is the ancestor or one of its descendants, by the parents in loaded session info.
   function withinTree(sessionID: string, ancestorID: string) {
@@ -2168,7 +2170,7 @@ function handleEvent(event: OpenCodeEvent) {
             const newest = await api()
               .session.message.list({
                 sessionID,
-                limit: config.initialMessageLimit?.() ?? messagePageLimit,
+                limit: String(config.initialMessageLimit?.() ?? messagePageLimit),
                 order: "desc",
               })
               .catch(evictMissing)
@@ -2181,7 +2183,7 @@ function handleEvent(event: OpenCodeEvent) {
             for (const limit of bridgePageLimits) {
               const next = pages.at(-1)?.cursor.next
               if (!next || !apart(history(), read())) break
-              pages.push(await api().session.message.list({ sessionID, limit, cursor: next }).catch(evictMissing))
+              pages.push(await api().session.message.list({ sessionID, limit: String(limit), cursor: next }).catch(evictMissing))
               if ((deletedAt.get(sessionID) ?? 0) > started) return
             }
             const fetched = read().map(stored)
@@ -2275,7 +2277,7 @@ function handleEvent(event: OpenCodeEvent) {
               const response = await api().session.message.list(
                 {
                   sessionID,
-                  limit: options?.all ? 200 : messagePageLimit,
+                  limit: String(options?.all ? 200 : messagePageLimit),
                   cursor: next,
                 },
                 { signal },
@@ -2451,7 +2453,7 @@ function handleEvent(event: OpenCodeEvent) {
           const updates = new Map<string, JobInfo | undefined>()
           jobUpdates.set(sessionID, updates)
           const list = await api()
-            .experimental.job.list({ sessionID, descendants: true, status: "running" })
+            .experimental.job.list({ sessionID, descendants: "true", status: "running" })
             .catch((error: unknown) => {
               if (jobUpdates.get(sessionID) === updates) jobUpdates.delete(sessionID)
               return evictMissing(error)
@@ -2550,7 +2552,7 @@ function handleEvent(event: OpenCodeEvent) {
         location: { directory: location.directory },
         data: await api().config.get({ location }),
       })),
-      integration: locationResource("integration", (location) => api().integration.list({ location })),
+      integration: locationResource("integration", (location) => api().integration.list({ location }), { optional: true }),
       mcp: {
         server: locationResource("mcpServer", (location) => api().mcp.list({ location })),
         resource: locationResource("mcpResource", async (location) => {
@@ -2560,7 +2562,7 @@ function handleEvent(event: OpenCodeEvent) {
       },
       model: locationResource("model", (location) => api().model.list({ location }), { alias: true }),
       provider: locationResource("provider", (location) => api().provider.list({ location }), { alias: true }),
-      reference: locationResource("reference", (location) => api().reference.list({ location })),
+      reference: locationResource("reference", (location) => api().reference.list({ location }), { optional: true }),
       websearch: {
         list(location?: LocationRef) {
           return store.location[locationKey(location ?? defaultLocation())]?.websearch

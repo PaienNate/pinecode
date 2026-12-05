@@ -81,7 +81,9 @@ export type LocationGetOutput = LocationPublicInfo
 /** The query of `location.get`. */
 export type LocationGetInput = { location?: { directory?: string } }
 /** The query of `session.list`. */
-export type SessionListInput = NonNullable<SessionListData["query"]>
+export type SessionListInput = import("../heyapi-adapter/routes.gen").FlatInput<SessionListData>
+export type SessionApi = OpenCodeClient["session"]
+export type { AgentListResponse as AgentListOutput, ModelListResponse as ModelListOutput, ProviderListResponse as ProviderListOutput } from "../heyapi/types.gen"
 /** The body of `session.permission.reply`. */
 export type PermissionReplyInput = SessionPermissionReplyData["path"] & SessionPermissionReplyRequestBody
 

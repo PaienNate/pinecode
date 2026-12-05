@@ -334,7 +334,7 @@ export function createSessionQueue(input: {
 
     if (pending.data.some((item) => item.delivery === "queue" && item.type !== "user"))
       throw new Error("Queued control items block reordering")
-    const current = pending.filter((item): item is QueuedPrompt => item.type === "user" && item.delivery === "queue")
+    const current = pending.data.filter((item): item is QueuedPrompt => item.type === "user" && item.delivery === "queue")
     const ordered = inboxIDs ? inboxIDs.flatMap((id) => current.filter((item) => item.id === id)) : current
 
     // An edited prompt delivered meanwhile is no longer queued; fail so the edit draft stays.

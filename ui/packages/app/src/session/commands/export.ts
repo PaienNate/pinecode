@@ -12,7 +12,7 @@ export const EXPORT_REQUEST_TIMEOUT_MS = 60_000
 
 export async function fetchSessionExport(input: {
   sessionID: string
-  api: Pick<ServerApi, "session" | "message">
+  api: Pick<ServerApi, "session">
   signal?: AbortSignal
 }): Promise<SessionExportData> {
   const signal = () =>
@@ -24,7 +24,7 @@ export async function fetchSessionExport(input: {
     input.api.session.get({ sessionID: input.sessionID }, { signal: signal() }),
     input.api.session.message.list(
       { sessionID: input.sessionID, limit: 200, order: "asc" },
-      { mediaRefs: false, signal: signal() },
+      { signal: signal() },
     ),
   ])
 
@@ -38,7 +38,7 @@ export async function fetchSessionExport(input: {
           limit: 200,
           cursor: pages.at(-1)!.cursor.next ?? undefined,
         },
-        { mediaRefs: false, signal: signal() },
+        { signal: signal() },
       ),
     )
   }

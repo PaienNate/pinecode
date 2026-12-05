@@ -7,6 +7,16 @@ import type * as HeyApi from "../heyapi/types.gen";
 
 /** What a call site may pass besides the request itself. */
 export type CallOptions = { headers?: HeadersInit; signal?: AbortSignal };
+type Data = { path?: unknown; query?: unknown; body?: unknown };
+type Part<T> = [NonNullable<T>] extends [never] ? {} : NonNullable<T>;
+type WireQuery<T> = { [K in keyof T]: T[K] | (K extends "limit" | "context" ? number : K extends "archived" | "descendants" ? boolean : K extends "parentID" ? null : never) };
+type Query<T> = WireQuery<Omit<T, "location[directory]">> & ("location[directory]" extends keyof T ? { location?: { directory?: string } } : {});
+export type FlatInput<D extends Data> = Part<D["path"]> & Query<Part<D["query"]>> & ([NonNullable<D["body"]>] extends [never] ? {} : NonNullable<D["body"]> extends Blob ? { payload: NonNullable<D["body"]> } : Part<D["body"]>);
+type Operation<D extends Data, R> = keyof FlatInput<D> extends never
+  ? (options?: CallOptions, overrides?: CallOptions) => Promise<R>
+  : {} extends FlatInput<D> ? (input?: FlatInput<D>, options?: CallOptions) => Promise<R>
+  : (input: FlatInput<D>, options?: CallOptions) => Promise<R>;
+
 
 // RouteKey names one operation the way the UI calls it.
 export type RouteKey =
@@ -109,6 +119,7 @@ export type RouteKey =
 	| "session.shell"
 	| "session.switch.agent"
 	| "session.switch.model"
+	| "session.team.set"
 	| "session.update"
 	| "session.view"
 	| "shell.get"
@@ -119,6 +130,9 @@ export type RouteKey =
 	| "skill.enable"
 	| "skill.get"
 	| "skill.list"
+	| "team.delete"
+	| "team.list"
+	| "team.save"
 	| "vcs.branch.list"
 	| "vcs.diff"
 	| "vcs.get"
@@ -137,6 +151,8 @@ export type Route = {
 	path: readonly string[];
 	query: readonly string[];
 	body: boolean;
+	binaryInput?: boolean;
+	binaryOutput?: boolean;
 	/** The 200 body is the contract's single-value `{ data }` envelope; the call returns its payload. */
 	unwrap: boolean;
 };
@@ -155,7 +171,7 @@ export const routes: Record<RouteKey, Route> = {
 	"experimental.flag.get": { op: "experimentalFlagGet", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"experimental.fs.unwatch": { op: "experimentalFsUnwatch", path: [], query: ["location[directory]"], body: true, unwrap: false },
 	"experimental.fs.watch": { op: "experimentalFsWatch", path: [], query: ["location[directory]"], body: true, unwrap: false },
-	"experimental.fs.write": { op: "experimentalFsWrite", path: [], query: ["location[directory]", "path"], body: false, unwrap: false },
+	"experimental.fs.write": { op: "experimentalFsWrite", path: [], query: ["location[directory]", "path"], body: true, unwrap: false, binaryInput: true },
 	"experimental.job.cancel": { op: "experimentalJobCancel", path: ["id"], query: [], body: false, unwrap: false },
 	"experimental.job.list": { op: "experimentalJobList", path: [], query: ["descendants", "kind", "sessionID", "status"], body: false, unwrap: false },
 	"experimental.mcp.connect": { op: "experimentalMcpConnect", path: ["server"], query: ["location[directory]"], body: false, unwrap: false },
@@ -175,7 +191,7 @@ export const routes: Record<RouteKey, Route> = {
 	"form.list": { op: "formList", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"fs.find": { op: "fsFind", path: [], query: ["limit", "location[directory]", "query", "type"], body: false, unwrap: false },
 	"fs.list": { op: "fsList", path: [], query: ["location[directory]", "path"], body: false, unwrap: false },
-	"fs.read": { op: "fsRead", path: [], query: ["location[directory]"], body: false, unwrap: false },
+	"fs.read": { op: "fsRead", path: [], query: ["location[directory]", "path"], body: false, unwrap: false, binaryOutput: true },
 	"integration.command.cancel": { op: "integrationCommandCancel", path: ["attemptID", "integrationID"], query: ["location[directory]"], body: false, unwrap: false },
 	"integration.command.connect": { op: "integrationCommandConnect", path: ["integrationID"], query: ["location[directory]"], body: true, unwrap: false },
 	"integration.command.status": { op: "integrationCommandStatus", path: ["attemptID", "integrationID"], query: ["location[directory]"], body: false, unwrap: false },
@@ -241,6 +257,7 @@ export const routes: Record<RouteKey, Route> = {
 	"session.shell": { op: "sessionShell", path: ["sessionID"], query: [], body: true, unwrap: false },
 	"session.switch.agent": { op: "sessionSwitchAgent", path: ["sessionID"], query: [], body: true, unwrap: false },
 	"session.switch.model": { op: "sessionSwitchModel", path: ["sessionID"], query: [], body: true, unwrap: false },
+	"session.team.set": { op: "sessionTeamSet", path: ["sessionID"], query: [], body: true, unwrap: false },
 	"session.update": { op: "sessionUpdate", path: ["sessionID"], query: [], body: true, unwrap: false },
 	"session.view": { op: "sessionView", path: ["sessionID"], query: [], body: true, unwrap: false },
 	"shell.get": { op: "shellGet", path: ["id"], query: ["location[directory]"], body: false, unwrap: false },
@@ -251,6 +268,9 @@ export const routes: Record<RouteKey, Route> = {
 	"skill.enable": { op: "skillEnable", path: ["name"], query: [], body: false, unwrap: false },
 	"skill.get": { op: "skillGet", path: ["name"], query: ["location[directory]"], body: false, unwrap: true },
 	"skill.list": { op: "skillList", path: [], query: ["location[directory]"], body: false, unwrap: false },
+	"team.delete": { op: "teamDelete", path: ["name"], query: [], body: false, unwrap: false },
+	"team.list": { op: "teamList", path: [], query: [], body: false, unwrap: false },
+	"team.save": { op: "teamSave", path: [], query: ["location[directory]"], body: true, unwrap: false },
 	"vcs.branch.list": { op: "vcsBranchList", path: [], query: ["limit", "location[directory]", "search"], body: false, unwrap: false },
 	"vcs.diff": { op: "vcsDiff", path: [], query: ["base", "context", "location[directory]", "mode", "untracked"], body: false, unwrap: false },
 	"vcs.get": { op: "vcsGet", path: [], query: ["location[directory]"], body: false, unwrap: false },
@@ -266,228 +286,236 @@ export const routes: Record<RouteKey, Route> = {
 // ContractApi is the nested API the UI calls, mirroring its own client.
 export type ContractApi = {
 	agent: {
-		list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.AgentListResponse>;
+		list: Operation<HeyApi.AgentListData, HeyApi.AgentListResponse>;
 	};
 	command: {
-		list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.CommandListResponse>;
+		list: Operation<HeyApi.CommandListData, HeyApi.CommandListResponse>;
 	};
 	config: {
-		get: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ConfigGetResponse>;
-		shells: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ConfigShellsResponse>;
+		get: Operation<HeyApi.ConfigGetData, HeyApi.ConfigGetResponse>;
+		shells: Operation<HeyApi.ConfigShellsData, HeyApi.ConfigShellsResponse>;
 	};
 	credential: {
-		activate: (input?: unknown, options?: CallOptions) => Promise<HeyApi.CredentialActivateResponse>;
-		remove: (input?: unknown, options?: CallOptions) => Promise<HeyApi.CredentialRemoveResponse>;
-		update: (input?: unknown, options?: CallOptions) => Promise<HeyApi.CredentialUpdateResponse>;
+		activate: Operation<HeyApi.CredentialActivateData, HeyApi.CredentialActivateResponse>;
+		remove: Operation<HeyApi.CredentialRemoveData, HeyApi.CredentialRemoveResponse>;
+		update: Operation<HeyApi.CredentialUpdateData, HeyApi.CredentialUpdateResponse>;
 	};
 	debug: {
 		heap: {
-			dump: (input?: unknown, options?: CallOptions) => Promise<HeyApi.DebugHeapDumpResponse>;
+			dump: Operation<HeyApi.DebugHeapDumpData, HeyApi.DebugHeapDumpResponse>;
 		};
 	};
 	event: {
-		subscribe: (input?: unknown, options?: CallOptions) => Promise<HeyApi.EventSubscribeResponse>;
+		subscribe: Operation<HeyApi.EventSubscribeData, HeyApi.EventSubscribeResponse>;
 	};
 	experimental: {
 		config: {
-			update: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ExperimentalConfigUpdateResponse>;
+			update: Operation<HeyApi.ExperimentalConfigUpdateData, HeyApi.ExperimentalConfigUpdateResponse>;
 		};
 		flag: {
-			get: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ExperimentalFlagGetResponse>;
+			get: Operation<HeyApi.ExperimentalFlagGetData, HeyApi.ExperimentalFlagGetResponse>;
 		};
 		fs: {
-			unwatch: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ExperimentalFsUnwatchResponse>;
-			watch: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ExperimentalFsWatchResponse>;
-			write: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ExperimentalFsWriteResponse>;
+			unwatch: Operation<HeyApi.ExperimentalFsUnwatchData, HeyApi.ExperimentalFsUnwatchResponse>;
+			watch: Operation<HeyApi.ExperimentalFsWatchData, HeyApi.ExperimentalFsWatchResponse>;
+			write: Operation<HeyApi.ExperimentalFsWriteData, HeyApi.ExperimentalFsWriteResponse>;
 		};
 		job: {
-			cancel: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ExperimentalJobCancelResponse>;
-			list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ExperimentalJobListResponse>;
+			cancel: Operation<HeyApi.ExperimentalJobCancelData, HeyApi.ExperimentalJobCancelResponse>;
+			list: Operation<HeyApi.ExperimentalJobListData, HeyApi.ExperimentalJobListResponse>;
 		};
 		mcp: {
-			connect: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ExperimentalMcpConnectResponse>;
-			disconnect: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ExperimentalMcpDisconnectResponse>;
+			connect: Operation<HeyApi.ExperimentalMcpConnectData, HeyApi.ExperimentalMcpConnectResponse>;
+			disconnect: Operation<HeyApi.ExperimentalMcpDisconnectData, HeyApi.ExperimentalMcpDisconnectResponse>;
 		};
 		media: {
-			get: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ExperimentalMediaGetResponses[200]>;
+			get: Operation<HeyApi.ExperimentalMediaGetData, HeyApi.ExperimentalMediaGetResponses[200]>;
 		};
 		persistent: {
 			pty: {
 				connect: {
-					token: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ExperimentalPersistentPtyConnectTokenResponseBody["data"]>;
+					token: Operation<HeyApi.ExperimentalPersistentPtyConnectTokenData, HeyApi.ExperimentalPersistentPtyConnectTokenResponseBody["data"]>;
 				};
-				create: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ExperimentalPersistentPtyCreateResponseBody["data"]>;
-				handoff: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ExperimentalPersistentPtyHandoffResponse>;
-				list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ExperimentalPersistentPtyListResponse>;
-				remove: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ExperimentalPersistentPtyRemoveResponse>;
-				shutdown: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ExperimentalPersistentPtyShutdownResponse>;
-				snapshot: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ExperimentalPersistentPtySnapshotResponseBody["data"]>;
-				update: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ExperimentalPersistentPtyUpdateResponseBody["data"]>;
+				create: Operation<HeyApi.ExperimentalPersistentPtyCreateData, HeyApi.ExperimentalPersistentPtyCreateResponseBody["data"]>;
+				handoff: Operation<HeyApi.ExperimentalPersistentPtyHandoffData, HeyApi.ExperimentalPersistentPtyHandoffResponse>;
+				list: Operation<HeyApi.ExperimentalPersistentPtyListData, HeyApi.ExperimentalPersistentPtyListResponse>;
+				remove: Operation<HeyApi.ExperimentalPersistentPtyRemoveData, HeyApi.ExperimentalPersistentPtyRemoveResponse>;
+				shutdown: Operation<HeyApi.ExperimentalPersistentPtyShutdownData, HeyApi.ExperimentalPersistentPtyShutdownResponse>;
+				snapshot: Operation<HeyApi.ExperimentalPersistentPtySnapshotData, HeyApi.ExperimentalPersistentPtySnapshotResponseBody["data"]>;
+				update: Operation<HeyApi.ExperimentalPersistentPtyUpdateData, HeyApi.ExperimentalPersistentPtyUpdateResponseBody["data"]>;
 			};
 		};
 		session: {
-			wait: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ExperimentalSessionWaitResponse>;
+			wait: Operation<HeyApi.ExperimentalSessionWaitData, HeyApi.ExperimentalSessionWaitResponse>;
 		};
 		skill: {
-			file: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ExperimentalSkillFileResponses[200]>;
+			file: Operation<HeyApi.ExperimentalSkillFileData, HeyApi.ExperimentalSkillFileResponses[200]>;
 		};
 		usage: {
-			limits: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ExperimentalUsageLimitsResponse>;
+			limits: Operation<HeyApi.ExperimentalUsageLimitsData, HeyApi.ExperimentalUsageLimitsResponse>;
 		};
 	};
 	form: {
-		list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.FormListResponse>;
+		list: Operation<HeyApi.FormListData, HeyApi.FormListResponse>;
 	};
 	fs: {
-		find: (input?: unknown, options?: CallOptions) => Promise<HeyApi.FsFindResponse>;
-		list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.FsListResponse>;
-		read: (input?: unknown, options?: CallOptions) => Promise<HeyApi.FsReadResponses[200]>;
+		find: Operation<HeyApi.FsFindData, HeyApi.FsFindResponse>;
+		list: Operation<HeyApi.FsListData, HeyApi.FsListResponse>;
+		read: Operation<HeyApi.FsReadData, Uint8Array<ArrayBuffer>>;
 	};
 	integration: {
 		command: {
-			cancel: (input?: unknown, options?: CallOptions) => Promise<HeyApi.IntegrationCommandCancelResponse>;
-			connect: (input?: unknown, options?: CallOptions) => Promise<HeyApi.IntegrationCommandConnectResponse>;
-			status: (input?: unknown, options?: CallOptions) => Promise<HeyApi.IntegrationCommandStatusResponse>;
+			cancel: Operation<HeyApi.IntegrationCommandCancelData, HeyApi.IntegrationCommandCancelResponse>;
+			connect: Operation<HeyApi.IntegrationCommandConnectData, HeyApi.IntegrationCommandConnectResponse>;
+			status: Operation<HeyApi.IntegrationCommandStatusData, HeyApi.IntegrationCommandStatusResponse>;
 		};
 		connect: {
-			external: (input?: unknown, options?: CallOptions) => Promise<HeyApi.IntegrationConnectExternalResponse>;
-			key: (input?: unknown, options?: CallOptions) => Promise<HeyApi.IntegrationConnectKeyResponse>;
+			external: Operation<HeyApi.IntegrationConnectExternalData, HeyApi.IntegrationConnectExternalResponse>;
+			key: Operation<HeyApi.IntegrationConnectKeyData, HeyApi.IntegrationConnectKeyResponse>;
 		};
-		get: (input?: unknown, options?: CallOptions) => Promise<HeyApi.IntegrationGetResponse>;
-		list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.IntegrationListResponse>;
+		get: Operation<HeyApi.IntegrationGetData, HeyApi.IntegrationGetResponse>;
+		list: Operation<HeyApi.IntegrationListData, HeyApi.IntegrationListResponse>;
 		oauth: {
-			cancel: (input?: unknown, options?: CallOptions) => Promise<HeyApi.IntegrationOauthCancelResponse>;
-			complete: (input?: unknown, options?: CallOptions) => Promise<HeyApi.IntegrationOauthCompleteResponse>;
-			connect: (input?: unknown, options?: CallOptions) => Promise<HeyApi.IntegrationOauthConnectResponse>;
-			status: (input?: unknown, options?: CallOptions) => Promise<HeyApi.IntegrationOauthStatusResponse>;
+			cancel: Operation<HeyApi.IntegrationOauthCancelData, HeyApi.IntegrationOauthCancelResponse>;
+			complete: Operation<HeyApi.IntegrationOauthCompleteData, HeyApi.IntegrationOauthCompleteResponse>;
+			connect: Operation<HeyApi.IntegrationOauthConnectData, HeyApi.IntegrationOauthConnectResponse>;
+			status: Operation<HeyApi.IntegrationOauthStatusData, HeyApi.IntegrationOauthStatusResponse>;
 		};
 	};
 	location: {
-		get: (input?: unknown, options?: CallOptions) => Promise<HeyApi.LocationGetResponse>;
-		reload: (input?: unknown, options?: CallOptions) => Promise<HeyApi.LocationReloadResponse>;
+		get: Operation<HeyApi.LocationGetData, HeyApi.LocationGetResponse>;
+		reload: Operation<HeyApi.LocationReloadData, HeyApi.LocationReloadResponse>;
 	};
 	mcp: {
-		list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.McpListResponse>;
+		list: Operation<HeyApi.McpListData, HeyApi.McpListResponse>;
 		resource: {
-			catalog: (input?: unknown, options?: CallOptions) => Promise<HeyApi.McpResourceCatalogResponse>;
+			catalog: Operation<HeyApi.McpResourceCatalogData, HeyApi.McpResourceCatalogResponse>;
 		};
 		server: {
-			get: (input?: unknown, options?: CallOptions) => Promise<HeyApi.McpServerGetResponse>;
-			remove: (input?: unknown, options?: CallOptions) => Promise<HeyApi.McpServerRemoveResponse>;
-			set: (input?: unknown, options?: CallOptions) => Promise<HeyApi.McpServerSetResponse>;
+			get: Operation<HeyApi.McpServerGetData, HeyApi.McpServerGetResponse>;
+			remove: Operation<HeyApi.McpServerRemoveData, HeyApi.McpServerRemoveResponse>;
+			set: Operation<HeyApi.McpServerSetData, HeyApi.McpServerSetResponse>;
 		};
 	};
 	model: {
 		config: {
-			list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ModelConfigListResponse>;
-			update: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ModelConfigUpdateResponse>;
+			list: Operation<HeyApi.ModelConfigListData, HeyApi.ModelConfigListResponse>;
+			update: Operation<HeyApi.ModelConfigUpdateData, HeyApi.ModelConfigUpdateResponse>;
 		};
-		list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ModelListResponse>;
+		list: Operation<HeyApi.ModelListData, HeyApi.ModelListResponse>;
 	};
 	permission: {
 		request: {
-			list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.PermissionRequestListResponse>;
+			list: Operation<HeyApi.PermissionRequestListData, HeyApi.PermissionRequestListResponse>;
 		};
 		saved: {
-			list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.PermissionSavedListResponse>;
+			list: Operation<HeyApi.PermissionSavedListData, HeyApi.PermissionSavedListResponse>;
 		};
 	};
 	project: {
-		list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ProjectListResponse>;
-		update: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ProjectUpdateResponse>;
+		list: Operation<HeyApi.ProjectListData, HeyApi.ProjectListResponse>;
+		update: Operation<HeyApi.ProjectUpdateData, HeyApi.ProjectUpdateResponse>;
 	};
 	provider: {
-		create: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ProviderCreateResponseBody["data"]>;
-		list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ProviderListResponse>;
-		models: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ProviderModelsResponse>;
-		remove: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ProviderRemoveResponse>;
-		update: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ProviderUpdateResponseBody["data"]>;
+		create: Operation<HeyApi.ProviderCreateData, HeyApi.ProviderCreateResponseBody["data"]>;
+		list: Operation<HeyApi.ProviderListData, HeyApi.ProviderListResponse>;
+		models: Operation<HeyApi.ProviderModelsData, HeyApi.ProviderModelsResponse>;
+		remove: Operation<HeyApi.ProviderRemoveData, HeyApi.ProviderRemoveResponse>;
+		update: Operation<HeyApi.ProviderUpdateData, HeyApi.ProviderUpdateResponseBody["data"]>;
 	};
 	reference: {
-		list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ReferenceListResponse>;
+		list: Operation<HeyApi.ReferenceListData, HeyApi.ReferenceListResponse>;
 	};
 	rpc: {
-		call: (input?: unknown, options?: CallOptions) => Promise<HeyApi.RpcCallResponse>;
+		call: Operation<HeyApi.RpcCallData, HeyApi.RpcCallResponse>;
 	};
 	server: {
-		connect: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ServerConnectResponse>;
-		info: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ServerInfoResponse>;
-		pair: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ServerPairResponse>;
+		connect: Operation<HeyApi.ServerConnectData, HeyApi.ServerConnectResponse>;
+		info: Operation<HeyApi.ServerInfoData, HeyApi.ServerInfoResponse>;
+		pair: Operation<HeyApi.ServerPairData, HeyApi.ServerPairResponse>;
 	};
 	session: {
-		active: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionActiveResponseBody["data"]>;
-		background: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionBackgroundResponse>;
-		command: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionCommandResponse>;
-		compact: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionCompactResponseBody["data"]>;
-		create: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionCreateResponseBody["data"]>;
-		diff: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionDiffResponse>;
-		fork: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionForkResponseBody["data"]>;
+		active: Operation<HeyApi.SessionActiveData, HeyApi.SessionActiveResponseBody["data"]>;
+		background: Operation<HeyApi.SessionBackgroundData, HeyApi.SessionBackgroundResponse>;
+		command: Operation<HeyApi.SessionCommandData, HeyApi.SessionCommandResponse>;
+		compact: Operation<HeyApi.SessionCompactData, HeyApi.SessionCompactResponseBody["data"]>;
+		create: Operation<HeyApi.SessionCreateData, HeyApi.SessionCreateResponseBody["data"]>;
+		diff: Operation<HeyApi.SessionDiffData, HeyApi.SessionDiffResponse>;
+		fork: Operation<HeyApi.SessionForkData, HeyApi.SessionForkResponseBody["data"]>;
 		form: {
-			cancel: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionFormCancelResponse>;
-			list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionFormListResponse>;
-			reply: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionFormReplyResponse>;
+			cancel: Operation<HeyApi.SessionFormCancelData, HeyApi.SessionFormCancelResponse>;
+			list: Operation<HeyApi.SessionFormListData, HeyApi.SessionFormListResponse>;
+			reply: Operation<HeyApi.SessionFormReplyData, HeyApi.SessionFormReplyResponse>;
 		};
-		generate: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionGenerateResponse["data"]>;
-		get: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionGetResponseBody["data"]>;
+		generate: Operation<HeyApi.SessionGenerateData, HeyApi.SessionGenerateResponse["data"]>;
+		get: Operation<HeyApi.SessionGetData, HeyApi.SessionGetResponseBody["data"]>;
 		inbox: {
-			cancel: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionInboxCancelResponse>;
-			list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionInboxListResponse>;
-			update: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionInboxUpdateResponse>;
+			cancel: Operation<HeyApi.SessionInboxCancelData, HeyApi.SessionInboxCancelResponse>;
+			list: Operation<HeyApi.SessionInboxListData, HeyApi.SessionInboxListResponse>;
+			update: Operation<HeyApi.SessionInboxUpdateData, HeyApi.SessionInboxUpdateResponse>;
 		};
-		interrupt: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionInterruptResponse>;
-		list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionListResponse>;
+		interrupt: Operation<HeyApi.SessionInterruptData, HeyApi.SessionInterruptResponse>;
+		list: Operation<HeyApi.SessionListData, HeyApi.SessionListResponse>;
 		message: {
-			get: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionMessageGetResponseBody["data"]>;
-			list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionMessageListResponse>;
+			get: Operation<HeyApi.SessionMessageGetData, HeyApi.SessionMessageGetResponseBody["data"]>;
+			list: Operation<HeyApi.SessionMessageListData, HeyApi.SessionMessageListResponse>;
 		};
-		move: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionMoveResponse>;
+		move: Operation<HeyApi.SessionMoveData, HeyApi.SessionMoveResponse>;
 		permission: {
-			list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionPermissionListResponse>;
-			reply: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionPermissionReplyResponse>;
+			list: Operation<HeyApi.SessionPermissionListData, HeyApi.SessionPermissionListResponse>;
+			reply: Operation<HeyApi.SessionPermissionReplyData, HeyApi.SessionPermissionReplyResponse>;
 		};
-		prompt: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionPromptResponseBody["data"]>;
-		remove: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionRemoveResponse>;
+		prompt: Operation<HeyApi.SessionPromptData, HeyApi.SessionPromptResponseBody["data"]>;
+		remove: Operation<HeyApi.SessionRemoveData, HeyApi.SessionRemoveResponse>;
 		revert: {
-			clear: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionRevertClearResponse>;
-			commit: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionRevertCommitResponse>;
-			stage: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionRevertStageResponseBody["data"]>;
+			clear: Operation<HeyApi.SessionRevertClearData, HeyApi.SessionRevertClearResponse>;
+			commit: Operation<HeyApi.SessionRevertCommitData, HeyApi.SessionRevertCommitResponse>;
+			stage: Operation<HeyApi.SessionRevertStageData, HeyApi.SessionRevertStageResponseBody["data"]>;
 		};
-		shell: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionShellResponse>;
+		shell: Operation<HeyApi.SessionShellData, HeyApi.SessionShellResponse>;
 		switch: {
-			agent: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionSwitchAgentResponse>;
-			model: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionSwitchModelResponse>;
+			agent: Operation<HeyApi.SessionSwitchAgentData, HeyApi.SessionSwitchAgentResponse>;
+			model: Operation<HeyApi.SessionSwitchModelData, HeyApi.SessionSwitchModelResponse>;
 		};
-		update: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionUpdateResponse>;
-		view: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SessionViewResponse>;
+		team: {
+			set: Operation<HeyApi.SessionTeamSetData, HeyApi.SessionTeamSetResponse>;
+		};
+		update: Operation<HeyApi.SessionUpdateData, HeyApi.SessionUpdateResponse>;
+		view: Operation<HeyApi.SessionViewData, HeyApi.SessionViewResponse>;
 	};
 	shell: {
-		get: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ShellGetResponse>;
-		list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ShellListResponse>;
-		output: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ShellOutputResponse>;
-		remove: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ShellRemoveResponse>;
+		get: Operation<HeyApi.ShellGetData, HeyApi.ShellGetResponse>;
+		list: Operation<HeyApi.ShellListData, HeyApi.ShellListResponse>;
+		output: Operation<HeyApi.ShellOutputData, HeyApi.ShellOutputResponse>;
+		remove: Operation<HeyApi.ShellRemoveData, HeyApi.ShellRemoveResponse>;
 	};
 	skill: {
-		disable: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SkillDisableResponse>;
-		enable: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SkillEnableResponse>;
-		get: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SkillGetResponseBody["data"]>;
-		list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SkillListResponse>;
+		disable: Operation<HeyApi.SkillDisableData, HeyApi.SkillDisableResponse>;
+		enable: Operation<HeyApi.SkillEnableData, HeyApi.SkillEnableResponse>;
+		get: Operation<HeyApi.SkillGetData, HeyApi.SkillGetResponseBody["data"]>;
+		list: Operation<HeyApi.SkillListData, HeyApi.SkillListResponse>;
+	};
+	team: {
+		delete: Operation<HeyApi.TeamDeleteData, HeyApi.TeamDeleteResponse>;
+		list: Operation<HeyApi.TeamListData, HeyApi.TeamListResponse>;
+		save: Operation<HeyApi.TeamSaveData, HeyApi.TeamSaveResponse>;
 	};
 	vcs: {
 		branch: {
-			list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.VcsBranchListResponse>;
+			list: Operation<HeyApi.VcsBranchListData, HeyApi.VcsBranchListResponse>;
 		};
-		diff: (input?: unknown, options?: CallOptions) => Promise<HeyApi.VcsDiffResponse>;
-		get: (input?: unknown, options?: CallOptions) => Promise<HeyApi.VcsGetResponse>;
-		init: (input?: unknown, options?: CallOptions) => Promise<HeyApi.VcsInitResponse>;
-		status: (input?: unknown, options?: CallOptions) => Promise<HeyApi.VcsStatusResponse>;
+		diff: Operation<HeyApi.VcsDiffData, HeyApi.VcsDiffResponse>;
+		get: Operation<HeyApi.VcsGetData, HeyApi.VcsGetResponse>;
+		init: Operation<HeyApi.VcsInitData, HeyApi.VcsInitResponse>;
+		status: Operation<HeyApi.VcsStatusData, HeyApi.VcsStatusResponse>;
 	};
 	websearch: {
-		providers: (input?: unknown, options?: CallOptions) => Promise<HeyApi.WebsearchProvidersResponse>;
+		providers: Operation<HeyApi.WebsearchProvidersData, HeyApi.WebsearchProvidersResponse>;
 	};
 	worktree: {
-		create: (input?: unknown, options?: CallOptions) => Promise<HeyApi.WorktreeCreateResponse>;
-		list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.WorktreeListResponse>;
-		refresh: (input?: unknown, options?: CallOptions) => Promise<HeyApi.WorktreeRefreshResponse>;
-		remove: (input?: unknown, options?: CallOptions) => Promise<HeyApi.WorktreeRemoveResponse>;
+		create: Operation<HeyApi.WorktreeCreateData, HeyApi.WorktreeCreateResponse>;
+		list: Operation<HeyApi.WorktreeListData, HeyApi.WorktreeListResponse>;
+		refresh: Operation<HeyApi.WorktreeRefreshData, HeyApi.WorktreeRefreshResponse>;
+		remove: Operation<HeyApi.WorktreeRemoveData, HeyApi.WorktreeRemoveResponse>;
 	};
 };

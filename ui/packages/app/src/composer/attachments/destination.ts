@@ -48,16 +48,18 @@ export function useAttachmentDestination(controls: Accessor<ComposerControls>) {
 // the one request that needs both goes through XMLHttpRequest. The browser streams the File
 // from disk; nothing is buffered in the renderer.
 function progressFetch(report: (loaded: number) => void): typeof globalThis.fetch {
-  const send = (input: RequestInfo | URL, init?: RequestInit) =>
-    new Promise<Response>((resolve, reject) => {
-      const signal = init?.signal
+  const send = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init)
+    const body = await request.blob()
+    return new Promise<Response>((resolve, reject) => {
+      const signal = request.signal
 
       if (signal?.aborted) return reject(new DOMException("Upload aborted", "AbortError"))
 
       const xhr = new XMLHttpRequest()
-      xhr.open(init?.method ?? "GET", input instanceof Request ? input.url : String(input))
+      xhr.open(request.method, request.url)
 
-      new Headers(init?.headers).forEach((value, name) => xhr.setRequestHeader(name, value))
+      request.headers.forEach((value, name) => xhr.setRequestHeader(name, value))
       xhr.upload.addEventListener("progress", (event) => report(event.loaded))
       xhr.addEventListener("load", () => {
         const type = xhr.getResponseHeader("content-type")
@@ -73,8 +75,9 @@ function progressFetch(report: (loaded: number) => void): typeof globalThis.fetc
       xhr.addEventListener("abort", () => reject(new DOMException("Upload aborted", "AbortError")))
       signal?.addEventListener("abort", () => xhr.abort(), { once: true })
       // SAFETY: only `experimental.fs.write` uses this fetch, and its body is the File it was given.
-      xhr.send((init?.body ?? null) as XMLHttpRequestBodyInit | null)
+      xhr.send(body)
     })
+  }
 
   // Bun's fetch type carries preconnect; the browser never calls it.
   return Object.assign(send, { preconnect: () => {} })

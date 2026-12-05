@@ -5363,6 +5363,9 @@
           "subpath": {
             "type": "string"
           },
+          "team": {
+            "type": "string"
+          },
           "time": {
             "$ref": "#/components/schemas/SessionInfoTime"
           },
@@ -7406,6 +7409,18 @@
         ],
         "type": "object"
       },
+      "SessionTeamSetRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "team": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "team"
+        ],
+        "type": "object"
+      },
       "SessionUpdateRequestBody": {
         "additionalProperties": false,
         "properties": {
@@ -7735,6 +7750,237 @@
         "required": [
           "data",
           "location"
+        ],
+        "type": "object"
+      },
+      "TeamGroupInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/TeamMemberInfo"
+            },
+            "type": "array"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/TeamScopeInfo"
+          }
+        },
+        "required": [
+          "members",
+          "scope"
+        ],
+        "type": "object"
+      },
+      "TeamInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "leadership": {
+            "$ref": "#/components/schemas/TeamGroupInfo"
+          },
+          "name": {
+            "type": "string"
+          },
+          "staff": {
+            "$ref": "#/components/schemas/TeamGroupInfo"
+          }
+        },
+        "required": [
+          "name",
+          "leadership",
+          "staff"
+        ],
+        "type": "object"
+      },
+      "TeamListResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/TeamInfo"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "TeamMemberInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "context_window": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "context_window_override": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "net_tokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "price_input": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "model",
+          "net_tokens"
+        ],
+        "type": "object"
+      },
+      "TeamSaveGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/TeamSaveMember"
+            },
+            "type": "array"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/TeamSaveScope"
+          }
+        },
+        "required": [
+          "members",
+          "scope"
+        ],
+        "type": "object"
+      },
+      "TeamSaveMember": {
+        "additionalProperties": false,
+        "properties": {
+          "context_window_override": {
+            "format": "int64",
+            "maximum": 2147483647,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "model"
+        ],
+        "type": "object"
+      },
+      "TeamSaveRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "team": {
+            "$ref": "#/components/schemas/TeamSaveTeam"
+          }
+        },
+        "required": [
+          "team"
+        ],
+        "type": "object"
+      },
+      "TeamSaveResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/TeamWarningInfo"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "warnings"
+        ],
+        "type": "object"
+      },
+      "TeamSaveScope": {
+        "additionalProperties": false,
+        "properties": {
+          "mcp": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "skills": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "skills",
+          "mcp"
+        ],
+        "type": "object"
+      },
+      "TeamSaveTeam": {
+        "additionalProperties": false,
+        "properties": {
+          "leadership": {
+            "$ref": "#/components/schemas/TeamSaveGroup"
+          },
+          "name": {
+            "type": "string"
+          },
+          "staff": {
+            "$ref": "#/components/schemas/TeamSaveGroup"
+          }
+        },
+        "required": [
+          "name",
+          "leadership",
+          "staff"
+        ],
+        "type": "object"
+      },
+      "TeamScopeInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "mcp": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "skills": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "skills",
+          "mcp"
+        ],
+        "type": "object"
+      },
+      "TeamWarningInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "team": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "team",
+          "field",
+          "detail"
         ],
         "type": "object"
       },
@@ -8591,44 +8837,11 @@
             "content": {
               "text/event-stream": {
                 "schema": {
-                  "description": "Each oneOf object in the array represents one possible Server Sent Events (SSE) message, serialized as UTF-8 text according to the SSE specification.",
-                  "items": {
-                    "oneOf": [
-                      {
-                        "properties": {
-                          "data": {
-                            "additionalProperties": {},
-                            "type": "object"
-                          },
-                          "event": {
-                            "const": "server.connected",
-                            "description": "The event name.",
-                            "type": "string"
-                          },
-                          "id": {
-                            "description": "The event ID.",
-                            "type": "integer"
-                          },
-                          "retry": {
-                            "description": "The retry time in milliseconds.",
-                            "type": "integer"
-                          }
-                        },
-                        "required": [
-                          "data",
-                          "event"
-                        ],
-                        "title": "Event server.connected",
-                        "type": "object"
-                      }
-                    ]
-                  },
-                  "title": "Server Sent Events",
-                  "type": "array"
+                  "type": "string"
                 }
               }
             },
-            "description": "OK"
+            "description": "Session and server events"
           },
           "default": {
             "content": {
@@ -8829,6 +9042,18 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -9541,6 +9766,58 @@
         ]
       }
     },
+    "/api/fs/content": {
+      "get": {
+        "operationId": "fs.read",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "location[directory]",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "File contents"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read file",
+        "tags": [
+          "filesystem"
+        ]
+      }
+    },
     "/api/fs/find": {
       "get": {
         "operationId": "fs.find",
@@ -9650,40 +9927,6 @@
           }
         },
         "summary": "List directory",
-        "tags": [
-          "filesystem"
-        ]
-      }
-    },
-    "/api/fs/read/*path": {
-      "get": {
-        "operationId": "fs.read",
-        "parameters": [
-          {
-            "explode": false,
-            "in": "query",
-            "name": "location[directory]",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Read file",
         "tags": [
           "filesystem"
         ]
@@ -12749,6 +12992,51 @@
         ]
       }
     },
+    "/api/session/{sessionID}/team": {
+      "post": {
+        "operationId": "session.team.set",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sessionID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionTeamSetRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Run a session on a cadre team",
+        "tags": [
+          "team",
+          "session"
+        ]
+      }
+    },
     "/api/session/{sessionID}/view": {
       "post": {
         "operationId": "session.view",
@@ -13143,6 +13431,120 @@
         "summary": "Enable a skill",
         "tags": [
           "skill"
+        ]
+      }
+    },
+    "/api/team": {
+      "get": {
+        "operationId": "team.list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamListResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List cadre teams",
+        "tags": [
+          "team"
+        ]
+      },
+      "post": {
+        "operationId": "team.save",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "location[directory]",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamSaveRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamSaveResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Save a cadre team",
+        "tags": [
+          "team"
+        ]
+      }
+    },
+    "/api/team/{name}": {
+      "delete": {
+        "operationId": "team.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete a cadre team",
+        "tags": [
+          "team"
         ]
       }
     },
