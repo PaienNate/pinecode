@@ -6,10 +6,13 @@ import (
 	"auth/service/session"
 	"context"
 	"encoding/json"
+	"errors"
+	"github.com/danielgtaylor/huma/v2"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -55,13 +58,16 @@ func TestAdmissionDoesNotWaitForModelOrOwnExecutionContext(t *testing.T) {
 	}
 	reached := make(chan string, 1)
 	release := make(chan struct{})
+	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, err := io.ReadAll(r.Body)
 		if err != nil {
 			t.Error(err)
 			return
 		}
-		reached <- string(b)
+		if calls.Add(1) == 1 {
+			reached <- string(b)
+		}
 		select {
 		case <-release:
 		case <-r.Context().Done():
@@ -91,8 +97,10 @@ data: [DONE]
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
+	id := contract.SessionMessageID("msg_retry")
+	req := &contract.SessionPromptRequest{SessionID: "ses_test", Body: contract.SessionPromptRequestBody{ID: &id, Text: "receipt first"}}
 	go func() {
-		_, err := d(ctx, "session.prompt", &contract.SessionPromptRequest{SessionID: "ses_test", Body: contract.SessionPromptRequestBody{Text: "receipt first"}})
+		_, err := d(ctx, "session.prompt", req)
 		done <- err
 	}()
 	select {
@@ -114,6 +122,21 @@ data: [DONE]
 	case <-time.After(5 * time.Second):
 		t.Fatal("detached execution did not reach model")
 	}
+	for i := 0; i < 4; i++ {
+		go func() { _, e := d(context.Background(), "session.prompt", req); done <- e }()
+	}
+	for i := 0; i < 4; i++ {
+		if e := <-done; e != nil {
+			t.Fatal(e)
+		}
+	}
+	conflict := *req
+	conflict.Body.Text = "changed"
+	_, e := d(context.Background(), "session.prompt", &conflict)
+	var status huma.StatusError
+	if !errors.As(e, &status) || status.GetStatus() != 409 {
+		t.Fatalf("different content: %v", e)
+	}
 	release <- struct{}{}
 	limit := time.Now().Add(5 * time.Second)
 	for {
@@ -128,7 +151,26 @@ data: [DONE]
 		}
 		time.Sleep(time.Millisecond * 10)
 	}
+	noResume := false
+	retry := *req
+	retry.Body.Resume = &noResume
+	if _, err := d(context.Background(), "session.prompt", &retry); err != nil {
+		t.Fatal(err)
+	}
+	pending, err := inboxPending(db, "ses_test")
+	if err != nil || len(pending) != 0 || calls.Load() != 1 {
+		t.Fatalf("pending=%v err=%v provider calls=%d", pending, err, calls.Load())
+	}
 	entries, err := session.ListEntries(db, "ses_test", "asc", 0)
+	var matches int
+	for _, entry := range entries {
+		if entry.ID == string(id) {
+			matches++
+		}
+	}
+	if matches != 1 {
+		t.Fatalf("got %d rows for %s", matches, id)
+	}
 	if err != nil || len(entries) < 3 || entries[len(entries)-1].Type != "idle" || !strings.Contains(entries[len(entries)-1].Data, "succeeded") {
 		t.Fatalf("transcript=%v err=%v", entries, err)
 	}
