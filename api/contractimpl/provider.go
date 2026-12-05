@@ -2,8 +2,10 @@ package contractimpl
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"auth/api/contract"
 	"auth/internal/agentconfig"
@@ -68,7 +70,8 @@ func (d Deps) modelList(in any) (any, error) {
 		// The models the user picked to keep, not everything the provider
 		// advertises: picking one is what puts it in this list.
 		for _, entry := range provider.KeptModels(row) {
-			data = append(data, modelDTO(row, entry))
+			settings, _ := agentConfig().ModelSettingsFor(modelReference(row, entry.ID))
+			data = append(data, modelDTO(row, entry, settings))
 		}
 	}
 
@@ -157,7 +160,7 @@ func providerDTO(row model.ProviderModel) contract.ProviderInfo {
 }
 
 // modelDTO mirrors one cached model onto the contract's Model.Info.
-func modelDTO(row model.ProviderModel, entry provider.Model) contract.ModelInfo {
+func modelDTO(row model.ProviderModel, entry provider.Model, settings agentconfig.ModelSettings) contract.ModelInfo {
 	name := entry.Name
 	if name == "" {
 		name = entry.ID
@@ -167,6 +170,7 @@ func modelDTO(row model.ProviderModel, entry provider.Model) contract.ModelInfo 
 	// reader's own value first, then the provider's, then the catalog's, so a
 	// model that never reported one is not read as zero.
 	window := modelWindow(row, entry.ID)
+	variants := modelVariantsFrom(settings)
 
 	return contract.ModelInfo{
 		// The id is unique across providers; modelID is the provider's own name.
@@ -181,10 +185,112 @@ func modelDTO(row model.ProviderModel, entry provider.Model) contract.ModelInfo 
 			Output: []string{"text"},
 			Tools:  true,
 		},
-		Limit:    contract.ModelInfoLimit{Context: int64(window)},
-		Cost:     []contract.ModelCost{},
-		Variants: []contract.ModelVariant{},
+		Limit:         contract.ModelInfoLimit{Context: int64(window)},
+		Cost:          []contract.ModelCost{},
+		Variants:      variants,
+		Compatibility: modelCompatibility(variants),
 	}
+}
+
+// defaultReasoningLevels are what the composer offers for a model the reader
+// named a reasoning default for but never listed levels for. Without them the
+// selector has nothing to show even though a level was configured.
+var defaultReasoningLevels = []string{"low", "medium", "high"}
+
+// modelVariantsFrom lists the reasoning levels the composer offers for a model.
+//
+// The levels come from the model's settings, so a model the reader configured
+// shows exactly what they configured. A model with none stays without variants:
+// inventing levels for every model would send a reasoning effort to providers
+// that reject it.
+func modelVariantsFrom(settings agentconfig.ModelSettings) []contract.ModelVariant {
+	levels := settings.ReasoningLevels
+	if len(levels) == 0 && settings.ReasoningDefault != "" {
+		levels = defaultReasoningLevels
+	}
+
+	seen := make(map[string]struct{}, len(levels)+2)
+	out := make([]contract.ModelVariant, 0, len(levels)+2)
+	add := func(level string) {
+		level = strings.TrimSpace(level)
+		if level == "" {
+			return
+		}
+		if _, ok := seen[level]; ok {
+			return
+		}
+		seen[level] = struct{}{}
+		out = append(out, contract.ModelVariant{ID: level})
+	}
+
+	for _, level := range levels {
+		add(level)
+	}
+	// The configured default is selectable even when it is not in the list, or
+	// the picker would open on a level it cannot show.
+	if settings.ReasoningDefault != "off" {
+		add(settings.ReasoningDefault)
+	}
+	if settings.AllowReasoningOff {
+		add("off")
+	}
+
+	return out
+}
+
+// modelCompatibility reports the reasoning field a model that offers variants
+// carries its reasoning in.
+//
+// The composer decides whether a model reasons at all from this or from its
+// variants; without either, a model that streams reasoning is drawn as one that
+// cannot.
+func modelCompatibility(variants []contract.ModelVariant) *contract.ModelCompatibility {
+	if len(variants) == 0 {
+		return nil
+	}
+
+	field := contract.ModelReasoningField("reasoning")
+	return &contract.ModelCompatibility{ReasoningField: &field}
+}
+
+// sessionModelVariant reads the reasoning level the composer picked for a
+// session. The session stores the model exactly as the composer sent it, so the
+// level travels with it and nothing has to be told apart on the way in.
+func sessionModelVariant(sessionModel string) string {
+	if strings.TrimSpace(sessionModel) == "" {
+		return ""
+	}
+
+	var selected struct {
+		Variant string `json:"variant"`
+	}
+	if err := json.Unmarshal([]byte(sessionModel), &selected); err != nil {
+		return ""
+	}
+
+	return strings.TrimSpace(selected.Variant)
+}
+
+// applySessionVariant lets the level the composer picked for this session win
+// over the model's configured default.
+//
+// Without this the selector is decoration: the session stores a variant that
+// never reaches the provider, so every level runs at the model's default. An
+// empty effort is what turns thinking off downstream — `off` is a name the
+// composer uses, not one a provider understands.
+func applySessionVariant(settings agentconfig.ModelSettings, sessionModel string) agentconfig.ModelSettings {
+	variant := sessionModelVariant(sessionModel)
+	if variant == "" {
+		return settings
+	}
+
+	if variant == "off" {
+		settings.ReasoningDefault = ""
+		return settings
+	}
+
+	settings.ReasoningDefault = variant
+	return settings
 }
 
 // providerCreate adds a provider and asks it which models it serves.
@@ -311,7 +417,8 @@ func (d Deps) providerModels(ctx context.Context, in any) (any, error) {
 	out := &contract.ProviderModelsResponse{}
 	out.Body = make(contract.ProviderModelsResponseBody, 0, len(models))
 	for _, model := range models {
-		out.Body = append(out.Body, modelDTO(*row, model))
+		settings, _ := agentConfig().ModelSettingsFor(modelReference(*row, model.ID))
+		out.Body = append(out.Body, modelDTO(*row, model, settings))
 	}
 	return out, nil
 }

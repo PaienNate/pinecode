@@ -172,6 +172,40 @@ func (p *Pool) Problems(dir string) []Problem {
 	return p.load(dir).Problems
 }
 
+// AllTools returns every tool the directory's servers listed, including the ones a
+// declaration switched off.
+//
+// The editor needs these: a tool that is switched off must still have a switch, or
+// there would be no way to switch it back on. The model's loadout wants Tools
+// instead, which is the same list minus the switched-off ones.
+func (p *Pool) AllTools(dir string) []ToolInfo {
+	loaded := p.load(dir)
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	out := make([]ToolInfo, 0, 32)
+	for _, declaration := range loaded.Declarations {
+		if declaration.Disabled {
+			continue
+		}
+
+		current := p.entries[key(dir, declaration.Name)]
+		if current == nil {
+			continue
+		}
+
+		catalog := RetainedOf(current.phase)
+		if catalog == nil {
+			continue
+		}
+
+		out = append(out, catalog.Tools...)
+	}
+
+	return out
+}
+
 // Tools returns every tool the directory's servers currently offer.
 //
 // A server that is starting, or one that failed but kept its tools, still
@@ -683,17 +717,50 @@ func (p *Pool) Read(dir string, scope Scope, name string) (Detail, bool) {
 	return Read(p.options(dir), scope, name)
 }
 
-// Save writes one declaration and forgets whatever this pool knew about it.
+// Save writes one declaration and forgets what this pool knew about it, when what
+// it knew stopped being true.
 //
-// Forgetting is not optional: the cached entry holds the old command and the tool
-// list it produced, and a save that left them in place would keep serving tools
-// the file no longer declares.
+// The cached entry holds the command that was started and the tools it listed. A
+// save that changed the command must drop it, or the old process keeps serving. A
+// save that only moved a tool switch must keep it: switching a tool off is not a
+// reason to restart a server, and dropping it would empty the editor's tool list
+// until the next turn reconnected. The fingerprint covers exactly what the process
+// is, so it is what decides.
 func (p *Pool) Save(dir string, scope Scope, name string, declaration Declaration, fingerprint string) error {
+	before, existed := p.Read(dir, scope, name)
+
 	if err := Save(p.options(dir), scope, name, declaration, fingerprint); err != nil {
 		return err
 	}
-	p.Invalidate(dir, name)
+
+	after, _ := p.Read(dir, scope, name)
+	if !existed || before.Fingerprint != after.Fingerprint {
+		p.Invalidate(dir, name)
+	}
 	return nil
+}
+
+// EnsureStarted connects a declared server so that reading it can report the tools
+// it offers.
+//
+// A server that is switched off stays off, and one waiting for approval stays
+// waiting: connecting those would turn a look at the editor into a decision the
+// trust gate is there to ask for.
+func (p *Pool) EnsureStarted(ctx context.Context, dir, name string) {
+	for _, declaration := range p.load(dir).Declarations {
+		if declaration.Name != name {
+			continue
+		}
+		if declaration.Disabled || declaration.NeedsApproval {
+			return
+		}
+		if err := p.Connect(ctx, dir, name); err != nil {
+			// A server that will not start still has a declaration to show; the
+			// dialog reports the failure through the status it already reads.
+			p.log.Debug("mcp: reading a declaration could not start its server", "server", name, "error", err)
+		}
+		return
+	}
 }
 
 // Delete removes one declaration from one scope.

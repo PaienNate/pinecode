@@ -1,0 +1,241 @@
+package contractimpl
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"gorm.io/gorm"
+
+	"auth/api/contract"
+	"auth/internal/skills"
+	"auth/model"
+	"auth/service/session"
+	"auth/utils"
+)
+
+// customCommand is one markdown command file: a prompt template the reader can
+// run with `/name`.
+type customCommand struct {
+	Name        string
+	Description string
+	Template    string
+}
+
+// commandRoots are the directories custom commands are read from.
+//
+// They mirror the skill roots with the leaf swapped, so a workspace keeps its
+// commands beside the skills it already has rather than in a directory of their
+// own.
+func commandRoots(dir string) []skills.Root {
+	roots := utils.Current().Agent.SkillRoots(dir)
+	out := make([]skills.Root, 0, len(roots))
+	for _, root := range roots {
+		out = append(out, skills.Root{Dir: filepath.Join(filepath.Dir(root.Dir), "command"), Scope: root.Scope})
+	}
+	return out
+}
+
+// loadCustomCommands reads every `*.md` under the command roots.
+//
+// A later root wins on a name, which is what lets a project override a global
+// command without renaming it.
+func loadCustomCommands(dir string) []customCommand {
+	byName := map[string]customCommand{}
+	order := make([]string, 0, 8)
+
+	for _, root := range commandRoots(dir) {
+		entries, err := os.ReadDir(root.Dir)
+		if err != nil {
+			continue
+		}
+
+		for _, entry := range entries {
+			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".md") {
+				continue
+			}
+
+			path := filepath.Join(root.Dir, entry.Name())
+			body, err := os.ReadFile(path)
+			if err != nil {
+				continue
+			}
+
+			name := strings.TrimSuffix(entry.Name(), ".md")
+			command := customCommand{Name: name, Template: string(body)}
+			command.Description, command.Template = splitCommandFrontmatter(command.Template)
+
+			if _, seen := byName[name]; !seen {
+				order = append(order, name)
+			}
+			byName[name] = command
+		}
+	}
+
+	out := make([]customCommand, 0, len(order))
+	for _, name := range order {
+		out = append(out, byName[name])
+	}
+	return out
+}
+
+// splitCommandFrontmatter separates an optional `---` header from the prompt.
+func splitCommandFrontmatter(body string) (description string, template string) {
+	body = strings.ReplaceAll(body, "\r\n", "\n")
+	if !strings.HasPrefix(body, "---\n") {
+		return "", body
+	}
+
+	rest := strings.TrimPrefix(body, "---\n")
+	end := strings.Index(rest, "\n---")
+	if end < 0 {
+		return "", body
+	}
+
+	for _, line := range strings.Split(rest[:end], "\n") {
+		key, value, ok := strings.Cut(line, ":")
+		if !ok || strings.TrimSpace(key) != "description" {
+			continue
+		}
+		description = strings.Trim(strings.TrimSpace(value), `"'`)
+	}
+
+	return description, strings.TrimPrefix(rest[end+4:], "\n")
+}
+
+// commandList answers the composer's slash menu.
+//
+// The built-in commands the composer can run itself — a model switch, a tab —
+// are not repeated here: this is the set only the server can offer, which is the
+// custom command files and the skills the workspace has.
+func (d Deps) commandList(in any) (any, error) {
+	dir, err := d.resolve(requestedDirectory(in))
+	if err != nil {
+		return nil, err
+	}
+
+	data := make([]contract.CommandInfo, 0, 16)
+
+	all, disabled := d.skillCatalogItems(dir)
+	sort.SliceStable(all, func(i, j int) bool { return all[i].Name < all[j].Name })
+	for _, skill := range all {
+		if _, off := disabled[skill.Name]; off {
+			continue
+		}
+		description := skill.Description
+		data = append(data, contract.CommandInfo{
+			Name:        skill.Name,
+			Description: &description,
+		})
+	}
+
+	for _, command := range loadCustomCommands(dir) {
+		description := command.Description
+		data = append(data, contract.CommandInfo{
+			Name:        command.Name,
+			Description: &description,
+		})
+	}
+
+	out := &contract.CommandListResponse{}
+	out.Body = contract.CommandListResponseBody{
+		Data:     data,
+		Location: contract.LocationPublicRef{Directory: contract.AbsolutePath(dir)},
+	}
+	return out, nil
+}
+
+// sessionCommand runs a slash command as a turn.
+//
+// A command is a prompt template, so running one is a prompt: `$ARGUMENTS` is
+// replaced with what the reader typed after the name. A skill command pulls the
+// skill into the turn the same way the model would, by naming it in the prompt.
+func (d Deps) sessionCommand(ctx context.Context, in any) (any, error) {
+	req, ok := in.(*contract.SessionCommandRequest)
+	if !ok {
+		return nil, humaBadRequest("invalid command request")
+	}
+
+	name := strings.TrimSpace(req.Body.Name)
+	if name == "" {
+		return nil, humaBadRequest("command name is required")
+	}
+
+	sessionID := string(req.SessionID)
+	db, err := d.db()
+	if err != nil {
+		return nil, err
+	}
+	row, err := d.sessionAt(db, sessionID)
+	if err != nil {
+		return nil, err
+	}
+
+	arguments := strings.TrimSpace(req.Body.Text)
+	text := ""
+
+	for _, command := range loadCustomCommands(row.Directory) {
+		if command.Name != name {
+			continue
+		}
+		template := command.Template
+		if strings.Contains(template, "$ARGUMENTS") {
+			text = strings.ReplaceAll(template, "$ARGUMENTS", arguments)
+		} else if arguments != "" {
+			// A template that takes no placeholder still gets what the reader
+			// typed, appended rather than silently dropped.
+			text = strings.TrimSpace(template + "\n\n" + arguments)
+		} else {
+			text = template
+		}
+		break
+	}
+
+	if text == "" {
+		all, disabled := d.skillCatalogItems(row.Directory)
+		skill, found := skills.Find(all, name)
+		if !found {
+			return nil, humaNotFound("command not found: " + name)
+		}
+		if _, off := disabled[skill.Name]; off {
+			return nil, humaBadRequest("skill is disabled: " + name)
+		}
+
+		text = "Use the skill `" + skill.Name + "` for this request."
+		if arguments != "" {
+			text += "\n\n" + arguments
+		}
+	}
+
+	prompt := &contract.SessionPromptRequest{
+		SessionID: req.SessionID,
+		Body: contract.SessionPromptRequestBody{
+			Text:     text,
+			Delivery: req.Body.Delivery,
+			Agents:   req.Body.Agents,
+			Files:    req.Body.Files,
+			Skills:   req.Body.Skills,
+		},
+	}
+
+	if _, err := d.sessionPrompt(ctx, prompt); err != nil {
+		return nil, err
+	}
+
+	return &contract.SessionCommandResponse{}, nil
+}
+
+// sessionAt loads the session a turn will run in.
+func (d Deps) sessionAt(db *gorm.DB, sessionID string) (*model.SessionModel, error) {
+	row, err := session.Get(db, sessionID)
+	if err != nil {
+		if errors.Is(err, session.ErrNotFound) {
+			return nil, humaNotFound("session not found: " + sessionID)
+		}
+		return nil, err
+	}
+	return row, nil
+}

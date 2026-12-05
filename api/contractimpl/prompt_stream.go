@@ -2,6 +2,7 @@ package contractimpl
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 
 	"auth/api/contract"
@@ -20,6 +21,10 @@ type streamTurn struct {
 	agent     contract.AgentID
 	model     contract.ModelRef
 	id        string
+	// appended records that this turn stored a message row. A turn the reader
+	// stopped before the provider finished one has none, and the row the client
+	// already shows has to be backed by an entry or it vanishes on reload.
+	appended bool
 	// started is when the request was dispatched, before any waiting for output.
 	started int64
 	// firstToken is when the provider produced its first output token, which is
@@ -33,6 +38,7 @@ type streamTurn struct {
 // start mints the message id and tells the client to create the row.
 func (t *streamTurn) start() {
 	t.id = newMessageID()
+	t.appended = false
 	t.started = time.Now().UnixMilli()
 	contract.PublishTypedEvent("session.step.started", map[string]any{
 		"sessionID":          t.sessionID,
@@ -132,10 +138,84 @@ func (t *streamTurn) end(message piagent.AgentMessage) {
 	t.streamed = time.Now().UnixMilli()
 	t.publish("session.step.streamed", map[string]any{})
 	t.publish("session.step.ended", map[string]any{
-		"finish":    string(assistant.StopReason),
+		"finish":    contractFinish(assistant.StopReason),
 		"rawFinish": assistant.RawStopReason,
 		"tokens":    tokensOf(assistant.Usage),
 	})
+}
+
+// contractFinish maps pi's stop reason onto the finish the client accepts.
+//
+// The two vocabularies are not the same: pi says "toolUse", the client says
+// "tool-calls", and pi has two reasons the client has none for — "pending" (a
+// response still streaming) and "aborted" (a Stop). Sending them through
+// unchanged leaves a row the client cannot settle, so an aborted turn reads as
+// one that never finished.
+func contractFinish(reason piagent.StopReason) string {
+	switch reason {
+	case piagent.StopStop:
+		return "stop"
+	case piagent.StopLength:
+		return "length"
+	case piagent.StopToolUse:
+		return "tool-calls"
+	case piagent.StopError, piagent.StopAborted:
+		return "error"
+	default:
+		return "unknown"
+	}
+}
+
+// finishedPayload rewrites the stop reason of a stored message into the
+// client's vocabulary, and records why a stopped turn ended.
+//
+// The entry is what a reload reads, so the mapping has to happen here rather
+// than only on the event that streamed it: a row stored as "aborted" would come
+// back as a turn that never completed.
+func finishedPayload(encoded []byte, aborted bool) json.RawMessage {
+	var payload map[string]any
+	if err := json.Unmarshal(encoded, &payload); err != nil {
+		return json.RawMessage(encoded)
+	}
+
+	reason := piagent.StopReason(stringOf(payload["stopReason"]))
+	payload["stopReason"] = contractFinish(reason)
+
+	if aborted {
+		// The client renders the transcript from this, and a stop is not a
+		// failure the reader caused by anything but stopping.
+		payload["error"] = map[string]any{"type": "aborted", "message": "Step interrupted"}
+	}
+
+	out, err := json.Marshal(payload)
+	if err != nil {
+		return json.RawMessage(encoded)
+	}
+
+	return json.RawMessage(out)
+}
+
+// emptyPending reports a placeholder the cancelled stream left behind: a
+// message pi opened and never filled. Storing it would give the turn a row with
+// no content beside the abort record the agent already wrote.
+func emptyPending(message piagent.AgentMessage) bool {
+	assistant, ok := assistantOf(message)
+	if !ok || assistant.StopReason != piagent.StopPending {
+		return false
+	}
+
+	for _, part := range assistant.Content {
+		switch typed := part.(type) {
+		case piagent.TextContent:
+			if strings.TrimSpace(typed.Text) != "" {
+				return false
+			}
+		case piagent.ToolCall:
+			return false
+		}
+	}
+
+	return true
 }
 
 // stamped adds the two stream stamps to the stored message.

@@ -197,6 +197,56 @@ export function bodyFromDraft(draft: McpEditorDraft): McpServerSetBody {
   }
 }
 
+/**
+ * The tools the entry keeps off, read straight from its text.
+ *
+ * This parse is deliberately looser than parseEntry: a draft the reader is still typing has no
+ * usable transport yet, but the switches beside it must still show what they say.
+ */
+export function disabledToolsOf(json: string): readonly string[] {
+  let value: unknown
+
+  try {
+    value = JSON.parse(json)
+  } catch {
+    return []
+  }
+
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return []
+  return stringsOf((value as { [key: string]: unknown }).disabledTools)
+}
+
+/**
+ * The entry's text with one tool switched on or off.
+ *
+ * The switches edit the text rather than a copy of it, so what the reader saves is exactly what the
+ * switches show. A list that ends up empty loses the key instead of leaving `"disabledTools": []`
+ * for the next reader to puzzle over.
+ */
+export function withToolEnabled(json: string, tool: string, enabled: boolean): string {
+  let value: unknown
+
+  try {
+    value = JSON.parse(json)
+  } catch {
+    return json
+  }
+
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return json
+
+  const entry = { ...(value as { [key: string]: unknown }) }
+  const kept = disabledToolsOf(json).filter((name) => name !== tool)
+
+  if (enabled) {
+    if (kept.length > 0) entry.disabledTools = [...kept]
+    else delete entry.disabledTools
+  } else {
+    entry.disabledTools = [...kept, tool]
+  }
+
+  return JSON.stringify(entry, null, 2)
+}
+
 /** A value read as text, empty when it is not a string. */
 function textOf(value: unknown): string {
   return typeof value === "string" ? value : ""

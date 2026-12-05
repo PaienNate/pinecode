@@ -109,6 +109,9 @@ func sessionDTO(row model.SessionModel) contract.SessionInfo {
 	if ref, ok := parseSessionModel(row.Model); ok {
 		out.Model = &ref
 	}
+	if trimmed := strings.TrimSpace(row.RevertMessageID); trimmed != "" {
+		out.Revert = &contract.SessionRevert{MessageID: contract.SessionMessageID(trimmed)}
+	}
 	if row.TimeBusy != 0 {
 		value := float64(row.TimeBusy)
 		out.Time.Busy = &value

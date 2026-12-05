@@ -396,3 +396,29 @@ func TestUnknownServerIsRefusedByName(t *testing.T) {
 		t.Fatal("connecting an undeclared server succeeded")
 	}
 }
+
+// A tool the reader switched off must leave the model's loadout but keep its place
+// in the editor: if it vanished from both, there would be no switch left to turn it
+// back on.
+func TestAllToolsKeepsSwitchedOffTools(t *testing.T) {
+	fake := &fakeServer{tools: fakeTools()}
+	pool, cwd := testPool(t, TrustAllow, time.Minute, map[string]*fakeServer{"srv": fake})
+
+	store := newMemoryStore()
+	pool.store = store
+	if err := store.SetDisabledTools(WorkspaceKey(cwd), "srv", []string{"write_file"}); err != nil {
+		t.Fatalf("store: %v", err)
+	}
+
+	pool.Flush(context.Background(), cwd)
+
+	offered := pool.Tools(cwd)
+	if len(offered) != 1 || offered[0].Name != "read_file" {
+		t.Fatalf("Tools = %+v, want the switched-off tool left out", offered)
+	}
+
+	all := pool.AllTools(cwd)
+	if len(all) != 2 {
+		t.Fatalf("AllTools = %+v, want both tools kept", all)
+	}
+}

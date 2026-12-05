@@ -484,8 +484,19 @@ func TestSessionMessageListProjectsTheLog(t *testing.T) {
 		t.Errorf("tool part = %v", tool)
 	}
 	state, _ := tool["state"].(map[string]any)
-	if state["status"] != "completed" || state["output"] != "file.txt" {
-		t.Errorf("tool state = %v, want the merged tool result", state)
+	if state["status"] != "completed" {
+		t.Errorf("tool state status = %v, want completed", state["status"])
+	}
+	// A completed tool carries its result as content parts, which is the field
+	// the client's ToolState.Completed decodes; `output` belongs to a shell run,
+	// not to a tool card.
+	content, _ := state["content"].([]any)
+	if len(content) == 0 {
+		t.Fatalf("tool state has no content: %v", state)
+	}
+	first, _ := content[0].(map[string]any)
+	if first["type"] != "text" || first["text"] != "file.txt" {
+		t.Errorf("tool content = %v, want the merged tool result", first)
 	}
 
 	if listed.Data[2]["type"] != "shell" || listed.Data[2]["command"] != "ls" {

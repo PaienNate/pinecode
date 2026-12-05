@@ -3,14 +3,22 @@ import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from
 import { Field } from "@opencode/ui/field"
 import { Loader } from "@opencode/ui/loader"
 import { Select } from "@opencode/ui/select"
+import { Switch } from "@opencode/ui/switch"
 import { TextInput } from "@opencode/ui/text-input"
 import { Textarea } from "@opencode/ui/textarea"
 import { useDialog } from "@opencode/ui/context/dialog"
-import { type Component, onCleanup, onMount, Show, createSignal, untrack } from "solid-js"
+import { type Component, For, onCleanup, onMount, Show, createSignal, untrack } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
 import { formatServerError } from "@/runtime/server/errors"
-import { MCP_SCOPES, type McpEditorDraft, type McpEditorIssue, type McpEditorTarget } from "./editor"
+import {
+  MCP_SCOPES,
+  disabledToolsOf,
+  withToolEnabled,
+  type McpEditorDraft,
+  type McpEditorIssue,
+  type McpEditorTarget,
+} from "./editor"
 import {
   INITIAL_MCP_EDITOR_STATE,
   selectMcpEditorCanClose,
@@ -19,6 +27,7 @@ import {
   selectMcpEditorDraft,
   selectMcpEditorIssues,
   selectMcpEditorMessage,
+  selectMcpEditorTools,
   selectMcpEditorPhase,
   selectMcpEditorSaving,
   transitionMcpEditor,
@@ -145,6 +154,7 @@ export const DialogMcpEditor: Component<{
 
   const phase = () => selectMcpEditorPhase(state())
   const draft = () => selectMcpEditorDraft(state())
+  const tools = () => selectMcpEditorTools(state())
   const issues = () => selectMcpEditorIssues(state())
   const message = () => selectMcpEditorMessage(state())
   const conflict = () => selectMcpEditorConflict(state())
@@ -255,6 +265,44 @@ export const DialogMcpEditor: Component<{
                     {(text) => <Field.Suffix class="!text-v2-state-fg-danger">{text()}</Field.Suffix>}
                   </Show>
                 </Field>
+
+                {/* What this server offers, as it last reported. The switches edit the
+                    "disabledTools" of the entry above, so the text stays the one source of truth
+                    and a reader can still write the list by hand. */}
+                <div class="flex flex-col gap-2">
+                  <span class="text-13-regular font-medium text-v2-text-text-base">
+                    {language.t("settings.mcp.editor.tools.title", { count: tools().length })}
+                  </span>
+                  <Show
+                    when={tools().length > 0}
+                    fallback={
+                      <span class="text-11-regular text-v2-text-text-muted">
+                        {language.t(
+                          editing()
+                            ? "settings.mcp.editor.tools.unavailable"
+                            : "settings.mcp.editor.tools.afterSave",
+                        )}
+                      </span>
+                    }
+                  >
+                    <div class="flex flex-col gap-2">
+                      <For each={tools()}>
+                        {(tool) => (
+                          <Switch
+                            checked={!disabledToolsOf(draft()?.json ?? "").includes(tool.name)}
+                            disabled={saving()}
+                            description={tool.description}
+                            onChange={(enabled) =>
+                              change({ json: withToolEnabled(draft()?.json ?? "", tool.name, enabled) })
+                            }
+                          >
+                            {tool.name}
+                          </Switch>
+                        )}
+                      </For>
+                    </div>
+                  </Show>
+                </div>
               </div>
             )}
           </Show>

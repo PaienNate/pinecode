@@ -37,6 +37,10 @@ type Deps struct {
 	// and uses the process-wide one; a caller that owns a pool of its own — a test
 	// with a temporary home — supplies it here.
 	MCP *mcp.Pool
+	// Runs owns each session's live turn. It is a pointer because the dispatcher
+	// has a value receiver: the registry has to outlive any one copy of Deps, or
+	// Stop would look in a map no turn ever wrote to.
+	Runs *runRegistry
 }
 
 // New returns the dispatcher for the implemented operations. An operation it
@@ -45,6 +49,9 @@ type Deps struct {
 func New(d Deps) contract.Handler {
 	if d.StartedAt.IsZero() {
 		d.StartedAt = time.Now()
+	}
+	if d.Runs == nil {
+		d.Runs = newRunRegistry()
 	}
 	if d.Directory == "" {
 		if wd, err := os.Getwd(); err == nil {
@@ -76,6 +83,30 @@ func New(d Deps) contract.Handler {
 			return d.sessionMessageGet(in)
 		case "session.prompt":
 			return d.sessionPrompt(ctx, in)
+		case "session.interrupt":
+			return d.sessionInterrupt(ctx, in)
+		case "session.command":
+			return d.sessionCommand(ctx, in)
+		case "command.list":
+			return d.commandList(in)
+		case "session.inbox.list":
+			return d.sessionInboxList(in)
+		case "session.inbox.cancel":
+			return d.sessionInboxCancel(in)
+		case "session.inbox.update":
+			return d.sessionInboxUpdate(in)
+		case "session.update":
+			return d.sessionUpdate(in)
+		case "session.fork":
+			return d.sessionFork(in)
+		case "session.revert.stage":
+			return d.sessionRevertStage(in)
+		case "session.revert.commit":
+			return d.sessionRevertCommit(in)
+		case "session.revert.clear":
+			return d.sessionRevertClear(in)
+		case "session.compact":
+			return d.sessionCompact(in)
 		case "session.switchModel":
 			return d.sessionSwitchModel(in)
 		case "session.switchAgent":
@@ -129,12 +160,16 @@ func New(d Deps) contract.Handler {
 		case "experimental.mcp.disconnect":
 			return d.mcpDisconnect(ctx, in)
 		case "mcp.server.get":
-			return d.mcpServerGet(in)
+			return d.mcpServerGet(ctx, in)
 		case "mcp.server.set":
 			return d.mcpServerSet(ctx, in)
 		case "mcp.server.remove":
 			return d.mcpServerRemove(ctx, in)
 		}
+		// A declared operation this dispatcher does not answer still gets a valid
+		// empty body, which is why a missing feature and an empty one look
+		// identical from the client. Record it once so the gap is greppable.
+		reportUnimplemented(opID)
 		return nil, nil
 	}
 }

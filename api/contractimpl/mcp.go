@@ -171,7 +171,11 @@ func textPointer(value string) *string {
 }
 
 // mcpServerGet answers GET /api/mcp/server/{server}.
-func (d Deps) mcpServerGet(in any) (any, error) {
+//
+// Reading a declaration also starts its server when nothing holds it yet, so the
+// editor can list the tools it offers. Without this the tool list would only appear
+// after a turn had run.
+func (d Deps) mcpServerGet(ctx context.Context, in any) (any, error) {
 	dir, err := d.resolve(requestedDirectory(in))
 	if err != nil {
 		return nil, err
@@ -190,6 +194,9 @@ func (d Deps) mcpServerGet(in any) (any, error) {
 	if !found {
 		return nil, humaNotFound("MCP server " + name + " is not declared")
 	}
+
+	d.mcpPool().EnsureStarted(ctx, dir, name)
+	detail, _ = d.resolveDetail(dir, name)
 
 	return &contract.McpServerGetResponse{Body: contract.McpServerDetailResponseBody{
 		Data:     detail,
@@ -323,7 +330,9 @@ func (d Deps) mcpDetail(dir, name string, scope mcp.Scope) (contract.McpServerDe
 	for _, tool := range read.DisabledTools {
 		off[tool] = true
 	}
-	for _, info := range pool.Tools(dir) {
+	// The unfiltered list: a switched-off tool keeps its switch here, which is the
+	// only way to switch it back on.
+	for _, info := range pool.AllTools(dir) {
 		if info.Server != name {
 			continue
 		}
