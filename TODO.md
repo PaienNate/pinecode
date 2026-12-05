@@ -134,6 +134,48 @@ action=edit  resource=*  projectID=aa38dd6c268d5916a9282d4fd7aff8cdd7f3be29
 > 决定：本批只交付结构性检查点，真正的压缩另行排期。已记入
 > `docs/session-inbox-gap.md` 缺口 #2。
 
+**已完成**
+
+压缩已从"只有检查点"变成真正可用并完整接线：
+
+- `internal/agent`：上下文估算、切点选择（永不落在 toolResult）、结果驱逐、
+  结构化摘要请求、`WorthFolding` 守卫
+- 三条触发都接到同一套实现：自动（`PrepareNextTurn` 每步之后 +
+  `compactBeforePrompt` 新提问之前）、手动（`session.compact`）、
+  溢出（`RecoverOverflow` 折一次并重试该步）
+- 存储沿用 append-only：`compaction` 条目带 `firstKeptEntryID`，
+  `replayMessages` 从该位置起读，摘要以 user 消息注入
+- 结果驱逐挂在 `TransformContext`，纯投影不改历史
+- `compaction.limit` 作为重放条数的兜底已接上
+
+真服务端实测（自动触发，全程未调用 `/compact`）：
+
+```
+AUTO FOLD at seq 5 | tokensBefore 78230
+input 58158 → 14181（-76%），压缩后模型仍答对暗号 RED-HAWK-77
+```
+
+---
+
+## 7. 分支摘要（pi 的 `/tree`）不做
+
+**现状**
+
+pi 原版有两种摘要机制：压缩（本仓已实现）和**分支摘要**——用 `/tree`
+切到另一条分支时，把要离开的那条分支摘要成上下文注入新分支。
+
+**为什么不做**
+
+它要求会话是一棵树：`session_entry` 里虽然有 `parent_id`，但重放和投影
+都是线性读一条链，没有"当前分支"的概念。要做就得先引入分支切换、
+分支视图和重放路径，属于另一套结构改动，不是摘要本身的事。
+
+**要做的话**
+
+1. 会话树投影：按 `parent_id` 还原分支，`session.get` 给出一条链
+2. `/tree` 切换 + 分支摘要请求（复用 `internal/agent` 的摘要模板）
+3. 重放按"当前分支"走，而不是 `seq` 全量
+
 ---
 
 ## 5. `subagent`（`spawn_agent`）不实现
