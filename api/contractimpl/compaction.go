@@ -374,3 +374,39 @@ func autoCompact(
 		Context: &piagent.AgentContext{Messages: messages, Tools: turn.Context.Tools},
 	}, nil
 }
+
+// compactBeforePrompt folds the conversation when the window is already close to
+// full before a new request is built.
+//
+// A plain answer with no tool call ends a run without ever reaching
+// PrepareNextTurn, so the check between steps is not enough: a conversation of
+// ordinary questions would grow past the window without a fold ever being due at
+// a point where the loop looks. This is the other half of the automatic trigger.
+//
+// A fold that cannot run leaves the turn alone: the request is built from
+// whatever history there is.
+func compactBeforePrompt(
+	ctx context.Context,
+	db *gorm.DB,
+	sessionID string,
+	summarizer llm.Provider,
+	modelName string,
+	window, reserve, threshold, keepRecent int,
+) {
+	if summarizer == nil || window <= 0 {
+		return
+	}
+
+	messages, err := replayMessages(db, sessionID)
+	if err != nil {
+		return
+	}
+	if !agent.ShouldCompact(agent.ContextTokens(messages), window, reserve, threshold) {
+		return
+	}
+
+	_, _ = runCompaction(ctx, db, sessionID, summarizer, compactionSettings{
+		keepRecentTokens: keepRecent,
+		model:            modelName,
+	})
+}

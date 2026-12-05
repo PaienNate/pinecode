@@ -1,6 +1,7 @@
 package contractimpl
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"gorm.io/gorm/logger"
 
 	"auth/internal/agent"
+	"auth/internal/llm"
 	"auth/internal/piagent"
 	"auth/model"
 	"auth/service/session"
@@ -285,6 +287,94 @@ func agentEstimate(messages []piagent.AgentMessage) int {
 	}
 
 	return total
+}
+
+// fakeSummarizer stands in for the model a fold asks for a summary.
+type fakeSummarizer struct {
+	calls   int
+	summary string
+}
+
+func (f *fakeSummarizer) Complete(_ context.Context, _ []llm.Message, _ []llm.ToolDefinition) (*llm.Response, error) {
+	f.calls++
+
+	return &llm.Response{Content: f.summary}, nil
+}
+
+func (f *fakeSummarizer) Stream(
+	ctx context.Context,
+	messages []llm.Message,
+	tools []llm.ToolDefinition,
+	onChunk func(llm.StreamChunk),
+) (*llm.Response, error) {
+	return f.Complete(ctx, messages, tools)
+}
+
+// A conversation of ordinary questions ends each run without ever reaching
+// PrepareNextTurn, so the check before a new request is the only place the
+// automatic trigger can fire for it. This guards that half.
+func TestCompactBeforePromptFoldsAConversationOverTheThreshold(t *testing.T) {
+	db := newCompactionDB(t)
+
+	// Three exchanges of real size: enough to pass both the 80% gate and the
+	// reserve on the small window the test asks for.
+	for index := 0; index < 3; index++ {
+		appendMessage(t, db, fmt.Sprintf("ent_u%d", index), piagent.UserMessage{
+			Content: piagent.UserText(strings.Repeat("x", 8000)),
+		})
+		appendMessage(t, db, fmt.Sprintf("ent_a%d", index), piagent.AssistantMessage{
+			Content: piagent.ContentList{piagent.TextContent{Text: strings.Repeat("y", 8000)}},
+		})
+	}
+
+	summarizer := &fakeSummarizer{summary: "## Goal\nthe work"}
+	compactBeforePrompt(context.Background(), db, "ses_test", summarizer, "test-model",
+		20000, agent.DefaultReserveTokens, agent.DefaultThresholdPercent, 2500)
+
+	if summarizer.calls != 1 {
+		t.Fatalf("the summarizer was called %d times, want once", summarizer.calls)
+	}
+
+	rows, err := session.ListEntries(db, "ses_test", "asc", 0)
+	if err != nil {
+		t.Fatalf("list entries: %v", err)
+	}
+	folds := 0
+	for _, row := range rows {
+		if row.Type == "compaction" {
+			folds++
+		}
+	}
+	if folds != 1 {
+		t.Fatalf("appended %d compaction entries, want 1", folds)
+	}
+
+	messages, err := replayMessages(db, "ses_test")
+	if err != nil {
+		t.Fatalf("replayMessages: %v", err)
+	}
+	if len(messages) == 0 || messages[0].Role() != "user" {
+		t.Fatalf("the replay does not open with the summary: %v", messages)
+	}
+	if !strings.Contains(agentSummaryText(messages[0]), "the work") {
+		t.Errorf("the summary is missing from the replay: %v", messages[0])
+	}
+}
+
+// A conversation well inside the window is left alone: a fold costs a model
+// call and detail the reader still needs.
+func TestCompactBeforePromptLeavesASmallConversationAlone(t *testing.T) {
+	db := newCompactionDB(t)
+	appendMessage(t, db, "ent_u0", piagent.UserMessage{Content: piagent.UserText("hello")})
+	appendMessage(t, db, "ent_a0", piagent.AssistantMessage{Content: piagent.ContentList{piagent.TextContent{Text: "hi"}}})
+
+	summarizer := &fakeSummarizer{summary: "## Goal\nnothing"}
+	compactBeforePrompt(context.Background(), db, "ses_test", summarizer, "test-model",
+		200000, agent.DefaultReserveTokens, agent.DefaultThresholdPercent, agent.DefaultKeepRecentTokens)
+
+	if summarizer.calls != 0 {
+		t.Fatalf("the summarizer was called %d times on a small conversation", summarizer.calls)
+	}
 }
 func mustJSON(t *testing.T, value any) string {
 	t.Helper()

@@ -157,6 +157,22 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 		return nil, humaBadRequest(fmt.Sprintf("provider %s: %v", providerRow.Name, err))
 	}
 
+	// The context budget this turn folds against. The model's own setting wins,
+	// then the window its provider reports, then the default.
+	contextWindow := contextWindowFor(modelSettings, providerRow, modelID)
+	compactionConfig := agentConfig().Compaction
+	compactionEnabled := compactionConfig.Auto == nil || *compactionConfig.Auto
+	keepRecentTokens := agent.DefaultKeepRecentTokens
+
+	// Fold before the request is built when the window is already close to full.
+	// A plain answer with no tool call ends a run without ever reaching
+	// PrepareNextTurn, so the between-steps check alone would let a conversation
+	// of ordinary questions grow past the window without ever folding.
+	if compactionEnabled {
+		compactBeforePrompt(ctx, db, sessionID, streamProvider, modelID,
+			contextWindow, agent.DefaultReserveTokens, agent.DefaultThresholdPercent, keepRecentTokens)
+	}
+
 	replayed, err := replayMessages(db, sessionID)
 	if err != nil {
 		return nil, err
@@ -270,13 +286,6 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 	// The policy this turn runs under: the operator's mode, then what the project
 	// already approved.
 	policy := permissionSet(db, row.ProjectID)
-
-	// The context budget this turn folds against. The model's own setting wins,
-	// then the window its provider reports, then the default.
-	contextWindow := contextWindowFor(modelSettings, providerRow, modelID)
-	compaction := agentConfig().Compaction
-	compactionEnabled := compaction.Auto == nil || *compaction.Auto
-	keepRecentTokens := agent.DefaultKeepRecentTokens
 
 	agent := piagent.NewAgent(piagent.AgentOptions{
 		SessionID: sessionID,
