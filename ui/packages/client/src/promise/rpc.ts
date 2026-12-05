@@ -8,7 +8,7 @@
 // The wire shape is fixed by the contract: POST /api/rpc/{rpcID}/{method} takes
 // `{ input }` and answers `{ output }`, where rpcID is the definition's id.
 
-import type { OpenCodeEvent } from "@opencode/protocol/groups/event"
+import type { OpenCodeEvent } from "./events.js"
 import type { Rpc as Schema } from "@opencode/schema/rpc"
 
 import { SharedEvents } from "../shared-events.js"

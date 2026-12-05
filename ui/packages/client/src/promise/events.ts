@@ -3,7 +3,16 @@
 // Every other operation is request/response, which the adapter expresses. The
 // stream is the one call it cannot, so the reading of frames lives here.
 
-import type { OpenCodeEvent } from "@opencode/protocol/groups/event"
+import type { OpenCodeEvent as ProtocolEvent } from "@opencode/protocol/groups/event"
+import type { LocationPublicRef, SessionGoal } from "../heyapi/types.gen"
+
+export type OpenCodeEvent = ProtocolEvent | {
+  readonly type: "session.goal.changed"
+  readonly id: string
+  readonly created: number
+  readonly location?: LocationPublicRef
+  readonly data: { readonly sessionID: string; readonly goal: SessionGoal | null }
+}
 
 export type EventStreamConfig = {
 	readonly baseUrl?: string

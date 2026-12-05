@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { Schema } from "effect"
-import { Goal } from "@opencode/schema/goal"
+import type { SessionGoal } from "@opencode/client"
 import {
   createGoalState,
   selectGoal,
@@ -11,10 +10,8 @@ import {
   type GoalState,
 } from "./machine"
 
-const decode = Schema.decodeUnknownSync(Goal.State)
-
-const goal = (status: Goal.Status) =>
-  decode({ id: "g1", objective: "ship it", status, rounds: 1, maxRounds: 20, boot: "b1", updatedAt: 1 })
+const goal = (status: SessionGoal["status"]): SessionGoal =>
+  ({ stalls: 0, id: "g1", objective: "ship it", status, rounds: 1, maxRounds: 20, boot: "b1", updatedAt: 1 })
 
 const s1 = { key: "srv\nses_1", serverID: "srv", sessionID: "ses_1", directory: "/repo" }
 

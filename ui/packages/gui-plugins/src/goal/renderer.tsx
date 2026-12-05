@@ -1,6 +1,5 @@
 import { createSignal, Match, onCleanup, Show, Switch, untrack } from "solid-js"
 import { ComposerPill, createKeyed, Style, type ComposerPillProps, type Plugin } from "@opencode/plugin/gui"
-import { Goal } from "@opencode/schema/goal"
 import { Button } from "@opencode/ui/button"
 import { showToast } from "@opencode/ui/toast"
 import styles from "./goal.css?inline"
@@ -19,8 +18,7 @@ import {
 
 /**
  * The session's `/goal` above its composer: the status as a pill with its own glyph, and a popover with the
- * objective, the last reason and the actions that apply. The server's goal plugin owns the goal and serves it over
- * its RPC; a bare `/goal` shows the last reason.
+ * objective, the last reason and the actions that apply. The server publishes committed changes on the shared event stream.
  */
 const setup: Plugin.Setup<typeof GoalDefinition> = (ctx) => {
   // The pill and the popover's status line of each goal status. The pill shows the plugin's own glyphs: the host
@@ -73,19 +71,15 @@ const setup: Plugin.Setup<typeof GoalDefinition> = (ctx) => {
       const subscription = effect.subscription
 
       if (!client) return
-      running.set(
-        subscription,
-        client.rpc(Goal.Definition).events.on("changed", (event) =>
-          dispatch({
-            type: "changed",
-            subscription,
-            key: `${effect.serverID}\n${event.data.sessionID}`,
-            goal: event.data.goal,
-          }),
-        ),
-      )
+      const controller = new AbortController()
+      running.set(subscription, () => controller.abort())
+      return (async () => {
+        for await (const event of client.event.subscribe({ types: ["session.goal.changed"], signal: controller.signal })) {
+          if (event.type !== "session.goal.changed") continue
+          dispatch({ type: "changed", subscription, key: `${effect.serverID}\n${event.data.sessionID}`, goal: event.data.goal })
+        }
+      })()
 
-      return
     }
 
     if (effect.type === "fetch") {
@@ -97,9 +91,7 @@ const setup: Plugin.Setup<typeof GoalDefinition> = (ctx) => {
         (signal) => {
           if (!client) throw new Error("server unavailable")
 
-          return client
-            .rpc(Goal.Definition)
-            .get({ sessionID: effect.sessionID }, { location: { directory: effect.directory }, signal })
+          return client.session.goal.get({ sessionID: effect.sessionID }, { signal })
         },
         (goal) => ({ type: "snapshot.loaded", attempt, goal }),
         () => ({ type: "snapshot.failed", attempt }),

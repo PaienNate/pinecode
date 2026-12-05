@@ -1,4 +1,4 @@
-import type { Goal } from "@opencode/schema/goal"
+import type { SessionGoal } from "@opencode/client"
 
 /** How long `get` may take before the snapshot counts as failed. */
 export const GOAL_SNAPSHOT_TIMEOUT_MS = 15_000
@@ -21,14 +21,14 @@ export type GoalEntry =
       readonly status: "loading"
       readonly attempt: number
       readonly retries: number
-      readonly cached: Goal.State | undefined
+      readonly cached: SessionGoal | undefined
     }
   /** The last fetch failed; refetches when the timer of `attempt` fires. Shows no goal. */
   | { readonly status: "retrying"; readonly attempt: number; readonly retries: number }
   /** The snapshot or a later change: authoritative while subscribed. */
-  | { readonly status: "live"; readonly goal: Goal.State | null }
+  | { readonly status: "live"; readonly goal: SessionGoal | null }
   /** Not routed, or its server disconnected: kept to show while revalidating, never shown alone. */
-  | { readonly status: "stale"; readonly goal: Goal.State }
+  | { readonly status: "stale"; readonly goal: SessionGoal }
   /**
    * Every fetch failed, as on a server without the goal plugin, or one whose plugin is still starting. The
    * subscription stays, so a change still brings it live.
@@ -65,8 +65,8 @@ export type GoalEvent =
     }
   | { readonly type: "target.detached" }
   /** A `changed` event from subscription `subscription`, for the session `key` on the same server. */
-  | { readonly type: "changed"; readonly subscription: number; readonly key: string; readonly goal: Goal.State | null }
-  | { readonly type: "snapshot.loaded"; readonly attempt: number; readonly goal: Goal.State | null }
+  | { readonly type: "changed"; readonly subscription: number; readonly key: string; readonly goal: SessionGoal | null }
+  | { readonly type: "snapshot.loaded"; readonly attempt: number; readonly goal: SessionGoal | null }
   /** `get` rejected, or hung past `GOAL_SNAPSHOT_TIMEOUT_MS`. */
   | { readonly type: "snapshot.failed"; readonly attempt: number }
   | { readonly type: "retry.due"; readonly attempt: number }
@@ -271,7 +271,7 @@ function leave(state: Active): ActiveTransition {
 }
 
 // A change is newer than any snapshot in flight. Another session's change updates only a goal this window showed.
-function changed(state: Active, subscription: number, key: string, goal: Goal.State | null): GoalTransition {
+function changed(state: Active, subscription: number, key: string, goal: SessionGoal | null): GoalTransition {
   if (state.target?.subscription !== subscription) return { state, effects: [] }
   const entry = state.sessions.get(key)
 
