@@ -715,7 +715,7 @@ export function createData(config: CreateDataInput) {
 
     if (page.data.length < CHILD_PAGE || !page.cursor.next) return page.data
 
-    return [...page.data, ...(await listChildren({ cursor: page.cursor.next, limit: CHILD_PAGE }))]
+    return [...page.data, ...(await listChildren({ cursor: page.cursor.next, limit: String(CHILD_PAGE) }))]
   }
 
   // Walk parentID upward through loaded session info to the family root. When a
@@ -926,7 +926,7 @@ export function createData(config: CreateDataInput) {
         return
       }
       case "project.updated":
-        setStore("project", "info", event.data.id, reconcile(event.data))
+        setStore("project", "info", event.data.id, reconcile(event.data) as unknown as Project)
         return
       case "session.created":
         clearDeleted(event.data.sessionID)
@@ -1044,8 +1044,10 @@ export function createData(config: CreateDataInput) {
       }
       case "worktree.resolved": {
         for (const [sessionID, info] of Object.entries(store.session.info)) {
-          const explicit = event.data.adopted?.includes(info.projectID)
-          const directory = explicit ? store.project.info[info.projectID]?.canonical : info.location.directory
+          const explicit = (event.data.adopted as readonly string[] | undefined)?.includes(info.projectID)
+          const directory = explicit
+            ? (store.project.info as Record<string, Project | undefined>)[info.projectID]?.canonical
+            : info.location.directory
           if (!directory) {
             result.session.invalidate(sessionID)
             refresh(() => result.session.sync(sessionID))
@@ -1096,8 +1098,8 @@ export function createData(config: CreateDataInput) {
           time: { created: event.created },
           ...event.data.item,
         }
-        pendingUpdates.get(item.sessionID)?.set(item.id, item)
-        admitLocal(item)
+        pendingUpdates.get(item.sessionID)?.set(item.id, item as unknown as SessionInboxInfo)
+        admitLocal(item as unknown as SessionInboxInfo)
         if (event.data.item.type === "compaction") {
           const active = compacting.get(event.data.sessionID)
           active?.observed.add(event.data.inboxID)
@@ -1290,8 +1292,12 @@ export function createData(config: CreateDataInput) {
           tool.state = {
             status: "completed",
             input: tool.state.input,
-            metadata: event.data.metadata,
-            content: omitFiles() ? omitFileData(event.data.content) : [...event.data.content],
+            metadata: event.data.metadata ?? {},
+            // The protocol types a tool's output as deeply readonly parts; the
+            // store keeps mutable copies, so the read is stated as one.
+            content: omitFiles()
+              ? omitFileData(event.data.content as unknown as ToolContent[])
+              : [...((event.data.content as unknown as ToolContent[]) ?? [])],
           }
           tool.executed = event.data.executed || tool.executed === true
           if (event.data.native) tool.native = { ...tool.native, ...event.data.native }
@@ -1305,8 +1311,11 @@ export function createData(config: CreateDataInput) {
             status: "error",
             error: event.data.error,
             input: typeof tool.state.input === "string" ? {} : tool.state.input,
-            metadata: event.data.metadata,
-            content: omitFiles() && event.data.content ? omitFileData(event.data.content) : event.data.content,
+            metadata: event.data.metadata ?? {},
+            content:
+              omitFiles() && event.data.content
+                ? omitFileData(event.data.content as unknown as ToolContent[])
+                : [...((event.data.content as unknown as ToolContent[]) ?? [])],
           }
           tool.executed = event.data.executed || tool.executed === true
           if (event.data.native) tool.native = { ...tool.native, ...event.data.native }
@@ -1409,7 +1418,7 @@ export function createData(config: CreateDataInput) {
         return
       case "session.revert.staged":
         if (store.session.info[event.data.sessionID])
-          setStore("session", "info", event.data.sessionID, "revert", event.data.revert)
+          setStore("session", "info", event.data.sessionID, "revert", event.data.revert as never)
         return
       case "session.revert.cleared":
         if (store.session.info[event.data.sessionID])
@@ -1497,7 +1506,7 @@ export function createData(config: CreateDataInput) {
         if (store.session.permission[event.data.sessionID]?.some((request) => request.id === event.data.id)) return
         setStore("session", "permission", event.data.sessionID, [
           ...(store.session.permission[event.data.sessionID] ?? []),
-          event.data,
+          event.data as unknown as PermissionRequest,
         ])
         return
       case "permission.replied":
@@ -1571,7 +1580,9 @@ export function createData(config: CreateDataInput) {
         if (store.session.form[event.data.form.sessionID]?.some((form) => form.id === event.data.form.id)) break
         setStore("session", "form", event.data.form.sessionID, [
           ...(store.session.form[event.data.form.sessionID] ?? []),
-          event.data.form.sessionID === "global" ? { ...event.data.form, location } : event.data.form,
+          (event.data.form.sessionID === "global"
+            ? { ...event.data.form, location }
+            : event.data.form) as unknown as FormWithLocation,
         ])
         break
       case "shell.created":
@@ -1751,7 +1762,8 @@ export function createData(config: CreateDataInput) {
   // A subagent job's session is the parent of the child it runs, so either can place it in a tree.
   function jobWithin(job: JobInfo, ancestorID: string) {
     return (
-      withinTree(job.sessionID, ancestorID) || (job.kind === "subagent" && withinTree(job.childSessionID, ancestorID))
+      withinTree(job.sessionID, ancestorID) ||
+      (job.kind === "subagent" && withinTree((job as { childSessionID: string }).childSessionID, ancestorID))
     )
   }
 
@@ -2092,7 +2104,7 @@ export function createData(config: CreateDataInput) {
           const started = deletionEpoch
           const [info, children] = await Promise.all([
             api().session.get({ sessionID }).catch(evictMissing),
-            options?.children ? listChildren({ parentID: sessionID, order: "desc", limit: CHILD_PAGE }) : [],
+            options?.children ? listChildren({ parentID: sessionID, order: "desc", limit: String(CHILD_PAGE) }) : [],
           ])
           const sessions = [info, ...children].filter((session) => (deletedAt.get(session.id) ?? 0) <= started)
           batch(() => {
@@ -2319,7 +2331,7 @@ export function createData(config: CreateDataInput) {
         },
         async reply(input: PermissionReplyInput) {
           await api()
-            .permission.reply(input)
+            .session.permission.reply(input)
             .catch((error: unknown) => {
               if (!isPermissionNotFoundError(error)) throw error
             })
@@ -2416,7 +2428,7 @@ export function createData(config: CreateDataInput) {
       listBySession(sessionID: string) {
         return Object.values(store.location)
           .flatMap((data) => Object.values(data.shell ?? {}))
-          .filter((shell) => shell.metadata.sessionID === sessionID)
+          .filter((shell) => (shell.metadata as Record<string, unknown>).sessionID === sessionID)
       },
       get(id: string) {
         return Object.values(store.location)

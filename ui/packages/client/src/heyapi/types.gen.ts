@@ -1551,7 +1551,7 @@ export type SessionMessageCompactionCompleted = {
     model?: ModelRef;
     native?: {};
     reason: string;
-    status: string;
+    status: 'completed';
     summary: string;
     time: SessionMessageCompactionCompletedTime;
     tokens?: TokenUsageInfo;
@@ -1568,7 +1568,7 @@ export type SessionMessageCompactionFailed = {
     id: string;
     metadata?: {};
     reason: string;
-    status: string;
+    status: 'failed';
     time: SessionMessageCompactionFailedTime;
     tokens?: TokenUsageInfo;
     type: 'compaction';
@@ -1582,7 +1582,7 @@ export type SessionMessageCompactionRunning = {
     id: string;
     metadata?: {};
     reason: string;
-    status: string;
+    status: 'running';
     summary: string;
     time: SessionMessageCompactionRunningTime;
     type: 'compaction';

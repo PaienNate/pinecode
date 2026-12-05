@@ -1958,7 +1958,7 @@ type SessionMessageCompactionCompleted struct {
 	Model    *ModelRef                             `json:"model,omitempty"`
 	Native   *SessionMessageNative                 `json:"native,omitempty"`
 	Reason   string                                `json:"reason"`
-	Status   string                                `json:"status"`
+	Status   string                                `json:"status" enum:"completed"`
 	Summary  string                                `json:"summary"`
 	Time     SessionMessageCompactionCompletedTime `json:"time"`
 	Tokens   *TokenUsageInfo                       `json:"tokens,omitempty"`
@@ -1976,7 +1976,7 @@ type SessionMessageCompactionFailed struct {
 	ID       SessionMessageID                   `json:"id"`
 	Metadata map[string]any                     `json:"metadata,omitempty"`
 	Reason   string                             `json:"reason"`
-	Status   string                             `json:"status"`
+	Status   string                             `json:"status" enum:"failed"`
 	Time     SessionMessageCompactionFailedTime `json:"time"`
 	Tokens   *TokenUsageInfo                    `json:"tokens,omitempty"`
 	Type     string                             `json:"type" enum:"compaction"`
@@ -1991,7 +1991,7 @@ type SessionMessageCompactionRunning struct {
 	ID       SessionMessageID                    `json:"id"`
 	Metadata map[string]any                      `json:"metadata,omitempty"`
 	Reason   string                              `json:"reason"`
-	Status   string                              `json:"status"`
+	Status   string                              `json:"status" enum:"running"`
 	Summary  string                              `json:"summary"`
 	Time     SessionMessageCompactionRunningTime `json:"time"`
 	Type     string                              `json:"type" enum:"compaction"`

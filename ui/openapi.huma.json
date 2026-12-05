@@ -5083,6 +5083,9 @@
             "type": "string"
           },
           "status": {
+            "enum": [
+              "completed"
+            ],
             "type": "string"
           },
           "summary": {
@@ -5145,6 +5148,9 @@
             "type": "string"
           },
           "status": {
+            "enum": [
+              "failed"
+            ],
             "type": "string"
           },
           "time": {
@@ -5197,6 +5203,9 @@
             "type": "string"
           },
           "status": {
+            "enum": [
+              "running"
+            ],
             "type": "string"
           },
           "summary": {
