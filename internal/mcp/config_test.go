@@ -31,7 +31,7 @@ func loadIn(t *testing.T, global, project, trust string) (Loaded, string, string
 		writeJSON(t, filepath.Join(cwd, ".pinecode", "mcp.json"), project)
 	}
 
-	return Load(home, cwd, trust), home, cwd
+	return Load(LoadOptions{Home: home, CWD: cwd, Trust: trust}), home, cwd
 }
 
 // find is the declaration under one name, or nil.
@@ -238,17 +238,17 @@ func TestProjectTrustGatesWorkspaceDeclarations(t *testing.T) {
 	})
 
 	t.Run("ask with a receipt starts", func(t *testing.T) {
-		loaded, home, cwd := loadIn(t, "", project, TrustAsk)
+		loaded, home, cwd, store := loadInWithStore(t, "", project, TrustAsk)
 		declaration := find(loaded, "from-checkout")
 		if declaration == nil {
 			t.Fatal("missing declaration")
 		}
 
-		if err := Approve(home, WorkspaceKey(cwd), "from-checkout", declaration.Fingerprint()); err != nil {
+		if err := store.Approve(WorkspaceKey(cwd), "from-checkout", declaration.Fingerprint()); err != nil {
 			t.Fatalf("approve: %v", err)
 		}
 
-		again := Load(home, cwd, TrustAsk)
+		again := Load(LoadOptions{Home: home, CWD: cwd, Trust: TrustAsk, Store: store})
 		approved := find(again, "from-checkout")
 		if approved == nil || approved.NeedsApproval {
 			t.Fatalf("%+v, want an approved declaration", approved)
@@ -326,13 +326,20 @@ func TestAllowsTool(t *testing.T) {
 	}
 }
 
-func TestReceiptsSurviveMalformedFile(t *testing.T) {
-	home := t.TempDir()
-	writeJSON(t, filepath.Join(home, receiptsFileName), "{ broken")
+// loadInWithStore is loadIn with a store the caller can inspect, for the
+// subtests that depend on an approval.
+func loadInWithStore(t *testing.T, global, project, trust string) (Loaded, string, string, *memoryStore) {
+	t.Helper()
 
-	// A file that cannot be read approves nothing, which refuses rather than
-	// trusts. Starting an unapproved server is the unrecoverable direction.
-	if LoadReceipts(home).Approved("w", "s", "f") {
-		t.Fatal("a malformed receipts file approved a server")
+	home := t.TempDir()
+	cwd := t.TempDir()
+	if global != "" {
+		writeJSON(t, filepath.Join(home, "mcp.json"), global)
 	}
+	if project != "" {
+		writeJSON(t, filepath.Join(cwd, ".pinecode", "mcp.json"), project)
+	}
+
+	store := newMemoryStore()
+	return Load(LoadOptions{Home: home, CWD: cwd, Trust: trust, Store: store}), home, cwd, store
 }

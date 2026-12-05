@@ -161,6 +161,8 @@ func autoMigrate() error {
 		&SessionEntryModel{},
 		&ProviderModel{},
 		&PermissionSavedModel{},
+		&MCPServerStateModel{},
+		&MCPTrustModel{},
 	}
 
 	for _, item := range models {

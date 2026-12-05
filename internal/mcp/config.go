@@ -103,19 +103,67 @@ type Loaded struct {
 	Problems []Problem
 }
 
+// LoadOptions is everything Load needs to resolve one workspace.
+type LoadOptions struct {
+	// Home is the pinecode home directory, holding the global mcp.json.
+	Home string
+	// CWD is the workspace whose own declaration file is read.
+	CWD string
+	// Trust is the operator's policy for the workspace's own declarations.
+	Trust string
+	// Store holds the switches and approvals that are not repository content.
+	// Nil means nothing is stored: every declaration is on and none is approved.
+	Store Store
+}
+
+// globalPath is the file every workspace shares.
+func globalPath(home string) string { return filepath.Join(home, "mcp.json") }
+
+// projectPath is the workspace's own file, which travels with the checkout.
+func projectPath(cwd string) string { return filepath.Join(cwd, ".pinecode", "mcp.json") }
+
+// scopePath picks the file one scope writes.
+func scopePath(options LoadOptions, scope Scope) string {
+	if scope == ScopeGlobal {
+		return globalPath(options.Home)
+	}
+	return projectPath(options.CWD)
+}
+
+// storedStates is the workspace's switches, empty when nothing is stored.
+func storedStates(options LoadOptions) map[string]ServerState {
+	if options.Store == nil {
+		return nil
+	}
+	states, err := options.Store.ServerState(WorkspaceKey(options.CWD))
+	if err != nil {
+		// A store that cannot answer leaves every server on rather than hiding
+		// them: a broken preference is not a reason to offer no tools.
+		return nil
+	}
+	return states
+}
+
+// approvedBy asks the store whether this workspace approved this declaration.
+func approvedBy(options LoadOptions, workspace, name, fingerprint string) bool {
+	if options.Store == nil {
+		return false
+	}
+	return options.Store.Approved(workspace, name, fingerprint)
+}
+
 // Load resolves the servers of one workspace.
 //
 // A missing file is not a problem: no declarations is the normal state. A file
 // that cannot be read or parsed costs only that file.
-func Load(home, cwd, trust string) Loaded {
+func Load(options LoadOptions) Loaded {
 	var loaded Loaded
 
-	global := readServers(filepath.Join(home, "mcp.json"), &loaded)
-	project := readServers(filepath.Join(cwd, ".pinecode", "mcp.json"), &loaded)
+	global := readServers(globalPath(options.Home), &loaded)
+	project := readServers(projectPath(options.CWD), &loaded)
 
-	policy := normalizeTrust(trust)
-	receipts := LoadReceipts(home)
-	workspace := WorkspaceKey(cwd)
+	policy := normalizeTrust(options.Trust)
+	workspace := WorkspaceKey(options.CWD)
 
 	// The workspace file replaces a global server of the same name: a checkout
 	// that names one wants its own, not two rows competing for the same tools.
@@ -128,16 +176,18 @@ func Load(home, cwd, trust string) Loaded {
 		switch policy {
 		case TrustDeny:
 			loaded.Problems = append(loaded.Problems, Problem{
-				Source: declarationSource(cwd),
+				Source: declarationSource(options.CWD),
 				Server: declaration.Name,
 				Reason: "the workspace's own servers are not loaded (agent.mcp.project_trust is deny)",
 			})
 			continue
 		case TrustAsk:
-			declaration.NeedsApproval = !receipts.Approved(workspace, declaration.Name, declaration.Fingerprint())
+			declaration.NeedsApproval = !approvedBy(options, workspace, declaration.Name, declaration.Fingerprint())
 		}
 		merged[declaration.Name] = declaration
 	}
+
+	states := storedStates(options)
 
 	names := make([]string, 0, len(merged))
 	for name := range merged {
@@ -147,7 +197,16 @@ func Load(home, cwd, trust string) Loaded {
 
 	loaded.Declarations = make([]Declaration, 0, len(names))
 	for _, name := range names {
-		loaded.Declarations = append(loaded.Declarations, merged[name])
+		declaration := merged[name]
+		if state, ok := states[name]; ok {
+			// A switch the reader set wins over a file that says otherwise, and it
+			// can only ever turn a server off: the file is not a way to force one on.
+			declaration.Disabled = declaration.Disabled || state.Disabled
+			if len(state.DisabledTools) > 0 {
+				declaration.DisabledTools = state.DisabledTools
+			}
+		}
+		loaded.Declarations = append(loaded.Declarations, declaration)
 	}
 
 	return loaded

@@ -48,6 +48,8 @@ type Pool struct {
 	home  string
 	trust string
 	idle  time.Duration
+	// store holds the switches and approvals that are not repository content.
+	store Store
 
 	// dial opens one connection. It is a field so a test can connect an
 	// in-memory server through the same code path the production one takes,
@@ -92,6 +94,28 @@ func New(log *slog.Logger) *Pool {
 		home:    agentconfig.Home(),
 		trust:   config.MCP.ProjectTrust,
 		idle:    idle,
+		dial:    dialStdio,
+	}
+}
+
+// NewPool builds a pool over an explicit home and policy.
+//
+// New is this over the operator's configuration; a caller that owns the state
+// itself — the server's boot code, or a test — uses this directly.
+func NewPool(log *slog.Logger, home, trust string, idle time.Duration, store Store) *Pool {
+	if log == nil {
+		log = slog.Default()
+	}
+	if idle <= 0 {
+		idle = defaultIdle
+	}
+	return &Pool{
+		entries: make(map[string]*entry),
+		log:     log,
+		home:    home,
+		trust:   trust,
+		idle:    idle,
+		store:   store,
 		dial:    dialStdio,
 	}
 }
@@ -262,8 +286,10 @@ func (p *Pool) Connect(ctx context.Context, dir, server string) error {
 	// reader asked for this one by name. The receipt records exactly the
 	// declaration that starts, so a later edit asks again.
 	if found.NeedsApproval {
-		if err := Approve(p.home, WorkspaceKey(dir), server, found.Fingerprint()); err != nil {
-			return err
+		if p.store != nil {
+			if err := p.store.Approve(WorkspaceKey(dir), server, found.Fingerprint()); err != nil {
+				return err
+			}
 		}
 		found.NeedsApproval = false
 	}
@@ -642,7 +668,56 @@ func settleChannel(phase Phase) chan struct{} {
 	return nil
 }
 
-// load reads the directory's declarations and trust state.
+// load reads the directory's declarations and its stored state.
 func (p *Pool) load(dir string) Loaded {
-	return Load(p.home, dir, p.trust)
+	return Load(p.options(dir))
+}
+
+// options is what reading and writing one workspace needs.
+func (p *Pool) options(dir string) LoadOptions {
+	return LoadOptions{Home: p.home, CWD: dir, Trust: p.trust, Store: p.store}
+}
+
+// Read returns one declaration as the editor sees it.
+func (p *Pool) Read(dir string, scope Scope, name string) (Detail, bool) {
+	return Read(p.options(dir), scope, name)
+}
+
+// Save writes one declaration and forgets whatever this pool knew about it.
+//
+// Forgetting is not optional: the cached entry holds the old command and the tool
+// list it produced, and a save that left them in place would keep serving tools
+// the file no longer declares.
+func (p *Pool) Save(dir string, scope Scope, name string, declaration Declaration, fingerprint string) error {
+	if err := Save(p.options(dir), scope, name, declaration, fingerprint); err != nil {
+		return err
+	}
+	p.Invalidate(dir, name)
+	return nil
+}
+
+// Delete removes one declaration from one scope.
+func (p *Pool) Delete(dir string, scope Scope, name string) error {
+	if err := Delete(p.options(dir), scope, name); err != nil {
+		return err
+	}
+	p.Invalidate(dir, name)
+	return nil
+}
+
+// Invalidate forgets one server: its declaration changed or it is gone, so the
+// connection and the tools it listed no longer describe the file.
+func (p *Pool) Invalidate(dir, name string) {
+	p.mu.Lock()
+	current := p.entries[key(dir, name)]
+	delete(p.entries, key(dir, name))
+	p.mu.Unlock()
+
+	if current == nil {
+		return
+	}
+	current.stopIdle()
+	if err := current.conn.Close(); err != nil {
+		p.log.Debug("mcp: closing a replaced server failed", "server", name, "error", err)
+	}
 }

@@ -9,6 +9,7 @@ import (
 
 	"auth/api"
 	"auth/internal/apidump"
+	"auth/internal/mcp"
 	"auth/internal/routegen"
 	"auth/model"
 	"auth/service/attachment"
@@ -68,6 +69,12 @@ func run() error {
 		return fmt.Errorf("初始化数据库失败: %w", err)
 	}
 	defer model.DBClose()
+
+	// MCP keeps the state that is not repository content — which servers and tools
+	// a workspace switched off, and which declarations it approved — in the
+	// database. Wiring it here is what keeps the MCP package free of a database
+	// dependency: this is the one place that owns both.
+	mcp.SetStore(model.NewMCPStore())
 
 	return api.Init(config)
 }

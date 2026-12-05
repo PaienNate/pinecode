@@ -39,6 +39,15 @@ func Flush(ctx context.Context, dir string) {
 	Shared().Flush(ctx, dir)
 }
 
+// SetStore wires the machine-local state: the switches a workspace set and the
+// declarations it approved. It is called once at boot, before any turn runs.
+//
+// The pool does not reach for a database itself, which is what keeps this package
+// free of one: the edge that owns both supplies the store.
+func SetStore(store Store) {
+	Shared().store = store
+}
+
 // CloseShared stops every connection the process holds. It is for shutdown.
 func CloseShared() {
 	if shared == nil {

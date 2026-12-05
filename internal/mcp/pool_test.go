@@ -338,6 +338,8 @@ func TestDisabledAndUnapprovedServersDoNotStart(t *testing.T) {
 		}
 
 		// Connecting it by name is the approval: the reader asked for this one.
+		store := newMemoryStore()
+		pool.store = store
 		if err := pool.Connect(context.Background(), cwd, "srv"); err != nil {
 			t.Fatalf("connect: %v", err)
 		}
@@ -346,7 +348,7 @@ func TestDisabledAndUnapprovedServersDoNotStart(t *testing.T) {
 		}
 
 		// The receipt must survive a reload, or the approval was momentary.
-		if !LoadReceipts(pool.home).Approved(WorkspaceKey(cwd), "srv", fingerprintOf(pool, cwd, "srv")) {
+		if !store.Approved(WorkspaceKey(cwd), "srv", fingerprintOf(pool, cwd, "srv")) {
 			t.Fatal("no receipt was written")
 		}
 	})
