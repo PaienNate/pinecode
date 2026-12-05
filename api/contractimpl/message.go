@@ -119,6 +119,81 @@ func projectEntries(rows []model.SessionEntryModel) []contract.SessionMessageInf
 	return out
 }
 
+// sessionMessageGet reads one message of a session.
+//
+// A tool result merges into the part that called it, so the log is projected up
+// to the wanted row rather than looked up on its own.
+func (d Deps) sessionMessageGet(in any) (any, error) {
+	rdb, err := d.rdb()
+	if err != nil {
+		return nil, err
+	}
+
+	req, ok := in.(*contract.SessionMessageGetRequest)
+	if !ok {
+		return nil, humaBadRequest("invalid message request")
+	}
+
+	sessionID := string(req.SessionID)
+	messageID := string(req.MessageID)
+
+	if _, err := session.Get(rdb, sessionID); err != nil {
+		if errors.Is(err, session.ErrNotFound) {
+			return nil, humaNotFound(fmt.Sprintf("session not found: %s", sessionID))
+		}
+		return nil, err
+	}
+
+	rows, err := session.ListEntries(rdb, sessionID, "asc", 0)
+	if err != nil {
+		return nil, err
+	}
+
+	end := -1
+	for index, row := range rows {
+		if string(row.ID) == messageID {
+			end = index + 1
+			break
+		}
+	}
+	if end < 0 {
+		return nil, humaNotFound(fmt.Sprintf("message not found: %s", messageID))
+	}
+
+	for _, message := range projectEntries(rows[:end]) {
+		if projectedMessageID(message) != messageID {
+			continue
+		}
+
+		out := &contract.SessionMessageGetResponse{}
+		out.Body = contract.SessionMessageGetResponseBody{Data: message}
+		return out, nil
+	}
+
+	return nil, humaNotFound(fmt.Sprintf("message not found: %s", messageID))
+}
+
+// projectedMessageID reads the id out of a projected message.
+//
+// The union wrapper hides the variant and the variants spell their id with
+// different types, so the id comes off the encoded shape rather than a switch
+// over every kind.
+func projectedMessageID(message contract.SessionMessageInfo) string {
+	encoded, err := json.Marshal(message.Value)
+	if err != nil {
+		return ""
+	}
+
+	var probe struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(encoded, &probe); err != nil {
+		return ""
+	}
+
+	return probe.ID
+}
+
 // projectIdle renders a stored turn boundary.
 //
 // The marker closes a turn: every step since the previous one belongs to it,
