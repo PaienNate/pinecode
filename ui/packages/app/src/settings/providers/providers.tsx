@@ -19,8 +19,6 @@ import { DialogConnectProvider, useProviderConnectController } from "@/providers
 import { ProviderModelIcon } from "@/providers/models/provider-group"
 import { SettingsList } from "@/settings/list"
 import { AddProviderDialog, type ProviderDraft } from "./add-dialog"
-import { createApi, type ContractApi } from "@opencode/client/heyapi-adapter"
-import { getCurrentServerUrl } from "@/runtime/platform/web"
 import { activeProviderAccount, providerAccounts, type ProviderAccount } from "./accounts"
 import { AccountNameInput } from "./account-name"
 import { useProviderAccountActions } from "./account-actions"
@@ -45,7 +43,8 @@ export const SettingsProviders: Component<{
   headerAction?: JSX.Element
 }> = (props) => {
   const dialog = useDialog()
-  const customAPI: ContractApi = createApi({ baseUrl: getCurrentServerUrl() ?? "" })
+  const serverSdk = useServerSDK()
+  const customAPI = serverSdk.api
   const [customBusy, setCustomBusy] = createSignal(false)
   // Providers this server stores, reloaded after every change made here.
   // Refresh the catalogue the list renders from (the hook the page already uses).
@@ -64,20 +63,20 @@ export const SettingsProviders: Component<{
     try {
       const rows = (await customAPI.provider.list())?.data ?? []
       const row = rows.find((entry) => entry.id === provider.id)
-      if (!row) return
+      if (!row) throw new Error(language.t("settings.providers.custom.unavailable"))
       const draft: ProviderDraft = {
         id: row.id,
         name: row.slug ?? row.name,
         displayName: row.name,
         type: row.type ?? row.package ?? "openai",
         baseURL: row.baseURL ?? "",
-        apiKey: row.apiKey ?? "",
+        hasAPIKey: !!row.apiKey,
         defaultModel: row.defaultModel ?? "",
         wireAPI: row.wireAPI ?? "chat",
         headers: row.headers ?? {},
-        models: (row.models ?? []).map((model) => ({ id: model.id, name: model.name ?? model.id })),
+        models: (row.models ?? []).map((model) => ({ id: model.id, name: model.name ?? model.id, context_window: model.context_window })),
       }
-      void dialog.show(() => <AddProviderDialog provider={draft} onDone={() => void reloadCustom()} />)
+      void dialog.show(() => <AddProviderDialog provider={draft} onDone={() => void reloadCustom()} onViewModels={props.onSelectProvider} />)
     } catch (error) {
       showToast({ variant: "error", title: language.t("settings.providers.custom.failed"), description: String(error) })
     } finally {
@@ -99,7 +98,6 @@ export const SettingsProviders: Component<{
   }
 
   const language = useLanguage()
-  const serverSdk = useServerSDK()
   const providers = useProviders(() => props.directory)
   const integrations = useIntegrations(() => props.directory)
   const providerConnect = useProviderConnectController()
@@ -472,18 +470,18 @@ export const SettingsProviders: Component<{
   // provider created inside it shows up immediately.
   const openAddProvider = () => {
     void dialog.show(
-      () => <AddProviderDialog onDone={() => void reloadCustom()} />,
+      () => <AddProviderDialog onDone={() => void reloadCustom()} onViewModels={props.onSelectProvider} />,
       () => dispatch({ type: "dialog.closed", attempt: 0 }),
     )
   }
 
   return (
     <>
-      <div class="settings-tab-header">
+      <div class="settings-tab-header settings-workflow-header">
         <div class="settings-tab-header-row">
           <div class="flex min-w-0 flex-col gap-1">
             <h2 class="settings-tab-title">{language.t("settings.providers.title")}</h2>
-            <span class="text-11-regular text-v2-text-text-muted">{language.t("settings.providers.description")}</span>
+            <span class="settings-workflow-description">{language.t("settings.providers.description")}</span>
           </div>
           <div class="settings-tab-header-actions flex items-center gap-2">
             <Button variant="neutral" icon="plus" onClick={openAddProvider}>
@@ -544,11 +542,23 @@ export const SettingsProviders: Component<{
                             </Show>
                             <AccountMenu provider={item} />
                           </Show>
-                          <div class="flex items-center gap-2">
+                          <div class="flex flex-wrap items-center justify-end gap-1">
+                            <Show when={props.onSelectProvider}>
+                              <Button size="normal" variant="ghost-muted" onClick={() => props.onSelectProvider?.(item.id)}>
+                                {language.t("settings.providers.custom.viewModels")}
+                              </Button>
+                            </Show>
                             <Button size="normal" variant="ghost-muted" disabled={customBusy()} onClick={() => void openEdit(item)}>
                               {language.t("settings.providers.custom.edit")}
                             </Button>
-                            <Button size="normal" variant="ghost-muted" disabled={customBusy()} onClick={() => void removeCustom(item.id)}>
+                            <Button size="normal" variant="ghost-muted" disabled={customBusy()} onClick={() => void dialog.push(() => (
+                              <DialogConfirmProviderRemoval
+                                title={language.t("settings.providers.custom.confirmRemove", { provider: item.name })}
+                                description={language.t("settings.providers.custom.removeDescription")}
+                                action={language.t("settings.providers.custom.remove")}
+                                onConfirm={() => void removeCustom(item.id)}
+                              />
+                            ))}>
                               {language.t("settings.providers.custom.remove")}
                             </Button>
                           </div>

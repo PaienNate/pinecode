@@ -10,14 +10,13 @@
 // pressed, or when it is typed in by hand. Only the user's list feeds the model
 // picker.
 
-import { For, Show, createSignal, type Component } from "solid-js"
+import { For, Show, createSignal, onCleanup, type Component } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Button } from "@opencode/ui/button"
-import { Dialog, DialogBody, DialogFooter, DialogHeader } from "@opencode/ui/dialog"
+import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { useDialog } from "@opencode/ui/context/dialog"
-import { createApi, type ContractApi } from "@opencode/client/heyapi-adapter"
-import type { ModelInfo } from "@opencode/client/heyapi"
-import { getCurrentServerUrl } from "@/runtime/platform/web"
+import { useServerSDK } from "@/runtime/server/client"
+import { transitionProbe, type ProbeEvent, type ProbeState } from "./probe-machine"
 import { useLanguage } from "@/runtime/i18n/language"
 import { showToast } from "@/shell/notifications/toast"
 
@@ -40,7 +39,7 @@ export type ProviderDraft = {
   displayName: string
   type: string
   baseURL: string
-  apiKey?: string
+  hasAPIKey?: boolean
   defaultModel: string
   /** wireAPI is an openai row's wire protocol: "chat" (default) or "responses". */
   wireAPI?: string
@@ -89,11 +88,9 @@ function parseHeaders(text: string): Record<string, string> {
 }
 
 // KeptModel is one model the user chose to keep.
-type KeptModel = { id: string; name: string }
+type KeptModel = { id: string; name: string; context_window?: number }
 
 type ModelLists = {
-  /** available is what the provider advertises, refilled by the ⟳ button. */
-  available: ModelInfo[]
   /** kept is the user's own list, the one the model picker offers. */
   kept: KeptModel[]
   /** manual is the model id being typed for a provider that does not list it. */
@@ -112,41 +109,53 @@ const Info: Component<{ hint: string }> = (props) => (
   </span>
 )
 
-export const AddProviderDialog: Component<{ onDone?: () => void; provider?: ProviderDraft }> = (props) => {
+export const AddProviderDialog: Component<{ onDone?: () => void; onViewModels?: (id: string) => void; provider?: ProviderDraft }> = (props) => {
   const language = useLanguage()
-  const api: ContractApi = createApi({ baseUrl: getCurrentServerUrl() ?? "" })
+  const { api } = useServerSDK()
   const dialog = useDialog()
 
   const editing = () => props.provider !== undefined
   const [busy, setBusy] = createSignal(false)
-  const [fetching, setFetching] = createSignal(false)
-  const [fetched, setFetched] = createSignal(false)
+  const [probe, setProbe] = createSignal<ProbeState>({ type: "idle" })
+  const fetching = () => probe().type === "running"
+  const candidates = () => {
+    const current = probe()
+    return current.type === "ready" ? current.models : []
+  }
+  const stopProbe = (event: Extract<ProbeEvent, { type: "reset" | "dispose" }>) => {
+    const previous = probe()
+    setProbe(transitionProbe(previous, event))
+    if (previous.type === "running") previous.request.abort()
+  }
+  onCleanup(() => stopProbe({ type: "dispose" }))
   const [advanced, setAdvanced] = createSignal(false)
   const [list, setList] = createStore<ModelLists>({
-    available: [],
     kept: props.provider?.models ?? [],
     manual: "",
     // Editing comes with the row's own list, so a save may write it back.
     picked: props.provider !== undefined,
   })
-  const [draft, setDraft] = createStore<Store>({
+  const [draft, updateDraft] = createStore<Store>({
     name: props.provider?.name ?? "",
     displayName: props.provider?.displayName ?? "",
     type: props.provider?.type ?? "openai",
     baseURL: props.provider?.baseURL ?? "",
-    apiKey: props.provider?.apiKey ?? "",
+    apiKey: "",
     defaultModel: props.provider?.defaultModel ?? "",
     wireAPI: props.provider?.wireAPI ?? "chat",
     headers: formatHeaders(props.provider?.headers),
   })
 
-  // The provider row is created once, so fixing a key and retrying refreshes the
-  // same row instead of adding another.
-  const [savedID, setSavedID] = createSignal<string | undefined>(props.provider?.id)
+  const setDraft = (key: keyof Store, value: string) => {
+    if (key !== "displayName" && draft[key] !== value) stopProbe({ type: "reset" })
+    updateDraft(key, value)
+  }
+  const needsReplacementKey = () => !!props.provider?.hasAPIKey && !draft.apiKey.trim() &&
+    (draft.type !== props.provider.type || (!!draft.baseURL.trim() && draft.baseURL.trim() !== props.provider.baseURL.trim()))
 
   // selection is the user's list, sent only once it is authoritative.
   const selection = () =>
-    list.picked ? list.kept.map((entry) => ({ id: entry.id, name: entry.name })) : undefined
+    list.picked ? list.kept.map((entry) => ({ id: entry.id, name: entry.name, context_window: entry.context_window })) : undefined
 
   const keptHas = (id: string) => list.kept.some((entry) => entry.id === id)
 
@@ -156,7 +165,7 @@ export const AddProviderDialog: Component<{ onDone?: () => void; provider?: Prov
     if (keptHas(entry.id)) return
     setList("kept", (kept) => [...kept, entry])
     setList("picked", true)
-    if (!draft.defaultModel.trim()) setDraft("defaultModel", entry.id)
+    if (!draft.defaultModel.trim()) updateDraft("defaultModel", entry.id)
   }
 
   const drop = (id: string) => {
@@ -172,8 +181,7 @@ export const AddProviderDialog: Component<{ onDone?: () => void; provider?: Prov
   }
 
   const save = async (): Promise<string | undefined> => {
-    // The row may already exist from a ⟳ press, so the id decides, not the mode.
-    const existing = editing() ? props.provider!.id : savedID()
+    const existing = props.provider?.id
     if (existing) {
       await api.provider.update({
         providerID: existing,
@@ -207,46 +215,46 @@ export const AddProviderDialog: Component<{ onDone?: () => void; provider?: Prov
       // A new row starts from exactly what the user picked; sending the empty
       // list is what keeps the server from falling back to everything the
       // provider advertises.
-      models: list.kept.map((entry) => ({ id: entry.id, name: entry.name })),
+      models: list.kept.map((entry) => ({ id: entry.id, name: entry.name, context_window: entry.context_window })),
     })
     // provider.create answers with the row itself, not the {data} envelope the
     // list endpoint uses, so the id is on the row.
-    const id = created?.id
-    setSavedID(id)
-    return id
+    return created?.id
   }
 
-  // fetchModels saves the row (the server asks the provider on create) and reads
-  // the advertised listing back as candidates.
   const fetchModels = async () => {
-    if (!draft.name.trim()) return
-    setFetching(true)
+    const previous = probe()
+    if (busy() || !draft.name.trim() || needsReplacementKey() || previous.type === "running" || previous.type === "disposed") return
+    const request = new AbortController()
+    setProbe(transitionProbe(previous, { type: "start", request }))
     try {
-      const id = await save()
-      if (!id) return
-      const advertised = (await api.provider.models({ providerID: id })) ?? []
-      setList("available", advertised)
-      setFetched(true)
-    } catch (error) {
-      showToast({
-        variant: "error",
-        title: language.t("settings.providers.custom.modelsFailed"),
-        description: String(error),
-      })
-    } finally {
-      setFetching(false)
+      const models = await api.provider.probe({
+        providerID: props.provider?.id,
+        name: draft.name.trim(),
+        type: draft.type,
+        baseURL: draft.baseURL.trim() || props.provider?.baseURL || undefined,
+        apiKey: draft.apiKey.trim() || undefined,
+        defaultModel: draft.defaultModel.trim() || undefined,
+        wireAPI: draft.type === "openai" ? draft.wireAPI : undefined,
+        headers: parseHeaders(draft.headers),
+      }, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(35_000)]) })
+      setProbe((state) => transitionProbe(state, { type: "success", request, models: models ?? [] }))
+    } catch {
+      setProbe((state) => transitionProbe(state, { type: "failure", request }))
     }
   }
 
   const submit = async () => {
-    if (!draft.name.trim()) return
+    if (busy() || fetching() || !draft.name.trim() || needsReplacementKey()) return
     setBusy(true)
     try {
-      await save()
+      const id = await save()
+      if (!id) throw new Error("Provider save returned no ID")
       dialog.close()
       showToast({
         variant: "success",
         title: language.t(editing() ? "settings.providers.custom.saved" : "settings.providers.custom.added"),
+        actions: props.onViewModels ? [{ label: language.t("settings.providers.custom.viewModels"), onClick: () => props.onViewModels?.(id) }] : undefined,
       })
       props.onDone?.()
     } catch (error) {
@@ -264,11 +272,13 @@ export const AddProviderDialog: Component<{ onDone?: () => void; provider?: Prov
     // large + fit: the form needs room for six rows and a model list, and the
     // height follows the content up to that size instead of a fixed short box.
     <Dialog size="large" fit>
-      <DialogHeader hideClose />
+      <DialogHeader hideClose>
+        <DialogTitleGroup title={language.t(editing() ? "settings.providers.custom.edit" : "settings.providers.custom.add")}
+          description={language.t("settings.providers.custom.description")} />
+      </DialogHeader>
 
       <DialogBody class="min-h-0 flex-1 overflow-hidden px-3 pb-3">
         <div class="flex max-h-[70vh] min-h-[320px] flex-col gap-4 overflow-y-auto px-1 pt-1">
-          <h3 class="text-[13px] font-[600] leading-5">{language.t("settings.providers.custom.section")}</h3>
 
           <label class="flex flex-col gap-1">
             <span class="flex items-center gap-1 text-[13px] leading-5">
@@ -335,12 +345,16 @@ export const AddProviderDialog: Component<{ onDone?: () => void; provider?: Prov
             <input
               type="password"
               class="w-full rounded-md border border-v2-border-border-base bg-v2-background-bg-base px-3 py-2 text-[13px] leading-5 outline-none focus:border-v2-border-border-focus"
-              placeholder={language.t("settings.providers.custom.apiKeyPlaceholder")}
+              placeholder={language.t(props.provider?.hasAPIKey ? "settings.providers.custom.keyUnchanged" : "settings.providers.custom.apiKeyPlaceholder")}
               autocomplete="off"
               value={draft.apiKey}
               onInput={(event) => setDraft("apiKey", event.currentTarget.value)}
             />
           </label>
+
+          <Show when={needsReplacementKey()}>
+            <p role="alert" class="text-13-regular text-v2-text-text-muted">{language.t("settings.providers.custom.replaceKey")}</p>
+          </Show>
 
           <div class="flex flex-col gap-2">
             <button
@@ -401,19 +415,13 @@ export const AddProviderDialog: Component<{ onDone?: () => void; provider?: Prov
           </div>
 
           <div class="flex flex-col gap-2">
-            <div class="flex items-center gap-2">
-              <span class="text-[13px] leading-5">{language.t("settings.providers.custom.models")}</span>
-              <Info hint={language.t("settings.providers.custom.modelsHint")} />
-              <button
-                type="button"
-                class="text-v2-text-text-muted transition-colors hover:text-v2-text-text-base"
-                title={language.t("settings.providers.custom.fetchModels")}
-                disabled={fetching() || !draft.name.trim()}
-                onClick={() => void fetchModels()}
-              >
-                ⟳
-              </button>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-13-medium">{language.t("settings.providers.custom.models")}</h3>
+              <Button variant="outline" disabled={busy() || fetching() || !draft.name.trim() || needsReplacementKey()} onClick={() => void fetchModels()}>
+                {language.t("settings.providers.custom.fetchModels")}
+              </Button>
             </div>
+            <p class="text-13-regular text-v2-text-text-muted">{language.t("settings.providers.custom.modelsHint")}</p>
 
             {/* Candidates: everything the provider advertises. A row joins the
                 user's list only through its plus. */}
@@ -424,45 +432,47 @@ export const AddProviderDialog: Component<{ onDone?: () => void; provider?: Prov
               <Show
                 when={!fetching()}
                 fallback={
-                  <span class="block px-3 py-1 text-[13px] leading-5 text-v2-text-text-muted">
+                  <span role="status" class="block px-3 py-1 text-[13px] leading-5 text-v2-text-text-muted">
                     {language.t("settings.providers.custom.fetching")}
                   </span>
                 }
               >
                 <Show
-                  when={list.available.length > 0}
+                  when={candidates().length > 0}
                   fallback={
-                    <span class="block px-3 py-1 text-[13px] leading-5 text-v2-text-text-muted">
-                      {fetched()
+                    <span role="status" class="block px-3 py-1 text-[13px] leading-5 text-v2-text-text-muted">
+                      {probe().type === "failed"
+                        ? language.t("settings.providers.custom.probeFailed")
+                        : probe().type === "ready"
                         ? language.t("settings.providers.custom.noModels")
                         : language.t("settings.providers.custom.modelsIdle")}
                     </span>
                   }
                 >
-                  <For each={list.available}>
+                  <For each={candidates()}>
                     {(model) => (
                       <div class="flex items-center gap-2 px-2 py-0.5 hover:bg-v2-background-bg-base">
-                        <span class="min-w-0 flex-1 truncate text-[13px] leading-5">{model.name || model.modelID}</span>
+                        <span class="min-w-0 flex-1 truncate text-[13px] leading-5">{model.name || model.id}</span>
                         <button
                           type="button"
                           classList={{
                             "flex h-6 w-6 shrink-0 items-center justify-center rounded text-[13px] leading-5": true,
                             "text-v2-text-text-muted hover:bg-v2-background-bg-base hover:text-v2-text-text-base":
-                              !keptHas(model.modelID),
-                            "text-v2-text-text-base": keptHas(model.modelID),
+                              !keptHas(model.id),
+                            "text-v2-text-text-base": keptHas(model.id),
                           }}
                           title={
-                            keptHas(model.modelID)
+                            keptHas(model.id)
                               ? language.t("settings.providers.custom.remove")
                               : language.t("settings.providers.custom.keepModel")
                           }
                           onClick={() =>
-                            keptHas(model.modelID)
-                              ? drop(model.modelID)
-                              : keep({ id: model.modelID, name: model.name || model.modelID })
+                            keptHas(model.id)
+                              ? drop(model.id)
+                              : keep({ id: model.id, name: model.name || model.id, context_window: model.context_window })
                           }
                         >
-                          {keptHas(model.modelID) ? "✓" : "+"}
+                          {keptHas(model.id) ? "✓" : "+"}
                         </button>
                       </div>
                     )}
@@ -487,8 +497,8 @@ export const AddProviderDialog: Component<{ onDone?: () => void; provider?: Prov
                 <div class="flex flex-wrap gap-1">
                   <For each={list.kept}>
                     {(entry) => (
-                      <span class="flex items-center gap-1 rounded-md border border-v2-border-border-base bg-v2-background-bg-base px-2 py-0.5 text-[13px] leading-5">
-                        {entry.name}
+                      <span class="flex max-w-full items-center gap-1 rounded-md border border-v2-border-border-base bg-v2-background-bg-base px-2 py-0.5 text-[13px] leading-5">
+                        <span class="min-w-0 truncate" title={entry.name}>{entry.name}</span>
                         <button
                           type="button"
                           class="text-v2-text-text-muted transition-colors hover:text-v2-text-text-base"
@@ -528,7 +538,8 @@ export const AddProviderDialog: Component<{ onDone?: () => void; provider?: Prov
       </DialogBody>
 
       <DialogFooter>
-        <Button variant="submit" disabled={busy() || !draft.name.trim()} onClick={() => void submit()}>
+        <Button variant="ghost" disabled={busy()} onClick={() => dialog.close()}>{language.t("common.cancel")}</Button>
+        <Button variant="submit" disabled={busy() || fetching() || !draft.name.trim() || needsReplacementKey()} onClick={() => void submit()}>
           {editing() ? language.t("common.save") : language.t("settings.providers.custom.add")}
         </Button>
       </DialogFooter>

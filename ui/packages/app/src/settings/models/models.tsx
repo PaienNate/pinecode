@@ -41,6 +41,7 @@ import {
   transitionModelsReveal,
   type ModelsRevealEvent,
 } from "./machine"
+import { visibilityTargets } from "./visibility-targets"
 import { createModelPaint, modelPaintKey } from "@/providers/models/paint"
 import { createTitleModelController, createTitleModelSelection, parseTitleModelRef } from "./title-model"
 
@@ -60,6 +61,7 @@ export const SettingsModels: Component<{
   /** The reveal of `provider` ended: it was shown, gave up, or the user moved on. */
   onConsumeTarget?: () => void
   headerAction?: JSX.Element
+  onOpenProviders?: () => void
 }> = (props) => {
   const dialog = useDialog()
   const language = useLanguage()
@@ -133,13 +135,10 @@ export const SettingsModels: Component<{
   const searching = () => list.filter().length > 0
   const expanded = (key: string) => searching() || !store.collapsed[key]
 
+  const targets = (providerID: string, free: boolean) => visibilityTargets(models.list(), providerID, free, isFreeModel)
   const setProviderVisibility = (providerID: string, visible: boolean, free: boolean) =>
-    batch(() => {
-      models
-        .list()
-        .filter((item) => item.provider.id === providerID && isFreeModel(item) === free)
-        .forEach((item) => models.setVisibility({ providerID, modelID: item.id }, visible))
-    })
+    batch(() => targets(providerID, free).forEach((item) =>
+      models.setVisibility({ providerID: item.provider.id, modelID: item.id }, visible)))
 
   function ModelRows(props: { items: ModelItem[] }) {
     return (
@@ -150,7 +149,7 @@ export const SettingsModels: Component<{
 
             return (
               <SettingsRow title={item.name} description="">
-                <div class="flex items-center gap-1">
+                <div class="settings-model-controls">
                   {/* The switch only hides the model from the picker. Editing its own
                       settings — the context window above all — is this control, so a
                       click on the row never means two different things. */}
@@ -170,14 +169,15 @@ export const SettingsModels: Component<{
                     }
                   >
                     <Icon name="edit" />
+                    {language.t("settings.models.parameters")}
                   </Button>
                   <div data-model-paint-key={modelPaintKey(key)}>
                     <Switch
                       checked={models.visible(key)}
                       onChange={(checked) => models.setVisibility(key, checked)}
-                      hideLabel
+                      aria-label={`${item.name} · ${language.t("settings.models.visibleInPicker")}`}
                     >
-                      {item.name}
+                      {language.t("settings.models.visibleInPicker")}
                     </Switch>
                   </div>
                 </div>
@@ -274,11 +274,11 @@ export const SettingsModels: Component<{
 
   return (
     <>
-      <div class="settings-tab-header settings-tab-header--stacked">
+      <div class="settings-tab-header settings-workflow-header settings-tab-header--stacked">
         <div class="settings-tab-header-row">
           <div class="flex min-w-0 flex-col gap-1">
             <h2 class="settings-tab-title">{language.t("settings.models.title")}</h2>
-            <span class="text-11-regular text-v2-text-text-muted">{language.t("settings.models.description")}</span>
+            <span class="settings-workflow-description">{language.t("settings.models.description")}</span>
           </div>
           <div class="settings-tab-header-actions">{props.headerAction}</div>
         </div>
@@ -298,7 +298,55 @@ export const SettingsModels: Component<{
         class="settings-tab-body settings-models"
         data-model-paint={paint.painting() ? "painting" : ""}
       >
+        <Show
+          when={!list.grouped.loading}
+          fallback={
+            <div class="settings-models-status">
+              {language.t("common.loading")}
+              {language.t("common.loading.ellipsis")}
+            </div>
+          }
+        >
+          <Show
+            when={list.flat().length > 0}
+            fallback={
+              <Show
+                when={list.filter()}
+                fallback={<div class="settings-models-status">
+                  <p>{language.t("dialog.model.empty")}</p>
+                  <Show when={props.onOpenProviders}>
+                    <Button variant="ghost-muted" onClick={props.onOpenProviders}>{language.t("settings.models.openProviders")}</Button>
+                  </Show>
+                </div>}
+              >
+                <div class="settings-tab-search-empty">
+                  <SettingsSearchEmpty query={list.filter()} />
+                  <Button variant="ghost-muted" onClick={() => list.clear()}>{language.t("settings.models.clearFilter")}</Button>
+                </div>
+              </Show>
+            }
+          >
+            <ProviderModelSections
+              groups={list.grouped.latest}
+              managed={managed()}
+              expanded={expanded}
+              disabled={searching()}
+              onExpandedChange={(key, value) => setStore("collapsed", key, !value)}
+              onSetVisibility={setProviderVisibility}
+              visibilityCount={(providerID, free) => targets(providerID, free).length}
+              ref={(providerID, element) => {
+                sections.set(providerID, element)
+                // A ref runs before the section joins the document.
+                queueMicrotask(() => {
+                  if (element.isConnected) dispatch({ type: "section.ready", provider: providerID })
+                })
+              }}
+              rows={(items) => <ModelRows items={items} />}
+            />
+          </Show>
+        </Show>
         <section class="settings-section settings-models-preferences">
+          <h3 class="settings-section-title">{language.t("settings.models.sessionDefaults")}</h3>
           <SettingsList>
             <SettingsRow
               title={language.t("settings.models.titleModel.title")}
@@ -338,46 +386,6 @@ export const SettingsModels: Component<{
             </SettingsRow>
           </SettingsList>
         </section>
-        <Show
-          when={!list.grouped.loading}
-          fallback={
-            <div class="settings-models-status">
-              {language.t("common.loading")}
-              {language.t("common.loading.ellipsis")}
-            </div>
-          }
-        >
-          <Show
-            when={list.flat().length > 0}
-            fallback={
-              <Show
-                when={list.filter()}
-                fallback={<div class="settings-models-status">{language.t("dialog.model.empty")}</div>}
-              >
-                <div class="settings-tab-search-empty">
-                  <SettingsSearchEmpty query={list.filter()} />
-                </div>
-              </Show>
-            }
-          >
-            <ProviderModelSections
-              groups={list.grouped.latest}
-              managed={managed()}
-              expanded={expanded}
-              disabled={searching()}
-              onExpandedChange={(key, value) => setStore("collapsed", key, !value)}
-              onSetVisibility={setProviderVisibility}
-              ref={(providerID, element) => {
-                sections.set(providerID, element)
-                // A ref runs before the section joins the document.
-                queueMicrotask(() => {
-                  if (element.isConnected) dispatch({ type: "section.ready", provider: providerID })
-                })
-              }}
-              rows={(items) => <ModelRows items={items} />}
-            />
-          </Show>
-        </Show>
       </div>
     </>
   )

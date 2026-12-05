@@ -391,6 +391,47 @@ func (d Deps) providerRemove(in any) (any, error) {
 	return &contract.ProviderRemoveResponse{}, nil
 }
 
+func (d Deps) providerProbe(ctx context.Context, in any) (any, error) {
+	req, ok := in.(*contract.ProviderProbeRequest)
+	if !ok {
+		return nil, humaBadRequest("invalid provider request")
+	}
+	body := req.Body
+	var stored *model.ProviderModel
+	if body.ProviderID != nil {
+		db, err := d.rdb()
+		if err != nil {
+			return nil, err
+		}
+		stored, err = provider.Get(db, string(*body.ProviderID))
+		if errors.Is(err, provider.ErrNotFound) {
+			return nil, humaNotFound("provider not found")
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	models, err := provider.ProbeModels(ctx, provider.Input{
+		Name: body.Name, Type: body.Type, BaseURL: derefString(body.BaseURL),
+		APIKey: derefString(body.APIKey), DefaultModel: derefString(body.DefaultModel),
+		WireAPI: derefString(body.WireAPI), HTTPHeaders: body.Headers,
+	}, stored)
+	if err != nil {
+		// Adapter errors may contain upstream response bodies or credentials.
+		return nil, humaBadRequest("could not discover models; check the provider type, address and credentials")
+	}
+	out := &contract.ProviderProbeResponse{Body: make([]contract.ProviderModel, 0, len(models))}
+	for _, entry := range models {
+		item := contract.ProviderModel{ID: entry.ID, Name: &entry.Name}
+		if entry.ContextWindow > 0 {
+			window := int64(entry.ContextWindow)
+			item.ContextWindow = &window
+		}
+		out.Body = append(out.Body, item)
+	}
+	return out, nil
+}
+
 // providerModels asks a provider for its models again and returns them, which is
 // what the UI uses instead of asking the user to type model names.
 func (d Deps) providerModels(ctx context.Context, in any) (any, error) {

@@ -1,12 +1,12 @@
-import type { TeamInfo } from "@opencode/client/promise"
+import type { ModelInfo, ProviderInfo, TeamInfo } from "@opencode/client/promise"
 import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Icon } from "@opencode/ui/icon"
-import { For, Show, createSignal, onMount, type JSX } from "solid-js"
+import { For, Show, onMount, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
-import { formatServerError } from "@/runtime/server/errors"
-import { showToast } from "@/shell/notifications/toast"
+import { createTeamCollection, TeamCollectionStatus } from "./collection-view"
+import { collectionValues } from "./collection"
 import { DialogTeam } from "./team-dialog"
 
 const emptyTeam = (): TeamInfo => ({
@@ -28,19 +28,22 @@ export function SettingsTeams(props: { directory?: string; headerAction?: JSX.El
   const sdk = useServerSDK()
   const dialog = useDialog()
 
-  const [teams, setTeams] = createSignal<TeamInfo[]>([])
-
-  const load = async () => {
-    try {
-      const response = await sdk.api.team.list()
-      setTeams(readList<TeamInfo>(response))
-    } catch (error) {
-      showToast({ title: language.t("common.requestFailed"), description: formatServerError(error, language.t) })
-    }
+  const list = createTeamCollection<TeamInfo>(async (signal) => (await sdk.api.team.list({}, { signal })).data)
+  const location = () => ({ directory: props.directory ?? "" })
+  const models = createTeamCollection<ModelInfo>(async (signal) => (await sdk.api.model.list({ location: location() }, { signal })).data)
+  const providers = createTeamCollection<ProviderInfo>(async (signal) => (await sdk.api.provider.list({ location: location() }, { signal })).data)
+  const teams = () => collectionValues(list.state())
+  const modelLabel = (reference: string) => {
+    const model = collectionValues(models.state()).find((item) => item.id === reference)
+    if (!model) return reference || "—"
+    const provider = collectionValues(providers.state()).find((item) => item.id === model.providerID)
+    return `${model.name} · ${provider?.name ?? model.providerID}`
   }
-
+  const load = list.load
   onMount(() => {
     void load()
+    void models.load()
+    void providers.load()
   })
 
   const create = () =>
@@ -55,9 +58,12 @@ export function SettingsTeams(props: { directory?: string; headerAction?: JSX.El
 
   return (
     <>
-      <div class="settings-tab-header">
+      <div class="settings-tab-header settings-workflow-header">
         <div class="settings-tab-header-row">
-          <h2 class="settings-tab-title">{language.t("settings.teams.title")}</h2>
+          <div class="min-w-0">
+            <h2 class="settings-tab-title">{language.t("settings.teams.title")}</h2>
+            <p class="settings-workflow-description">{language.t("settings.teams.workflowDescription")}</p>
+          </div>
           <div class="settings-tab-header-actions">
             {props.headerAction}
             <Button size="small" onClick={create}>
@@ -70,39 +76,43 @@ export function SettingsTeams(props: { directory?: string; headerAction?: JSX.El
 
       <div class="settings-tab-body">
         <section class="settings-section">
-          <div data-component="settings-list">
-            <Show
-              when={teams().length > 0}
-              fallback={
-                <p class="py-3 text-13-regular text-v2-text-text-muted">{language.t("settings.teams.empty.title")}</p>
-              }
-            >
-              <For each={teams()}>
-                {(team) => (
-                  <button
-                    type="button"
-                    data-component="settings-row"
-                    class="flex w-full items-center gap-2 text-left"
-                    onClick={() => edit(team)}
-                  >
-                    <Icon name="branch-out" size="small" />
-                    <span class="min-w-0 flex-1 truncate text-13-regular">{team.name}</span>
-                    <span class="text-11-regular text-v2-text-text-muted">{team.leadership.members[0]?.model ?? ""}</span>
-                    <span class="text-11-regular text-v2-text-text-muted">{team.staff.members.length}</span>
-                    <Icon name="chevron-right" size="small" class="text-v2-icon-icon-muted" />
-                  </button>
-                )}
-              </For>
-            </Show>
-          </div>
+          <TeamCollectionStatus type={list.state().type} retry={() => void load()} />
+          <Show when={list.state().type === "ready"}>
+            <div data-component="settings-list">
+              <Show
+                when={teams().length > 0}
+                fallback={
+                  <div class="flex flex-col items-start gap-2 py-3">
+                    <p class="text-13-regular text-v2-text-text-muted">{language.t("settings.teams.empty.title")}</p>
+                    <Button size="small" onClick={create}>{language.t("settings.teams.new")}</Button>
+                  </div>
+                }
+              >
+                <For each={teams()}>
+                  {(team) => (
+                    <button
+                      type="button"
+                      data-component="settings-row"
+                      class="flex w-full items-center gap-2 text-left"
+                      onClick={() => edit(team)}
+                    >
+                      <Icon name="branch-out" size="small" />
+                      <span class="flex min-w-0 flex-1 flex-col gap-1">
+                        <span class="truncate text-13-medium" title={team.name}>{team.name}</span>
+                        <span class="truncate text-12-regular text-v2-text-text-muted" title={modelLabel(team.leadership.members[0]?.model ?? "")}>
+                          {language.t("settings.teams.leaderModel", { model: modelLabel(team.leadership.members[0]?.model ?? "") })}
+                        </span>
+                      </span>
+                      <span class="shrink-0 text-12-regular text-v2-text-text-muted">{language.t("settings.teams.staffCount", { count: team.staff.members.length })}</span>
+                      <Icon name="chevron-right" size="small" class="text-v2-icon-icon-muted" />
+                    </button>
+                  )}
+                </For>
+              </Show>
+            </div>
+          </Show>
         </section>
       </div>
     </>
   )
-}
-
-const readList = <T,>(response: unknown): T[] => {
-  const body = (response as { data?: unknown } | undefined)?.data ?? response
-  const list = (body as { data?: unknown } | undefined)?.data ?? body
-  return Array.isArray(list) ? (list as T[]) : []
 }

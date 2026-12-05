@@ -229,6 +229,33 @@ func Delete(db *gorm.DB, id string) error {
 	return nil
 }
 
+// ProbeModels discovers the models for a draft without modifying a stored row.
+func ProbeModels(ctx context.Context, in Input, stored *model.ProviderModel) ([]Model, error) {
+	row := model.ProviderModel{
+		Name: strings.TrimSpace(in.Name), Type: strings.TrimSpace(in.Type),
+		APIKey: in.APIKey, BaseURL: strings.TrimSpace(in.BaseURL), WireAPI: in.WireAPI,
+		DefaultModel: in.DefaultModel, HTTPHeaders: encodeHeaders(in.HTTPHeaders),
+	}
+	if row.Name == "" || row.Type == "" {
+		return nil, errors.New("provider name and type are required")
+	}
+	if stored != nil && row.Type == stored.Type && row.BaseURL == strings.TrimSpace(stored.BaseURL) {
+		if row.APIKey == "" {
+			row.APIKey = stored.APIKey
+		}
+		if row.WireAPI == "" {
+			row.WireAPI = stored.WireAPI
+		}
+		if in.HTTPHeaders == nil {
+			row.HTTPHeaders = stored.HTTPHeaders
+		}
+	}
+	if err := llm.ValidateWireAPI(row.Type, row.WireAPI); err != nil {
+		return nil, err
+	}
+	return listModels(ctx, &row)
+}
+
 // RefreshModels asks the provider for its models and caches them on the row.
 func RefreshModels(ctx context.Context, db *gorm.DB, id string) ([]Model, error) {
 	row, err := Get(db, id)

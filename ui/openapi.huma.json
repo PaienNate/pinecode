@@ -4442,6 +4442,43 @@
         ],
         "type": "object"
       },
+      "ProviderProbeRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "apiKey": {
+            "type": "string"
+          },
+          "baseURL": {
+            "type": "string"
+          },
+          "defaultModel": {
+            "type": "string"
+          },
+          "headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "name": {
+            "type": "string"
+          },
+          "providerID": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "wireAPI": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ],
+        "type": "object"
+      },
       "ProviderRequest": {
         "additionalProperties": false,
         "properties": {
@@ -11671,6 +11708,50 @@
           }
         },
         "summary": "Create provider",
+        "tags": [
+          "provider"
+        ]
+      }
+    },
+    "/api/provider/probe": {
+      "post": {
+        "operationId": "provider.probe",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderProbeRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProviderModel"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Discover models without saving a provider",
         "tags": [
           "provider"
         ]

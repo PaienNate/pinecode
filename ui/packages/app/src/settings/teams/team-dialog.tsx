@@ -1,14 +1,16 @@
-import type { McpServer, McpToolInfo, ModelInfo, SkillInfo, TeamInfo } from "@opencode/client/promise"
+import type { McpServer, McpToolInfo, ModelInfo, ProviderInfo, SkillInfo, TeamInfo } from "@opencode/client/promise"
 import { Popover } from "@kobalte/core/popover"
 import { Button } from "@opencode/ui/button"
-import { Dialog, DialogBody, DialogFooter, DialogHeader } from "@opencode/ui/dialog"
+import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Icon } from "@opencode/ui/icon"
-import { For, Show, createEffect, createSignal, onMount, type JSX } from "solid-js"
+import { For, Show, createEffect, createSignal, createUniqueId, onCleanup, onMount, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
 import { formatServerError } from "@/runtime/server/errors"
+import { collectionValues, transitionCollection, type Collection } from "./collection"
+import { createTeamCollection, TeamCollectionStatus } from "./collection-view"
 import { showToast } from "@/shell/notifications/toast"
 import {
   addMember,
@@ -29,10 +31,7 @@ type Group = "leadership" | "staff"
 
 type TeamDialogState = {
   draft: TeamInfo
-  models: ModelInfo[]
-  skills: SkillInfo[]
-  servers: McpServer[]
-  tools: Record<string, McpToolInfo[]>
+  tools: Record<string, Collection<McpToolInfo>>
   expanded: Record<string, boolean>
   /** The model chosen in the left column but not yet added to the list. */
   pending: string
@@ -47,14 +46,17 @@ type TeamDialogState = {
  * short: a form stacked above a list grows with every row, while a form beside a
  * list does not.
  */
-function Group(props: { title: string; form: JSX.Element; list: JSX.Element }) {
+function Group(props: { title: string; hint: string; form: JSX.Element; list: JSX.Element }) {
   return (
     <section
       class="flex min-w-0 flex-col gap-2 rounded-lg bg-v2-background-bg-base p-3"
       style={{ "box-shadow": "0 0 0 0.5px var(--v2-border-border-base)" }}
     >
-      <h4 class="text-[13px] font-[600] leading-5">{props.title}</h4>
-      <div class="grid grid-cols-[minmax(0,260px)_minmax(0,1fr)] gap-3">
+      <div>
+        <h3 class="text-13-medium">{props.title}</h3>
+        <p class="text-13-regular text-v2-text-text-muted">{props.hint}</p>
+      </div>
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,240px)_minmax(0,1fr)]">
         <div class="flex min-w-0 flex-col gap-2">{props.form}</div>
         <div class="flex min-w-0 flex-col gap-1">{props.list}</div>
       </div>
@@ -79,9 +81,6 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
         scope: { skills: props.team.staff.scope.skills, mcp: props.team.staff.scope.mcp },
       },
     },
-    models: [],
-    skills: [],
-    servers: [],
     tools: {},
     expanded: {},
     pending: "",
@@ -90,34 +89,41 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
 
   const location = () => ({ directory: props.directory ?? "" })
 
-  onMount(async () => {
-    try {
-      setState("servers", readList<McpServer>(await sdk.api.mcp.list({ location: location() })))
-    } catch {
-      setState("servers", [])
-    }
-    try {
-      setState("models", readList<ModelInfo>(await sdk.api.model.list({ location: location() })))
-    } catch {
-      setState("models", [])
-    }
-    try {
-      setState("skills", readList<SkillInfo>(await sdk.api.skill.list({ location: location() })))
-    } catch {
-      setState("skills", [])
-    }
+  const models = createTeamCollection<ModelInfo>(async (signal) => (await sdk.api.model.list({ location: location() }, { signal })).data)
+  const providers = createTeamCollection<ProviderInfo>(async (signal) => (await sdk.api.provider.list({ location: location() }, { signal })).data)
+  const skillCatalog = createTeamCollection<SkillInfo>(async (signal) => (await sdk.api.skill.list({ location: location() }, { signal })).data)
+  const serverCatalog = createTeamCollection<McpServer>(async (signal) => (await sdk.api.mcp.list({ location: location() }, { signal })).data)
+  onMount(() => {
+    void models.load()
+    void providers.load()
+    void skillCatalog.load()
+    void serverCatalog.load()
+  })
+  const providerName = (id: string) => collectionValues(providers.state()).find((item) => item.id === id)?.name ?? id
+
+  onCleanup(() => {
+    for (const entry of Object.values(state.tools)) if (entry.type === "loading") entry.request.abort()
   })
 
-  const expand = async (name: string) => {
+  const loadTools = async (name: string) => {
+    const current = state.tools[name] ?? { type: "idle" }
+    if (current.type === "loading" || current.type === "ready") return
+    const request = new AbortController()
+    setState("tools", name, () => transitionCollection<McpToolInfo>(current, { type: "load", request }))
+    try {
+      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(20_000)])
+      const response = await sdk.api.mcp.server.get({ server: name, location: location() }, { signal })
+      const values = readOne<{ tools?: McpToolInfo[] }>(response)?.tools ?? []
+      setState("tools", name, (entry) => transitionCollection(entry, { type: "ready", request, values }))
+    } catch {
+      setState("tools", name, (entry) => transitionCollection(entry, { type: "failed", request }))
+    }
+  }
+
+  const expand = (name: string) => {
     const open = !state.expanded[name]
     setState("expanded", name, open)
-    if (!open || state.tools[name]) return
-    try {
-      const response = await sdk.api.mcp.server.get({ server: name, location: location() })
-      setState("tools", name, readOne<{ tools?: McpToolInfo[] }>(response)?.tools ?? [])
-    } catch {
-      setState("tools", name, [])
-    }
+    if (open) void loadTools(name)
   }
 
   const findModel = (value: string) => {
@@ -125,12 +131,13 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
     if (slash <= 0) return undefined
     const providerID = value.slice(0, slash)
     const modelID = value.slice(slash + 1)
-    return state.models.find((item) => item.providerID === providerID && item.modelID === modelID)
+    return collectionValues(models.state()).find((item) => item.providerID === providerID && item.modelID === modelID)
   }
 
   const modelName = (value: string) => {
     if (!value.trim()) return language.t("settings.teams.pickModel")
-    return findModel(value)?.name ?? value
+    const model = findModel(value)
+    return model ? `${model.name} · ${providerName(model.providerID)}` : value
   }
 
   /** 上下文信息：这个模型能装多少、多少钱。 */
@@ -153,8 +160,8 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
     const [query, setQuery] = createSignal("")
     const list = () => {
       const needle = query().trim().toLowerCase()
-      const all = state.models.filter((item) => item.enabled)
-      return (needle ? all.filter((item) => item.name.toLowerCase().includes(needle)) : all).slice(0, 80)
+      const all = collectionValues(models.state()).filter((item) => item.enabled)
+      return needle ? all.filter((item) => `${item.name} ${providerName(item.providerID)} ${item.id}`.toLowerCase().includes(needle)) : all
     }
 
     return (
@@ -174,15 +181,17 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
         <Popover.Portal>
           <Popover.Content
             data-floating-overlay=""
-            class="z-50 flex w-72 flex-col gap-1 rounded-md bg-v2-background-bg-base p-1"
+            class="z-50 flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-1 rounded-md bg-v2-background-bg-base p-1"
             style={{ "box-shadow": "var(--v2-elevation-floating)" }}
           >
             <input
               class="h-7 w-full rounded bg-v2-background-bg-layer-01 px-2 text-13-regular outline-none"
+              aria-label={language.t("settings.teams.searchModel")}
               placeholder={language.t("settings.teams.searchModel")}
               value={query()}
               onInput={(event) => setQuery(event.currentTarget.value)}
             />
+            <TeamCollectionStatus type={models.state().type} retry={() => void models.load()} />
             <div class="flex max-h-64 flex-col overflow-y-auto" data-scrollable>
               <For each={list()}>
                 {(item) => (
@@ -195,11 +204,12 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
                       setQuery("")
                     }}
                   >
-                    {item.name}
+                    <span class="block truncate">{item.name}</span>
+                    <span class="block truncate text-12-regular text-v2-text-text-muted" title={item.id}>{providerName(item.providerID)} · {item.modelID}</span>
                   </button>
                 )}
               </For>
-              <Show when={list().length === 0}>
+              <Show when={models.state().type === "ready" && list().length === 0}>
                 <span class="px-2 py-1 text-11-regular text-v2-text-text-muted">{language.t("settings.teams.noModel")}</span>
               </Show>
             </div>
@@ -220,37 +230,27 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
     const mcp = () => state.draft[scope.group].scope.mcp
     const setMcp = (value: string[]) => setState("draft", scope.group, "scope", "mcp", value)
 
-    const skillOptions = () => state.skills.filter((skill) => skill.enabled).map((skill) => skill.name)
+    const skillOptions = () => collectionValues(skillCatalog.state()).filter((skill) => skill.enabled).map((skill) => skill.name)
     const skillList = () => {
       const needle = query().trim().toLowerCase()
       const all = skillOptions()
       return needle ? all.filter((name) => name.toLowerCase().includes(needle)) : all
     }
-    const toolsOf = (name: string) => (state.tools[name] ?? []).map((tool) => tool.name)
-    const servers = () => state.servers.map((server) => server.name)
+    const toolsOf = (name: string) => collectionValues(state.tools[name]).map((tool) => tool.name)
+    const servers = () => collectionValues(serverCatalog.state()).map((server) => server.name)
 
     const count = () => skills().length + parsePicks(mcp()).length
     const tabClass = (value: "skills" | "mcp") =>
       `rounded px-2 py-0.5 text-12-regular ${tab() === value ? "bg-v2-background-bg-layer-02 text-v2-text-text-base" : "text-v2-text-text-muted"}`
 
     return (
-      <Popover open={open()} onOpenChange={setOpen} placement="right-start" gutter={6}>
-        <Popover.Trigger
-          as="button"
-          type="button"
-          class="flex h-8 w-full items-center gap-2 rounded-md bg-v2-background-bg-base px-2.5 text-left text-13-regular hover:bg-v2-overlay-simple-overlay-hover"
-          style={{ "box-shadow": "var(--v2-elevation-input)" }}
-        >
-          <span class="min-w-0 flex-1 truncate">{language.t("settings.teams.tools")}</span>
-          <span class="shrink-0 text-11-regular text-v2-text-text-muted">{count()}</span>
-          <Icon name="chevron-right" size="small" />
-        </Popover.Trigger>
-        <Popover.Portal>
-          <Popover.Content
-            data-floating-overlay=""
-            class="z-50 flex w-80 flex-col gap-1 rounded-md bg-v2-background-bg-base p-2"
-            style={{ "box-shadow": "var(--v2-elevation-floating)" }}
-          >
+      <div class="flex min-w-0 flex-col gap-2">
+        <Button variant="outline" aria-expanded={open()} onClick={() => setOpen(!open())}>
+          {language.t("settings.teams.tools")} ({count()})
+          <Icon name={open() ? "chevron-up" : "chevron-down"} size="small" />
+        </Button>
+        <Show when={open()}>
+          <div class="min-w-0 rounded-md border border-v2-border-border-muted p-2">
             <div class="flex items-center gap-1 border-b border-v2-border-border-muted pb-1">
               <button type="button" class={tabClass("skills")} onClick={() => setTab("skills")}>
                 {language.t("settings.teams.scope.skills")} ({skills().length})
@@ -261,6 +261,8 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
             </div>
 
             <Show when={tab() === "skills"}>
+              <TeamCollectionStatus type={skillCatalog.state().type} retry={() => void skillCatalog.load()} />
+              <Show when={skillCatalog.state().type === "ready"}>
               <input
                 class="h-7 w-full rounded bg-v2-background-bg-layer-01 px-2 text-13-regular outline-none"
                 placeholder={language.t("settings.teams.searchSkill")}
@@ -289,20 +291,24 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
                   )}
                 </For>
               </div>
+              <Show when={skillList().length === 0}><p class="text-12-regular text-v2-text-text-muted">{language.t("settings.teams.noSkills")}</p></Show>
+              </Show>
             </Show>
 
             <Show when={tab() === "mcp"}>
+              <TeamCollectionStatus type={serverCatalog.state().type} retry={() => void serverCatalog.load()} />
+              <Show when={serverCatalog.state().type === "ready"}>
               <Bulk
                 onAll={() => setMcp(selectAllServers(servers()))}
                 onInvert={() => setMcp(invertServers(mcp(), servers()))}
                 onClear={() => setMcp([])}
               />
               <Show
-                when={state.servers.length > 0}
+                when={collectionValues(serverCatalog.state()).length > 0}
                 fallback={<span class="px-1 py-1 text-11-regular text-v2-text-text-muted">{language.t("settings.teams.scope.noServers")}</span>}
               >
                 <div class="flex max-h-56 flex-col overflow-y-auto" data-scrollable>
-                  <For each={state.servers}>
+                  <For each={collectionValues(serverCatalog.state())}>
                     {(entry) => {
                       const stateOf = () => serverSelection(mcp(), entry.name, toolsOf(entry.name))
                       let box: HTMLInputElement | undefined
@@ -330,7 +336,11 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
                           </div>
                           <Show when={state.expanded[entry.name]}>
                             <div class="ms-6 flex flex-col gap-1 py-1">
-                              <For each={state.tools[entry.name]}>
+                              <TeamCollectionStatus type={state.tools[entry.name]?.type ?? "idle"} retry={() => void loadTools(entry.name)} />
+                              <Show when={state.tools[entry.name]?.type === "ready" && toolsOf(entry.name).length === 0}>
+                                <p class="text-12-regular text-v2-text-text-muted">{language.t("settings.teams.noTools")}</p>
+                              </Show>
+                              <For each={collectionValues(state.tools[entry.name])}>
                                 {(tool) => (
                                   <label class="flex items-center gap-2 text-13-regular">
                                     <input
@@ -351,10 +361,11 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
                   </For>
                 </div>
               </Show>
+              </Show>
             </Show>
-          </Popover.Content>
-        </Popover.Portal>
-      </Popover>
+          </div>
+        </Show>
+      </div>
     )
   }
 
@@ -375,18 +386,19 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
     )
   }
 
-  const invalidWindow = () => state.draft.staff.members.some(({ context_window_override: n }) =>
-    n !== undefined && (!Number.isSafeInteger(n) || n <= 0 || n > 2147483647))
+  const invalidWindow = (n: number | undefined) => n !== undefined && (!Number.isSafeInteger(n) || n <= 0 || n > 2147483647)
+  const missingName = () => !state.draft.name.trim()
+  const missingLead = () => !state.draft.leadership.members[0]?.model
+  const invalid = () => missingName() || missingLead() || state.draft.staff.members.some((member) => invalidWindow(member.context_window_override))
+  const nameError = createUniqueId()
+  const [confirmDelete, setConfirmDelete] = createSignal(false)
 
   const invalidTimeout = () => state.draft.staff.members.some(({ timeout_seconds: n }) =>
     n !== undefined && (!Number.isSafeInteger(n) || n < 0 || n > 86400))
 
   const save = async () => {
     const name = state.draft.name.trim()
-    if (!name) {
-      showToast({ variant: "error", title: language.t("settings.teams.nameRequired") })
-      return
-    }
+    if (state.busy || invalid() || invalidTimeout() || confirmDelete()) return
 
     setState("busy", true)
     try {
@@ -402,6 +414,7 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
   }
 
   const remove = async () => {
+    if (state.busy || !confirmDelete()) return
     setState("busy", true)
     try {
       await sdk.api.team.delete({ name: state.draft.name })
@@ -417,13 +430,11 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
 
   return (
     <Dialog size="x-large" fit>
-      <DialogHeader hideClose />
+      <DialogHeader hideClose>
+        <DialogTitleGroup title={language.t(props.creating ? "settings.teams.dialog.new" : "settings.teams.dialog.edit")} />
+      </DialogHeader>
       <DialogBody class="min-h-0 flex-1 overflow-hidden px-3 pb-3">
-        <div class="flex max-h-[76vh] flex-col gap-3 overflow-y-auto px-1 pt-1" data-scrollable>
-          <h3 class="px-1 text-[13px] font-[600] leading-5">
-            {language.t(props.creating ? "settings.teams.dialog.new" : "settings.teams.dialog.edit")}
-          </h3>
-
+        <div class="flex max-h-[65dvh] min-w-0 flex-col gap-3 overflow-y-auto px-1 pt-1" data-scrollable>
           <label class="flex flex-col gap-1 px-1">
             <span class="text-[13px] leading-5">{language.t("settings.teams.name")}</span>
             <input
@@ -431,18 +442,23 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
               placeholder={language.t("settings.teams.namePlaceholder")}
               autocomplete="off"
               spellcheck="false"
+              aria-invalid={missingName()}
+              aria-describedby={missingName() ? nameError : undefined}
               disabled={!props.creating}
               value={state.draft.name}
               onInput={(event) => setState("draft", "name", event.currentTarget.value)}
             />
+            <Show when={missingName()}><span id={nameError} class="text-12-regular text-v2-state-fg-danger">{language.t("settings.teams.nameRequired")}</span></Show>
           </label>
 
           {/* 领导班子：左边是该组的配置，右边是已经加了的东西。 */}
           {Group({
             title: language.t("settings.teams.leadership"),
+            hint: language.t("settings.teams.leadershipHint"),
             form: (
               <>
                 <ModelDropdown value={state.draft.leadership.members[0]?.model ?? ""} onPick={(value) => setState("draft", "leadership", "members", 0, { model: value, context_window_override: undefined })} />
+                <Show when={missingLead()}><p class="text-12-regular text-v2-state-fg-danger">{language.t("settings.teams.leadRequired")}</p></Show>
                 <Show when={modelFacts(state.draft.leadership.members[0]?.model ?? "")}>
                   {(facts) => (
                     <dl class="flex flex-col gap-0.5 px-1 text-11-regular text-v2-text-text-muted">
@@ -483,6 +499,7 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
           {/* 干部成员：左边选模型做添加，右边是已添加的列表（每行可删）。 */}
           {Group({
             title: language.t("settings.teams.staff"),
+            hint: language.t("settings.teams.staffHint"),
             form: (
               <>
                 <ModelDropdown value={state.pending} onPick={(value) => setState("pending", value)} />
@@ -527,11 +544,12 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
                 >
                   <For each={state.draft.staff.members}>
                     {(member, index) => (
-                      <div class="flex flex-wrap items-center gap-2 border-b border-v2-border-border-muted px-1 py-1 text-13-regular last:border-b-0">
-                        <span class="min-w-0 flex-1 truncate">{modelName(member.model)}</span>
+                      <div class="flex min-w-0 flex-wrap items-center gap-2 border-b border-v2-border-border-muted px-1 py-1 text-13-regular last:border-b-0">
+                        <span class="min-w-0 basis-full truncate sm:flex-1" title={modelName(member.model)}>{modelName(member.model)}</span>
                         <label class="flex shrink-0 items-center gap-1 text-11-regular text-v2-text-text-muted">
                           {language.t("settings.teams.table.context")}
                           <input
+                            aria-invalid={invalidWindow(member.context_window_override)}
                             type="number" min="1" max="2147483647" step="1"
                             class="h-7 w-24 rounded border border-v2-border-border-base px-1 text-12-regular"
                             aria-label={`${modelName(member.model)} · ${language.t("settings.teams.table.context")}`}
@@ -565,6 +583,9 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
                         >
                           {language.t("settings.teams.remove")}
                         </button>
+                        <Show when={invalidWindow(member.context_window_override)}>
+                          <p class="basis-full text-12-regular text-v2-state-fg-danger">{language.t("settings.teams.invalidWindow")}</p>
+                        </Show>
                       </div>
                     )}
                   </For>
@@ -575,13 +596,20 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
         </div>
       </DialogBody>
 
+      <Show when={confirmDelete()}>
+        <div class="flex flex-wrap items-center gap-2 px-4 py-2" role="alert">
+          <p class="min-w-0 flex-1 break-all text-13-regular">{language.t("settings.teams.confirmDelete", { name: props.team.name })}</p>
+          <Button size="small" variant="ghost" disabled={state.busy} onClick={() => setConfirmDelete(false)}>{language.t("common.cancel")}</Button>
+          <Button size="small" variant="danger" disabled={state.busy} onClick={() => void remove()}>{language.t("settings.teams.delete")}</Button>
+        </div>
+      </Show>
       <DialogFooter>
         <Show when={!props.creating}>
           <button
             type="button"
             class="me-auto text-[13px] leading-5 text-v2-state-fg-danger hover:underline"
-            onClick={() => void remove()}
-            disabled={state.busy}
+            onClick={() => setConfirmDelete(true)}
+            disabled={state.busy || confirmDelete()}
           >
             {language.t("settings.teams.delete")}
           </button>
@@ -589,18 +617,12 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
         <Button variant="ghost" size="small" onClick={() => dialog.close()} disabled={state.busy}>
           {language.t("settings.teams.cancel")}
         </Button>
-        <Button size="small" onClick={() => void save()} disabled={state.busy || !state.draft.leadership.members[0]?.model || invalidWindow() || invalidTimeout()}>
+        <Button size="small" onClick={() => void save()} disabled={state.busy || invalid() || invalidTimeout() || confirmDelete()}>
           {language.t("settings.teams.save")}
         </Button>
       </DialogFooter>
     </Dialog>
   )
-}
-
-const readList = <T,>(response: unknown): T[] => {
-  const body = (response as { data?: unknown } | undefined)?.data ?? response
-  const list = (body as { data?: unknown } | undefined)?.data ?? body
-  return Array.isArray(list) ? (list as T[]) : []
 }
 
 const readOne = <T,>(response: unknown): T | undefined => {

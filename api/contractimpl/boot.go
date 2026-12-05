@@ -188,6 +188,8 @@ func New(d Deps) contract.Handler {
 			return d.providerUpdate(ctx, in)
 		case "provider.remove":
 			return d.providerRemove(in)
+		case "provider.probe":
+			return d.providerProbe(ctx, in)
 		case "provider.models":
 			return d.providerModels(ctx, in)
 		case "agent.list":
