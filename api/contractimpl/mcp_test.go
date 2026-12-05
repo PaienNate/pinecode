@@ -422,9 +422,13 @@ func TestMcpListNamesTheDirectoryItAnsweredFor(t *testing.T) {
 
 // TestSystemPromptNamesTheToolsTheAgentHas guards the other half of "what can this
 // agent call": the tools reach the model through the system prompt, so an MCP tool
-// must be named there with its description. Without it the model can call a tool it
-// cannot enumerate, which is what "it is registered but it does not know what it
-// has" looks like from a conversation.
+// must be named there. Without it the model can call a tool it cannot enumerate,
+// which is what "it is registered but it does not know what it has" looks like from
+// a conversation.
+//
+// The description must NOT be repeated: it already travels in the tool's schema on
+// the same request, and the MCP descriptions are long enough that the second copy
+// was the largest avoidable part of the prompt.
 func TestSystemPromptNamesTheToolsTheAgentHas(t *testing.T) {
 	prompt := systemPromptFor([]piagent.AgentTool{
 		fakeTool{name: "goland_read_file", description: "Reads a file through the IDE"},
@@ -433,8 +437,8 @@ func TestSystemPromptNamesTheToolsTheAgentHas(t *testing.T) {
 	if !strings.Contains(prompt, "goland_read_file") {
 		t.Fatalf("the prompt does not name the tool:\n%s", prompt)
 	}
-	if !strings.Contains(prompt, "Reads a file through the IDE") {
-		t.Fatalf("the prompt does not describe the tool:\n%s", prompt)
+	if strings.Contains(prompt, "Reads a file through the IDE") {
+		t.Fatalf("the prompt repeats the tool description, which its schema already carries:\n%s", prompt)
 	}
 }
 

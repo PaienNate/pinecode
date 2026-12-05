@@ -41,9 +41,10 @@ const replayLimit = 2000
 
 // systemPromptFor appends this turn's tool and skill catalogs to the base prompt.
 //
-// The provider receives every schema on the request either way; the catalog is
-// what lets the model see, in prose, which capabilities exist before it decides
-// to call one.
+// The tool catalog is names only. Every tool's description already travels in
+// its schema on the same request, so writing it here as well sent the same text
+// twice; the duplication was worst exactly where it cost most, since the MCP
+// tools carry paragraph-length descriptions.
 func systemPromptFor(loadout []piagent.AgentTool, skillCatalog string) string {
 	if len(loadout) == 0 && skillCatalog == "" {
 		return defaultSystemPrompt
@@ -52,14 +53,13 @@ func systemPromptFor(loadout []piagent.AgentTool, skillCatalog string) string {
 	var prompt strings.Builder
 	prompt.WriteString(defaultSystemPrompt)
 	if len(loadout) > 0 {
-		prompt.WriteString("\n\nThe tools available in this session:\n")
+		names := make([]string, 0, len(loadout))
 		for _, tool := range loadout {
-			prompt.WriteString("- `")
-			prompt.WriteString(tool.Name())
-			prompt.WriteString("`: ")
-			prompt.WriteString(tool.Description())
-			prompt.WriteByte('\n')
+			names = append(names, "`"+tool.Name()+"`")
 		}
+		prompt.WriteString("\n\nTools in this session: ")
+		prompt.WriteString(strings.Join(names, ", "))
+		prompt.WriteByte('\n')
 	}
 	if skillCatalog != "" {
 		prompt.WriteString("\n\nSkills you can pull in with the `skill` tool:\n")
