@@ -11,6 +11,7 @@ import { type Component, For, onCleanup, onMount, Show, createSignal, untrack } 
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
 import { formatServerError } from "@/runtime/server/errors"
+import { DialogMcpTool } from "./tool-dialog"
 import {
   MCP_SCOPES,
   disabledToolsOf,
@@ -174,6 +175,8 @@ export const DialogMcpEditor: Component<{
   const issueOf = (issue: McpEditorIssue) => (issues().includes(issue) ? language.t(issueLabel[issue]) : undefined)
 
   // The entry has one field, so its three possible complaints share one line under it.
+  const serverName = () => (props.target.kind === "edit" ? props.target.name : "")
+
   const entryIssue = () =>
     issueOf("json.invalid") ?? issueOf("json.object") ?? issueOf("transport.required")
 
@@ -298,19 +301,41 @@ export const DialogMcpEditor: Component<{
                       </span>
                     }
                   >
-                    <div class="flex max-h-64 flex-col gap-1.5 overflow-y-auto pr-1" data-scrollable>
+                    <div class="flex max-h-64 flex-col gap-2 overflow-y-auto pr-1" data-scrollable>
                       <For each={tools()}>
                         {(tool) => (
-                          <Switch
-                            checked={!disabledToolsOf(draft()?.json ?? "").includes(tool.name)}
-                            disabled={saving()}
-                            description={tool.description}
-                            onChange={(enabled) =>
-                              change({ json: withToolEnabled(draft()?.json ?? "", tool.name, enabled) })
-                            }
-                          >
-                            {tool.name}
-                          </Switch>
+                          <div class="flex items-start gap-2">
+                            <Switch
+                              checked={!disabledToolsOf(draft()?.json ?? "").includes(tool.name)}
+                              disabled={saving()}
+                              hideLabel
+                              onChange={(enabled) =>
+                                change({ json: withToolEnabled(draft()?.json ?? "", tool.name, enabled) })
+                              }
+                            >
+                              {tool.name}
+                            </Switch>
+                            {/* The row carries the title and one line of the description; a real
+                                server's descriptions run to hundreds of words, so the rest lives
+                                behind the click, as a skill's body does. */}
+                            <button
+                              type="button"
+                              class="flex min-w-0 flex-1 flex-col items-start gap-0.5 text-left"
+                              aria-label={language.t("settings.mcp.editor.tool.open", { name: tool.name })}
+                              // push, not show: the editor stays underneath, so closing the preview
+                              // returns to the switches instead of losing them.
+                              onClick={() => void dialog.push(() => <DialogMcpTool server={serverName()} tool={tool} />)}
+                            >
+                              <span class="w-full truncate text-12-medium text-v2-text-text-base">{tool.name}</span>
+                              <Show when={tool.description}>
+                                {(description) => (
+                                  <span class="w-full truncate text-11-regular text-v2-text-text-muted">
+                                    {description()}
+                                  </span>
+                                )}
+                              </Show>
+                            </button>
+                          </div>
                         )}
                       </For>
                     </div>
