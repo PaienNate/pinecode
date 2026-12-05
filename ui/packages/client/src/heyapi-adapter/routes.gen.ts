@@ -23,6 +23,8 @@ export type RouteKey =
 	| "agent.list"
 	| "command.list"
 	| "config.get"
+	| "config.prompts.list"
+	| "config.prompts.save"
 	| "config.shells"
 	| "credential.activate"
 	| "credential.remove"
@@ -161,6 +163,8 @@ export const routes: Record<RouteKey, Route> = {
 	"agent.list": { op: "agentList", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"command.list": { op: "commandList", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"config.get": { op: "configGet", path: [], query: ["location[directory]"], body: false, unwrap: false },
+	"config.prompts.list": { op: "configPromptsList", path: [], query: [], body: false, unwrap: false },
+	"config.prompts.save": { op: "configPromptsSave", path: ["key"], query: [], body: true, unwrap: false },
 	"config.shells": { op: "configShells", path: [], query: [], body: false, unwrap: false },
 	"credential.activate": { op: "credentialActivate", path: ["credentialID"], query: [], body: false, unwrap: false },
 	"credential.remove": { op: "credentialRemove", path: ["credentialID"], query: [], body: false, unwrap: false },
@@ -293,6 +297,10 @@ export type ContractApi = {
 	};
 	config: {
 		get: Operation<HeyApi.ConfigGetData, HeyApi.ConfigGetResponse>;
+		prompts: {
+			list: Operation<HeyApi.ConfigPromptsListData, HeyApi.ConfigPromptsListResponse>;
+			save: Operation<HeyApi.ConfigPromptsSaveData, HeyApi.ConfigPromptsSaveResponse>;
+		};
 		shells: Operation<HeyApi.ConfigShellsData, HeyApi.ConfigShellsResponse>;
 	};
 	credential: {

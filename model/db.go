@@ -158,7 +158,7 @@ func autoMigrate() error {
 		&OAuthConsentModel{},
 		&ProjectModel{},
 		&SessionModel{},
-		&SessionEntryModel{},
+		&SessionEntryModel{}, &PromptOverrideModel{},
 		&SessionInboxModel{},
 		&ProviderModel{},
 		&PermissionSavedModel{},

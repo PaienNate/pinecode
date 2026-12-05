@@ -96,7 +96,11 @@ func generateSessionTitle(parent context.Context, db *gorm.DB, row model.Session
 	if len(runes) > 2000 {
 		runes = runes[:2000]
 	}
-	response, err := p.Complete(ctx, []llm.Message{{Role: llm.RoleSystem, Content: prompts.Default("title")}, {Role: llm.RoleUser, Content: string(runes)}}, nil)
+	templates, err := readTemplates(db)
+	if err != nil {
+		return err
+	}
+	response, err := p.Complete(ctx, []llm.Message{{Role: llm.RoleSystem, Content: prompts.Source("title", templates.Overrides)}, {Role: llm.RoleUser, Content: string(runes)}}, nil)
 	if err != nil {
 		return fmt.Errorf("生成标题: %w", err)
 	}

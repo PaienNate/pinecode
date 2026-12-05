@@ -192,12 +192,21 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string)
 
 	// Three layers: the mode prompt every session gets, the seat's role block,
 	// and the roster a lead reads. An ordinary session stops at the first.
-	turnPrompt := systemPromptFor(loadout, skillCatalog)
+	templates, err := readTemplates(db)
+	if err != nil {
+		return err
+	}
+	templateData := prompts.TemplateData{CWD: row.Directory}
+	base, err := prompts.RenderSource("agent", prompts.Source("agent", templates.Overrides), templateData)
+	if err != nil {
+		return err
+	}
+	turnPrompt := promptWithCatalog(base, loadout, skillCatalog)
 	if turnTeam != nil {
 		turnPrompt, err = agent.SystemPrompt(agent.SystemPromptRequest{
 			Role:      agent.RoleLeader,
 			Base:      turnPrompt,
-			Templates: prompts.Templates{},
+			Templates: templates,
 			Data:      prompts.TemplateData{CWD: row.Directory},
 			Staff:     turnTeam.Roster,
 		})

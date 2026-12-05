@@ -16,6 +16,7 @@ import { SettingsKeybinds } from "./keybinds/keybinds"
 import { SettingsNotifications } from "./notifications/notifications"
 import { SettingsProviders } from "./providers/providers"
 import { SettingsModels } from "./models/models"
+import { SettingsPrompts } from "./prompts/prompts"
 import { SettingsTeams } from "./teams/teams"
 import { SettingsServerGeneral, SettingsServerList } from "./servers/servers"
 import { SettingsServerSwitcher } from "./servers/switcher"
@@ -47,6 +48,7 @@ const rootClientTabs = [
 const serverTabs = [
   { value: "providers", icon: pageIcons.providers, label: "settings.providers.title" },
 	{ value: "models", icon: pageIcons.models, label: "settings.models.title" },
+  { value: "prompts", icon: pageIcons.prompts, label: "settings.prompts.title" },
 	{ value: "teams", icon: pageIcons.teams, label: "settings.teams.title" },
 	{ value: "extensions", icon: pageIcons.extensions, label: "settings.tab.extensions" },
   { value: "projects", icon: pageIcons.projects, label: "settings.tab.projects" },
@@ -57,6 +59,7 @@ const serverTabs = [
 const serverPages = {
   providers: { title: "settings.providers.title", description: "settings.providers.description" },
   models: { title: "settings.models.title", description: "settings.models.description" },
+  prompts: { title: "settings.prompts.title", description: "settings.prompts.description" },
   teams: { title: "settings.teams.title", description: "settings.teams.description" },
   extensions: { title: "settings.tab.extensions", description: "settings.extensions.description" },
   projects: { title: "settings.projects.title", description: "settings.projects.description" },
@@ -319,6 +322,7 @@ function RootSettings() {
                 onConsumeTarget={() => setState("modelProvider", undefined)}
               />
             </SettingsPanel>
+            <SettingsPanel value="prompts"><SettingsPrompts headerAction={<SettingsServerSwitcher />} /></SettingsPanel>
             <SettingsPanel value="teams">
               <SettingsTeams headerAction={<SettingsServerSwitcher />} />
             </SettingsPanel>

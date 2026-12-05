@@ -18,6 +18,11 @@ func TestSessionTitleRegenerationUsesModel(t *testing.T) {
 	if err := db.AutoMigrate(&model.ProviderModel{}); err != nil {
 		t.Fatal(err)
 	}
+	custom := "PineCode 验收：只输出会话标题。"
+	call := New(Deps{DB: db})
+	if _, err := call(context.Background(), "config.prompts.save", &contract.ConfigPromptsSaveRequest{Key: "title", Body: contract.ConfigPromptsSaveRequestBody{Source: &custom}}); err != nil {
+		t.Fatal(err)
+	}
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var p struct {
@@ -28,7 +33,7 @@ func TestSessionTitleRegenerationUsesModel(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
 			t.Error(err)
 		}
-		if len(p.Tools) != 0 || p.Model != "fixture" || len(p.Messages) != 2 || p.Messages[1].Content != "诊断编译失败" {
+		if len(p.Tools) != 0 || p.Model != "fixture" || len(p.Messages) != 2 || p.Messages[0].Content != custom || p.Messages[1].Content != "诊断编译失败" {
 			t.Errorf("unexpected request: %+v", p)
 		}
 		calls.Add(1)

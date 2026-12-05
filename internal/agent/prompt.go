@@ -122,6 +122,10 @@ func SystemPrompt(req SystemPromptRequest) (string, error) {
 
 	switch role {
 	case RoleLeader:
+		// The roster is runtime data even when a custom template omits the placeholder.
+		if data.Subagents != "" && !strings.Contains(block, data.Subagents) {
+			block += "\n\n" + data.Subagents
+		}
 		if strings.TrimSpace(req.Base) == "" {
 			return block, nil
 		}

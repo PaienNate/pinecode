@@ -250,9 +250,13 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 		return skill.Content, skills.Names(available), true
 	}
 
+	templates, err := readTemplates(in.db)
+	if err != nil {
+		return subagent.Result{Status: "blocked", Blocked: err.Error(), TranscriptID: in.child.ID}
+	}
 	systemPrompt, err := agent.SystemPrompt(agent.SystemPromptRequest{
 		Role:      agent.RoleStaff,
-		Templates: prompts.Templates{},
+		Templates: templates,
 		Data:      prompts.TemplateData{CWD: in.directory},
 	})
 	if err != nil {

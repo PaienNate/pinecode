@@ -15,6 +15,7 @@ import (
 // dispatcher, so an operation that is not implemented yet still answers with
 // a valid, empty body instead of a 404 the UI cannot render.
 func RegisterConfig(api huma.API, h Handler) {
+	registerPrompts(api, h)
 	huma.Register(api, ConfigGetOp, wrap[ConfigGetRequest, ConfigGetResponse]("config.get", h))
 	huma.Register(api, ConfigShellsOp, wrap[ConfigShellsRequest, ConfigShellsResponse]("config.shells", h))
 	huma.Register(api, ExperimentalConfigUpdateOp, wrap[ExperimentalConfigUpdateRequest, ExperimentalConfigUpdateResponse]("experimental.config.update", h))

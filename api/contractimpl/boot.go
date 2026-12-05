@@ -141,6 +141,10 @@ func New(d Deps) contract.Handler {
 			return d.sessionFormReply(in)
 		case "session.form.cancel":
 			return d.sessionFormCancel(in)
+		case "config.prompts.list":
+			return d.listTemplates()
+		case "config.prompts.save":
+			return d.saveTemplate(in.(*contract.ConfigPromptsSaveRequest))
 		case "config.get":
 			return d.configGet()
 		case "config.shells":

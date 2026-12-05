@@ -858,6 +858,34 @@
         },
         "type": "object"
       },
+      "ConfigPromptsListResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/PromptTemplateInfo"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "ConfigPromptsSaveRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "reset": {
+            "type": "boolean"
+          },
+          "source": {
+            "maxLength": 16384,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ConfigProviderEncoded": {
         "additionalProperties": false,
         "properties": {
@@ -4166,6 +4194,30 @@
         "required": [
           "id",
           "name"
+        ],
+        "type": "object"
+      },
+      "PromptTemplateInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "custom": {
+            "type": "boolean"
+          },
+          "default": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "default",
+          "source",
+          "custom"
         ],
         "type": "object"
       },
@@ -8648,6 +8700,88 @@
           }
         },
         "summary": "Get configuration",
+        "tags": [
+          "config"
+        ]
+      }
+    },
+    "/api/config/prompts": {
+      "get": {
+        "operationId": "config.prompts.list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigPromptsListResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List effective instruction templates",
+        "tags": [
+          "config"
+        ]
+      }
+    },
+    "/api/config/prompts/{key}": {
+      "post": {
+        "operationId": "config.prompts.save",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigPromptsSaveRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptTemplateInfo"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Save or reset an instruction template",
         "tags": [
           "config"
         ]
