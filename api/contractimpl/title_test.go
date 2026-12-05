@@ -109,3 +109,12 @@ func TestSessionTitleAutomaticClaimPreservesRename(t *testing.T) {
 		t.Fatal(row.Title, err)
 	}
 }
+
+func TestSessionTitleUsesOnlyComposerText(t *testing.T) {
+	for _, text := range []string{"概括这个问题", ""} {
+		m := piagent.UserMessage{Content: piagent.UserBlocks{piagent.TextContent{Text: text}, piagent.TextContent{Text: "附件或技能正文，不应发送给标题供应商"}}}
+		if got := titleText(m); got != text {
+			t.Errorf("title input %q, want %q", got, text)
+		}
+	}
+}

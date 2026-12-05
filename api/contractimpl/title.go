@@ -26,13 +26,12 @@ func titleText(message piagent.AgentMessage) string {
 	case piagent.UserText:
 		return strings.TrimSpace(string(c))
 	case piagent.UserBlocks:
-		var parts []string
-		for _, b := range c {
-			if t, ok := b.(piagent.TextContent); ok {
-				parts = append(parts, t.Text)
+		// promptMessage puts the composer's text first; later blocks are skills or attachments.
+		if len(c) > 0 {
+			if first, ok := c[0].(piagent.TextContent); ok {
+				return strings.TrimSpace(first.Text)
 			}
 		}
-		return strings.TrimSpace(strings.Join(parts, "\n"))
 	}
 	return ""
 }
