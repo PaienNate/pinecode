@@ -15,6 +15,7 @@ import (
 
 	"auth/api/contract"
 	"auth/internal/llm"
+	"auth/internal/mcp"
 	"auth/internal/permission"
 	"auth/internal/piagent"
 	"auth/internal/piagentcoddy"
@@ -208,6 +209,11 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 		}
 		return skill.Content, skills.Names(available), true
 	}
+	// The turn waits a bounded moment for servers still handshaking, so a server
+	// that is slow to start contributes its tools to this turn when it can, and
+	// costs the turn nothing when it cannot.
+	mcp.Flush(ctx, row.Directory)
+
 	loadout := tools.Loadout(toolEnv)
 
 	// The turn streams to the client as it is produced: one step per assistant

@@ -6,6 +6,10 @@ import (
 	"auth/internal/tools/fs"
 	"auth/internal/tools/shell"
 	loadskills "auth/internal/tools/skills"
+
+	// The MCP pool contributes tool sources to this loadout. It is imported for
+	// that reason only: nothing else in this package knows MCP exists.
+	mcpserver "auth/internal/mcp"
 )
 
 // Loadout is every tool this server exposes, in a stable order.
@@ -46,6 +50,14 @@ func Loadout(env *tooling.Env) []piagent.AgentTool {
 			continue
 		}
 		tools = append(tools, &Tool{Tool: tool, Env: env})
+	}
+
+	// The MCP servers of this workspace contribute their tools to the same list.
+	// They are not registered in the registry above and have no second execution
+	// path: each one is an AgentTool like any other, which is what keeps the loop
+	// from knowing where a tool came from.
+	if env != nil {
+		tools = append(tools, mcpserver.Tools(mcpserver.Shared(), env.CWD, env)...)
 	}
 
 	return tools
