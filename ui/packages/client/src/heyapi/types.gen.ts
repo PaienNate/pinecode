@@ -813,6 +813,15 @@ export type ModelCompatibility = {
     supportsThinkingBlockBinding?: boolean;
 };
 
+export type ModelConfig = {
+    params: ModelParams;
+    reported_context_window: number;
+};
+
+export type ModelConfigListResponseBody = {
+    data: Array<ModelConfig>;
+};
+
 export type ModelCost = {
     cache: ModelCostCache;
     input: number;
@@ -872,6 +881,19 @@ export type ModelInfoTime = {
 export type ModelListResponseBody = {
     data: Array<ModelInfo>;
     location: LocationPublicRef;
+};
+
+export type ModelParams = {
+    allow_reasoning_off?: boolean;
+    max_context_tokens?: number;
+    max_tokens?: number;
+    model: string;
+    multimodal?: boolean;
+    reasoning_default?: string;
+    reasoning_levels?: Array<string>;
+    stream?: boolean;
+    temperature?: number;
+    toolset?: string;
 };
 
 export type ModelRef = {
@@ -1021,38 +1043,6 @@ export type PersistentPtyUpdateInputSize = {
     rows: number;
 };
 
-export type PluginCheckRequestBody = {
-    target?: string;
-};
-
-export type PluginCheckResponseBody = {
-    data: Array<PluginInfo>;
-    location: LocationPublicRef;
-};
-
-export type PluginFeatures = {
-    gui?: boolean;
-    rpc?: boolean;
-    server?: boolean;
-    tui?: boolean;
-};
-
-export type PluginInfo = {
-    features: PluginFeatures;
-    id?: string;
-    source: unknown;
-    state: unknown;
-};
-
-export type PluginListResponseBody = {
-    data: Array<PluginInfo>;
-    location: LocationPublicRef;
-};
-
-export type PluginUpdateRequestBody = {
-    targets: Array<string>;
-};
-
 export type Project = {
     canonical: string;
     commands?: ProjectCommands;
@@ -1183,6 +1173,7 @@ export type ProviderListResponseBody = {
 };
 
 export type ProviderModel = {
+    context_window?: number;
     id: string;
     name?: string;
 };
@@ -1866,13 +1857,19 @@ export type ShellOutputResponseBodyData = {
     truncated: boolean;
 };
 
+export type SkillGetResponseBody = {
+    data: SkillInfo;
+};
+
 export type SkillInfo = {
     autoinvoke?: boolean;
     content: string;
     description?: string;
+    enabled: boolean;
     id: string;
     name: string;
     path: string;
+    scope: 'bundled' | 'global' | 'project';
 };
 
 export type SkillListResponseBody = {
@@ -3428,6 +3425,58 @@ export type ModelListResponses = {
 
 export type ModelListResponse = ModelListResponses[keyof ModelListResponses];
 
+export type ModelConfigListData = {
+    body?: never;
+    path?: never;
+    query?: {
+        'location[directory]'?: string;
+    };
+    url: '/api/model/config';
+};
+
+export type ModelConfigListErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ModelConfigListError = ModelConfigListErrors[keyof ModelConfigListErrors];
+
+export type ModelConfigListResponses = {
+    /**
+     * OK
+     */
+    200: ModelConfigListResponseBody;
+};
+
+export type ModelConfigListResponse = ModelConfigListResponses[keyof ModelConfigListResponses];
+
+export type ModelConfigUpdateData = {
+    body: ModelParams;
+    path?: never;
+    query?: never;
+    url: '/api/model/config';
+};
+
+export type ModelConfigUpdateErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ModelConfigUpdateError = ModelConfigUpdateErrors[keyof ModelConfigUpdateErrors];
+
+export type ModelConfigUpdateResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type ModelConfigUpdateResponse = ModelConfigUpdateResponses[keyof ModelConfigUpdateResponses];
+
 export type ServerPairData = {
     body?: never;
     path?: never;
@@ -3506,87 +3555,6 @@ export type PermissionSavedListResponses = {
 };
 
 export type PermissionSavedListResponse = PermissionSavedListResponses[keyof PermissionSavedListResponses];
-
-export type PluginListData = {
-    body?: never;
-    path?: never;
-    query?: {
-        'location[directory]'?: string;
-    };
-    url: '/api/plugin';
-};
-
-export type PluginListErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type PluginListError = PluginListErrors[keyof PluginListErrors];
-
-export type PluginListResponses = {
-    /**
-     * OK
-     */
-    200: PluginListResponseBody;
-};
-
-export type PluginListResponse = PluginListResponses[keyof PluginListResponses];
-
-export type PluginCheckData = {
-    body: PluginCheckRequestBody;
-    path?: never;
-    query?: {
-        'location[directory]'?: string;
-    };
-    url: '/api/plugin/check';
-};
-
-export type PluginCheckErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type PluginCheckError = PluginCheckErrors[keyof PluginCheckErrors];
-
-export type PluginCheckResponses = {
-    /**
-     * OK
-     */
-    200: PluginCheckResponseBody;
-};
-
-export type PluginCheckResponse = PluginCheckResponses[keyof PluginCheckResponses];
-
-export type PluginUpdateData = {
-    body: PluginUpdateRequestBody;
-    path?: never;
-    query?: {
-        'location[directory]'?: string;
-    };
-    url: '/api/plugin/update';
-};
-
-export type PluginUpdateErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type PluginUpdateError = PluginUpdateErrors[keyof PluginUpdateErrors];
-
-export type PluginUpdateResponses = {
-    /**
-     * No Content
-     */
-    204: void;
-};
-
-export type PluginUpdateResponse = PluginUpdateResponses[keyof PluginUpdateResponses];
 
 export type ProjectListData = {
     body?: never;
@@ -4861,6 +4829,89 @@ export type SkillListResponses = {
 };
 
 export type SkillListResponse = SkillListResponses[keyof SkillListResponses];
+
+export type SkillGetData = {
+    body?: never;
+    path: {
+        name: string;
+    };
+    query?: {
+        'location[directory]'?: string;
+    };
+    url: '/api/skill/{name}';
+};
+
+export type SkillGetErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SkillGetError = SkillGetErrors[keyof SkillGetErrors];
+
+export type SkillGetResponses = {
+    /**
+     * OK
+     */
+    200: SkillGetResponseBody;
+};
+
+export type SkillGetResponse = SkillGetResponses[keyof SkillGetResponses];
+
+export type SkillDisableData = {
+    body?: never;
+    path: {
+        name: string;
+    };
+    query?: never;
+    url: '/api/skill/{name}/disable';
+};
+
+export type SkillDisableErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SkillDisableError = SkillDisableErrors[keyof SkillDisableErrors];
+
+export type SkillDisableResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type SkillDisableResponse = SkillDisableResponses[keyof SkillDisableResponses];
+
+export type SkillEnableData = {
+    body?: never;
+    path: {
+        name: string;
+    };
+    query?: never;
+    url: '/api/skill/{name}/enable';
+};
+
+export type SkillEnableErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SkillEnableError = SkillEnableErrors[keyof SkillEnableErrors];
+
+export type SkillEnableResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type SkillEnableResponse = SkillEnableResponses[keyof SkillEnableResponses];
 
 export type VcsGetData = {
     body?: never;

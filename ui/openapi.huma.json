@@ -2591,6 +2591,38 @@
         },
         "type": "object"
       },
+      "ModelConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "params": {
+            "$ref": "#/components/schemas/ModelParams"
+          },
+          "reported_context_window": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "params",
+          "reported_context_window"
+        ],
+        "type": "object"
+      },
+      "ModelConfigListResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ModelConfig"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
       "ModelCost": {
         "additionalProperties": false,
         "properties": {
@@ -2796,6 +2828,51 @@
         "required": [
           "data",
           "location"
+        ],
+        "type": "object"
+      },
+      "ModelParams": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_reasoning_off": {
+            "type": "boolean"
+          },
+          "max_context_tokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "max_tokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "multimodal": {
+            "type": "boolean"
+          },
+          "reasoning_default": {
+            "type": "string"
+          },
+          "reasoning_levels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "stream": {
+            "type": "boolean"
+          },
+          "temperature": {
+            "format": "double",
+            "type": "number"
+          },
+          "toolset": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "model"
         ],
         "type": "object"
       },
@@ -3303,105 +3380,6 @@
         ],
         "type": "object"
       },
-      "PluginCheckRequestBody": {
-        "additionalProperties": false,
-        "properties": {
-          "target": {
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "PluginCheckResponseBody": {
-        "additionalProperties": false,
-        "properties": {
-          "data": {
-            "items": {
-              "$ref": "#/components/schemas/PluginInfo"
-            },
-            "type": "array"
-          },
-          "location": {
-            "$ref": "#/components/schemas/LocationPublicRef"
-          }
-        },
-        "required": [
-          "data",
-          "location"
-        ],
-        "type": "object"
-      },
-      "PluginFeatures": {
-        "additionalProperties": false,
-        "properties": {
-          "gui": {
-            "type": "boolean"
-          },
-          "rpc": {
-            "type": "boolean"
-          },
-          "server": {
-            "type": "boolean"
-          },
-          "tui": {
-            "type": "boolean"
-          }
-        },
-        "type": "object"
-      },
-      "PluginInfo": {
-        "additionalProperties": false,
-        "properties": {
-          "features": {
-            "$ref": "#/components/schemas/PluginFeatures"
-          },
-          "id": {
-            "type": "string"
-          },
-          "source": {},
-          "state": {}
-        },
-        "required": [
-          "features",
-          "source",
-          "state"
-        ],
-        "type": "object"
-      },
-      "PluginListResponseBody": {
-        "additionalProperties": false,
-        "properties": {
-          "data": {
-            "items": {
-              "$ref": "#/components/schemas/PluginInfo"
-            },
-            "type": "array"
-          },
-          "location": {
-            "$ref": "#/components/schemas/LocationPublicRef"
-          }
-        },
-        "required": [
-          "data",
-          "location"
-        ],
-        "type": "object"
-      },
-      "PluginUpdateRequestBody": {
-        "additionalProperties": false,
-        "properties": {
-          "targets": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "targets"
-        ],
-        "type": "object"
-      },
       "Project": {
         "additionalProperties": false,
         "properties": {
@@ -3803,6 +3781,10 @@
       "ProviderModel": {
         "additionalProperties": false,
         "properties": {
+          "context_window": {
+            "format": "int64",
+            "type": "integer"
+          },
           "id": {
             "type": "string"
           },
@@ -6210,6 +6192,18 @@
         ],
         "type": "object"
       },
+      "SkillGetResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SkillInfo"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
       "SkillInfo": {
         "additionalProperties": false,
         "properties": {
@@ -6222,6 +6216,9 @@
           "description": {
             "type": "string"
           },
+          "enabled": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
@@ -6230,13 +6227,23 @@
           },
           "path": {
             "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "bundled",
+              "global",
+              "project"
+            ],
+            "type": "string"
           }
         },
         "required": [
           "content",
+          "enabled",
           "id",
           "name",
-          "path"
+          "path",
+          "scope"
         ],
         "type": "object"
       },
@@ -8967,6 +8974,79 @@
         ]
       }
     },
+    "/api/model/config": {
+      "get": {
+        "operationId": "model.config.list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "location[directory]",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelConfigListResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List model settings",
+        "tags": [
+          "model"
+        ]
+      },
+      "patch": {
+        "operationId": "model.config.update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelParams"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Update model settings",
+        "tags": [
+          "model"
+        ]
+      }
+    },
     "/api/pair": {
       "post": {
         "operationId": "server.pair",
@@ -9077,142 +9157,6 @@
         "summary": "List saved permissions",
         "tags": [
           "permission"
-        ]
-      }
-    },
-    "/api/plugin": {
-      "get": {
-        "operationId": "plugin.list",
-        "parameters": [
-          {
-            "explode": false,
-            "in": "query",
-            "name": "location[directory]",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PluginListResponseBody"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "List plugins",
-        "tags": [
-          "plugin"
-        ]
-      }
-    },
-    "/api/plugin/check": {
-      "post": {
-        "operationId": "plugin.check",
-        "parameters": [
-          {
-            "explode": false,
-            "in": "query",
-            "name": "location[directory]",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PluginCheckRequestBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PluginCheckResponseBody"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Check plugin updates",
-        "tags": [
-          "plugin"
-        ]
-      }
-    },
-    "/api/plugin/update": {
-      "post": {
-        "operationId": "plugin.update",
-        "parameters": [
-          {
-            "explode": false,
-            "in": "query",
-            "name": "location[directory]",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PluginUpdateRequestBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Update plugins",
-        "tags": [
-          "plugin"
         ]
       }
     },
@@ -11373,6 +11317,123 @@
           }
         },
         "summary": "List skills",
+        "tags": [
+          "skill"
+        ]
+      }
+    },
+    "/api/skill/{name}": {
+      "get": {
+        "operationId": "skill.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "location[directory]",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillGetResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read a skill",
+        "tags": [
+          "skill"
+        ]
+      }
+    },
+    "/api/skill/{name}/disable": {
+      "post": {
+        "operationId": "skill.disable",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Disable a skill",
+        "tags": [
+          "skill"
+        ]
+      }
+    },
+    "/api/skill/{name}/enable": {
+      "post": {
+        "operationId": "skill.enable",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Enable a skill",
         "tags": [
           "skill"
         ]

@@ -188,6 +188,7 @@ export type SessionPromptInput = SessionPromptData["path"] & SessionPromptReques
 - **不要删 `session-ui/src/lab/` 的 fixtures/scenarios**，那是活代码；只有 `index.ts` + `current-session-lab.tsx` 可能是孤儿。
 - **Vite 是单入口普通 Solid 项目**：不要 PWA、不要自定义图标插件、不要多份配置文件叠加。
 - **字体/颜色/滚动条**都有集中规则，见 `ui/packages/app/AGENTS.md`（那份是英文的，讲 Solid 状态机、Suspense、滚动、字体、时间线稳定性）。
+- **新增界面文案必须同时写 `en.ts` 和 `zh.ts`**。`ui/packages/app/AGENTS.md` 里那条「只加英文，翻译另行处理」是 opencode 上游的规矩，不符合本项目：产品界面就是中文的，只加英文等于交付一个中英混排的页面。
 
 ## 参考项目
 

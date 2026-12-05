@@ -59,12 +59,11 @@ export type RouteKey =
 	| "location.reload"
 	| "mcp.list"
 	| "mcp.resource.catalog"
+	| "model.config.list"
+	| "model.config.update"
 	| "model.list"
 	| "permission.request.list"
 	| "permission.saved.list"
-	| "plugin.check"
-	| "plugin.list"
-	| "plugin.update"
 	| "project.list"
 	| "project.update"
 	| "provider.create"
@@ -113,6 +112,9 @@ export type RouteKey =
 	| "shell.list"
 	| "shell.output"
 	| "shell.remove"
+	| "skill.disable"
+	| "skill.enable"
+	| "skill.get"
 	| "skill.list"
 	| "vcs.branch.list"
 	| "vcs.diff"
@@ -186,12 +188,11 @@ export const routes: Record<RouteKey, Route> = {
 	"location.reload": { op: "locationReload", path: [], query: [], body: false, unwrap: false },
 	"mcp.list": { op: "mcpList", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"mcp.resource.catalog": { op: "mcpResourceCatalog", path: [], query: ["location[directory]"], body: false, unwrap: false },
+	"model.config.list": { op: "modelConfigList", path: [], query: ["location[directory]"], body: false, unwrap: false },
+	"model.config.update": { op: "modelConfigUpdate", path: [], query: [], body: true, unwrap: false },
 	"model.list": { op: "modelList", path: [], query: ["location[directory]", "types"], body: false, unwrap: false },
 	"permission.request.list": { op: "permissionRequestList", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"permission.saved.list": { op: "permissionSavedList", path: [], query: ["projectID"], body: false, unwrap: false },
-	"plugin.check": { op: "pluginCheck", path: [], query: ["location[directory]"], body: true, unwrap: false },
-	"plugin.list": { op: "pluginList", path: [], query: ["location[directory]"], body: false, unwrap: false },
-	"plugin.update": { op: "pluginUpdate", path: [], query: ["location[directory]"], body: true, unwrap: false },
 	"project.list": { op: "projectList", path: [], query: ["archived"], body: false, unwrap: false },
 	"project.update": { op: "projectUpdate", path: ["projectID"], query: [], body: true, unwrap: false },
 	"provider.create": { op: "providerCreate", path: [], query: [], body: true, unwrap: true },
@@ -240,6 +241,9 @@ export const routes: Record<RouteKey, Route> = {
 	"shell.list": { op: "shellList", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"shell.output": { op: "shellOutput", path: ["id"], query: ["cursor", "limit", "location[directory]"], body: false, unwrap: false },
 	"shell.remove": { op: "shellRemove", path: ["id"], query: ["location[directory]"], body: false, unwrap: false },
+	"skill.disable": { op: "skillDisable", path: ["name"], query: [], body: false, unwrap: false },
+	"skill.enable": { op: "skillEnable", path: ["name"], query: [], body: false, unwrap: false },
+	"skill.get": { op: "skillGet", path: ["name"], query: ["location[directory]"], body: false, unwrap: true },
 	"skill.list": { op: "skillList", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"vcs.branch.list": { op: "vcsBranchList", path: [], query: ["limit", "location[directory]", "search"], body: false, unwrap: false },
 	"vcs.diff": { op: "vcsDiff", path: [], query: ["base", "context", "location[directory]", "mode", "untracked"], body: false, unwrap: false },
@@ -363,6 +367,10 @@ export type ContractApi = {
 		};
 	};
 	model: {
+		config: {
+			list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ModelConfigListResponse>;
+			update: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ModelConfigUpdateResponse>;
+		};
 		list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ModelListResponse>;
 	};
 	permission: {
@@ -372,11 +380,6 @@ export type ContractApi = {
 		saved: {
 			list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.PermissionSavedListResponse>;
 		};
-	};
-	plugin: {
-		check: (input?: unknown, options?: CallOptions) => Promise<HeyApi.PluginCheckResponse>;
-		list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.PluginListResponse>;
-		update: (input?: unknown, options?: CallOptions) => Promise<HeyApi.PluginUpdateResponse>;
 	};
 	project: {
 		list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ProjectListResponse>;
@@ -453,6 +456,9 @@ export type ContractApi = {
 		remove: (input?: unknown, options?: CallOptions) => Promise<HeyApi.ShellRemoveResponse>;
 	};
 	skill: {
+		disable: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SkillDisableResponse>;
+		enable: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SkillEnableResponse>;
+		get: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SkillGetResponseBody["data"]>;
 		list: (input?: unknown, options?: CallOptions) => Promise<HeyApi.SkillListResponse>;
 	};
 	vcs: {
