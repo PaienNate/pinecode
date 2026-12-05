@@ -525,7 +525,20 @@ func toolStateChangesBetween(messages []AgentMessage, tools []AgentTool) toolSta
 			committed[name] = struct{}{}
 		}
 		for _, name := range system.ToolsRemoved {
+			if _, ok := committed[name]; !ok {
+				continue
+			}
 			delete(committed, name)
+			// A removed tool also leaves the declaration order. Keeping it there
+			// made every later step and every later turn announce the same
+			// removal again, and each announcement is persisted and replayed, so
+			// the transcript grew by a system message per step forever.
+			for index := range order {
+				if order[index] == name {
+					order = append(order[:index], order[index+1:]...)
+					break
+				}
+			}
 		}
 	}
 
