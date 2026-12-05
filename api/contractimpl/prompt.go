@@ -149,10 +149,12 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	if err != nil || len(initial) == 0 {
 		return err
 	}
-	for _, message := range initial {
-		if text := titleText(message); text != "" {
-			startSessionTitle(db, *row, text)
-			break
+	if !w.synthetic {
+		for _, message := range initial {
+			if text := titleText(message); text != "" {
+				startSessionTitle(db, *row, text)
+				break
+			}
 		}
 	}
 	// The loadout is per turn: the session's working directory decides where a
