@@ -342,7 +342,7 @@ func (d Deps) drivePrompts(ctx context.Context, db *gorm.DB, sid string) error {
 				if saveErr := d.finishGoal(ctx, db, sid, &w); saveErr != nil {
 					return errors.Join(err, saveErr)
 				}
-				if g != nil && goal.FailurePolicy(err, g.Failures) == "retry" {
+				if w.kind != "wrapup" && goal.FailurePolicy(err, g.Failures) == "retry" {
 					continue
 				}
 			}

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -121,5 +122,56 @@ func TestGoalUsageSurvivesPauseResumeDuringReview(t *testing.T) {
 	g := check("paused", 30)
 	if turns.Load() != 2 || judges.Load() != 2 || g.Reason != "new review" || g.Rounds != 0 {
 		t.Fatalf("late review applied: turns=%d reviews=%d goal=%+v", turns.Load(), judges.Load(), g)
+	}
+}
+
+func TestGoalWrapupTransientFailureStops(t *testing.T) {
+	var work, summaries atomic.Int32
+	db := goalSettlementDB(t, func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Stream   bool
+			Tools    []json.RawMessage
+			Messages []struct{ Content string }
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+			return
+		}
+		if !req.Stream {
+			t.Error("budget-exhausted turn sent to judge")
+			http.Error(w, "unexpected review", 400)
+			return
+		}
+		if !strings.Contains(req.Messages[len(req.Messages)-1].Content, "Summarize progress") {
+			work.Add(1)
+			goalUsageStream(w)
+			return
+		}
+		summaries.Add(1)
+		if len(req.Tools) > 0 {
+			t.Error("summary received tools")
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, `data: {"id":"summary","choices":[{"index":0,"delta":{"role":"assistant","content":"partial summary"}}]}
+
+data: {"error":{"code":503,"message":"503 temporary outage"}}
+
+`)
+	})
+	r := newRunRegistry()
+	call := New(Deps{DB: db, Runs: r})
+	goalCmd(t, call, "--tokens 10 check budget")
+	waitGoalIdle(t, r)
+	var markers int64
+	if err := db.Model(&model.SessionEntryModel{}).Where("session_id = ? AND type = 'message' AND json_extract(data,'$.goal_turn.kind') = 'wrapup'", "ses_test").Count(&markers).Error; err != nil {
+		t.Fatal(err)
+	}
+	g, err := goal.Latest(db, "ses_test")
+	if err != nil || g == nil {
+		t.Fatalf("goal=%+v err=%v", g, err)
+	}
+	t.Logf("work=%d summary calls=%d synthetic wrapups=%d status=%s failures=%d reason=%q", work.Load(), summaries.Load(), markers, g.Status, g.Failures, g.Reason)
+	if markers != 1 || summaries.Load() != 1 || work.Load() != 1 || g.Status != "paused" || g.Failures != 0 || !strings.Contains(g.Reason, "temporary outage") || g.NextKind() != "" {
+		t.Fatal("failed summary must be terminal")
 	}
 }

@@ -135,15 +135,19 @@ func (d Deps) finishGoal(ctx context.Context, db *gorm.DB, sid string, w *goalWo
 		return err
 	}
 	next := *g
+	// The budget grants one summary, not a new retry allowance.
+	if w.kind == "wrapup" {
+		next = goal.EndBudget(next)
+		if w.outcome != "succeeded" && w.failure != "" {
+			next.Reason += "; summary failed: " + w.failure
+		}
+		return d.saveGoal(db, sid, g, &next)
+	}
 	if w.outcome != "succeeded" {
 		if w.cause == nil {
 			w.cause = errors.New(w.failure)
 		}
 		return d.failGoal(db, sid, g, next, w.cause)
-	}
-	if w.kind == "wrapup" {
-		next = goal.EndBudget(next)
-		return d.saveGoal(db, sid, g, &next)
 	}
 	if next.NextKind() == "wrapup" {
 		next.Reason = "Token budget exhausted; summarizing"
