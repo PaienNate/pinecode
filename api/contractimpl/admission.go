@@ -198,6 +198,21 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if args, ok := goalPrefix(req.Body.Text); ok {
+		res, err := d.goalCommand(db, sid, args)
+		if err != nil {
+			return nil, err
+		}
+		text := "No goal"
+		if g := res.Body.Data; g != nil {
+			text = g.Status + ": " + g.Objective + " " + g.Reason
+		}
+		id := newMessageID()
+		if req.Body.ID != nil {
+			id = string(*req.Body.ID)
+		}
+		return admittedPrompt(id, sid, "steer", text, time.Now().UnixMilli()), nil
+	}
 	p, err := d.preparePayload(row, req.Body)
 	if err != nil {
 		return nil, err

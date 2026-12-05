@@ -117,7 +117,7 @@ func (d Deps) commandList(in any) (any, error) {
 		return nil, err
 	}
 
-	data := make([]contract.CommandInfo, 0, 16)
+	data := []contract.CommandInfo{{Name: "goal"}}
 
 	all, disabled := d.skillCatalogItems(dir)
 	sort.SliceStable(all, func(i, j int) bool { return all[i].Name < all[j].Name })
@@ -175,6 +175,12 @@ func (d Deps) sessionCommand(ctx context.Context, in any) (any, error) {
 	}
 
 	arguments := strings.TrimSpace(req.Body.Text)
+	if name == "goal" {
+		if _, err := d.goalCommand(db, sessionID, arguments); err != nil {
+			return nil, err
+		}
+		return &contract.SessionCommandResponse{}, nil
+	}
 	text := ""
 
 	for _, command := range loadCustomCommands(row.Directory) {

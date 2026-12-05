@@ -101,6 +101,9 @@ export type RouteKey =
 	| "session.form.reply"
 	| "session.generate"
 	| "session.get"
+	| "session.goal.get"
+	| "session.goal.remove"
+	| "session.goal.update"
 	| "session.inbox.cancel"
 	| "session.inbox.list"
 	| "session.inbox.update"
@@ -239,6 +242,9 @@ export const routes: Record<RouteKey, Route> = {
 	"session.form.reply": { op: "sessionFormReply", path: ["formID", "sessionID"], query: [], body: true, unwrap: false },
 	"session.generate": { op: "sessionGenerate", path: ["sessionID"], query: [], body: true, unwrap: true },
 	"session.get": { op: "sessionGet", path: ["sessionID"], query: [], body: false, unwrap: true },
+	"session.goal.get": { op: "sessionGoalGet", path: ["sessionID"], query: [], body: false, unwrap: true },
+	"session.goal.remove": { op: "sessionGoalRemove", path: ["sessionID"], query: [], body: false, unwrap: true },
+	"session.goal.update": { op: "sessionGoalUpdate", path: ["sessionID"], query: [], body: true, unwrap: true },
 	"session.inbox.cancel": { op: "sessionInboxCancel", path: ["inboxID", "sessionID"], query: [], body: false, unwrap: false },
 	"session.inbox.list": { op: "sessionInboxList", path: ["sessionID"], query: [], body: false, unwrap: false },
 	"session.inbox.update": { op: "sessionInboxUpdate", path: ["inboxID", "sessionID"], query: [], body: true, unwrap: false },
@@ -449,6 +455,11 @@ export type ContractApi = {
 		};
 		generate: Operation<HeyApi.SessionGenerateData, HeyApi.SessionGenerateResponse["data"]>;
 		get: Operation<HeyApi.SessionGetData, HeyApi.SessionGetResponseBody["data"]>;
+		goal: {
+			get: Operation<HeyApi.SessionGoalGetData, HeyApi.SessionGoalGetResponse["data"]>;
+			remove: Operation<HeyApi.SessionGoalRemoveData, HeyApi.SessionGoalRemoveResponse["data"]>;
+			update: Operation<HeyApi.SessionGoalUpdateData, HeyApi.SessionGoalUpdateResponse["data"]>;
+		};
 		inbox: {
 			cancel: Operation<HeyApi.SessionInboxCancelData, HeyApi.SessionInboxCancelResponse>;
 			list: Operation<HeyApi.SessionInboxListData, HeyApi.SessionInboxListResponse>;
