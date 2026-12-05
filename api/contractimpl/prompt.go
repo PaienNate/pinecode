@@ -71,11 +71,23 @@ func systemPromptFor(loadout []piagent.AgentTool, skillCatalog string) string {
 
 // skillRoots names where a session looks for skills.
 //
-// The bundled set ships with the server; a user root and a project root let a
-// reader add their own, and a later root replaces an earlier skill of the same
-// name.
-func skillRoots(cwd string) []string {
+// The bundled set ships with the server; the shared `npx skills` directory, this
+// agent's own home and the workspace's copies let a reader add their own, and a
+// later root replaces an earlier skill of the same name.
+func skillRoots(cwd string) []skills.Root {
 	return utils.Current().Agent.SkillRoots(cwd)
+}
+
+// skillList is every skill this turn may pull in: the bundled set, everything the
+// roots hold, minus the ones the user switched off.
+//
+// It is the same list the settings page shows, built the same way, so a skill the
+// page reports as on is one the model can actually load.
+func availableSkills(cwd string) []skills.Skill {
+	loaded := skills.Merge(skills.Bundled(), skills.LoadScoped(skillRoots(cwd)))
+	disabled := skills.ReadDisabled(utils.Current().Agent.DisabledSkillsFile())
+
+	return skills.Filter(loaded, disabled)
 }
 
 // sessionPrompt runs a turn: it replays the log, calls the model, and appends
@@ -184,14 +196,14 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 	toolEnv := &tooling.Env{CWD: row.Directory, Shell: agentConfig().Shell.Command}
 	// The catalog is what the model sees of the skills; a body is only read when
 	// it asks for one.
-	skillList := skills.Merge(skills.Bundled(), skills.Load(skillRoots(row.Directory)))
-	skillCatalog := skills.Catalog(skillList)
+	available := availableSkills(row.Directory)
+	skillCatalog := skills.Catalog(available)
 	toolEnv.LoadSkillBody = func(name string) (string, []string, bool) {
-		skill, ok := skills.Find(skillList, name)
+		skill, ok := skills.Find(available, name)
 		if !ok {
-			return "", skills.Names(skillList), false
+			return "", skills.Names(available), false
 		}
-		return skill.Content, skills.Names(skillList), true
+		return skill.Content, skills.Names(available), true
 	}
 	loadout := tools.Loadout(toolEnv)
 

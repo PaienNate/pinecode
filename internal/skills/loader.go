@@ -26,6 +26,24 @@ type Skill struct {
 	Content string
 	// Path is where the skill was read from, for diagnostics.
 	Path string
+	// Scope is where the skill came from: ScopeBundled, ScopeGlobal or
+	// ScopeProject. An empty scope means the caller did not say.
+	Scope string
+}
+
+// The three places a skill can come from. The settings page groups by them: the
+// ones compiled into the binary, the ones in the user's home, and the ones in
+// the working directory.
+const (
+	ScopeBundled = "bundled"
+	ScopeGlobal  = "global"
+	ScopeProject = "project"
+)
+
+// Root is a directory skills are read from and the scope its skills belong to.
+type Root struct {
+	Dir   string
+	Scope string
 }
 
 // frontmatter is the optional header of a skill file.
@@ -44,19 +62,31 @@ type frontmatter struct {
 // A later root wins over an earlier one by name, which is how a project skill
 // replaces a bundled skill of the same name.
 func Load(roots []string) []Skill {
+	scoped := make([]Root, 0, len(roots))
+	for _, root := range roots {
+		scoped = append(scoped, Root{Dir: root})
+	}
+
+	return LoadScoped(scoped)
+}
+
+// LoadScoped is Load over roots that each name their scope, so a caller can say
+// where a skill it lists came from. A later root still wins over an earlier one
+// by name.
+func LoadScoped(roots []Root) []Skill {
 	byName := map[string]Skill{}
 	order := []string{}
 
 	for _, root := range roots {
-		if strings.TrimSpace(root) == "" {
+		if strings.TrimSpace(root.Dir) == "" {
 			continue
 		}
-		entries, err := os.ReadDir(root)
+		entries, err := os.ReadDir(root.Dir)
 		if err != nil {
 			continue
 		}
 		for _, entry := range entries {
-			full := filepath.Join(root, entry.Name())
+			full := filepath.Join(root.Dir, entry.Name())
 			if entry.IsDir() {
 				nested := filepath.Join(full, "SKILL.md")
 				data, err := os.ReadFile(nested)
@@ -64,6 +94,7 @@ func Load(roots []string) []Skill {
 					continue
 				}
 				if skill, ok := parse(nested, data); ok {
+					skill.Scope = root.Scope
 					store(byName, &order, skill)
 				}
 				continue
@@ -77,6 +108,7 @@ func Load(roots []string) []Skill {
 				continue
 			}
 			if skill, ok := parse(full, data); ok {
+				skill.Scope = root.Scope
 				store(byName, &order, skill)
 			}
 		}

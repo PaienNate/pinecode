@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"auth/internal/permission"
+	"auth/internal/skills"
 )
 
 // Config is the `agent:` section.
@@ -172,19 +173,42 @@ func Home() string {
 	return ".pinecode"
 }
 
-// SkillRoots names the extra places a session looks for skills, after the
-// bundled set and before the ones the config lists.
-func (c Config) SkillRoots(cwd string) []string {
-	roots := make([]string, 0, len(c.Skills)+2)
-	roots = append(roots, filepath.Join(Home(), "skills"))
-	if strings.TrimSpace(cwd) != "" {
-		roots = append(roots, filepath.Join(cwd, ".pinecode", "skills"))
+// AgentsSkillsDir is where the `npx skills` CLI installs, which is why a skill
+// put there by another tool still shows up here. Empty when the user's home
+// cannot be read, in which case there is nothing to look at anyway.
+func AgentsSkillsDir() string {
+	userHome, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+
+	return filepath.Join(userHome, ".agents", "skills")
+}
+
+// SkillRoots names every place a session looks for skills, after the bundled
+// set, in the order a later root wins over an earlier one by name: the shared
+// `npx skills` install, this agent's own home, the workspace's copies of both,
+// then whatever the config lists.
+func (c Config) SkillRoots(cwd string) []skills.Root {
+	roots := make([]skills.Root, 0, len(c.Skills)+4)
+	roots = append(roots, skills.Root{Dir: AgentsSkillsDir(), Scope: skills.ScopeGlobal})
+	roots = append(roots, skills.Root{Dir: filepath.Join(Home(), "skills"), Scope: skills.ScopeGlobal})
+	if trimmed := strings.TrimSpace(cwd); trimmed != "" {
+		roots = append(roots, skills.Root{Dir: filepath.Join(trimmed, ".agents", "skills"), Scope: skills.ScopeProject})
+		roots = append(roots, skills.Root{Dir: filepath.Join(trimmed, ".pinecode", "skills"), Scope: skills.ScopeProject})
 	}
 	for _, extra := range c.Skills {
 		if trimmed := strings.TrimSpace(extra); trimmed != "" {
-			roots = append(roots, trimmed)
+			roots = append(roots, skills.Root{Dir: trimmed, Scope: skills.ScopeGlobal})
 		}
 	}
 
 	return roots
+}
+
+// DisabledSkillsFile is the list of skills the user switched off. It is one file
+// rather than a marker inside each skill, because the directories skills are
+// installed into are not all ours.
+func (c Config) DisabledSkillsFile() string {
+	return filepath.Join(Home(), "skills.disabled")
 }

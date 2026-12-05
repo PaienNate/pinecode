@@ -438,6 +438,33 @@
   line-height: var(--line-height-base);
 }
 
+/* One skill as the reader opens it: the dialog body is an unpadded, overflow-hidden
+   column, so the padding lives with the content and the scrolling with this child. */
+.settings-skill-scroll {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.settings-skill {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  /* The same 16px the dialog header uses, so the body's text lines up with the title. */
+  padding: 0 16px 16px;
+  color: var(--v2-text-text-muted);
+  font-size: 13px;
+  line-height: var(--line-height-base);
+}
+
+.settings-skill-path {
+  font-family: var(--v2-font-family-code);
+  font-size: 11px;
+  line-height: var(--line-height-compact);
+  color: var(--v2-text-text-muted);
+  overflow-wrap: anywhere;
+}
+
 .settings-notice {
   display: flex;
   flex-direction: column;

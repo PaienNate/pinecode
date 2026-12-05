@@ -2286,11 +2286,17 @@ type SkillID string
 type SkillInfo struct {
 	Autoinvoke *bool `json:"autoinvoke,omitempty"`
 	// The SKILL.md body. Empty for a skill whose body loads on demand, such as an MCP skill.
-	Content     string       `json:"content"`
-	Description *string      `json:"description,omitempty"`
-	ID          SkillID      `json:"id"`
-	Name        SkillName    `json:"name"`
-	Path        AbsolutePath `json:"path"`
+	Content     string  `json:"content"`
+	Description *string `json:"description,omitempty"`
+	// Enabled reports whether turns may pull the skill in. A disabled skill stays
+	// listed with the place it was read from, so it can be switched back on.
+	Enabled bool         `json:"enabled"`
+	ID      SkillID      `json:"id"`
+	Name    SkillName    `json:"name"`
+	Path    AbsolutePath `json:"path"`
+	// Scope is where the skill came from: "bundled" for the ones compiled in,
+	// "global" for the user's home, "project" for the working directory.
+	Scope string `json:"scope" enum:"bundled,global,project"`
 }
 
 // Skill.Name mirrors the contract schema "Skill.Name".
@@ -3520,6 +3526,11 @@ type ShellOutputResponseBody struct {
 type SkillListResponseBody struct {
 	Data     []SkillInfo       `json:"data"`
 	Location LocationPublicRef `json:"location"`
+}
+
+// SkillGetResponseBody mirrors the contract schema "skill.get".
+type SkillGetResponseBody struct {
+	Data SkillInfo `json:"data"`
 }
 
 // ExperimentalUsageLimitsResponseBody mirrors the contract schema "experimental.usage.limits".

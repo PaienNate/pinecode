@@ -103,6 +103,14 @@ func New(d Deps) contract.Handler {
 			return d.providerModels(ctx, in)
 		case "agent.list":
 			return d.agentList(in)
+		case "skill.list":
+			return d.skillList(in)
+		case "skill.get":
+			return d.skillGet(in)
+		case "skill.enable":
+			return d.skillEnable(in)
+		case "skill.disable":
+			return d.skillDisable(in)
 		}
 		return nil, nil
 	}

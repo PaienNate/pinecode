@@ -1340,6 +1340,11 @@ export const dict = {
   "settings.extensions.availableAll": "Available to all projects",
   "settings.extensions.manageConfig": "Manage in opencode.json",
   "settings.extensions.addSkills": "How to add skills",
+  "settings.extensions.skill.view": "View",
+  "settings.extensions.skill.builtin": "Built in",
+  "settings.extensions.skill.file": "File",
+  "settings.extensions.skill.loadFailed": "Could not read this skill",
+  "settings.extensions.skill.empty": "This skill has no instructions yet",
   "settings.extensions.plugins.loadFailed": "Could not load plugins",
   "settings.extensions.sources.loadFailed": "Could not load extension sources",
   "settings.extensions.console.temporary":
