@@ -232,8 +232,8 @@ func TestAgentContinueFromAssistantDrainsTheSteeringQueue(t *testing.T) {
 func TestAgentResetKeepsTheSystemBaseline(t *testing.T) {
 	stream := &scriptedStream{responses: []AssistantMessage{textMessage("ok")}}
 	agent := NewAgent(AgentOptions{
-		StreamFn:      stream.stream,
-		InitialState:  &AgentInitialState{SystemPrompt: "you are helpful"},
+		StreamFn:     stream.stream,
+		InitialState: &AgentInitialState{SystemPrompt: "you are helpful"},
 	})
 
 	if err := agent.PromptText(context.Background(), "hello"); err != nil {

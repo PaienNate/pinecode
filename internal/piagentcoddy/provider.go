@@ -223,12 +223,28 @@ func (s *stream) run(provider llm.Provider, model piagent.ModelRef, messages []l
 		if errors.Is(err, context.Canceled) || s.ctx.Err() != nil {
 			return
 		}
-		s.send(item{err: err})
+		s.send(item{err: overflowError{err: err}})
 		return
 	}
 
 	builder.finish(response)
 }
+
+// overflowError marks a provider refusal the loop may recover from.
+//
+// The loop cannot import the provider layer, so the classification is stamped
+// here, where the concrete error is still in hand, and read back through the
+// ContextOverflowError interface.
+type overflowError struct{ err error }
+
+// Error implements error.
+func (e overflowError) Error() string { return e.err.Error() }
+
+// Unwrap keeps errors.Is and errors.As working through the wrapper.
+func (e overflowError) Unwrap() error { return e.err }
+
+// ContextOverflow reports whether the provider refused the request for its size.
+func (e overflowError) ContextOverflow() bool { return llm.IsContextOverflow(e.err) }
 
 // send hands one item to the iterator, giving up when the run is cancelled.
 //

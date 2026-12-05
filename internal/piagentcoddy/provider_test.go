@@ -141,9 +141,9 @@ func TestStreamEmitsTheToolCallSequence(t *testing.T) {
 			{ToolCall: &llm.ToolCall{ID: "call-1", Name: "clock", InputJSON: `{"zone":"UTC"}`}},
 		},
 		response: &llm.Response{
-			StopReason:  "tool_use",
-			ToolCalls:   []llm.ToolCall{{ID: "call-1", Name: "clock", InputJSON: `{"zone":"UTC"}`}},
-			InputTokens: 292,
+			StopReason:   "tool_use",
+			ToolCalls:    []llm.ToolCall{{ID: "call-1", Name: "clock", InputJSON: `{"zone":"UTC"}`}},
+			InputTokens:  292,
 			OutputTokens: 96,
 		},
 	}
@@ -188,11 +188,11 @@ func TestStreamEmitsThinkingAndTextBlocks(t *testing.T) {
 			{TextDelta: "字"},
 		},
 		response: &llm.Response{
-			Reasoning:      "step one",
-			Content:        "三个字",
-			StopReason:     "end_turn",
-			InputTokens:    33,
-			OutputTokens:   152,
+			Reasoning:       "step one",
+			Content:         "三个字",
+			StopReason:      "end_turn",
+			InputTokens:     33,
+			OutputTokens:    152,
 			ReasoningTokens: 148,
 		},
 	}
@@ -291,10 +291,10 @@ type stubTool struct {
 	schema json.RawMessage
 }
 
-func (t *stubTool) Name() string                                     { return t.name }
-func (t *stubTool) Description() string                              { return "a stub tool" }
-func (t *stubTool) Parameters() json.RawMessage                      { return t.schema }
-func (t *stubTool) ExecutionMode() piagent.ToolExecutionMode         { return piagent.ToolExecutionParallel }
+func (t *stubTool) Name() string                                         { return t.name }
+func (t *stubTool) Description() string                                  { return "a stub tool" }
+func (t *stubTool) Parameters() json.RawMessage                          { return t.schema }
+func (t *stubTool) ExecutionMode() piagent.ToolExecutionMode             { return piagent.ToolExecutionParallel }
 func (t *stubTool) PrepareArguments(raw json.RawMessage) json.RawMessage { return raw }
 
 func (t *stubTool) Execute(context.Context, piagent.ToolCall, json.RawMessage, piagent.ToolUpdateFunc) (piagent.AgentToolResult, error) {

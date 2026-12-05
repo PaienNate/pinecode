@@ -45,10 +45,10 @@ type fakeTool struct {
 	result   AgentToolResult
 }
 
-func (t *fakeTool) Name() string                    { return t.name }
-func (t *fakeTool) Description() string             { return "a test tool" }
-func (t *fakeTool) Parameters() json.RawMessage     { return json.RawMessage(`{"type":"object"}`) }
-func (t *fakeTool) ExecutionMode() ToolExecutionMode { return ToolExecutionParallel }
+func (t *fakeTool) Name() string                                         { return t.name }
+func (t *fakeTool) Description() string                                  { return "a test tool" }
+func (t *fakeTool) Parameters() json.RawMessage                          { return json.RawMessage(`{"type":"object"}`) }
+func (t *fakeTool) ExecutionMode() ToolExecutionMode                     { return ToolExecutionParallel }
 func (t *fakeTool) PrepareArguments(raw json.RawMessage) json.RawMessage { return raw }
 
 func (t *fakeTool) Execute(_ context.Context, _ ToolCall, args json.RawMessage, _ ToolUpdateFunc) (AgentToolResult, error) {

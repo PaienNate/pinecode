@@ -500,6 +500,22 @@ type AgentLoopTurnUpdate struct {
 // where compaction lands: it may swap in a shortened context.
 type PrepareNextTurn func(ctx context.Context, turn AgentTurnContext) (*AgentLoopTurnUpdate, error)
 
+// OverflowRecovery shortens the context after a provider refused the request as
+// larger than its window.
+//
+// The step that failed is retried with whatever context the hook returns, so a
+// session that grew past the window recovers instead of ending. It runs at most
+// once per run: a request refused twice for its size is not a size problem.
+type OverflowRecovery func(ctx context.Context, turn AgentTurnContext) (*AgentLoopTurnUpdate, error)
+
+// ContextOverflowError is implemented by a stream error that reports the
+// request was refused for its size rather than for its content.
+type ContextOverflowError interface {
+	error
+	// ContextOverflow reports the refusal.
+	ContextOverflow() bool
+}
+
 // PrepareRequestContext is what a request hook sees just before the model call.
 type PrepareRequestContext struct {
 	Context       AgentContext
@@ -541,6 +557,9 @@ type AgentLoopConfig struct {
 	PrepareNextTurn PrepareNextTurn
 	PrepareRequest  PrepareRequest
 	FinishTurn      FinishTurn
+	// RecoverOverflow shortens the context when a provider refuses the request
+	// as larger than its window. Nil leaves the error to the caller.
+	RecoverOverflow OverflowRecovery
 
 	ToolExecution ToolExecutionMode
 

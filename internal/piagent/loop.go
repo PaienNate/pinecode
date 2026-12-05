@@ -210,6 +210,7 @@ func runLoop(
 ) error {
 	var lastCompletedTurn *AgentTurnContext
 	explicitContinuation := false
+	overflowRecovered := false
 	pendingMessages, err := readMessages(config.GetSteeringMessages)
 	if err != nil {
 		return err
@@ -280,6 +281,12 @@ func runLoop(
 
 			message, err := streamAssistantResponse(ctx, currentContext, config, emit, streamFunction)
 			if err != nil {
+				// A provider that refused the request for its size is not a dead
+				// end: the context can be shortened once and the step retried.
+				if recovery, ok := recoverFromOverflow(ctx, config, *currentContext, *newMessages, err, &overflowRecovered); ok {
+					*currentContext = *recovery
+					continue
+				}
 				return err
 			}
 			*newMessages = append(*newMessages, message)
@@ -414,6 +421,42 @@ func runPrepareNextTurn(ctx context.Context, config AgentLoopConfig, turn AgentT
 		return nil, nil
 	}
 	return config.PrepareNextTurn(ctx, turn)
+}
+
+// recoverFromOverflow asks the configured hook to shorten the context after a
+// provider refused the request for its size.
+//
+// It answers true with the context to retry with, and false when the error is
+// not an overflow, the hook is unset, or the one recovery of this run is
+// already spent. A hook that fails answers false, so the original error is what
+// the caller sees.
+func recoverFromOverflow(
+	ctx context.Context,
+	config AgentLoopConfig,
+	current AgentContext,
+	newMessages []AgentMessage,
+	err error,
+	used *bool,
+) (*AgentContext, bool) {
+	if *used || config.RecoverOverflow == nil {
+		return nil, false
+	}
+
+	var overflows ContextOverflowError
+	if !errors.As(err, &overflows) || !overflows.ContextOverflow() {
+		return nil, false
+	}
+
+	*used = true
+	update, recoverErr := config.RecoverOverflow(ctx, AgentTurnContext{
+		Context:     current,
+		NewMessages: newMessages,
+	})
+	if recoverErr != nil || update == nil || update.Context == nil {
+		return nil, false
+	}
+
+	return update.Context, true
 }
 
 func runFinishTurn(ctx context.Context, config AgentLoopConfig, turn AgentTurnContext) error {

@@ -155,17 +155,20 @@ type AgentOptions struct {
 	// StreamFn is the provider seam. When nil the default one is used.
 	StreamFn StreamFn
 	// GetAPIKey is read per request, so an expired token is refreshed.
-	GetAPIKey      func(provider string) (string, error)
-	BeforeToolCall func(ctx context.Context, call BeforeToolCallContext) (BeforeToolCallResult, error)
-	AfterToolCall  func(ctx context.Context, call AfterToolCallContext) (AfterToolCallResult, error)
-	FinishTurn     FinishTurn
-	PrepareRequest PrepareRequest
+	GetAPIKey       func(provider string) (string, error)
+	BeforeToolCall  func(ctx context.Context, call BeforeToolCallContext) (BeforeToolCallResult, error)
+	AfterToolCall   func(ctx context.Context, call AfterToolCallContext) (AfterToolCallResult, error)
+	FinishTurn      FinishTurn
+	PrepareRequest  PrepareRequest
 	PrepareNextTurn PrepareNextTurn
-	Validate       ArgumentValidator
+	// RecoverOverflow runs once when a provider refuses the request as larger
+	// than its window. It shortens the context; the step is then retried.
+	RecoverOverflow OverflowRecovery
+	Validate        ArgumentValidator
 
-	SteeringMode QueueMode
-	FollowUpMode QueueMode
-	SessionID    string
+	SteeringMode  QueueMode
+	FollowUpMode  QueueMode
+	SessionID     string
 	ToolExecution ToolExecutionMode
 }
 
@@ -189,21 +192,22 @@ type Agent struct {
 	pendingToolCalls map[string]struct{}
 	errorMessage     string
 
-	listeners      []func(ctx context.Context, event AgentEvent) error
-	steeringQueue  *PendingMessageQueue
-	followUpQueue  *PendingMessageQueue
-	convertToLlm   ConvertToLlm
-	transformCtx   TransformContext
-	streamFn       StreamFn
-	getAPIKey      func(provider string) (string, error)
-	beforeToolCall func(ctx context.Context, call BeforeToolCallContext) (BeforeToolCallResult, error)
-	afterToolCall  func(ctx context.Context, call AfterToolCallContext) (AfterToolCallResult, error)
-	finishTurn     FinishTurn
-	prepareRequest PrepareRequest
+	listeners       []func(ctx context.Context, event AgentEvent) error
+	steeringQueue   *PendingMessageQueue
+	followUpQueue   *PendingMessageQueue
+	convertToLlm    ConvertToLlm
+	transformCtx    TransformContext
+	streamFn        StreamFn
+	getAPIKey       func(provider string) (string, error)
+	beforeToolCall  func(ctx context.Context, call BeforeToolCallContext) (BeforeToolCallResult, error)
+	afterToolCall   func(ctx context.Context, call AfterToolCallContext) (AfterToolCallResult, error)
+	finishTurn      FinishTurn
+	prepareRequest  PrepareRequest
 	prepareNextTurn PrepareNextTurn
-	validate       ArgumentValidator
-	sessionID      string
-	toolExecution  ToolExecutionMode
+	recoverOverflow OverflowRecovery
+	validate        ArgumentValidator
+	sessionID       string
+	toolExecution   ToolExecutionMode
 
 	run *activeRun
 }
@@ -255,6 +259,7 @@ func NewAgent(options AgentOptions) *Agent {
 		finishTurn:       options.FinishTurn,
 		prepareRequest:   options.PrepareRequest,
 		prepareNextTurn:  options.PrepareNextTurn,
+		recoverOverflow:  options.RecoverOverflow,
 		validate:         options.Validate,
 		sessionID:        options.SessionID,
 		toolExecution:    toolExecution,
@@ -538,18 +543,19 @@ func (a *Agent) loopConfig(skipInitialSteeringPoll bool) AgentLoopConfig {
 
 	skipPoll := skipInitialSteeringPoll
 	return AgentLoopConfig{
-		Model:               model,
-		Options:             options,
-		ConvertToLlm:        a.convertToLlm,
-		TransformContext:    a.transformCtx,
-		GetAPIKey:           a.getAPIKey,
-		BeforeToolCall:      a.beforeToolCall,
-		AfterToolCall:       a.afterToolCall,
-		FinishTurn:          a.finishTurn,
-		PrepareRequest:      a.prepareRequest,
-		PrepareNextTurn:     a.prepareNextTurn,
-		Validate:            a.validate,
-		ToolExecution:       a.toolExecution,
+		Model:            model,
+		Options:          options,
+		ConvertToLlm:     a.convertToLlm,
+		TransformContext: a.transformCtx,
+		GetAPIKey:        a.getAPIKey,
+		BeforeToolCall:   a.beforeToolCall,
+		AfterToolCall:    a.afterToolCall,
+		FinishTurn:       a.finishTurn,
+		PrepareRequest:   a.prepareRequest,
+		PrepareNextTurn:  a.prepareNextTurn,
+		RecoverOverflow:  a.recoverOverflow,
+		Validate:         a.validate,
+		ToolExecution:    a.toolExecution,
 		GetSteeringMessages: func() ([]AgentMessage, error) {
 			if skipPoll {
 				skipPoll = false
