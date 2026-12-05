@@ -143,6 +143,7 @@ export const dict = {
   "command.session.redo.description": "重做上一条撤销的消息",
   "command.session.compact": "压缩会话",
   "command.session.compact.description": "总结会话以减少上下文大小",
+  "prompt.attachment.unsupportedImage": "请使用支持视觉的模型，并选择不超过 3.75 MiB 的图片。",
   "command.session.tree": "会话树",
   "command.session.tree.description": "在当前会话的历史分支间切换",
 

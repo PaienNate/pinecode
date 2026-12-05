@@ -15,7 +15,7 @@ import type {
 import { buildPromptRequest, commentMentions, noteComment, quoteComment } from "./request"
 import { getDirectory, getFilename } from "@opencode/util/path"
 import { setCursorPosition } from "./editor/dom"
-import { blobDataUrl, resolveBlobUrl } from "@/runtime/persistence/drafts"
+import { resolveBlobUrl } from "@/runtime/persistence/drafts"
 import type { ModelSelection } from "@/providers/models/selection"
 import {
   composerSubmitTarget,
@@ -76,10 +76,9 @@ function inTurn<T>(sessionID: string, send: (turn: Turn) => Promise<T>) {
 const CANCELLED = new Error("The send was cancelled before its request left.")
 
 /**
- * A send's gate. `open` settles once its request may leave, and rejects with `CANCELLED` when `cancel` is called
- * first.
+ * A send's gate waits for plugin preparation and image uploads before the request may leave.
  */
-type Gate = { open: Promise<void>; cancel: () => void }
+type Gate = { open: Promise<void>; images?: Promise<string[]>; cancel: () => void }
 
 // The gates each session's sends still wait on, by session ID, until each settles. Module-wide for the same reason as
 // `statuses`: a new session's composer unmounts while its first prompt waits, and a tab switch remounts a session's
@@ -106,6 +105,7 @@ type ComposerSubmitInput = {
   ready?: (sessionID: string) => Promise<void>
   notify: {
     missingSelection: () => void
+    unsupportedImage: () => void
     unqueueable: () => void
     // oxlint-disable-next-line anti-slop/no-unknown-parameters -- a rejected send is opaque; the notifier formats it
     failed: (kind: "shell" | "command" | "prompt", error: unknown) => void
@@ -133,16 +133,30 @@ export function createComposerSubmit(input: ComposerSubmitInput) {
 
   // Starts what the send of `attempt` waits for, and tells the machine when it is ready. A send cancelled meanwhile
   // fails as `CANCELLED` and its late result is one the machine ignores.
-  const openGate = (attempt: number, session: ComposerSession): Gate => {
+  const openGate = (attempt: number, session: ComposerSession, attachments?: ImageAttachmentPart[]): Gate => {
     const ready = input.ready?.(session.id)
     const cancelled = Promise.withResolvers<never>()
+    const controller = new AbortController()
+    const images = attachments?.length
+      ? Promise.race([
+          Promise.all(attachments.map(async (image) => session.uploadImage(image, controller.signal))),
+          cancelled.promise,
+        ])
+      : undefined
 
     // Nothing may be waiting on it when it is cancelled.
     void cancelled.promise.catch(() => undefined)
 
-    const gate = {
-      open: ready ? Promise.race([ready, cancelled.promise]) : Promise.resolve(),
-      cancel: () => cancelled.reject(CANCELLED),
+    const gate: Gate = {
+      open:
+        ready || images
+          ? Promise.race([Promise.all([ready, images]).then(() => undefined), cancelled.promise])
+          : Promise.resolve(),
+      images,
+      cancel: () => {
+        cancelled.reject(CANCELLED)
+        controller.abort(CANCELLED)
+      },
     }
 
     const settled = () => {
@@ -152,7 +166,7 @@ export function createComposerSubmit(input: ComposerSubmitInput) {
 
     gates.set(attempt, gate)
 
-    if (ready) {
+    if (ready || images) {
       const pending = waiting.get(session.id) ?? new Set<Gate>()
 
       waiting.set(session.id, pending.add(gate))
@@ -162,8 +176,8 @@ export function createComposerSubmit(input: ComposerSubmitInput) {
           pending.delete(gate)
 
           if (pending.size === 0 && waiting.get(session.id) === pending) waiting.delete(session.id)
+          settled()
         })
-      void ready.then(settled)
     } else settled()
 
     return gate
@@ -181,6 +195,8 @@ export function createComposerSubmit(input: ComposerSubmitInput) {
     }
 
     if (effect.type === "notify.missing-selection") return input.notify.missingSelection()
+
+    if (effect.type === "notify.unsupported-image") return input.notify.unsupportedImage()
 
     if (effect.type === "notify.unqueueable") return input.notify.unqueueable()
 
@@ -321,7 +337,7 @@ export function createComposerSubmit(input: ComposerSubmitInput) {
     }
 
     if (effect.type === "handoff") {
-      const gate = effect.gated ? openGate(effect.attempt, effect.session) : undefined
+      const gate = effect.gated ? openGate(effect.attempt, effect.session, effect.value.images) : undefined
       const prompt = effect.sendFirst ? dispatchPrompt(input, effect.session, effect.value, gate) : undefined
 
       void effect.ready
@@ -649,6 +665,7 @@ function currentSelection(input: ComposerSubmitInput): ComposerSelection | undef
 
   return {
     agent,
+    acceptsImages: model.capabilities.input.image,
     model: { modelID: model.id, providerID: model.provider.id },
     variant: controls.model.selection.variant.current(),
   }
@@ -855,7 +872,7 @@ function sendCommand(
   gate: Gate | undefined,
 ) {
   return inTurn(session.id, async (turn) => {
-    const request = await buildSubmissionRequest(session, value)
+    const request = await buildSubmissionRequest(session, value, gate)
 
     if (turn.before) await turn.before
 
@@ -902,7 +919,7 @@ async function applySelection(
     await beforeModel?.()
     return
   }
-  const cancel = track?.(session.id, selection)
+  const cancel = track?.(session.id, { agent: selection.agent, model: selection.model, variant: selection.variant })
 
   try {
     const current = session.current()
@@ -952,7 +969,7 @@ async function admitPrompt(
   gate: Gate | undefined,
   turn: Turn,
 ) {
-  const request = await buildSubmissionRequest(session, value)
+  const request = await buildSubmissionRequest(session, value, gate)
 
   // Switching agent or model reconfigures the session immediately, and with it
   // the remainder of a running turn. A steer targets that turn, so its
@@ -1016,13 +1033,10 @@ async function admitPrompt(
   session.data.session.acceptSend(session.id)
 }
 
-async function buildSubmissionRequest(session: ComposerSession, value: ComposerSubmission) {
-  const images = await Promise.all(
-    value.images.map(async (attachment) => ({
-      ...attachment,
-      dataUrl: await blobDataUrl(attachment.blob, attachment.mime),
-    })),
-  )
+async function buildSubmissionRequest(session: ComposerSession, value: ComposerSubmission, gate: Gate | undefined) {
+  const uris = await gate?.images
+  if (value.images.length && !uris) throw new Error("Image upload was not prepared")
+  const images = uris?.map((dataUrl, index) => ({ ...value.images[index], dataUrl })) ?? []
 
   const mentions = commentMentions(value.context)
 

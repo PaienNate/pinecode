@@ -185,6 +185,7 @@ export const dict = {
   "command.session.redo.description": "Redo the last undone message",
   "command.session.compact": "Compact session",
   "command.session.compact.description": "Summarize the session to reduce context size",
+  "prompt.attachment.unsupportedImage": "Images require a vision model and must be 3.75 MiB or smaller.",
   "command.session.tree": "Session tree",
   "command.session.tree.description": "Switch branches in this session",
   "command.session.export": "Export session",

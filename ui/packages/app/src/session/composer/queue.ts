@@ -1,14 +1,15 @@
 import { createEffect, createMemo, createSignal, onCleanup, untrack, type Accessor } from "solid-js"
-import type { PromptAttachment } from "@opencode/client/promise"
 import { SessionMessage } from "@opencode/schema/session-message"
 import type { ComposerDelivery, ComposerSession } from "@/composer/adapter"
 import type { ComposerStateTarget } from "@/composer/submission-state"
 import type { ImageAttachmentPart, Prompt } from "@/composer/state"
 import { clonePrompt, promptLength } from "@/composer/prompt-parts"
 import { buildPromptRequest } from "@/composer/request"
-import { type BlobReference, blobDataUrl } from "@/runtime/persistence/drafts"
+import { uploadImage } from "@/composer/attachments/image-upload"
+import { type ServerApi } from "@/runtime/server/api"
+import { createLegacyBlobReference, type BlobReference } from "@/runtime/persistence/drafts"
 import { pinPromptMedia } from "@/composer/media"
-import { extractPromptContext, extractPromptFromMessage } from "@/composer/prompt"
+import { extractPromptContext, extractPromptFromMessage, promptFileSource, type RestorablePromptFile } from "@/composer/prompt"
 import { useData } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
 import { useWorkspaceLocation } from "@/workspaces/location"
@@ -281,6 +282,8 @@ export function createSessionQueue(input: {
       operation.item,
       operation.prompt,
       operation.raw,
+      server.api,
+      signal,
     )
 
     // Admit before cancelling so a failed replacement never discards the original. A queued edit rebuilds its position
@@ -373,35 +376,33 @@ export function createSessionQueue(input: {
 
     dispatch({ type: "mutation.moved", attempt, moved })
 
+    const directory = location().directory
     for (const item of ordered.slice(changed)) {
-      const admission =
-        item.id === replace?.original
-          ? replace.admission
-          : {
-              id: moved[item.id],
-              sessionID: input.sessionID,
-              text: item.payload.text,
-              files: item.payload.files?.map((file) => ({
-                uri: storedFileUri(file),
-                name: file.name,
-                description: file.description,
-                mention: file.mention,
-              })),
-              agents: item.payload.agents,
-              skills: item.payload.skills,
-              metadata: item.payload.metadata,
-              delivery: "queue" as const,
-              resume: false,
-            }
+      try {
+        signal.throwIfAborted()
+        const admission =
+          item.id === replace?.original
+            ? replace.admission
+            : {
+                id: moved[item.id],
+                sessionID: input.sessionID,
+                text: item.payload.text,
+                files: await queuedFiles(item, server.api, directory, signal),
+                agents: item.payload.agents,
+                skills: item.payload.skills,
+                metadata: item.payload.metadata,
+                delivery: "queue" as const,
+                resume: false,
+              }
 
-      const id = admission.id ?? SessionMessage.ID.create()
-
-      await stopped()
-      replacements.push(id)
-      await data.session.prompt({ ...admission, id }).catch(async (error) => {
+        const id = admission.id ?? SessionMessage.ID.create()
+        signal.throwIfAborted()
+        replacements.push(id)
+        await data.session.prompt({ ...admission, id })
+      } catch (error) {
         await withdraw()
         throw error
-      })
+      }
     }
 
     await stopped()
@@ -512,10 +513,28 @@ export async function undoQueuedPrompt<A>(input: {
 
 // A stored file re-admits by the URI it came from, as the TUI does, so a file:// reference keeps its
 // provenance (review comment files stay recognizable) instead of turning into an inline snapshot.
-function storedFileUri(file: PromptAttachment) {
-  const source = file.source
+function storedFileUri(file: RestorablePromptFile) {
+  const source = promptFileSource(file.source)
 
-  return source?.type === "uri" ? source.uri : "uri" in file ? file.uri : `data:${file.mime};base64,${file.data}`
+  return source?.type === "uri" ? source.uri : (file.uri ?? `data:${file.mime};base64,${file.data ?? ""}`)
+}
+
+function queuedFiles(item: QueuedPrompt, api: ServerApi, directory: string, signal: AbortSignal) {
+  return Promise.all(
+    (item.payload.files ?? []).map(async (file, index) => {
+      const source = storedFileUri(file)
+      const uri = isComposerAttachment(file) && file.mime.startsWith("image/")
+        ? await uploadImage(api, directory, {
+            type: "image",
+            id: `${item.id}:file:${index}`,
+            filename: file.name ?? "attachment",
+            mime: file.mime,
+            blob: createLegacyBlobReference(source),
+          }, signal)
+        : source
+      return { uri, name: file.name, description: file.description, mention: file.mention }
+    }),
+  )
 }
 
 // Confirming an edit submits the current composer content as the replacement:
@@ -531,11 +550,13 @@ async function editedPromptInput(
   item: QueuedPrompt | undefined,
   prompt: Prompt,
   text: string,
+  api: ServerApi,
+  signal: AbortSignal,
 ) {
   const images = await Promise.all(
     prompt
       .filter((part): part is ImageAttachmentPart => part.type === "image")
-      .map(async (part) => ({ ...part, dataUrl: await blobDataUrl(part.blob, part.mime) })),
+      .map(async (part) => ({ ...part, dataUrl: await uploadImage(api, directory, part, signal) })),
   )
 
   const request = buildPromptRequest({ prompt, context: [], images, text, sessionDirectory: directory })

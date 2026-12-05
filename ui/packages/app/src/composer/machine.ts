@@ -159,6 +159,7 @@ export type ComposerSubmitEvent =
 export type ComposerSubmitEffect =
   | { type: "done"; done: SubmitDone; sent: boolean }
   | { type: "notify.missing-selection" }
+  | { type: "notify.unsupported-image" }
   | { type: "notify.unqueueable" }
   | { type: "interrupt" }
   /**
@@ -279,6 +280,8 @@ export function transitionComposerSubmit(
 
     // The composer already cleared, so the send goes on from what was captured at Enter.
     if (!event.selection) return cancelHold(state, [{ type: "notify.missing-selection" }])
+    if (unsupportedImage(state.snapshot, event.selection))
+      return cancelHold(state, [{ type: "notify.unsupported-image" }])
 
     return prepare(
       state.attempt,
@@ -425,7 +428,14 @@ function submit(state: ComposerSubmitState, snapshot: SubmitSnapshot, done: Subm
   if (snapshot.mode === "shell" && snapshot.delivery === "queue")
     return { state, effects: [{ type: "notify.unqueueable" }, { type: "done", done, sent: false }] }
 
+  if (unsupportedImage(snapshot, snapshot.selection))
+    return { state, effects: [{ type: "notify.unsupported-image" }, { type: "done", done, sent: false }] }
+
   return prepare(attempt, snapshot, snapshot.selection, done, undefined)
+}
+
+function unsupportedImage(snapshot: SubmitSnapshot, selection: ComposerSelection) {
+  return snapshot.mode === "normal" && !selection.acceptsImages && snapshot.draft.prompt.some((part) => part.type === "image")
 }
 
 function prepare(

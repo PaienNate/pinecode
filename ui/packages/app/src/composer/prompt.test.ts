@@ -310,7 +310,7 @@ describe("extractPromptFromMessage", () => {
         blob: { id: `media:${imageHash}`, url: "" },
       },
     ])
-    // Revert, fork and recall put this prompt into a persisted draft, so it must encode.
+    // Revert, branching and recall put this prompt into a persisted draft, so it must encode.
     expect(() => Schema.encodeSync(Prompt)(extractPromptFromMessage(message, { directory: "/repo" }))).not.toThrow()
 
     expect(extractPromptContext(message, { directory: "/repo" }).files).toEqual([

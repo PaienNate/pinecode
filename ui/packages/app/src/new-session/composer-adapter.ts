@@ -1,3 +1,4 @@
+import { uploadImage } from "@/composer/attachments/image-upload"
 import { Predicate } from "effect"
 import { base64Encode } from "@opencode/util/encode"
 import { Session } from "@opencode/schema/session"
@@ -299,6 +300,7 @@ export function createNewSessionComposerAdapter(props: {
       switchAgent: serverSDK.api.session.switch.agent,
       switchModel: serverSDK.api.session.switch.model,
     },
+    uploadImage: (image, signal) => uploadImage(serverSDK.api, directory, image, signal),
     file: serverSDK.api.fs,
     data,
     current: () => data.session.get(id),

@@ -24,6 +24,7 @@ export type ComposerAttachmentConfig = {
   directory: () => string
   destination: () => AttachmentDestination
   isDialogActive: () => boolean
+  unsupportedImage: () => void
   duplicate: () => void
   // oxlint-disable-next-line anti-slop/no-unknown-parameters -- a failed attachment is opaque; the host formats it
   onError: (error: unknown) => void
@@ -69,6 +70,10 @@ export function createComposerAttachments(
     const mime = await attachmentMime(file)
     const destination = input.destination()
 
+    if (imageMimes.has(mime) && (!destination.input.image || file.size > MAX_INLINE_BYTES)) {
+      input.unsupportedImage()
+      return false
+    }
     if (native(mime, destination.input) && file.size <= MAX_INLINE_BYTES) return addInline(file, mime, target, clipboard)
     const sourcePath = input.getPathForFile?.(file) || undefined
 
@@ -285,8 +290,8 @@ function dragType(data: DataTransfer | null) {
 
 const imageMimes = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"])
 
-// The server rejects inline attachments above this size, so larger media takes the path route.
-const MAX_INLINE_BYTES = 20 * 1024 * 1024
+// Match the server's limit for images sent to the model.
+const MAX_INLINE_BYTES = 3.75 * 1024 * 1024
 
 // Mirrors the media the server forwards to the model as message content.
 function native(mime: string, input: AttachmentDestination["input"]) {

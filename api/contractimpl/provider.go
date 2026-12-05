@@ -10,6 +10,7 @@ import (
 	"auth/api/contract"
 	"auth/internal/agentconfig"
 	"auth/internal/llm"
+	"auth/internal/llm/models"
 	"auth/model"
 	"auth/service/provider"
 )
@@ -171,6 +172,11 @@ func modelDTO(row model.ProviderModel, entry provider.Model, settings agentconfi
 	// model that never reported one is not read as zero.
 	window := modelWindow(row, entry.ID)
 	variants := modelVariantsFrom(settings)
+	inputs := []string{"text"}
+	limits, _ := models.Lookup(entry.ID)
+	if settings.Multimodal || limits.Multimodal {
+		inputs = append(inputs, "image")
+	}
 
 	return contract.ModelInfo{
 		// The id is unique across providers; modelID is the provider's own name.
@@ -181,7 +187,7 @@ func modelDTO(row model.ProviderModel, entry provider.Model, settings agentconfi
 		Enabled:    true,
 		Status:     "active",
 		Capabilities: contract.ModelCapabilities{
-			Input:  []string{"text"},
+			Input:  inputs,
 			Output: []string{"text"},
 			Tools:  true,
 		},

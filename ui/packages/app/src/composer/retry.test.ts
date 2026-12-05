@@ -30,7 +30,7 @@ const text = (content: string) => ({ type: "text" as const, content, start: 0, e
 const payload: ComposerRetryPayload = {
   mode: "normal",
   delivery: "steer",
-  selection: { agent: "build", model: { providerID: "anthropic", modelID: "claude" }, variant: "high" },
+  selection: { agent: "build", model: { providerID: "anthropic", modelID: "claude" }, variant: "high", acceptsImages: true },
   prompt: [text("first"), image],
   context: keyed([note, { type: "file", path: "src/app.ts", comment: "Check this", commentID: "c1" }]),
 }

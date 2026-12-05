@@ -1,3 +1,4 @@
+import { uploadImage } from "@/composer/attachments/image-upload"
 import type { Accessor } from "solid-js"
 import type { ActiveComposerAdapter, ComposerControls, ComposerSession } from "@/composer/adapter"
 import { useComposerState } from "@/composer/persistence"
@@ -53,6 +54,7 @@ export function createActiveComposerAdapter(input: {
         switchAgent: server.api.session.switch.agent,
         switchModel: server.api.session.switch.model,
       },
+      uploadImage: (image, signal) => uploadImage(server.api, location().directory, image, signal),
       file: server.api.fs,
       data,
       current: () => data.session.get(id),
@@ -68,7 +70,7 @@ export function createActiveComposerAdapter(input: {
         state.context.items().length === 0 &&
         data.session.pending.list(id).length === 0
 
-      const result = await server.api.session.interrupt({ sessionID: id, resume: true }).catch(() => undefined)
+      const result = await server.api.session.interrupt({ sessionID: id, resume: "true" }).catch(() => undefined)
 
       // A repeated Stop finds the execution already stopping and reports nothing interrupted.
       if (takeBack && result?.interrupted) await input.takeBack().catch(() => undefined)

@@ -29,7 +29,7 @@ const target: ComposerTarget = createMemoryComposerState().capture()
 const pending: PendingSession = {
   draft,
   message: { id: "msg_pending", type: "user", text: "Hello", time: { created: 1 } },
-  selection: { agent: "build", model: { providerID: "provider", modelID: "model" } },
+  selection: { agent: "build", model: { providerID: "provider", modelID: "model" }, acceptsImages: true },
   composer: createMemoryComposerState(),
   view: () => viewNewSessionStart(createNewSessionStartState()),
 }
