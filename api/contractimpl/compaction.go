@@ -122,7 +122,10 @@ func replayMessages(db *gorm.DB, sessionID string) ([]piagent.AgentMessage, erro
 		messages = append(messages, item.Message)
 	}
 
-	return messages, nil
+	// The operator's cap on how much history a turn replays, in messages. It is
+	// a backstop for a session that is long but never quite due for a fold, and
+	// it cuts at a user message so a tool call keeps its results.
+	return trimReplay(messages, agentConfig().Compaction.Limit), nil
 }
 
 // compactionSettings is what one fold runs with.
