@@ -1,0 +1,648 @@
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"sync"
+	"time"
+
+	"auth/internal/agentconfig"
+	"auth/utils"
+)
+
+const (
+	// startupGrace bounds how long a turn waits for servers still handshaking.
+	//
+	// A turn is not a place to wait: the model is idle for every millisecond of
+	// it, and a server that takes longer is not worth blocking on. Past this, the
+	// turn runs with the tools that are known and the straggler contributes to
+	// the next one.
+	startupGrace = 2000 * time.Millisecond
+
+	// dialTimeout bounds one handshake when a call needs it on its own.
+	dialTimeout = 30 * time.Second
+
+	// catalogTimeout bounds reading one server's tools.
+	catalogTimeout = 30 * time.Second
+
+	// defaultIdle is how long a connection nobody touches stays open.
+	defaultIdle = 300 * time.Second
+
+	// stdioTerminateGrace is how long a server gets to exit after stdin closes,
+	// before its process group is killed.
+	stdioTerminateGrace = 2 * time.Second
+)
+
+// Pool owns every server connection this process holds, per working directory.
+//
+// It is the only place that spawns a process or speaks the protocol. Everything
+// above it reads a catalog and calls a tool, which is what keeps the knowledge of
+// MCP out of the agent loop.
+type Pool struct {
+	mu      sync.Mutex
+	entries map[string]*entry
+	log     *slog.Logger
+
+	home  string
+	trust string
+	idle  time.Duration
+
+	// dial opens one connection. It is a field so a test can connect an
+	// in-memory server through the same code path the production one takes,
+	// rather than through a parallel one that proves nothing.
+	dial dialFunc
+}
+
+// entry is one server in one directory.
+type entry struct {
+	dir         string
+	declaration Declaration
+
+	// phase is the lifecycle state. It is read and written under Pool.mu.
+	phase Phase
+	// conn is the live connection, nil while not connected.
+	conn *conn
+	// title is what the server calls itself, for a screen.
+	title string
+	// dialing marks an attempt in flight, so two turns cannot both start it.
+	dialing bool
+	// stale marks a catalog a list_changed notification invalidated.
+	stale bool
+	// idleTimer stops the connection when nobody has used it for a while.
+	idleTimer *time.Timer
+}
+
+// New builds the pool from the operator's configuration.
+func New(log *slog.Logger) *Pool {
+	config := utils.Current().Agent
+	if log == nil {
+		log = slog.Default()
+	}
+
+	idle := defaultIdle
+	if config.MCP.IdleTimeoutSeconds != nil {
+		idle = time.Duration(*config.MCP.IdleTimeoutSeconds) * time.Second
+	}
+
+	return &Pool{
+		entries: make(map[string]*entry),
+		log:     log,
+		home:    agentconfig.Home(),
+		trust:   config.MCP.ProjectTrust,
+		idle:    idle,
+		dial:    dialStdio,
+	}
+}
+
+// ServerInfo is one server as a screen shows it.
+type ServerInfo struct {
+	// Name is the declaration's key.
+	Name string
+	// Title is what the server calls itself, empty before it connects.
+	Title string
+	// Status is the lifecycle state in the contract's vocabulary.
+	Status Status
+}
+
+// Servers lists every declared server of a directory with its status.
+//
+// It never starts anything: a reader opening a settings page must not spawn a
+// JVM per row.
+func (p *Pool) Servers(dir string) []ServerInfo {
+	loaded := p.load(dir)
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	out := make([]ServerInfo, 0, len(loaded.Declarations))
+	for _, declaration := range loaded.Declarations {
+		current := p.entries[key(dir, declaration.Name)]
+
+		if current == nil {
+			// Not touched yet: report what its row says on its own.
+			status := Status{Status: StatusPending}
+			switch {
+			case declaration.Disabled:
+				status = Status{Status: StatusDisabled}
+			case declaration.NeedsApproval:
+				status = Status{Status: StatusPending}
+			}
+			out = append(out, ServerInfo{Name: declaration.Name, Status: status})
+			continue
+		}
+
+		out = append(out, ServerInfo{
+			Name:   declaration.Name,
+			Title:  current.title,
+			Status: StatusOf(current.phase, current.conn != nil),
+		})
+	}
+
+	return out
+}
+
+// Problems returns what the directory's config could not load.
+func (p *Pool) Problems(dir string) []Problem {
+	return p.load(dir).Problems
+}
+
+// Tools returns every tool the directory's servers currently offer.
+//
+// A server that is starting, or one that failed but kept its tools, still
+// contributes: the model was told these tools exist and must keep being able to
+// call them, which is also what lets a dropped connection revive on use.
+func (p *Pool) Tools(dir string) []ToolInfo {
+	loaded := p.load(dir)
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	out := make([]ToolInfo, 0, 32)
+	for _, declaration := range loaded.Declarations {
+		if declaration.Disabled {
+			continue
+		}
+
+		current := p.entries[key(dir, declaration.Name)]
+		if current == nil {
+			continue
+		}
+
+		catalog := RetainedOf(current.phase)
+		if catalog == nil {
+			continue
+		}
+
+		out = append(out, catalog.Filter(declaration.DisabledTools).Tools...)
+	}
+
+	return out
+}
+
+// Instructions returns the handshake hints of connected servers, keyed by name.
+func (p *Pool) Instructions(dir string) map[string]string {
+	loaded := p.load(dir)
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	out := make(map[string]string, len(loaded.Declarations))
+	for _, declaration := range loaded.Declarations {
+		current := p.entries[key(dir, declaration.Name)]
+		if current == nil {
+			continue
+		}
+		if catalog := RetainedOf(current.phase); catalog != nil && catalog.Instructions != "" {
+			out[declaration.Name] = catalog.Instructions
+		}
+	}
+	return out
+}
+
+// Flush starts the directory's servers and waits a bounded moment for the ones
+// that are handshaking.
+//
+// This is the one call a turn makes before it asks for its tools. The wait is
+// capped by startupGrace, measured from when each attempt began, so a server
+// that never answers costs the turn nothing after the first two seconds and
+// nothing at all on later turns.
+func (p *Pool) Flush(ctx context.Context, dir string) {
+	loaded := p.load(dir)
+
+	var waiting []chan struct{}
+	for _, declaration := range loaded.Declarations {
+		if declaration.Disabled || declaration.NeedsApproval {
+			continue
+		}
+
+		started, settle := p.ensure(ctx, dir, declaration)
+		if started && settle != nil {
+			waiting = append(waiting, settle)
+		}
+	}
+
+	if len(waiting) == 0 {
+		return
+	}
+
+	deadline := time.NewTimer(startupGrace)
+	defer deadline.Stop()
+
+	for _, settle := range waiting {
+		select {
+		case <-settle:
+		case <-deadline.C:
+			// The rest keep connecting; the next turn finds them.
+			return
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
+// Connect starts one server, approving the workspace's declaration first when
+// that is what stands between it and running.
+func (p *Pool) Connect(ctx context.Context, dir, server string) error {
+	loaded := p.load(dir)
+
+	var found *Declaration
+	for i := range loaded.Declarations {
+		if loaded.Declarations[i].Name == server {
+			found = &loaded.Declarations[i]
+			break
+		}
+	}
+	if found == nil {
+		return fmt.Errorf("mcp server %q is not declared", server)
+	}
+
+	// Connecting a server the workspace has not approved is that approval: the
+	// reader asked for this one by name. The receipt records exactly the
+	// declaration that starts, so a later edit asks again.
+	if found.NeedsApproval {
+		if err := Approve(p.home, WorkspaceKey(dir), server, found.Fingerprint()); err != nil {
+			return err
+		}
+		found.NeedsApproval = false
+	}
+
+	p.mu.Lock()
+	current := p.entries[key(dir, server)]
+	if current != nil {
+		current.declaration = *found
+	}
+	p.mu.Unlock()
+
+	_, settle := p.ensure(ctx, dir, *found)
+	if settle == nil {
+		return nil
+	}
+
+	select {
+	case <-settle:
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(dialTimeout):
+		return fmt.Errorf("mcp server %q did not finish starting", server)
+	}
+
+	p.mu.Lock()
+	current = p.entries[key(dir, server)]
+	phase := Phase(Idle{})
+	if current != nil {
+		phase = current.phase
+	}
+	p.mu.Unlock()
+
+	if failed, ok := phase.(Failed); ok {
+		return fmt.Errorf("%s", failed.Error)
+	}
+	if auth, ok := phase.(NeedsAuth); ok {
+		return fmt.Errorf("%s", auth.Error)
+	}
+	return nil
+}
+
+// Disconnect stops one server and keeps the tools it had.
+//
+// Keeping them is what makes a disconnect recoverable: the tool names stay in
+// the model's list, and calling one reopens the connection.
+func (p *Pool) Disconnect(_ context.Context, dir, server string) error {
+	p.mu.Lock()
+	current := p.entries[key(dir, server)]
+	var release *conn
+	if current != nil {
+		release = current.conn
+		current.conn = nil
+		current.phase = Advance(current.phase, Retain{})
+		if _, ok := current.phase.(Starting); ok {
+			current.phase = Advance(current.phase, Settled{})
+		}
+		current.phase = Idle{Retained: RetainedOf(current.phase)}
+		current.stopIdle()
+	}
+	p.mu.Unlock()
+
+	if current == nil {
+		return fmt.Errorf("mcp server %q is not declared", server)
+	}
+
+	_ = release.Close()
+	return nil
+}
+
+// Call runs one tool of one server, opening the connection if it is not open.
+func (p *Pool) Call(ctx context.Context, dir, server, tool string, args json.RawMessage) (reply, error) {
+	loaded := p.load(dir)
+
+	var declaration *Declaration
+	for i := range loaded.Declarations {
+		if loaded.Declarations[i].Name == server {
+			declaration = &loaded.Declarations[i]
+			break
+		}
+	}
+	if declaration == nil {
+		return reply{}, fmt.Errorf("mcp server %q is not declared", server)
+	}
+
+	live, phase := p.connectionFor(ctx, dir, *declaration)
+	if live == nil {
+		return reply{}, fmt.Errorf("%s", Unavailable(server, phase))
+	}
+
+	p.touch(dir, server)
+	return live.call(ctx, tool, args)
+}
+
+// Close stops every connection this pool holds.
+func (p *Pool) Close() {
+	p.mu.Lock()
+	entries := make([]*entry, 0, len(p.entries))
+	for _, current := range p.entries {
+		current.stopIdle()
+		entries = append(entries, current)
+	}
+	p.entries = make(map[string]*entry)
+	p.mu.Unlock()
+
+	for _, current := range entries {
+		_ = current.conn.Close()
+	}
+}
+
+// connectionFor returns a live connection, dialing when there is none.
+//
+// A call is where a dropped server comes back: the tools stay listed, and using
+// one is the only signal that someone still wants it.
+func (p *Pool) connectionFor(ctx context.Context, dir string, declaration Declaration) (*conn, Phase) {
+	p.mu.Lock()
+	current := p.entries[key(dir, declaration.Name)]
+	if current == nil {
+		current = &entry{dir: dir, declaration: declaration, phase: Idle{}}
+		p.entries[key(dir, declaration.Name)] = current
+	}
+	current.declaration = declaration
+	if current.conn != nil {
+		live, phase := current.conn, current.phase
+		p.mu.Unlock()
+		return live, phase
+	}
+	dialing := current.dialing
+	settled := settleChannel(current.phase)
+	phase := current.phase
+	p.mu.Unlock()
+
+	// An attempt is already running: join it rather than starting a second.
+	if dialing && settled != nil {
+		select {
+		case <-settled:
+		case <-ctx.Done():
+			return nil, phase
+		}
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		return current.conn, current.phase
+	}
+
+	// Nobody is dialing, so this call owns the wait.
+	dialCtx, cancel := context.WithTimeout(ctx, dialTimeout)
+	defer cancel()
+
+	live, err := p.open(dialCtx, dir, declaration)
+	if err != nil {
+		p.finish(dir, declaration, nil, err)
+	} else {
+		p.finish(dir, declaration, live, nil)
+	}
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if current.conn != nil {
+		return current.conn, current.phase
+	}
+	return nil, current.phase
+}
+
+// ensure starts a server when it is neither running nor starting.
+//
+// It reports whether this call began an attempt, and the channel that closes
+// when that attempt settles, so a turn can wait a bounded time on it.
+func (p *Pool) ensure(ctx context.Context, dir string, declaration Declaration) (bool, chan struct{}) {
+	p.mu.Lock()
+	current := p.entries[key(dir, declaration.Name)]
+	if current == nil {
+		current = &entry{dir: dir, declaration: declaration, phase: Idle{}}
+		p.entries[key(dir, declaration.Name)] = current
+	}
+	current.declaration = declaration
+
+	if current.conn != nil || current.dialing {
+		settle := settleChannel(current.phase)
+		p.mu.Unlock()
+		return false, settle
+	}
+
+	settled := make(chan struct{})
+	current.dialing = true
+	current.phase = Advance(current.phase, Connecting{Started: time.Now().UnixMilli(), Settled: settled})
+	p.mu.Unlock()
+
+	// The attempt outlives the turn that started it: a server that takes four
+	// seconds must not be abandoned at two, or it would restart on every turn
+	// and never finish.
+	go func() {
+		dialCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), dialTimeout)
+		defer cancel()
+
+		live, err := p.open(dialCtx, dir, declaration)
+		p.finish(dir, declaration, live, err)
+		close(settled)
+	}()
+
+	return true, settled
+}
+
+// open dials and reads the catalog.
+func (p *Pool) open(ctx context.Context, dir string, declaration Declaration) (*conn, error) {
+	onToolsChanged := func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if current := p.entries[key(dir, declaration.Name)]; current != nil {
+			current.stale = true
+		}
+	}
+
+	live, err := p.dial(ctx, declaration, dir, onToolsChanged)
+	if err != nil {
+		return nil, err
+	}
+
+	catalogCtx, cancel := context.WithTimeout(ctx, catalogTimeout)
+	defer cancel()
+
+	catalog, err := live.catalog(catalogCtx, declaration.Name)
+	if err != nil {
+		_ = live.Close()
+		return nil, fmt.Errorf("list tools: %w", err)
+	}
+
+	p.mu.Lock()
+	if current := p.entries[key(dir, declaration.Name)]; current != nil {
+		current.stale = false
+		// Retain before Settled so the tools are visible the moment the phase
+		// says the server is up.
+		current.phase = Advance(current.phase, Retain{Catalog: catalog})
+	}
+	p.mu.Unlock()
+
+	return live, nil
+}
+
+// finish records the outcome of one attempt.
+func (p *Pool) finish(dir string, declaration Declaration, live *conn, err error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	current := p.entries[key(dir, declaration.Name)]
+	if current == nil {
+		if live != nil {
+			_ = live.Close()
+		}
+		return
+	}
+
+	current.dialing = false
+
+	if err != nil {
+		// A failed dial keeps whatever tools were already known: the model was
+		// told they exist, and the next call retries the connection.
+		current.phase = Advance(current.phase, Fail{Error: err.Error()})
+		return
+	}
+
+	current.conn = live
+	if live != nil && live.info != nil && live.info.ServerInfo != nil {
+		// Title is what a screen shows, but a server need not send one: GoLand's
+		// MCP server sends only a name, so falling back to it keeps a row from
+		// rendering as a blank.
+		current.title = live.info.ServerInfo.Title
+		if current.title == "" {
+			current.title = live.info.ServerInfo.Name
+		}
+	}
+	current.phase = Advance(current.phase, Settled{})
+	p.armIdleLocked(current, dir, declaration.Name)
+}
+
+// touch records that the connection was just used, and revives a stale catalog.
+func (p *Pool) touch(dir, server string) {
+	p.mu.Lock()
+	current := p.entries[key(dir, server)]
+	if current == nil {
+		p.mu.Unlock()
+		return
+	}
+	stale := current.stale
+	p.mu.Unlock()
+
+	if stale {
+		p.refreshCatalog(context.Background(), dir, server)
+	}
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if current := p.entries[key(dir, server)]; current != nil {
+		p.armIdleLocked(current, dir, server)
+	}
+}
+
+// refreshCatalog re-reads one server's tools after it announced a change.
+func (p *Pool) refreshCatalog(ctx context.Context, dir, server string) {
+	p.mu.Lock()
+	current := p.entries[key(dir, server)]
+	if current == nil || current.conn == nil {
+		p.mu.Unlock()
+		return
+	}
+	live := current.conn
+	p.mu.Unlock()
+
+	catalogCtx, cancel := context.WithTimeout(ctx, catalogTimeout)
+	defer cancel()
+
+	catalog, err := live.catalog(catalogCtx, server)
+	if err != nil {
+		p.log.Warn("mcp: could not re-read the tool list", "server", server, "error", err)
+		return
+	}
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if current := p.entries[key(dir, server)]; current != nil {
+		current.stale = false
+		current.phase = Advance(current.phase, Retain{Catalog: catalog})
+	}
+}
+
+// armIdleLocked arms the timer that stops a connection nobody uses.
+//
+// The caller holds p.mu. An idle stop is what keeps a workspace's editor from
+// being held open forever by a session that ran one turn an hour ago.
+func (p *Pool) armIdleLocked(current *entry, dir, server string) {
+	current.stopIdle()
+	current.idleTimer = time.AfterFunc(p.idle, func() {
+		p.releaseIdle(dir, server)
+	})
+}
+
+// releaseIdle stops one connection and keeps the tools it had.
+//
+// Keeping them is deliberate: a session that comes back finds the names it was
+// told about, and calling one reopens the connection.
+func (p *Pool) releaseIdle(dir, server string) {
+	p.mu.Lock()
+	current := p.entries[key(dir, server)]
+	if current == nil || current.conn == nil {
+		p.mu.Unlock()
+		return
+	}
+	release := current.conn
+	current.conn = nil
+	current.phase = Idle{Retained: RetainedOf(current.phase)}
+	current.idleTimer = nil
+	p.mu.Unlock()
+
+	p.log.Debug("mcp: closing an idle server", "server", server)
+	if err := release.Close(); err != nil {
+		p.log.Debug("mcp: closing an idle server failed", "server", server, "error", err)
+	}
+}
+
+// stopIdle cancels a pending idle stop.
+func (e *entry) stopIdle() {
+	if e.idleTimer != nil {
+		e.idleTimer.Stop()
+		e.idleTimer = nil
+	}
+}
+
+// key names one server in one directory.
+func key(dir, server string) string {
+	return dir + "\x00" + server
+}
+
+// settleChannel is the latch of an attempt under way, if there is one.
+func settleChannel(phase Phase) chan struct{} {
+	if starting := StartingOf(phase); starting != nil {
+		return starting.Settled
+	}
+	return nil
+}
+
+// load reads the directory's declarations and trust state.
+func (p *Pool) load(dir string) Loaded {
+	return Load(p.home, dir, p.trust)
+}

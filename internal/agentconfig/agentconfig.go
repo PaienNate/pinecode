@@ -44,6 +44,29 @@ type Config struct {
 
 	Compaction   Compaction   `yaml:"compaction" json:"compaction"`
 	Experimental Experimental `yaml:"experimental" json:"experimental"`
+
+	// MCP holds the settings that are not tied to one server declaration. The
+	// servers themselves live in mcp.json, next to this file's home directory
+	// and in the workspace, because they are a list a reader adds rows to and
+	// not a shape the settings page edits.
+	MCP MCP `yaml:"mcp,omitempty" json:"mcp,omitempty"`
+}
+
+// MCP is the discovery policy for MCP servers.
+type MCP struct {
+	// ProjectTrust is what to do with the servers a workspace declares in
+	// <cwd>/.pinecode/mcp.json. "ask" (the default) starts none of them until
+	// that exact declaration is approved in this workspace, "allow" starts them
+	// automatically, "deny" never loads them.
+	//
+	// A workspace declaration is repository content: it arrives with a clone and
+	// may name any command to run. That is why the default is not "allow".
+	ProjectTrust string `yaml:"project_trust,omitempty" json:"project_trust,omitempty"`
+
+	// IdleTimeoutSeconds is how long a server that no session holds keeps
+	// running before it is stopped. Nil means the default (300); 0 stops a
+	// server as soon as the last session lets it go.
+	IdleTimeoutSeconds *int `yaml:"idle_timeout_seconds,omitempty" json:"idle_timeout_seconds,omitempty"`
 }
 
 // ModelSettings is one logical model's settings, keyed by Model:
