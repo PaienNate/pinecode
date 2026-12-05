@@ -23,12 +23,15 @@ var printTreeSkipDirs = map[string]struct{}{
 	"node_modules": {},
 }
 
-// PrintTreeTool prints a directory tree (like the `tree` command), listing files
+// ListTool prints a directory tree (like the `tree` command), listing files
 // and subdirectories under a path up to a bounded depth.
-func PrintTreeTool() *tooling.Tool {
+//
+// The name is "list" because the session UI keeps a dedicated renderer for it;
+// a tool called "print_tree" fell through to the generic one.
+func ListTool() *tooling.Tool {
 	return &tooling.Tool{
 		Definition: tooling.Definition{
-			Name: "print_tree",
+			Name: "list",
 			Description: "Print a directory tree (like the `tree` command): files and subdirectories under `path`, " +
 				"indented, up to `depth` levels deep. Skips .git and node_modules. Prefer this over `ls -R` or " +
 				"`run_command` to explore a repository's layout.",
@@ -66,10 +69,10 @@ func executePrintTree(_ context.Context, argsJSON string, env *tooling.Env) (str
 	}
 	st, err := os.Stat(root)
 	if err != nil {
-		return "", fmt.Errorf("print_tree: %w", err)
+		return "", fmt.Errorf("list: %w", err)
 	}
 	if !st.IsDir() {
-		return "", fmt.Errorf("print_tree: path must be a directory: %s", root)
+		return "", fmt.Errorf("list: path must be a directory: %s", root)
 	}
 
 	depth := args.Depth

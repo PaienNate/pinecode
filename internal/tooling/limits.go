@@ -95,8 +95,8 @@ func outputLimitHint(tool string) string {
 		return "tools.output_limits.grep; narrow the pattern or path, or raise the limit"
 	case "glob":
 		return "tools.output_limits.glob; narrow the pattern, or raise the limit"
-	case "print_tree":
-		return "tools.output_limits.print_tree; target a subdirectory, or raise the limit"
+	case "list":
+		return "tools.output_limits.list; target a subdirectory, or raise the limit"
 	case "run_command":
 		return "tools.output_limits.run_command; filter the command output, or raise the limit"
 	case "ssh_run_command":

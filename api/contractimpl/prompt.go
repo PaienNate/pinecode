@@ -62,7 +62,7 @@ func systemPromptFor(loadout []piagent.AgentTool, skillCatalog string) string {
 		}
 	}
 	if skillCatalog != "" {
-		prompt.WriteString("\n\nSkills you can pull in with the `load_skill` tool:\n")
+		prompt.WriteString("\n\nSkills you can pull in with the `skill` tool:\n")
 		prompt.WriteString(skillCatalog)
 		prompt.WriteByte('\n')
 	}
@@ -250,6 +250,8 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 		}
 		return skill.Content, skills.Names(available), true
 	}
+	// The question tool blocks on this until the reader answers in the UI.
+	toolEnv.AskQuestions = askQuestions(sessionID)
 	// The turn waits a bounded moment for servers still handshaking, so a server
 	// that is slow to start contributes its tools to this turn when it can, and
 	// costs the turn nothing when it cannot.
@@ -655,7 +657,7 @@ func permissionForTool(name string, args json.RawMessage, cwd string) (string, [
 	}
 
 	switch name {
-	case "read", "glob", "grep", "print_tree", "load_skill":
+	case "read", "glob", "grep", "list", "skill", "webfetch":
 		return "read", []string{"*"}, []string{"*"}
 
 	case "write", "edit", "apply_patch", "mkdir", "touch", "rm", "rmdir", "mv":

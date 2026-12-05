@@ -10,15 +10,18 @@ import (
 	"auth/internal/tooling"
 )
 
-// LoadSkillTool pulls a catalogued skill's full instructions into the turn.
+// SkillTool pulls a catalogued skill's full instructions into the turn.
 //
 // The catalog in the system prompt carries names and one-line descriptions only.
 // This is how the model reads the steps of one skill without every turn paying
 // for all of them.
-func LoadSkillTool() *tooling.Tool {
+//
+// The name is "skill" because the session UI keeps a dedicated renderer for it;
+// a tool called "load_skill" fell through to the generic one.
+func SkillTool() *tooling.Tool {
 	return &tooling.Tool{
 		Definition: tooling.Definition{
-			Name: "load_skill",
+			Name: "skill",
 			Description: "Load the full instructions of a skill listed in this session's skill catalog. " +
 				"Call this when the request matches a catalogued skill and you need its detailed steps before acting. " +
 				"Returns the skill's markdown body.",

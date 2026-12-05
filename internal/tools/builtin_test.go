@@ -21,7 +21,16 @@ func TestLoadoutKeepsTheBuiltInTools(t *testing.T) {
 
 	// The MCP pool appends to this list. A workspace with no servers must still
 	// get exactly the built-in set, so the append may not disturb it.
-	for _, name := range []string{"read", "write", "edit", "shell", "load_skill"} {
+	//
+	// `list` and `skill` carry those names because the session UI keeps a
+	// dedicated renderer for each; `todowrite`, `webfetch` and `question` are the
+	// tools that renderer set was built for.
+	for _, name := range []string{
+		"read", "list", "glob", "grep",
+		"write", "edit", "apply_patch", "mkdir", "mv", "rm", "rmdir", "touch",
+		"shell", "skill",
+		"todowrite", "webfetch", "question",
+	} {
 		if !names[name] {
 			t.Fatalf("%q is missing from the loadout: %v", name, names)
 		}

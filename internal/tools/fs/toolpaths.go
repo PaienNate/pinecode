@@ -18,7 +18,7 @@ func ToolCallPaths(toolName, argsJSON, cwd string) []string {
 		return nil
 	}
 	switch toolName {
-	case "read", "glob", "grep", "print_tree", "edit", "write", "apply_patch",
+	case "read", "glob", "grep", "list", "edit", "write", "apply_patch",
 		"mkdir", "rmdir", "touch", "rm":
 		var a struct {
 			Path string `json:"path"`

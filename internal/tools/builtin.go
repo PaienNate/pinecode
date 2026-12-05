@@ -4,8 +4,11 @@ import (
 	"auth/internal/piagent"
 	"auth/internal/tooling"
 	"auth/internal/tools/fs"
+	"auth/internal/tools/question"
 	"auth/internal/tools/shell"
 	loadskills "auth/internal/tools/skills"
+	"auth/internal/tools/todo"
+	"auth/internal/tools/web"
 
 	// The MCP pool contributes tool sources to this loadout. It is imported for
 	// that reason only: nothing else in this package knows MCP exists.
@@ -24,7 +27,7 @@ func Loadout(env *tooling.Env) []piagent.AgentTool {
 		fs.ReadTool,
 		fs.GlobTool,
 		fs.GrepTool,
-		fs.PrintTreeTool,
+		fs.ListTool,
 		// Writing. `write`, `edit` and `apply_patch` all change a file, so they
 		// share one permission action.
 		fs.WriteTool,
@@ -38,7 +41,13 @@ func Loadout(env *tooling.Env) []piagent.AgentTool {
 		// Running.
 		shell.ShellTool,
 		// Pulling a catalogued skill into the turn.
-		loadskills.LoadSkillTool,
+		loadskills.SkillTool,
+		// The session's own working plan; the reader sees it beside the composer.
+		todo.WriteTool,
+		// Reading a public page the workspace does not carry.
+		web.WebFetchTool,
+		// Putting a decision to the reader mid-turn.
+		question.AskTool,
 	} {
 		registry.Register(build())
 	}

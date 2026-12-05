@@ -91,7 +91,7 @@ type Compaction struct {
 	// is listed here (issue #247).
 	FallbackModels []string `yaml:"fallback_models"`
 	// ResultEviction controls pruning of superseded tool results (read pages,
-	// grep dumps, and the listings of glob, print_tree, websearch and webfetch)
+	// grep dumps, and the listings of glob, list, websearch and webfetch)
 	// from the LLM projection (the persisted transcript is never rewritten).
 	ResultEviction ResultEviction `yaml:"result_eviction"`
 }
@@ -100,7 +100,7 @@ type Compaction struct {
 // superseded tool results to short placeholders when building the LLM request,
 // so paging a large file, a wide search or a fan-out of directory listings cannot
 // pin dead lines in every later turn. Unmarked read and grep results go by a
-// window of results (KeepRecent); the listings of glob, print_tree, websearch and
+// window of results (KeepRecent); the listings of glob, list, websearch and
 // webfetch go by a fixed window of whole steps (internal/agent).
 type ResultEviction struct {
 	// Enabled toggles the projection. A nil pointer means the default (true).

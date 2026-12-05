@@ -93,7 +93,7 @@ func TestLiveLoadoutCarriesMCPServerTools(t *testing.T) {
 	for _, tool := range loadout {
 		names[tool.Name()] = true
 	}
-	for _, name := range []string{"read", "shell", "load_skill"} {
+	for _, name := range []string{"read", "shell", "skill"} {
 		if !names[name] {
 			t.Fatalf("%q went missing from the loadout", name)
 		}
