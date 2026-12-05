@@ -57,6 +57,9 @@ type SessionModel struct {
 	TimeViewed   int64 `gorm:"column:time_viewed"`
 	TimeArchived int64 `gorm:"column:time_archived;index"`
 
+	// LeafID is nil for legacy histories (use their tail); an empty string selects the root.
+	LeafID *string `gorm:"column:leaf_id;type:text"`
+
 	// RevertMessageID is the staged revert boundary: the message the transcript
 	// would be cut back to if the reader confirms. It lives on the session
 	// because a staged revert outlives the request that made it and has to be

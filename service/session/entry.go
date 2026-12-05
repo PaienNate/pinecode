@@ -47,7 +47,14 @@ func Append(db *gorm.DB, sessionID string, entries ...Entry) error {
 		}
 
 		seq := last.Seq
+		row, err := Get(tx, sessionID)
+		if err != nil {
+			return err
+		}
 		parent := last.ID
+		if row.LeafID != nil {
+			parent = *row.LeafID
+		}
 		now := model.CurrentTimeMillis()
 
 		for _, entry := range entries {
@@ -94,35 +101,29 @@ func Append(db *gorm.DB, sessionID string, entries ...Entry) error {
 		// Touching the session keeps its position in the sidebar honest.
 		if err := tx.Model(&model.SessionModel{}).
 			Where("id = ?", sessionID).
-			Updates(map[string]any{"time_updated": now}).Error; err != nil {
+			Updates(map[string]any{"time_updated": now, "leaf_id": parent}).Error; err != nil {
 			return fmt.Errorf("append entries: touch session: %w", err)
 		}
 		return nil
 	})
 }
 
-// ListEntries returns a session's entries in order.
-//
-// order is "asc" (default) or "desc"; limit caps the result. The tree is stored
-// in parent_id, but the first version reads the log linearly.
+// ListEntries walks the selected leaf's ancestry, not unrelated later turns.
 func ListEntries(db *gorm.DB, sessionID, order string, limit int) ([]model.SessionEntryModel, error) {
-	query := db.Where("session_id = ?", sessionID)
-
-	direction := "asc"
+	direction := "ASC"
 	if strings.EqualFold(order, "desc") {
-		direction = "desc"
+		direction = "DESC"
 	}
-	query = query.Order("seq " + direction)
-
-	if limit > 0 {
-		query = query.Limit(limit)
+	if limit <= 0 {
+		limit = -1
 	}
-
+	const branch = `WITH RECURSIVE path(id,parent_id,seq) AS (
+ SELECT id,parent_id,seq FROM session_entry WHERE session_id=? AND id=(SELECT COALESCE(leaf_id,(SELECT id FROM session_entry WHERE session_id=? ORDER BY seq DESC LIMIT 1)) FROM session WHERE id=?)
+ UNION ALL SELECT p.id,p.parent_id,p.seq FROM session_entry p JOIN path c ON p.id=c.parent_id AND p.seq<c.seq WHERE p.session_id=?
+ ) SELECT e.* FROM path JOIN session_entry e ON e.id=path.id ORDER BY path.seq `
 	var rows []model.SessionEntryModel
-	if err := query.Find(&rows).Error; err != nil {
-		return nil, fmt.Errorf("list entries for %s: %w", sessionID, err)
-	}
-	return rows, nil
+	err := db.Raw(branch+direction+" LIMIT ?", sessionID, sessionID, sessionID, sessionID, limit).Scan(&rows).Error
+	return rows, err
 }
 
 // CountEntries reports how many entries a session has.
