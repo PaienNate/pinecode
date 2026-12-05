@@ -34,6 +34,13 @@ func (ConfigEntry) Schema(r huma.Registry) *huma.Schema {
 	return namedUnion(r, "ConfigEntry", reflect.TypeOf(ConfigDocumentEncoded{}), reflect.TypeOf(ConfigDirectoryEncoded{}))
 }
 
+func (SessionMessageToolState) Schema(r huma.Registry) *huma.Schema {
+	return namedUnion(r, "SessionMessageToolState", reflect.TypeOf(SessionMessageToolStateStreaming{}), reflect.TypeOf(SessionMessageToolStateRunning{}), reflect.TypeOf(SessionMessageToolStateCompleted{}), reflect.TypeOf(SessionMessageToolStateError{}))
+}
+
+func (u SessionMessageToolState) MarshalJSON() ([]byte, error)  { return json.Marshal(u.Value) }
+func (u *SessionMessageToolState) UnmarshalJSON(b []byte) error { return json.Unmarshal(b, &u.Value) }
+
 func (u ConfigEntry) MarshalJSON() ([]byte, error)  { return json.Marshal(u.Value) }
 func (u *ConfigEntry) UnmarshalJSON(b []byte) error { return json.Unmarshal(b, &u.Value) }
 

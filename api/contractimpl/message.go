@@ -331,18 +331,18 @@ func projectAssistantContent(message *contract.SessionMessageAssistant, content 
 			}
 			name := stringOf(part["name"])
 			tool := contract.SessionMessageAssistantTool{
-				Type:  "tool",
-				ID:    id,
-				Name:  name,
+				Type: "tool",
+				ID:   id,
+				Name: name,
 				// The client's running state carries a metadata record, and reads
 				// `metadata.output` for progress. A state without one crashes its
 				// renderer as soon as the transcript is read.
-				State: map[string]any{
-					"status":   "running",
-					"input":    objectOfAny(part["arguments"]),
-					"metadata": map[string]any{},
-				},
-				Time:  contract.SessionMessageAssistantToolTime{Created: float64(row.Created)},
+				State: contract.SessionMessageToolState{Value: contract.SessionMessageToolStateRunning{
+					Status:   "running",
+					Input:    mapOfAny(part["arguments"]),
+					Metadata: map[string]any{},
+				}},
+				Time: contract.SessionMessageAssistantToolTime{Created: float64(row.Created)},
 			}
 			message.Content = append(message.Content, contentOf(tool))
 			tools[id] = toolRef{message: messageIndex, part: len(message.Content) - 1}
@@ -375,29 +375,34 @@ func applyToolResult(out []contract.SessionMessageInfo, ref toolRef, payload map
 	// The stored state has to be one the client can read: a completed result
 	// carries its input, a metadata record and its content parts, and a failure
 	// carries a structured error instead of content.
-	input := any(map[string]any{})
-	if current, ok := tool.State.(map[string]any); ok {
+	// The state the caller wrote is a typed branch now, so its input is read
+	// from the branch rather than out of a loose map.
+	input := map[string]any{}
+	switch current := tool.State.Value.(type) {
+	case contract.SessionMessageToolStateRunning:
+		input = current.Input
+	case map[string]any:
 		if existing, exists := current["input"]; exists && existing != nil {
-			input = existing
+			input = mapOfAny(existing)
 		}
 	}
 	if status == "failed" {
-		tool.State = map[string]any{
-			"status": "error",
-			"input":  input,
-			"error": map[string]any{
-				"type":    "tool.execution",
-				"message": output,
+		tool.State = contract.SessionMessageToolState{Value: contract.SessionMessageToolStateError{
+			Status: "error",
+			Input:  input,
+			Error: contract.SessionStructuredError{
+				Type:    "tool.execution",
+				Message: output,
 			},
-			"metadata": map[string]any{},
-		}
+			Metadata: map[string]any{},
+		}}
 	} else {
-		tool.State = map[string]any{
-			"status":   "completed",
-			"input":    input,
-			"metadata": map[string]any{},
-			"content":  []any{map[string]any{"type": "text", "text": output}},
-		}
+		tool.State = contract.SessionMessageToolState{Value: contract.SessionMessageToolStateCompleted{
+			Status:   "completed",
+			Input:    input,
+			Metadata: map[string]any{},
+			Content:  []contract.ToolContent{{Value: contract.ToolTextContent{Type: "text", Text: output}}},
+		}}
 	}
 	tool.Executed = boolPtr(true)
 	tool.Time.Completed = &created

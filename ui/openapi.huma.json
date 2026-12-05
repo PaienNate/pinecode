@@ -5002,7 +5002,9 @@
             "additionalProperties": {},
             "type": "object"
           },
-          "state": {},
+          "state": {
+            "$ref": "#/components/schemas/SessionMessageToolState"
+          },
           "time": {
             "$ref": "#/components/schemas/SessionMessageAssistantToolTime"
           },
@@ -5679,6 +5681,133 @@
         ],
         "type": "object"
       },
+      "SessionMessageToolState": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/SessionMessageToolStateStreaming"
+          },
+          {
+            "$ref": "#/components/schemas/SessionMessageToolStateRunning"
+          },
+          {
+            "$ref": "#/components/schemas/SessionMessageToolStateCompleted"
+          },
+          {
+            "$ref": "#/components/schemas/SessionMessageToolStateError"
+          }
+        ]
+      },
+      "SessionMessageToolStateCompleted": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "items": {
+              "$ref": "#/components/schemas/ToolContent"
+            },
+            "type": "array"
+          },
+          "input": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "metadata": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "completed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "content",
+          "input",
+          "metadata",
+          "status"
+        ],
+        "type": "object"
+      },
+      "SessionMessageToolStateError": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "items": {
+              "$ref": "#/components/schemas/ToolContent"
+            },
+            "type": "array"
+          },
+          "error": {
+            "$ref": "#/components/schemas/SessionStructuredError"
+          },
+          "input": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "metadata": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "error"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "input",
+          "status"
+        ],
+        "type": "object"
+      },
+      "SessionMessageToolStateRunning": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {},
+          "input": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "metadata": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "running"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "input",
+          "metadata",
+          "status"
+        ],
+        "type": "object"
+      },
+      "SessionMessageToolStateStreaming": {
+        "additionalProperties": false,
+        "properties": {
+          "input": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "streaming"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "input",
+          "status"
+        ],
+        "type": "object"
+      },
       "SessionMessageUser": {
         "additionalProperties": false,
         "properties": {
@@ -6329,6 +6458,61 @@
         "required": [
           "read",
           "write"
+        ],
+        "type": "object"
+      },
+      "ToolContent": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ToolTextContent"
+          },
+          {
+            "$ref": "#/components/schemas/ToolFileContent"
+          }
+        ]
+      },
+      "ToolFileContent": {
+        "additionalProperties": false,
+        "properties": {
+          "mime": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "file"
+            ],
+            "type": "string"
+          },
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "mime",
+          "type",
+          "uri"
+        ],
+        "type": "object"
+      },
+      "ToolTextContent": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "text"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "type"
         ],
         "type": "object"
       },

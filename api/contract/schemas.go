@@ -1936,7 +1936,7 @@ type SessionMessageAssistantTool struct {
 	ID       string                          `json:"id"`
 	Name     string                          `json:"name"`
 	Native   *SessionMessageNative           `json:"native,omitempty"`
-	State    any                             `json:"state"`
+	State    SessionMessageToolState         `json:"state"`
 	Time     SessionMessageAssistantToolTime `json:"time"`
 	Type     string                          `json:"type" enum:"tool"`
 }
@@ -2126,12 +2126,21 @@ type SessionMessageSystem struct {
 	Type        string                   `json:"type" enum:"system"`
 }
 
+// SessionMessageToolState is a tool call's state, one of the branches below.
+//
+// It is a wrapper for the same reason ConfigEntry is: the generator can only
+// publish a union it is handed by name, and the field used to be declared
+// `any`, which the client could only see as `unknown`.
+type SessionMessageToolState struct {
+	Value any `json:"-"`
+}
+
 // SessionMessageToolStateCompleted mirrors the contract schema "Session.Message.ToolState.Completed".
 type SessionMessageToolStateCompleted struct {
 	Content  []ToolContent  `json:"content"`
 	Input    map[string]any `json:"input"`
-	Metadata map[string]any `json:"metadata,omitempty"`
-	Status   string         `json:"status"`
+	Metadata map[string]any `json:"metadata"`
+	Status   string         `json:"status" enum:"completed"`
 }
 
 // SessionMessageToolStateError mirrors the contract schema "Session.Message.ToolState.Error".
@@ -2140,7 +2149,7 @@ type SessionMessageToolStateError struct {
 	Error    SessionStructuredError `json:"error"`
 	Input    map[string]any         `json:"input"`
 	Metadata map[string]any         `json:"metadata,omitempty"`
-	Status   string                 `json:"status"`
+	Status   string                 `json:"status" enum:"error"`
 }
 
 // SessionMessageToolStateRunning mirrors the contract schema "Session.Message.ToolState.Running".
@@ -2148,13 +2157,13 @@ type SessionMessageToolStateRunning struct {
 	Data     any            `json:"data,omitempty"`
 	Input    map[string]any `json:"input"`
 	Metadata map[string]any `json:"metadata"`
-	Status   string         `json:"status"`
+	Status   string         `json:"status" enum:"running"`
 }
 
 // SessionMessageToolStateStreaming mirrors the contract schema "Session.Message.ToolState.Streaming".
 type SessionMessageToolStateStreaming struct {
 	Input  string `json:"input"`
-	Status string `json:"status"`
+	Status string `json:"status" enum:"streaming"`
 }
 
 type SessionMessageUserTime struct {

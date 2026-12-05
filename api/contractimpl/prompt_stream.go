@@ -263,3 +263,13 @@ func tokensOf(usage piagent.Usage) map[string]any {
 		"cache":     map[string]any{"read": usage.CacheRead, "write": usage.CacheWrite},
 	}
 }
+
+// mapOfAny reads a value the session log stored loosely as a JSON object. A part
+// whose arguments were never an object reads as none rather than a panic.
+func mapOfAny(value any) map[string]any {
+	if m, ok := objectOfAny(value).(map[string]any); ok {
+		return m
+	}
+
+	return map[string]any{}
+}

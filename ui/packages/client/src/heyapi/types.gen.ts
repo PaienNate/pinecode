@@ -1531,7 +1531,7 @@ export type SessionMessageAssistantTool = {
     id: string;
     name: string;
     native?: {};
-    state: unknown;
+    state: SessionMessageToolState;
     time: SessionMessageAssistantToolTime;
     type: 'tool';
 };
@@ -1707,6 +1707,35 @@ export type SessionMessageSystem = {
 
 export type SessionMessageSystemTime = {
     created: number;
+};
+
+export type SessionMessageToolState = SessionMessageToolStateStreaming | SessionMessageToolStateRunning | SessionMessageToolStateCompleted | SessionMessageToolStateError;
+
+export type SessionMessageToolStateCompleted = {
+    content: Array<ToolContent>;
+    input: {};
+    metadata: {};
+    status: 'completed';
+};
+
+export type SessionMessageToolStateError = {
+    content?: Array<ToolContent>;
+    error: SessionStructuredError;
+    input: {};
+    metadata?: {};
+    status: 'error';
+};
+
+export type SessionMessageToolStateRunning = {
+    data?: unknown;
+    input: {};
+    metadata: {};
+    status: 'running';
+};
+
+export type SessionMessageToolStateStreaming = {
+    input: string;
+    status: 'streaming';
 };
 
 export type SessionMessageUser = {
@@ -1896,6 +1925,20 @@ export type TokenUsageInfo = {
 export type TokenUsageInfoCache = {
     read: number;
     write: number;
+};
+
+export type ToolContent = ToolTextContent | ToolFileContent;
+
+export type ToolFileContent = {
+    mime: string;
+    name?: string;
+    type: 'file';
+    uri: string;
+};
+
+export type ToolTextContent = {
+    text: string;
+    type: 'text';
 };
 
 export type UsageLimitsBudget = {
