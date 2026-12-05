@@ -18,7 +18,7 @@ const target = createMemoryComposerState().capture()
 
 const promoted = createMemoryComposerState().capture()
 
-const selection = { agent: "build", model: { providerID: "provider-1", modelID: "model-1" }, variant: "balanced" }
+const selection = { agent: "build", acceptsImages: true, model: { providerID: "provider-1", modelID: "model-1" }, variant: "balanced" }
 
 const ready = Promise.resolve()
 
@@ -35,6 +35,7 @@ const image: ImageAttachmentPart = {
 const session: ComposerSession = {
   id: "session-1",
   directory: "C:/repo",
+  uploadImage: async (image) => `file:///C:/repo/uploads/${image.filename}`,
   handoff: { set() {}, hold() {}, settle() {}, clear() {} },
   api: {
     command: async () => undefined,

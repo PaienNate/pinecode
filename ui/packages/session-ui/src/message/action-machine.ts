@@ -1,12 +1,12 @@
-/** A user-message action: `queue` and `remove` act on a pending steer, `revert` and `fork` on a delivered message. */
-export type MessageAction = "queue" | "remove" | "revert" | "fork"
+/** A user-message action: `queue` and `remove` act on a pending steer, `revert` and `branch` on a delivered message. */
+export type MessageAction = "queue" | "remove" | "revert" | "branch"
 
 /** What the message offers right now: the host's actions and whether the server has delivered the message yet. */
 export type MessageActionCapabilities = {
   readonly pending: boolean
   readonly canPending: boolean
   readonly canRevert: boolean
-  readonly canFork: boolean
+  readonly canBranch: boolean
 }
 
 /** At most one action runs per message; `attempts` counts started actions so a late result cannot settle a newer one. */
@@ -58,7 +58,7 @@ export function viewMessageActions(state: MessageActionState, capabilities: Mess
       queue: disabled("queue"),
       remove: disabled("remove"),
       revert: disabled("revert"),
-      fork: disabled("fork"),
+      branch: disabled("branch"),
     },
   }
 }
@@ -68,5 +68,5 @@ function canStart(action: MessageAction, capabilities: MessageActionCapabilities
 
   if (action === "revert") return capabilities.canRevert && !capabilities.pending
 
-  return capabilities.canFork && !capabilities.pending
+  return capabilities.canBranch && !capabilities.pending
 }

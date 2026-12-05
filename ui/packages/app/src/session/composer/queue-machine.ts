@@ -1,9 +1,10 @@
 import { Option, Schema } from "effect"
-import type { PromptAttachment, SessionInboxInfo } from "@opencode/client/promise"
+import type { SessionInboxInfo } from "@opencode/client/promise"
 import type { ComposerDelivery } from "@/composer/adapter"
 import type { ComposerStateTarget } from "@/composer/submission-state"
 import type { ContextItem, ImageAttachmentPart, PathAttachmentPart, Prompt } from "@/composer/state"
 import { appendPrompt, clonePrompt, isAttachment, promptLength } from "@/composer/prompt-parts"
+import { promptFileSource, type RestorablePromptFile } from "@/composer/prompt"
 import { readPromptPresentation } from "@/composer/comment-note"
 import type { NoteComment, QuoteComment } from "@/composer/schema"
 import { type BlobReference, createLegacyBlobReference } from "@/runtime/persistence/drafts"
@@ -933,7 +934,7 @@ export function queuedPromptText(item: QueuedPrompt) {
 // editedPromptInput.
 export function queuedPromptAttachments(item: QueuedPrompt): (ImageAttachmentPart | PathAttachmentPart)[] {
   // Opted-in reads leave stored files as `media:` refs, which the generated inbox type does not describe.
-  const files: readonly PromptAttachment[] = item.payload.files ?? []
+  const files: readonly RestorablePromptFile[] = item.payload.files ?? []
   const inline = files.filter((file) => isComposerAttachment(file))
 
   return [
@@ -943,7 +944,7 @@ export function queuedPromptAttachments(item: QueuedPrompt): (ImageAttachmentPar
         id: `${item.id}:file:${index}`,
         filename: file.name ?? "attachment",
         mime: file.mime,
-        blob: createLegacyBlobReference("uri" in file ? file.uri : `data:${file.mime};base64,${file.data}`),
+        blob: createLegacyBlobReference(file.uri ?? `data:${file.mime};base64,${file.data ?? ""}`),
       }),
     ),
     ...(readPromptPresentation(item.payload.metadata)?.attachments ?? []).map(
@@ -958,8 +959,8 @@ export function queuedPromptAttachments(item: QueuedPrompt): (ImageAttachmentPar
   ]
 }
 
-export function isComposerAttachment(file: PromptAttachment) {
-  const source = file.source
+export function isComposerAttachment(file: RestorablePromptFile) {
+  const source = promptFileSource(file.source)
 
   return !file.mention && (!source || source.type === "inline")
 }

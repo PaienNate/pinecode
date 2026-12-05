@@ -14,7 +14,6 @@ import { Money } from "./money.js"
 import { Permission } from "./permission.js"
 import { TokenUsage } from "./token-usage.js"
 import { Revert } from "./session-revert.js"
-import { SessionFork } from "./session-fork.js"
 
 export const ID = SessionID
 export type ID = SessionID
@@ -25,17 +24,11 @@ export type Metadata = SessionMetadata
 export const Event = SessionEvent
 
 export { Revert }
-export const ForkBoundary = SessionFork.Boundary
-export type ForkBoundary = SessionFork.Boundary
 
 export interface Info extends Schema.Schema.Type<typeof Info> {}
 export const Info = Schema.Struct({
   id: ID,
   parentID: ID.pipe(optional),
-  fork: Schema.Struct({
-    sessionID: ID,
-    boundary: ForkBoundary,
-  }).pipe(optional),
   projectID: Project.ID,
   agent: Agent.ID.pipe(optional),
   model: Model.Ref.pipe(optional),

@@ -114,7 +114,7 @@ func generateSessionTitle(parent context.Context, db *gorm.DB, row model.Session
 	if len(title) == 0 {
 		return errors.New("标题为空")
 	}
-	q := db.Model(&model.SessionModel{}).Where("id = ? AND title = ?", row.ID, row.Title).Updates(map[string]any{"title": string(title), "time_updated": time.Now().UnixMilli()})
+	q := db.WithContext(ctx).Model(&model.SessionModel{}).Where("id = ? AND title = ?", row.ID, row.Title).Updates(map[string]any{"title": string(title), "time_updated": time.Now().UnixMilli()})
 	if q.Error != nil {
 		return q.Error
 	}

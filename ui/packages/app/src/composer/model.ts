@@ -326,6 +326,7 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
           title: language.t("prompt.toast.modelAgentRequired.title"),
           description: language.t("prompt.toast.modelAgentRequired.description"),
         }),
+      unsupportedImage: () => showToast({ title: language.t("prompt.attachment.unsupportedImage") }),
       unqueueable: () => showToast({ title: language.t("prompt.toast.unqueueable.title") }),
       failed: (kind, error) => {
         // The toast shows one line and the error was caught, so the console is
@@ -502,6 +503,7 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
       directory: () => sdk().directory,
       destination: useAttachmentDestination(adapter.controls),
       isDialogActive: () => !!dialog.active,
+      unsupportedImage: () => showToast({ variant: "error", title: language.t("prompt.attachment.unsupportedImage") }),
       duplicate: () => showToast({ title: language.t("prompt.toast.attachmentDuplicate.title") }),
       onUploadError: (error) =>
         showToast({

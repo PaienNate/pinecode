@@ -41,6 +41,7 @@ export type ComposerControls = {
 
 export type ComposerSelection = {
   agent: string
+  acceptsImages: boolean
   model: { providerID: string; modelID: string }
   variant?: string
 }
@@ -75,6 +76,7 @@ export type ComposerSession = {
   directory: string
   // The timeline's optimistic prompt: shown on `set` (or `hold` while the send waits for the Location's agents and models),
   // held after `settle` until its admission echo, removed on `clear`.
+  uploadImage: (image: import("./state").ImageAttachmentPart, signal: AbortSignal) => Promise<string>
   handoff: {
     set: (handoff: SessionMessageHandoff) => void
     hold: (handoff: SessionMessageHandoff) => void

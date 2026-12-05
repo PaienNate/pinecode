@@ -1,6 +1,7 @@
 package contractimpl
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -9,9 +10,11 @@ import (
 	"io"
 	"log"
 	"mime"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -20,8 +23,10 @@ import (
 	"auth/internal/goal"
 	"auth/internal/piagent"
 	"auth/internal/skills"
+	fsTools "auth/internal/tools/fs"
 	"auth/model"
 	"auth/service/session"
+
 	"github.com/danielgtaylor/huma/v2"
 	"gorm.io/gorm"
 )
@@ -46,6 +51,7 @@ func (d Deps) prepareFile(dir string, f contract.PromptInputFileAttachment) (con
 	out := contract.PromptFileAttachment{Name: f.Name, Mention: f.Mention, Description: f.Description}
 	var data []byte
 	var err error
+	var selection *url.URL
 	switch {
 	case strings.HasPrefix(f.URI, "data:"):
 		header, body, ok := strings.Cut(f.URI[5:], ",")
@@ -75,7 +81,8 @@ func (d Deps) prepareFile(dir string, f contract.PromptInputFileAttachment) (con
 		}
 		base, path := dir, u.Path
 		var root *os.Root
-		if rel, ok := uploadRelative(path); ok {
+		rel, upload := uploadRelative(path)
+		if upload {
 			base, e = privateUploads()
 			if e != nil {
 				return out, e
@@ -101,16 +108,31 @@ func (d Deps) prepareFile(dir string, f contract.PromptInputFileAttachment) (con
 		if !info.Mode().IsRegular() {
 			return out, errors.New("attachment must be a regular file")
 		}
+		if info.Size() > maxFileBytes {
+			return out, errors.New("attachment too large")
+		}
 		data, err = io.ReadAll(io.LimitReader(file, maxFileBytes+1))
+		if err != nil {
+			return out, err
+		}
 		name := filepath.Base(u.Path)
 		if out.Name == nil {
 			out.Name = &name
 		}
 		out.Mime, _, _ = mime.ParseMediaType(mime.TypeByExtension(filepath.Ext(name)))
+		if sniff := http.DetectContentType(data); strings.HasPrefix(sniff, "image/") {
+			out.Mime = sniff
+		}
+		if u.RawQuery != "" {
+			selection = u
+		}
 		if out.Mime == "" && utf8.Valid(data) {
 			out.Mime = "text/plain"
 		}
 		out.Source = map[string]string{"type": "uri", "uri": f.URI}
+		if upload {
+			out.Source = map[string]string{"type": "inline"}
+		}
 	default:
 		return out, errors.New("unsupported attachment URI")
 	}
@@ -120,22 +142,68 @@ func (d Deps) prepareFile(dir string, f contract.PromptInputFileAttachment) (con
 	if len(data) > maxFileBytes {
 		return out, errors.New("attachment too large")
 	}
-	if !strings.HasPrefix(out.Mime, "image/") && !utf8.Valid(data) {
+	if strings.HasPrefix(out.Mime, "image/") {
+		if selection != nil {
+			return out, errors.New("line selection requires a text attachment")
+		}
+		data, out.Mime, err = fsTools.PrepareImageForModel(data)
+		if err != nil {
+			return out, err
+		}
+	} else if strings.EqualFold(out.Mime, "application/pdf") || http.DetectContentType(data) == "application/pdf" ||
+		!utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
 		return out, fmt.Errorf("model transport does not support %s attachments", out.Mime)
+	}
+	if selection != nil {
+		data, err = selectFileLines(data, selection)
+		if err != nil {
+			return out, err
+		}
 	}
 	out.Data = contract.PromptBase64(base64.StdEncoding.EncodeToString(data))
 	return out, nil
 }
+func selectFileLines(data []byte, u *url.URL) ([]byte, error) {
+	q, err := url.ParseQuery(u.RawQuery)
+	if err != nil || len(q) != 2 || len(q["start"]) != 1 || len(q["end"]) != 1 {
+		return nil, errors.New("invalid file selection")
+	}
+	start, e1 := strconv.Atoi(q.Get("start"))
+	end, e2 := strconv.Atoi(q.Get("end"))
+	if e1 != nil || e2 != nil || start < 1 || end < start {
+		return nil, errors.New("invalid file selection")
+	}
+	lines := strings.Split(string(data), "\n")
+	if lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+	if end > len(lines) {
+		return nil, errors.New("file selection exceeds line count")
+	}
+	selected := make([]string, 0, end-start+1)
+	for _, line := range lines[start-1 : end] {
+		selected = append(selected, strings.TrimSuffix(line, "\r"))
+	}
+	return []byte(strings.Join(selected, "\n")), nil
+}
+
 func (d Deps) preparePayload(row *model.SessionModel, req contract.SessionPromptRequestBody) (contract.SessionInboxUserPayload, error) {
 	p := contract.SessionInboxUserPayload{Text: req.Text, Metadata: jsonValues(req.Metadata), Agents: req.Agents}
 	team, bound := agentConfig().Team(row.Team)
 	if row.Team != "" && !bound {
 		return p, humaNotFound("team not found: " + row.Team)
 	}
+	totalBytes := 0
 	for _, f := range req.Files {
 		file, err := d.prepareFile(row.Directory, f)
 		if err != nil {
 			return p, humaBadRequest(err.Error())
+		}
+		encoded := string(file.Data)
+		padding := len(encoded) - len(strings.TrimRight(encoded, "="))
+		totalBytes += base64.StdEncoding.DecodedLen(len(encoded)) - padding
+		if totalBytes > maxFileBytes {
+			return p, humaBadRequest("combined attachments too large")
 		}
 		p.Files = append(p.Files, file)
 	}

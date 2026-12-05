@@ -1,55 +1,50 @@
 import { createEffect, createSignal, on, onCleanup, type Accessor } from "solid-js"
-import { useNavigate, useParams } from "@solidjs/router"
+import { useParams } from "@solidjs/router"
 import { base64Encode } from "@opencode/util/encode"
 import { useComposerState } from "@/composer/persistence"
 import { extractPromptContext, extractPromptFromMessage } from "@/composer/prompt"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
-import { useData, useServer } from "@/runtime/server/current"
+import { useData } from "@/runtime/server/current"
 import { showToast } from "@/shell/notifications/toast"
-import { sessionHref } from "@/shell/routes/session"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import {
-  createSessionForkState,
-  selectSessionForkView,
-  transitionSessionFork,
-  type SessionForkBoundary,
-  type SessionForkEffect,
-  type SessionForkEvent,
-  type SessionForkTarget,
-} from "./fork-machine"
+  createSessionTreeState,
+  selectSessionTreeView,
+  transitionSessionTree,
+  type SessionTreeBoundary,
+  type SessionTreeEffect,
+  type SessionTreeEvent,
+  type SessionTreeTarget,
+} from "./tree-machine"
 
-export type SessionForkControllerOptions =
+export type SessionTreeControllerOptions =
   | { readonly surface: "inline" }
   | { readonly surface: "dialog"; readonly closing: Accessor<boolean>; readonly onClose: () => void }
 
 /**
- * Forks a session, whole or before one of its prompts. A fork before a prompt keeps the history above it, opens, and
- * has the prompt back in its composer to edit and send; a full fork keeps every message and opens with an empty
- * composer. One fork runs at a time; `fork` resolves to whether it opened.
+ * Selects a leaf within the current session. Selecting before a prompt also restores it to the composer.
  */
-export function createSessionForkController(options: SessionForkControllerOptions) {
-  const navigate = useNavigate()
+export function createSessionTreeController(options: SessionTreeControllerOptions) {
   const params = useParams()
   const data = useData()
   const serverSDK = useServerSDK()
   const location = useWorkspaceLocation()
   const prompt = useComposerState()
   const language = useLanguage()
-  const server = useServer()
-  const [machine, setMachine] = createSignal(createSessionForkState(options.surface))
+  const [machine, setMachine] = createSignal(createSessionTreeState(options.surface))
 
   const runs = new Map<
     number,
     { controller: AbortController; timer: ReturnType<typeof setTimeout>; done: PromiseWithResolvers<boolean> }
   >()
 
-  const dispatch = (event: SessionForkEvent) => {
-    const next = transitionSessionFork(machine(), event)
+  const dispatch = (event: SessionTreeEvent) => {
+    const next = transitionSessionTree(machine(), event)
 
     if (next.state !== machine()) setMachine(next.state)
     next.effects.forEach((effect) =>
-      Promise.try(() => run(effect)).catch((cause: unknown) => console.error("[fork]", cause)),
+      Promise.try(() => run(effect)).catch((cause: unknown) => console.error("[session-tree]", cause)),
     )
   }
 
@@ -65,41 +60,53 @@ export function createSessionForkController(options: SessionForkControllerOption
     return entry
   }
 
-  const run = (effect: SessionForkEffect) => {
-    if (effect.type === "fork.start") {
+  const run = (effect: SessionTreeEffect) => {
+    if (effect.type === "selection.start") {
       const controller = new AbortController()
       runs.set(effect.attempt, {
         controller,
-        timer: setTimeout(() => dispatch({ type: "fork.timed-out", attempt: effect.attempt }), effect.timeoutMs),
+        timer: setTimeout(() => dispatch({ type: "selection.timed-out", attempt: effect.attempt }), effect.timeoutMs),
         done: Promise.withResolvers<boolean>(),
       })
-      serverSDK.api.session
-        .fork({ sessionID: effect.sessionID, before: effect.before }, { signal: controller.signal })
-        .then(
-          (session) => dispatch({ type: "fork.succeeded", attempt: effect.attempt, session }),
-          (cause: unknown) =>
-            dispatch({
-              type: "fork.failed",
-              attempt: effect.attempt,
-              message: cause instanceof Error ? cause.message : String(cause),
-            }),
-        )
+      const select = async () => {
+        const sessionID = effect.sessionID
+        const info = data.session.get(sessionID)
+        if (!info) throw new Error(language.t("common.requestFailed"))
+        const options = { signal: controller.signal }
+        const target = effect.target
+        if (target.type === "node") {
+          await serverSDK.api.session.tree.select({ sessionID, entryID: target.entryID, expectedLeaf: target.expectedLeaf }, options)
+        } else {
+          const tree = await serverSDK.api.session.tree.get({ sessionID }, options)
+          const node = tree.nodes.find((entry) => entry.messageID === target.messageID)
+          if (!node) throw new Error(language.t("common.requestFailed"))
+          await serverSDK.api.session.tree.select({ sessionID, entryID: node.parentID, expectedLeaf: tree.leafID }, options)
+        }
+        await data.session.message.resetBranch(sessionID)
+        return info
+      }
+      void select().then(
+        (session) => dispatch({ type: "selection.succeeded", attempt: effect.attempt, session }),
+        (cause: unknown) =>
+          dispatch({
+            type: "selection.failed",
+            attempt: effect.attempt,
+            message: cause instanceof Error ? cause.message : String(cause),
+          }),
+      )
 
       return
     }
 
-    if (effect.type === "fork.cancel") return settle(effect.attempt, false)?.controller.abort()
+    if (effect.type === "selection.cancel") return settle(effect.attempt, false)?.controller.abort()
 
-    if (effect.type === "fork.open") {
-      data.session.remember(effect.session)
-
+    if (effect.type === "selection.apply") {
       if (effect.draft) {
         const target = prompt.capture({ dir: base64Encode(effect.session.location.directory), id: effect.session.id })
         target.set(effect.draft.prompt)
         target.context.replace([...effect.draft.context])
       }
 
-      navigate(sessionHref(server.key, effect.session.id))
       settle(effect.attempt, true)
 
       return
@@ -111,8 +118,8 @@ export function createSessionForkController(options: SessionForkControllerOption
     showToast({ title: language.t("common.requestFailed"), description: effect.message })
   }
 
-  const boundary = (sessionID: string, target: SessionForkTarget): SessionForkBoundary | undefined => {
-    if (target.type === "full") return target
+  const boundary = (sessionID: string, target: SessionTreeTarget): SessionTreeBoundary | undefined => {
+    if (target.type === "node") return target
     const message = data.session.message.get(sessionID, target.messageID)
 
     if (message?.type !== "user") return undefined
@@ -135,16 +142,16 @@ export function createSessionForkController(options: SessionForkControllerOption
     }
   }
 
-  const fork = (input: { sessionID: string; target: SessionForkTarget }) => {
+  const selectTarget = (input: { sessionID: string; target: SessionTreeTarget }) => {
     const resolved = boundary(input.sessionID, input.target)
 
     if (!resolved) return Promise.resolve(false)
     const before = machine()
 
-    dispatch({ type: "fork.requested", sessionID: input.sessionID, boundary: resolved })
+    dispatch({ type: "selection.requested", sessionID: input.sessionID, boundary: resolved })
     const after = machine()
 
-    if (after === before || after.status !== "forking") return Promise.resolve(false)
+    if (after === before || after.status !== "selecting") return Promise.resolve(false)
 
     return runs.get(after.attempt)?.done.promise ?? Promise.resolve(false)
   }
@@ -166,15 +173,15 @@ export function createSessionForkController(options: SessionForkControllerOption
   onCleanup(() => dispatch({ type: "disposed" }))
 
   return {
-    fork,
-    view: () => selectSessionForkView(machine()),
+    selectTarget,
+    view: () => selectSessionTreeView(machine()),
   }
 }
 
-/** The timeline's "Fork from here", resolving to whether the fork opened. */
-export function useSessionFork() {
-  const controller = createSessionForkController({ surface: "inline" })
+/** Selects the parent of a timeline prompt and restores the prompt for editing. */
+export function useSessionTree() {
+  const controller = createSessionTreeController({ surface: "inline" })
 
   return (input: { sessionID: string; messageID: string }) =>
-    controller.fork({ sessionID: input.sessionID, target: { type: "before", messageID: input.messageID } })
+    controller.selectTarget({ sessionID: input.sessionID, target: { type: "before", messageID: input.messageID } })
 }

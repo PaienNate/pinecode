@@ -2,7 +2,6 @@ package contractimpl
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -85,99 +84,6 @@ func (d Deps) sessionUpdate(ctx context.Context, in any) (any, error) {
 		contract.PublishTypedEvent("session.permissions", map[string]any{"sessionID": sessionID, "permissions": req.Body.Permissions})
 	}
 	return &contract.SessionUpdateResponse{}, nil
-}
-
-// sessionFork copies a session's transcript into a new session.
-//
-// A fork is a new conversation the reader can take somewhere else without
-// losing the answers they already have, so the copy carries the messages up to
-// the point they chose and nothing else: the parent keeps its own future.
-func (d Deps) sessionFork(in any) (any, error) {
-	req, ok := in.(*contract.SessionForkRequest)
-	if !ok {
-		return nil, humaBadRequest("invalid session fork request")
-	}
-
-	db, err := d.db()
-	if err != nil {
-		return nil, err
-	}
-
-	sessionID := string(req.SessionID)
-	parent, err := d.sessionAt(db, sessionID)
-	if err != nil {
-		return nil, err
-	}
-
-	// A fork stops before the message the reader picked; without one it copies
-	// the whole transcript.
-	before := ""
-	if req.Body.Before != nil {
-		before = strings.TrimSpace(string(*req.Body.Before))
-	}
-
-	rows, err := session.ListEntries(db, sessionID, "asc", forkEntryLimit)
-	if err != nil {
-		return nil, err
-	}
-
-	created, err := session.Create(db, session.CreateInput{
-		ParentID:    parent.ParentID,
-		Title:       forkTitle(parent.Title),
-		AgentID:     parent.AgentID,
-		Directory:   parent.Directory,
-		Model:       json.RawMessage(parent.Model),
-		Metadata:    json.RawMessage(parent.Metadata),
-		Permissions: json.RawMessage(parent.Permissions),
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	entries := make([]session.Entry, 0, len(rows))
-	for _, row := range rows {
-		if before != "" && row.ID == before {
-			break
-		}
-		// Only conversation replays; a model switch or a compaction is state
-		// about the parent's log, not something the fork should inherit.
-		if row.Type != "message" {
-			continue
-		}
-		entries = append(entries, session.Entry{
-			// The entry id is a global primary key, so a fork cannot reuse the
-			// parent's: the row would collide with the very entry it copies. The
-			// transcript content is what a fork keeps; ids are per session.
-			Type:    row.Type,
-			Created: row.Created,
-			Data:    json.RawMessage(row.Data),
-		})
-	}
-
-	if len(entries) > 0 {
-		if err := session.Append(db, created.ID, entries...); err != nil {
-			return nil, err
-		}
-	}
-
-	contract.PublishTypedEvent("session.forked", map[string]any{
-		"sessionID": created.ID,
-		"parentID":  sessionID,
-	})
-
-	out := &contract.SessionForkResponse{}
-	out.Body = contract.SessionForkResponseBody{Data: sessionDTO(*created)}
-	return out, nil
-}
-
-// forkEntryLimit bounds how much of a transcript a fork copies.
-const forkEntryLimit = 100000
-
-func forkTitle(title string) string {
-	if strings.TrimSpace(title) == "" {
-		return ""
-	}
-	return title + " (fork)"
 }
 
 // sessionRevertStage marks the message a confirmed revert would cut back to.
@@ -283,7 +189,7 @@ func (d Deps) sessionRevertCommit(in any) (any, error) {
 	}
 
 	if err := db.Transaction(func(tx *gorm.DB) error {
-		if err := deleteEntriesFrom(tx, sessionID, boundary); err != nil {
+		if err := rewindLeaf(tx, sessionID, boundary); err != nil {
 			return err
 		}
 		return tx.Model(&model.SessionModel{}).Where("id = ?", sessionID).Updates(map[string]any{"revert_message_id": "", "time_updated": time.Now().UnixMilli()}).Error
@@ -294,45 +200,33 @@ func (d Deps) sessionRevertCommit(in any) (any, error) {
 	return &contract.SessionRevertCommitResponse{}, nil
 }
 
-// deleteEntriesFrom removes the boundary entry and everything after it.
-func deleteEntriesFrom(db *gorm.DB, sessionID, boundaryID string) error {
-	var boundary model.SessionEntryModel
-	// The client names a message, the log stores an entry: a generated entry is
-	// `ent_…` while the client sees it as `msg_…`, and a prompt admitted under
-	// the composer's own id keeps that id verbatim. Both spellings have to find
-	// the same row or a commit silently deletes nothing.
-	candidates := []string{boundaryID}
-	if bare := strings.TrimPrefix(boundaryID, "msg_"); bare != boundaryID {
-		candidates = append(candidates, bare, "ent_"+bare)
-	}
-
-	err := db.Where("session_id = ? AND id IN ?", sessionID, candidates).First(&boundary).Error
+// Rewind only the selected path. Old descendants remain navigable in the tree.
+func rewindLeaf(db *gorm.DB, sessionID, boundaryID string) error {
+	rows, err := session.ListEntries(db, sessionID, "desc", 0)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			// The boundary no longer exists, which a previous commit explains.
-			// Nothing to cut back to, so nothing is deleted.
-			return nil
+		return err
+	}
+	for _, boundary := range rows {
+		if boundary.ID != boundaryID && string(messageID(boundary.ID)) != boundaryID {
+			continue
 		}
-		return err
+		pending := db.Where("session_id = ? AND status = ?", sessionID, model.SessionInboxPending)
+		var admitted model.SessionInboxModel
+		q := db.Where("session_id=? AND id=?", sessionID, boundary.ID).Limit(1).Find(&admitted)
+		if q.Error != nil {
+			return q.Error
+		}
+		if q.RowsAffected != 0 {
+			pending = pending.Where("row_id >= ?", admitted.RowID)
+		} else {
+			pending = pending.Where("created >= ?", boundary.Created)
+		}
+		if err := pending.Delete(&model.SessionInboxModel{}).Error; err != nil {
+			return err
+		}
+		return db.Model(&model.SessionModel{}).Where("id=?", sessionID).UpdateColumn("leaf_id", boundary.ParentID).Error
 	}
-
-	// Admission order is authoritative even when several inputs share a millisecond.
-	var admitted model.SessionInboxModel
-	q := db.Where("session_id = ? AND id = ?", sessionID, boundary.ID).Limit(1).Find(&admitted)
-	if q.Error != nil {
-		return q.Error
-	}
-	pending := db.Where("session_id = ?", sessionID)
-	if q.RowsAffected > 0 {
-		pending = pending.Where("row_id >= ?", admitted.RowID)
-	} else {
-		pending = pending.Where("created >= ?", boundary.Created)
-	}
-	if err := pending.Delete(&model.SessionInboxModel{}).Error; err != nil {
-		return err
-	}
-	return db.Where("session_id = ? AND seq >= ?", sessionID, boundary.Seq).
-		Delete(&model.SessionEntryModel{}).Error
+	return humaBadRequest("revert boundary is not on the current branch")
 }
 
 // sessionCompact folds the conversation on the reader's request.
@@ -357,6 +251,10 @@ func (d Deps) sessionCompact(ctx context.Context, in any) (any, error) {
 		return nil, err
 	}
 
+	if err := d.tryExecution(sessionID); err != nil {
+		return nil, err
+	}
+	defer d.Runs.release(sessionID)
 	summarizer, modelID, err := d.summarizerFor(db, *row)
 	if err != nil {
 		return nil, err

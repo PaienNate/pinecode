@@ -19,11 +19,12 @@ import { createSteerBackground } from "@/session/requests/steer-background"
 import { setMediaBlobLoader } from "@/runtime/persistence/drafts"
 import type { ComposerStateTarget } from "./submission-state"
 
-// SAFETY: submission reads only the selected model's id, name, and provider id.
+// SAFETY: submission reads only the selected model's identity and image input capability.
 const selectedModel = {
   id: "model-1",
   name: "Model 1",
   provider: { id: "provider-1" },
+  capabilities: { input: { image: true, pdf: false } },
 } as NonNullable<ReturnType<ModelSelection["current"]>>
 
 const selection = {
@@ -79,7 +80,9 @@ function fresh(state: ComposerStateTarget, start: NewSessionComposerAdapter["sta
 
 function submitInput(
   adapter: ActiveComposerAdapter | NewSessionComposerAdapter,
-  notify: Parameters<typeof createComposerSubmit>[0]["notify"] = {
+  notify: Omit<Parameters<typeof createComposerSubmit>[0]["notify"], "unsupportedImage"> & {
+    unsupportedImage?: () => void
+  } = {
     missingSelection() {},
     unqueueable() {},
     failed() {},
@@ -112,7 +115,7 @@ function submitInput(
       history.push(`remove:${prompt.map((part) => ("content" in part ? part.content : part.type)).join("")}`),
     resetHistory() {},
     closePopover() {},
-    notify,
+    notify: { unsupportedImage() {}, ...notify },
     comments,
   })
 }
@@ -132,6 +135,7 @@ function session(input: {
   switchModel?: ComposerSession["api"]["switchModel"]
   background?: ComposerSession["background"]
   accept?: () => void
+  uploadImage?: ComposerSession["uploadImage"]
   /** Requests leave as the data layer's send chain lets them: each once the one before it has settled. */
   chained?: boolean
 }): ComposerSession {
@@ -158,6 +162,7 @@ function session(input: {
     id: `session-${++sessions.count}`,
     background: input.background,
     directory: "C:/repo",
+    uploadImage: input.uploadImage ?? (async (image) => `file:///C:/repo/uploads/${image.filename}`),
     handoff: input.handoff ?? { set() {}, hold() {}, settle() {}, clear() {} },
     current: input.current ?? (() => undefined),
     admitted: input.admitted ?? (() => false),
@@ -1622,6 +1627,117 @@ describe("Composer submission", () => {
     })
   })
 
+  test("switching to a text-only model preserves an existing image draft", async () => {
+    const draft = createMemoryComposerState().capture()
+    const prompt: Prompt = [
+      { type: "text", content: "inspect", start: 0, end: 7 },
+      {
+        type: "image",
+        id: "attachment",
+        filename: "image.png",
+        mime: "image/png",
+        blob: { id: "attachment", url: "data:image/png;base64,YQ==" },
+      },
+    ]
+    draft.set(prompt)
+    const calls: string[] = []
+    const target = session({
+      calls,
+      uploadImage: async () => {
+        calls.push("upload")
+        return "file:///uploads/image.png"
+      },
+    })
+    const notify = {
+      missingSelection() {},
+      unqueueable() {},
+      failed() {},
+      unsupportedImage: () => calls.push("unsupported"),
+    }
+    const ctl = controls()
+    const selected = {
+      ...selectedModel,
+      capabilities: { ...selectedModel.capabilities, input: { ...selectedModel.capabilities.input, image: false } },
+    }
+    ctl.model.selection = { ...selection, current: () => selected }
+
+    await submitInput(active(draft, target, () => ctl), notify).submit(new Event("submit"))
+    expect(calls).toEqual(["unsupported"])
+    expect(draft.current()).toEqual(prompt)
+  })
+
+  test("an upload failure restores the image draft without admitting a prompt", async () => {
+    const draft = createMemoryComposerState().capture()
+    const prompt: Prompt = [
+      { type: "text", content: "inspect", start: 0, end: 7 },
+      {
+        type: "image",
+        id: "attachment",
+        filename: "image.png",
+        mime: "image/png",
+        blob: { id: "attachment", url: "data:image/png;base64,YQ==" },
+      },
+    ]
+    draft.set(prompt)
+    const failed = Promise.withResolvers<void>()
+    const calls: string[] = []
+    const target = session({
+      calls,
+      uploadImage: async () => {
+        calls.push("upload")
+        throw new Error("upload unavailable")
+      },
+    })
+    const notify = { missingSelection() {}, unqueueable() {}, failed: () => failed.resolve() }
+
+    await submitInput(active(draft, target), notify).submit(new Event("submit"))
+    await failed.promise
+
+    expect(calls).toEqual(["upload"])
+    expect(draft.current()).toEqual(prompt)
+  })
+
+  test("Stop during image upload restores the draft and discards a late upload", async () => {
+    const draft = createMemoryComposerState().capture()
+    const prompt: Prompt = [
+      { type: "text", content: "inspect", start: 0, end: 7 },
+      {
+        type: "image",
+        id: "attachment",
+        filename: "image.png",
+        mime: "image/png",
+        blob: { id: "attachment", url: "data:image/png;base64,YQ==" },
+      },
+    ]
+    draft.set(prompt)
+    const started = Promise.withResolvers<AbortSignal>()
+    const upload = Promise.withResolvers<string>()
+    const calls: string[] = []
+    const target = session({
+      calls,
+      uploadImage: async (_image, signal) => {
+        started.resolve(signal)
+        return upload.promise
+      },
+    })
+    const notify = { missingSelection() {}, unqueueable() {}, failed: () => calls.push("failed") }
+    const composer = submitInput(active(draft, target), notify)
+    const sending = composer.submit(new Event("submit"))
+    const signal = await started.promise
+
+    try {
+      await composer.stop()
+      await sending
+      await Bun.sleep(0)
+      expect(signal?.aborted).toBe(true)
+      expect(draft.current()).toEqual(prompt)
+    } finally {
+      upload.resolve("file:///uploads/image.png")
+    }
+    await Bun.sleep(0)
+    expect(calls).toEqual([])
+  })
+
   test("hands off image-only first prompts and admits them before cleanup is ready", async () => {
     const draft = createMemoryComposerState().capture()
 
@@ -1640,11 +1756,15 @@ describe("Composer submission", () => {
     const handedOff = Promise.withResolvers<SessionMessageHandoff>()
     const admitted = Promise.withResolvers<void>()
     const cleanup = Promise.withResolvers<void>()
+    const requests: Parameters<ComposerSession["data"]["session"]["prompt"]>[0][] = []
 
     const target = session({
       calls: [],
       handoff: { set: handedOff.resolve, hold() {}, settle() {}, clear() {} },
-      prompt: async () => admitted.resolve(),
+      prompt: async (request) => {
+        requests.push(request)
+        admitted.resolve()
+      },
     })
 
     const submitted = submitInput(
@@ -1656,6 +1776,8 @@ describe("Composer submission", () => {
     cleanup.resolve()
     await submitted
     expect(draft.current()).toEqual([{ type: "text", content: "", start: 0, end: 0 }])
+    expect(requests).toHaveLength(1)
+    expect(requests[0]?.files).toMatchObject([{ uri: "file:///C:/repo/uploads/image.png" }])
 
     expect((await handedOff.promise).message).toMatchObject({
       type: "user",
@@ -1707,7 +1829,7 @@ describe("Composer submission", () => {
     expect(handoff[1]).toBe(handoff[0]!.replace("set:", `${row.result}:`))
   })
 
-  test("forwards structured mentions to custom commands", async () => {
+  test("forwards structured mentions and uploaded paths to custom commands", async () => {
     const state = createMemoryComposerState().capture()
     state.set([
       { type: "text", content: "/review ", start: 0, end: 8 },
@@ -1723,6 +1845,7 @@ describe("Composer submission", () => {
         start: 28,
         end: 35,
       },
+      { type: "path", id: "log", filename: "log.txt", mime: "text/plain", path: "C:/repo/uploads/log.txt" },
     ])
     const sent = Promise.withResolvers<Parameters<ComposerSession["api"]["command"]>[0]>()
     const target = session({ calls: [], command: async (value) => sent.resolve(value) })
@@ -1736,6 +1859,8 @@ describe("Composer submission", () => {
     expect(request.agents).toMatchObject([{ name: "review", mention: { text: "@review" } }])
     expect(request.skills).toMatchObject([{ id: "effect", name: "Effect", mention: { text: "@effect" } }])
     expect(request.delivery).toBe("steer")
+    expect(request.attachmentReferences).toEqual(["Attached file: `C:/repo/uploads/log.txt`"])
+    expect(request.text).toBe("@src/app.ts @review @effect")
   })
 
   test("captures commands before creating a session in a new worktree", async () => {

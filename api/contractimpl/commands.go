@@ -216,6 +216,10 @@ func (d Deps) sessionCommand(ctx context.Context, in any) (any, error) {
 		}
 	}
 
+	if len(req.Body.AttachmentReferences) > 0 {
+		text += "\n\n" + strings.Join(req.Body.AttachmentReferences, "\n")
+	}
+
 	prompt := &contract.SessionPromptRequest{
 		SessionID: req.SessionID,
 		Body: contract.SessionPromptRequestBody{

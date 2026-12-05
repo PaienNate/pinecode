@@ -8,6 +8,24 @@ import (
 	"auth/internal/goal"
 )
 
+// The execution gate stays held until the worker finishes writing its final
+// events and entries, even after the provider has acknowledged cancellation.
+func (d Deps) sessionWait(ctx context.Context, req *contract.ExperimentalSessionWaitRequest) (*contract.ExperimentalSessionWaitResponse, error) {
+	id := string(req.SessionID)
+	db, err := d.rdb()
+	if err != nil {
+		return nil, err
+	}
+	if _, err := d.sessionAt(db.WithContext(ctx), id); err != nil {
+		return nil, err
+	}
+	if err := d.Runs.acquire(ctx, id); err != nil {
+		return nil, err
+	}
+	d.Runs.release(id)
+	return &contract.ExperimentalSessionWaitResponse{}, nil
+}
+
 // sessionInterrupt stops the session's running turn.
 //
 // This is the operation the composer calls when the reader presses Stop: the

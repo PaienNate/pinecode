@@ -78,10 +78,10 @@ async function loadDialog(kind: SessionDialogKind, context: SessionCommandContex
     return () => <DialogJumpToMessage session={context.session} onJump={context.jumpToMessage} />
   }
 
-  if (kind === "fork") {
-    const { DialogFork } = await import("@/session/commands/fork-dialog")
+  if (kind === "tree") {
+    const { DialogTree } = await import("@/session/commands/tree-dialog")
 
-    return () => <DialogFork />
+    return () => <DialogTree />
   }
 
   if (kind === "palette") {
@@ -531,8 +531,8 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
     if (sessionID) dispatchCommands({ type: "compact.requested", sessionID })
   }
 
-  const fork = () => {
-    if (actions.session.identity.params.id) openDialog("fork")
+  const tree = () => {
+    if (actions.session.identity.params.id) openDialog("tree")
   }
 
   // Every change to what the list below reads rebuilds all commands, registers every keybind again and re-renders the
@@ -582,18 +582,17 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
       onSelect: actions.background.move,
     }),
     sessionCommand({
-      id: "session.fork",
-      title: language.t("command.session.fork"),
-      description: language.t("command.session.fork.description"),
-      slash: "fork",
-      disabled: !actions.session.identity.params.id || !hasMessages(),
-      onSelect: fork,
+      id: "session.tree",
+      title: language.t("command.session.tree"),
+      description: language.t("command.session.tree.description"),
+      slash: "tree",
+      disabled: !actions.session.identity.params.id,
+      onSelect: tree,
     }),
     sessionCommand({
       id: "session.export",
       title: language.t("command.session.export"),
       description: language.t("command.session.export.description"),
-      slash: "export",
       disabled:
         !actions.session.identity.params.id ||
         exporter.exporting({ server: server.key, sessionID: actions.session.identity.params.id }),

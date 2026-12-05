@@ -41,6 +41,8 @@ describe("public event manifest", () => {
     expect(EventManifest.Server.has("experimental.mcp.subscription.changed")).toBe(false)
     expect(EventManifest.Server.get("session.created")).toBe(SessionEvent.Created)
     expect(EventManifest.Server.get("session.deleted")).toBe(SessionEvent.Deleted)
+    expect(EventManifest.Server.get("session.tree.selected")).toBe(SessionEvent.TreeSelected)
+    expect(EventManifest.Latest.has("session.forked")).toBe(false)
     expect(EventManifest.Server.get("project.updated")).toBe(Project.Event.Updated)
     expect(EventManifest.Server.has("mcp.tools.changed")).toBe(false)
     expect(Agent.Event.Updated.durable).toBeUndefined()
@@ -127,7 +129,6 @@ describe("public event manifest", () => {
         "session.unarchived.1",
         "session.message.content.updated.1",
         "session.usage.recorded.1",
-        "session.forked.2",
         "session.inbox.delivered.1",
         "session.inbox.enqueued.1",
         "session.inbox.cancelled.1",

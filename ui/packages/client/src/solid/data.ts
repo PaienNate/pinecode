@@ -1412,6 +1412,13 @@ function handleEvent(event: OpenCodeEvent) {
         result.session.invalidate(event.data.sessionID)
         refresh(() => result.session.sync(event.data.sessionID))
         return
+      case "session.tree.selected": {
+        const { sessionID } = event.data
+        if (store.session.message[sessionID] || sync.pending(`session.message:${sessionID}`)) {
+          refresh(() => result.session.message.resetBranch(sessionID))
+        }
+        return
+      }
       case "session.revert.staged":
         if (store.session.info[event.data.sessionID])
           setStore("session", "info", event.data.sessionID, "revert", event.data.revert as never)
@@ -2140,6 +2147,12 @@ function handleEvent(event: OpenCodeEvent) {
           const position = messageIndex.get(sessionID)?.get(messageID)
           return position === undefined ? undefined : messages?.[position]
         },
+        async resetBranch(sessionID: string) {
+          const key = `session.message:${sessionID}`
+          if (sync.pending(key)) await sync.run(key, async () => {}).catch(refreshFailed)
+          evictSession(sessionID)
+          await result.session.message.sync(sessionID)
+        },
         /** Re-reads every loaded message whose tool file data was dropped, for a client that starts showing tool files. */
         restoreFiles() {
           const sessions = Object.entries(store.session.message).flatMap(([sessionID, messages]) => {
@@ -2272,6 +2285,7 @@ function handleEvent(event: OpenCodeEvent) {
           const cursor = store.session.messageCursor[sessionID]
           if (!cursor || signal?.aborted) return
           setStore("session", "messageLoading", sessionID, true)
+          const current = (): boolean => messageLoads.get(sessionID) === request
           const request = (async () => {
             const fetched: SessionMessageInfo[] = []
             let next: string | undefined = cursor
@@ -2284,7 +2298,8 @@ function handleEvent(event: OpenCodeEvent) {
                 },
                 { signal },
               )
-              if (signal?.aborted) return
+              // A branch reset can reuse the same cursor, but not the same page request.
+              if (signal?.aborted || !current()) return
               fetched.push(...response.data.map(stored))
               next = response.cursor.next ?? undefined
               if (!options?.all) break
@@ -2304,9 +2319,11 @@ function handleEvent(event: OpenCodeEvent) {
             return true
           })()
             .catch((error) => {
-              if (!signal?.aborted) throw error
+              if (!signal?.aborted && current()) throw error
             })
-            .finally(() => setStore("session", "messageLoading", sessionID, false))
+            .finally(() => {
+              if (current()) setStore("session", "messageLoading", sessionID, false)
+            })
           track(messageLoads, sessionID, request)
           await request
         },

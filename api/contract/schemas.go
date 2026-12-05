@@ -1796,9 +1796,6 @@ type ServiceUnavailableErrorEncoded struct {
 	Service *string `json:"service,omitempty"`
 }
 
-// Session.ForkBoundary mirrors the contract schema "Session.ForkBoundary".
-type SessionForkBoundary any
-
 // Session.ID mirrors the contract schema "Session.ID".
 type SessionID string
 
@@ -1908,11 +1905,6 @@ type SessionInboxUserPayload struct {
 	Text     string                  `json:"text"`
 }
 
-type SessionInfoFork struct {
-	Boundary  SessionForkBoundary `json:"boundary"`
-	SessionID SessionID           `json:"sessionID"`
-}
-
 type SessionInfoTime struct {
 	Archived *float64 `json:"archived,omitempty"`
 	Busy     *float64 `json:"busy,omitempty"`
@@ -1926,7 +1918,6 @@ type SessionInfoTime struct {
 type SessionInfo struct {
 	Agent       *AgentID           `json:"agent,omitempty"`
 	Cost        MoneyUSD           `json:"cost"`
-	Fork        *SessionInfoFork   `json:"fork,omitempty"`
 	ID          SessionID          `json:"id"`
 	Location    LocationPublicRef  `json:"location"`
 	Metadata    *SessionMetadata   `json:"metadata,omitempty"`
@@ -3608,11 +3599,6 @@ type SessionCreateResponseBody struct {
 // SessionDiffResponseBody mirrors the contract schema "session.diff".
 type SessionDiffResponseBody struct {
 	Data []FileDiffInfo `json:"data"`
-}
-
-// SessionForkResponseBody mirrors the contract schema "session.fork".
-type SessionForkResponseBody struct {
-	Data SessionInfo `json:"data"`
 }
 
 // SessionFormListResponseBody mirrors the contract schema "session.form.list".

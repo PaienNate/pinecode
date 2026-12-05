@@ -112,7 +112,7 @@ export function CurrentSessionTimelineLab(props: {
     revert: (input) => {
       setActivity(`Reverted to ${input.messageID}`)
     },
-    fork: (input) => {
+    branch: (input) => {
       setActivity(`Forked from ${input.messageID}`)
     },
   } satisfies SessionUserActions

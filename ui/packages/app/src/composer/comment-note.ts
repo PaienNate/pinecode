@@ -71,7 +71,7 @@ export function formatQuoteComment(input: QuoteComment) {
   ].join("\n")
 }
 
-/** Restores a sent comment to the composer, for example after a revert or fork. */
+/** Restores a sent comment to the composer, for example after a revert or branch selection. */
 export function commentContextItem(comment: PromptComment): ContextItem {
   // The message may predate this app process, so a note's live references can no longer be trusted.
   if (comment.type === "note") return { ...durableNote(comment), commentID: uuid() }

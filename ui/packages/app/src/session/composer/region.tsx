@@ -33,7 +33,7 @@ import type { SessionScreenLayout } from "../screen-layout"
 import { syncPromptModel } from "../session-model-helpers"
 import type { SessionTimelineInteraction } from "../timeline/interaction"
 import { createSessionRevert } from "../revert"
-import { useSessionFork } from "../fork"
+import { useSessionTree } from "../tree"
 import { SessionComposerRegion } from "./session-composer-region"
 import { createSessionComposerController, type SessionComposerController } from "./controller"
 import { SessionQueuePanel } from "./queue-panel"
@@ -243,8 +243,8 @@ export function createActiveSessionRegion(input: {
   const revertMessage: NonNullable<SessionUserActions["revert"]> = (target) =>
     revert.to(target.messageID, target.sessionID)
 
-  const fork = useSessionFork()
-  const forkMessage: NonNullable<SessionUserActions["fork"]> = (target) => fork(target).then(() => undefined)
+  const branch = useSessionTree()
+  const branchMessage: NonNullable<SessionUserActions["branch"]> = (target) => branch(target).then(() => undefined)
 
   const recalled = new Set<string>()
 
@@ -414,7 +414,7 @@ export function createActiveSessionRegion(input: {
       timeline: (view: TimelineActionsView) =>
         createTimelineActions(view, {
           revert: revertMessage,
-          fork: forkMessage,
+          branch: branchMessage,
           pending: pendingSteer,
           chooseModel: () => command.trigger("model.choose"),
           openAttachment,

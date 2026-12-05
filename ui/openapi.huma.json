@@ -4768,6 +4768,12 @@
             },
             "type": "array"
           },
+          "attachmentReferences": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "delivery": {
             "type": "string"
           },
@@ -4900,27 +4906,6 @@
               "$ref": "#/components/schemas/FileDiffInfo"
             },
             "type": "array"
-          }
-        },
-        "required": [
-          "data"
-        ],
-        "type": "object"
-      },
-      "SessionForkRequestBody": {
-        "additionalProperties": false,
-        "properties": {
-          "before": {
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "SessionForkResponseBody": {
-        "additionalProperties": false,
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/SessionInfo"
           }
         },
         "required": [
@@ -5430,9 +5415,6 @@
             "format": "double",
             "type": "number"
           },
-          "fork": {
-            "$ref": "#/components/schemas/SessionInfoFork"
-          },
           "id": {
             "type": "string"
           },
@@ -5510,20 +5492,6 @@
           "projectID",
           "time",
           "tokens"
-        ],
-        "type": "object"
-      },
-      "SessionInfoFork": {
-        "additionalProperties": false,
-        "properties": {
-          "boundary": {},
-          "sessionID": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "boundary",
-          "sessionID"
         ],
         "type": "object"
       },
@@ -7548,6 +7516,41 @@
         ],
         "type": "object"
       },
+      "SessionTreeBody": {
+        "additionalProperties": false,
+        "properties": {
+          "leafID": {
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/TreeNode"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "leafID",
+          "nodes"
+        ],
+        "type": "object"
+      },
+      "SessionTreeSelectBody": {
+        "additionalProperties": false,
+        "properties": {
+          "entryID": {
+            "type": "string"
+          },
+          "expectedLeaf": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entryID",
+          "expectedLeaf"
+        ],
+        "type": "object"
+      },
       "SessionUpdateRequestBody": {
         "additionalProperties": false,
         "properties": {
@@ -8221,6 +8224,33 @@
         "required": [
           "text",
           "type"
+        ],
+        "type": "object"
+      },
+      "TreeNode": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "messageID": {
+            "type": "string"
+          },
+          "parentID": {
+            "type": "string"
+          },
+          "preview": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "parentID",
+          "kind",
+          "preview"
         ],
         "type": "object"
       },
@@ -12409,57 +12439,6 @@
         ]
       }
     },
-    "/api/session/{sessionID}/fork": {
-      "post": {
-        "operationId": "session.fork",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "sessionID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SessionForkRequestBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SessionForkResponseBody"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Fork session",
-        "tags": [
-          "session"
-        ]
-      }
-    },
     "/api/session/{sessionID}/form": {
       "get": {
         "operationId": "session.form.list",
@@ -13568,6 +13547,89 @@
         "summary": "Run a session on a cadre team",
         "tags": [
           "team",
+          "session"
+        ]
+      }
+    },
+    "/api/session/{sessionID}/tree": {
+      "get": {
+        "operationId": "session.tree.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sessionID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionTreeBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List session history branches",
+        "tags": [
+          "session"
+        ]
+      },
+      "post": {
+        "operationId": "session.tree.select",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sessionID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionTreeSelectBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Select a session history node",
+        "tags": [
           "session"
         ]
       }
