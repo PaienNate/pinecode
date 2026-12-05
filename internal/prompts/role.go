@@ -43,6 +43,9 @@ func RoleSource(role string, tpl Templates) (string, error) {
 		return "", err
 	}
 
+	if value, ok := tpl.Overrides[role]; ok {
+		return value, nil
+	}
 	dir := strings.TrimSpace(tpl.Dir)
 	if dir == "" {
 		return embedded, nil

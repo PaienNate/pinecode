@@ -2,7 +2,7 @@ package skills
 
 import "embed"
 
-//go:embed all:bundled
+//go:embed bundled/*/SKILL.md
 var bundledFiles embed.FS
 
 // Bundled returns the skills that ship with this server.

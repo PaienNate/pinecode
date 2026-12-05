@@ -238,12 +238,12 @@ func TestSummaryRequestCarriesThePreviousSummaryWhenUpdating(t *testing.T) {
 	items := []Item{{EntryID: "e1", Message: user("do the thing")}}
 
 	fresh := SummaryRequest(items, "")
-	if !strings.Contains(fresh[0].Content, "EXACT format") {
+	if !strings.Contains(fresh[0].Content, "固定结构") {
 		t.Error("a fresh fold does not use the structured template")
 	}
 
 	updated := SummaryRequest(items, "## Goal\nolder goal")
-	if !strings.Contains(updated[0].Content, "PRESERVE") {
+	if !strings.Contains(updated[0].Content, "保留旧摘要") {
 		t.Error("an updating fold does not ask to preserve the earlier summary")
 	}
 	if !strings.Contains(updated[1].Content, "older goal") {

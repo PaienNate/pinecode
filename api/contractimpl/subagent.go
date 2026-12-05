@@ -259,6 +259,8 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 		return subagent.Result{Status: "blocked", Blocked: err.Error(), TranscriptID: in.child.ID}
 	}
 
+	loadout := tools.Loadout(toolEnv, tools.Face{Tools: agent.StaffTools(), MCP: picks})
+	systemPrompt = promptWithCatalog(systemPrompt, loadout, skills.Catalog(available))
 	policy := permissionSet(in.db, in.projectID)
 	child := piagent.NewAgent(piagent.AgentOptions{
 		SessionID: in.child.ID,
@@ -296,7 +298,7 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 			},
 		},
 	})
-	child.SetTools(tools.Loadout(toolEnv, tools.Face{Tools: agent.StaffTools(), MCP: picks}))
+	child.SetTools(loadout)
 
 	var finalText strings.Builder
 	var runErr error

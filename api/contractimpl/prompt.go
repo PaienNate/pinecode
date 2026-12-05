@@ -29,14 +29,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// defaultSystemPrompt is what the agent is told about itself.
-//
-// pi's whole thesis is that a frontier model already knows what a coding agent
-// is, so this stays short on purpose. The coddy prompt package is not wired yet;
-// when it is, this is the place it replaces.
-const defaultSystemPrompt = "You are a coding agent working in the user's project directory. " +
-	"Be brief. Use tools when they help, and answer in the language the user writes in."
-
 // replayLimit bounds how much history a prompt replays into the agent.
 const replayLimit = 2000
 
@@ -47,23 +39,27 @@ const replayLimit = 2000
 // twice; the duplication was worst exactly where it cost most, since the MCP
 // tools carry paragraph-length descriptions.
 func systemPromptFor(loadout []piagent.AgentTool, skillCatalog string) string {
+	return promptWithCatalog(prompts.Default("agent"), loadout, skillCatalog)
+}
+
+func promptWithCatalog(base string, loadout []piagent.AgentTool, skillCatalog string) string {
 	if len(loadout) == 0 && skillCatalog == "" {
-		return defaultSystemPrompt
+		return base
 	}
 
 	var prompt strings.Builder
-	prompt.WriteString(defaultSystemPrompt)
+	prompt.WriteString(base)
 	if len(loadout) > 0 {
 		names := make([]string, 0, len(loadout))
 		for _, tool := range loadout {
 			names = append(names, "`"+tool.Name()+"`")
 		}
-		prompt.WriteString("\n\nTools in this session: ")
+		prompt.WriteString("\n\n本回合可用工具：")
 		prompt.WriteString(strings.Join(names, ", "))
 		prompt.WriteByte('\n')
 	}
 	if skillCatalog != "" {
-		prompt.WriteString("\n\nSkills you can pull in with the `skill` tool:\n")
+		prompt.WriteString("\n\n本回合可通过 `skill` 读取的技能：\n")
 		prompt.WriteString(skillCatalog)
 		prompt.WriteByte('\n')
 	}
