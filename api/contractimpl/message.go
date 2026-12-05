@@ -210,8 +210,30 @@ func projectIdle(payload map[string]any, row model.SessionEntryModel, out *[]con
 		ID:      messageID(row.ID),
 		Type:    "idle",
 		Outcome: outcome,
+		Error:   idleError(payload),
 		Time:    contract.SessionMessageIdleTime{Created: float64(row.Created)},
 	}))
+}
+
+// idleError reads the failure a marker stored.
+//
+// A marker that only remembered its outcome left the transcript's Error row empty
+// after a reload: the text lives in the structured error, so it has to survive the
+// projection as well as the write.
+func idleError(payload map[string]any) *contract.SessionStructuredError {
+	raw, exists := payload["error"]
+	if !exists || raw == nil {
+		return nil
+	}
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		return nil
+	}
+	var failure contract.SessionStructuredError
+	if err := json.Unmarshal(encoded, &failure); err != nil || failure.Message == "" {
+		return nil
+	}
+	return &failure
 }
 
 // projectMessage handles the role-tagged entries: user, assistant and tool result.

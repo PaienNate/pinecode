@@ -134,7 +134,7 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 	row, err := session.Get(db, sessionID)
 	if err != nil {
 		if errors.Is(err, session.ErrNotFound) {
-			return nil, humaNotFound(fmt.Sprintf("session not found: %s", sessionID))
+			return nil, sessionNotFound(sessionID)
 		}
 		return nil, err
 	}
@@ -495,17 +495,11 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 	aborted := run.wasAborted()
 
 	if len(appendErrors) > 0 {
-		contract.PublishTypedEvent("session.execution.failed", map[string]any{
-			"sessionID": sessionID,
-			"error":     appendErrors[0].Error(),
-		})
+		contract.PublishTypedEvent("session.execution.failed", failureEvent(sessionID, appendErrors[0].Error()))
 		return nil, fmt.Errorf("persist turn: %w", appendErrors[0])
 	}
 	if !aborted && runErr != nil {
-		contract.PublishTypedEvent("session.execution.failed", map[string]any{
-			"sessionID": sessionID,
-			"error":     runErr.Error(),
-		})
+		contract.PublishTypedEvent("session.execution.failed", failureEvent(sessionID, runErr.Error()))
 		return nil, humaBadRequest(runErr.Error())
 	}
 
@@ -520,10 +514,7 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 			"reason":    "user",
 		})
 	case state.ErrorMessage != "":
-		contract.PublishTypedEvent("session.execution.failed", map[string]any{
-			"sessionID": sessionID,
-			"error":     state.ErrorMessage,
-		})
+		contract.PublishTypedEvent("session.execution.failed", failureEvent(sessionID, state.ErrorMessage))
 	default:
 		contract.PublishTypedEvent("session.execution.succeeded", map[string]any{"sessionID": sessionID})
 	}
@@ -533,6 +524,7 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 	// measured from its own prompt instead of drifting back to the first one in
 	// the conversation. Idle entries are not replayed into the agent.
 	idleOutcome := "succeeded"
+	idleFailure := ""
 	// A Stop that landed before the provider finished a message leaves the row
 	// the client built from session.step.started with nothing behind it. Storing
 	// the abort under that same id is what keeps the reader's row — and the
@@ -560,13 +552,14 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 		// Without its own outcome the client measures the interrupted turn as a
 		// successful one, and its duration runs on to the next prompt.
 		idleOutcome = "interrupted"
-	case runErr != nil || agent.State().ErrorMessage != "":
+	case agent.State().ErrorMessage != "":
 		idleOutcome = "failed"
+		idleFailure = agent.State().ErrorMessage
 	}
 	if err := session.Append(db, sessionID, session.Entry{
 		ID:      newMessageID(),
 		Type:    "idle",
-		Data:    map[string]any{"outcome": idleOutcome},
+		Data:    idleMarkerData(idleOutcome, idleFailure),
 		Created: time.Now().UnixMilli(),
 	}); err != nil {
 		appendErrors = append(appendErrors, fmt.Errorf("persist idle marker: %w", err))
@@ -673,6 +666,40 @@ func newMessageID() string {
 		return fmt.Sprintf("msg_%d", time.Now().UnixNano())
 	}
 	return "msg_" + hex.EncodeToString(buf)
+}
+
+// structuredFailure is how a failed turn travels in the contract's error slot.
+//
+// The event and the stored idle marker both declare a Session.StructuredError,
+// and the transcript reads the failure text off `error.message`. A bare string in
+// that slot decodes to no message at all, which is why the turn's Error row came
+// out empty and a provider failure looked like a turn that did nothing.
+func structuredFailure(message string) contract.SessionStructuredError {
+	return contract.SessionStructuredError{
+		Type:    "session.execution",
+		Message: message,
+	}
+}
+
+// failureEvent is the payload of session.execution.failed for one turn.
+func failureEvent(sessionID, message string) map[string]any {
+	return map[string]any{
+		"sessionID": sessionID,
+		"error":     structuredFailure(message),
+	}
+}
+
+// idleMarkerData is the stored shape of the marker that closes a turn.
+//
+// The outcome decides whether the turn is measured as finished, interrupted or
+// failed, and a failure carries its reason as the contract's structured error so
+// the transcript can draw it after a reload.
+func idleMarkerData(outcome, failure string) map[string]any {
+	data := map[string]any{"outcome": outcome}
+	if failure != "" {
+		data["error"] = structuredFailure(failure)
+	}
+	return data
 }
 
 // permissionForTool names the action a call takes, the resources it touches, and
