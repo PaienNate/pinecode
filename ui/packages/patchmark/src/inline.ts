@@ -827,7 +827,7 @@ class InlineParser {
   parseInline(block: INode): boolean {
     const c = this.peek()
     if (c === -1) return false
-    let res = false
+    let res: boolean
     switch (c) {
       case C_NEWLINE:
         res = this.parseNewline(block)
@@ -881,7 +881,9 @@ class InlineParser {
     this.delimiters = null
     this.brackets = null
     this.tickRuns = null
-    while (this.parseInline(root)) {}
+    while (this.parseInline(root)) {
+      // Parsing advances `pos`; the loop ends when it stops consuming.
+    }
     this.processEmphasis(null)
     return root
   }

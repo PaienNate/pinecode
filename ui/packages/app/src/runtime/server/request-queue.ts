@@ -89,7 +89,7 @@ export function createRequestQueue(input: {
       const abort = () => {
         leave()
         dispatch({ type: "request.aborted", id, now: now() })
-        reject(reason(signal) instanceof Error ? reason(signal) : new Error(String(reason(signal))))
+        reject(reason(signal))
       }
 
       signal.addEventListener("abort", abort, { once: true })
@@ -168,6 +168,10 @@ function aborted() {
   return new DOMException("The operation was aborted.", "AbortError")
 }
 
-function reason(signal: AbortSignal) {
-  return signal.aborted ? (signal.reason ?? aborted()) : aborted()
+function reason(signal: AbortSignal): Error {
+  if (!signal.aborted) return aborted()
+
+  // lib.dom types `reason` as `any`; it is whatever `abort(reason)` was given.
+  const why: unknown = signal.reason
+  return why instanceof Error ? why : aborted()
 }

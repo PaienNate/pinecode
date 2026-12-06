@@ -2,7 +2,7 @@
 // OpenCode's `$$`/`$` display-math blocks. The parser is persistent: complete lines are incorporated once, and the
 // streaming tail is produced by forking only the open spine (the open last-child chain) of the tree.
 import { unescapeString } from "./entities"
-import { CLOSETAG, OPENTAG, parseReference, type RefMap } from "./inline"
+import { CLOSETAG, OPENTAG, parseReference, type ReferenceDef, type RefMap } from "./inline"
 import type { TableAlign } from "./types"
 
 export type BlockType =
@@ -285,7 +285,7 @@ export class BlockParser {
     this.tip = this.doc
     this.oldtip = this.doc
     this.lastMatchedContainer = this.doc
-    this.refmap = refmap ?? new Map()
+    this.refmap = refmap ?? new Map<string, ReferenceDef>()
   }
 
   forkMode = false

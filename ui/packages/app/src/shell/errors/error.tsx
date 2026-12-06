@@ -67,7 +67,7 @@ function safeJson(cause: unknown, circular: string): string {
 
   const json = JSON.stringify(
     cause,
-    (_key, val) => {
+    (_key: string, val: unknown) => {
       if (Predicate.isBigInt(val)) return val.toString()
 
       if (Predicate.isObjectKeyword(val) && !Predicate.isFunction(val)) {

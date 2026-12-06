@@ -4,6 +4,8 @@ import type { ComponentProps, JSX, ParentProps } from "solid-js"
 import "./checkbox-compact.css"
 
 export interface CheckboxProps extends ParentProps<ComponentProps<typeof Root>> {
+  /** Kobalte types this as `any`; the control passes a class string through. */
+  class?: string
   /** `compact` is the design system checkbox; `standard` keeps the legacy look. */
   appearance?: "standard" | "compact"
   /** Background of the compact control. */

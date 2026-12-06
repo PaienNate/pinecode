@@ -261,7 +261,13 @@ export interface PluginBundleHost {
 export function evaluatePluginBundle(code: string, host: PluginBundleHost): PluginBundle {
   const module: BundleModule = { exports: {} }
 
-  new Function("require", "module", "exports", code)(host.require, module, module.exports)
+  // `new Function` is typed `any`; the bundle runs with the CJS-shaped arguments below.
+  const evaluate = new Function("require", "module", "exports", code) as (
+    require: typeof host.require,
+    module: BundleModule,
+    exports: BundleModule["exports"],
+  ) => void
+  evaluate(host.require, module, module.exports)
   // `export default` compiles to `exports.default`, or to `module.exports` itself in a bundler's default mode.
   const plugin = Predicate.hasProperty(module.exports, "default") ? module.exports.default : module.exports
 
