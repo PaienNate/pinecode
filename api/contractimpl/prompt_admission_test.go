@@ -240,8 +240,11 @@ func TestChatAttachmentUploadRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	source, ok := attachment.Source.(map[string]string)
-	if !ok || attachment.Data != "YXR0YWNobWVudCBieXRlcw==" || attachment.Mime != "text/plain" || source["uri"] != uri {
+	if !ok || attachment.Data != "YXR0YWNobWVudCBieXRlcw==" || attachment.Mime != "text/plain" || source["type"] != "inline" {
 		t.Fatalf("attachment = %+v", attachment)
+	}
+	if _, hasURI := source["uri"]; hasURI {
+		t.Fatal("inline attachment exposes the server's private upload path")
 	}
 	if _, err := os.Stat(filepath.Join(dir, "message.txt")); !os.IsNotExist(err) {
 		t.Fatalf("attachment was not isolated from the workspace: %v", err)
