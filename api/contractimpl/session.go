@@ -1,6 +1,7 @@
 package contractimpl
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"strings"
 
 	"auth/api/contract"
+	hookspkg "auth/internal/hooks"
 	"auth/model"
 	"auth/service/session"
 	"github.com/danielgtaylor/huma/v2"
@@ -215,5 +217,16 @@ func (d Deps) sessionRemove(req *contract.SessionRemoveRequest) (any, error) {
 		return nil, err
 	}
 	contract.PublishTypedEvent("session.deleted", map[string]any{"sessionID": id})
+
+	// SessionEnd is observational: the session is already gone, so a hook cannot
+	// refuse anything. It exists for the deployment that keeps its own record —
+	// closing a ticket, archiving a transcript, releasing a lease.
+	if hooks := turnHooks(); !hooks.Empty() && hooks.Count(hookspkg.EventSessionEnd) > 0 {
+		hooks.Dispatch(context.WithoutCancel(context.Background()), hookspkg.EventSessionEnd, hookspkg.Input{
+			SessionID: id,
+			Reason:    "removed",
+		})
+	}
+
 	return &contract.SessionRemoveResponse{}, nil
 }

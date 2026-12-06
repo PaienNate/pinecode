@@ -21,6 +21,7 @@ import (
 
 	"auth/api/contract"
 	"auth/internal/goal"
+	hookspkg "auth/internal/hooks"
 	"auth/internal/piagent"
 	"auth/internal/skills"
 	fsTools "auth/internal/tools/fs"
@@ -287,6 +288,20 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 		}
 		return admittedPrompt(id, sid, "steer", text, time.Now().UnixMilli()), nil
 	}
+
+	// An operator may refuse a prompt before it is queued. Refusing here, ahead of
+	// admission, is what makes it a refusal rather than a silent drop: the prompt
+	// never enters the inbox, so the reader keeps their text and reads why it was
+	// stopped. The hook cannot add context on this event — there is no turn yet to
+	// attach it to, and rewriting what the reader typed is not this event's job.
+	if refused, why := refusedByHook(ctx, turnHooks(), hookspkg.EventUserPromptSubmit, hookspkg.Input{
+		SessionID:  sid,
+		ProjectDir: row.Directory,
+		Prompt:     req.Body.Text,
+	}); refused {
+		return nil, huma.NewError(http.StatusForbidden, why)
+	}
+
 	p, err := d.preparePayload(row, req.Body)
 	if err != nil {
 		return nil, err
