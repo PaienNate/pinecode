@@ -25,6 +25,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"sync"
 
 	"auth/internal/llm"
@@ -86,6 +87,13 @@ func ToLLMMessages(messages []piagent.Message) ([]llm.Message, error) {
 	for _, message := range messages {
 		switch typed := message.(type) {
 		case piagent.SystemMessage:
+			// A declaration of tool changes carries no text: it exists so the runtime knows
+			// which tools a turn may call, and the request's own tool list already says that.
+			// Sending it anyway makes an OpenAI-shaped provider reject the whole request with
+			// "system message must have content".
+			if strings.TrimSpace(typed.Content) == "" {
+				continue
+			}
 			out = append(out, llm.Message{Role: llm.RoleSystem, Content: typed.Content})
 
 		case piagent.UserMessage:

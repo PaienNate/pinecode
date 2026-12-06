@@ -84,6 +84,26 @@ func TestToLLMMessagesMapsEveryRole(t *testing.T) {
 	if converted[0].Role != llm.RoleSystem || converted[0].Content != "you are helpful" {
 		t.Fatalf("system = %+v", converted[0])
 	}
+
+	// A tool declaration in pi's transcript carries no text of its own: it exists so the runtime
+	// knows which tools a turn may call. Sent as an empty system message it makes an OpenAI-shaped
+	// provider answer 400 "system message must have content", so it must not reach the wire.
+	declared, err := ToLLMMessages([]piagent.Message{
+		piagent.SystemMessage{Content: "you are helpful"},
+		piagent.SystemMessage{Content: "", ToolsAdded: []string{"bash"}},
+		piagent.UserMessage{Content: piagent.UserText("hello")},
+	})
+	if err != nil {
+		t.Fatalf("convert with a tool declaration: %v", err)
+	}
+	for _, message := range declared {
+		if message.Role == llm.RoleSystem && strings.TrimSpace(message.Content) == "" {
+			t.Fatalf("an empty system message reached the provider: %+v", message)
+		}
+	}
+	if len(declared) != 2 {
+		t.Fatalf("messages with a tool declaration = %d, want 2", len(declared))
+	}
 	if converted[1].Role != llm.RoleUser || converted[1].Content != "hello" {
 		t.Fatalf("user = %+v", converted[1])
 	}
