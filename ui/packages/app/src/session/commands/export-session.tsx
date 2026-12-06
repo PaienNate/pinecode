@@ -28,7 +28,7 @@ export function createSessionExporter() {
 
     if (next.state !== previous) setExportState(next.state)
     next.effects.forEach((effect) =>
-      Promise.try(() => run(effect)).catch((cause: unknown) => console.error("[session.export]", cause)),
+      void Promise.try(() => run(effect)).catch((cause: unknown) => console.error("[session.export]", cause)),
     )
   }
 

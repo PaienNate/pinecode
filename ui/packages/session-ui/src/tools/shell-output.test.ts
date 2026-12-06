@@ -44,7 +44,7 @@ describe("followShellOutput", () => {
       const load = (input: ShellOutputInput): Promise<ShellOutputOutput> => {
         cursors.push(input.cursor ?? 0)
 
-        // eslint-disable-next-line @typescript-eslint/no-base-to-string -- command arguments and this fixture are text at runtime
+         
         return Promise.reject(notFound(input.id)) // eslint-disable-line @typescript-eslint/prefer-promise-reject-errors -- the fixture is asserted as-is
       }
 
@@ -208,7 +208,7 @@ describe("followShellOutput", () => {
         load: (input) => {
           missingReads++
 
-          // eslint-disable-next-line @typescript-eslint/no-base-to-string -- command arguments and this fixture are text at runtime
+           
           return Promise.reject(notFound(input.id)) // eslint-disable-line @typescript-eslint/prefer-promise-reject-errors -- the fixture is asserted as-is
         },
         onOutput() {},

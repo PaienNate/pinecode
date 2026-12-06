@@ -415,7 +415,7 @@ export function createActiveSessionRegion(input: {
           revert: revertMessage,
           branch: branchMessage,
           pending: pendingSteer,
-          chooseModel: () => command.trigger("model.choose"),
+          chooseModel: () => void command.trigger("model.choose"),
           openAttachment,
         }),
     },

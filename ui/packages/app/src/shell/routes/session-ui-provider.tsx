@@ -83,7 +83,7 @@ export function SessionUIProvider(
 
     if (next.state !== previous) setNavigation(next.state)
     next.effects.forEach((effect) =>
-      Promise.try(() => runNavigation(effect)).catch((cause: unknown) => console.error("[session.navigate]", cause)),
+      void Promise.try(() => runNavigation(effect)).catch((cause: unknown) => console.error("[session.navigate]", cause)),
     )
   }
 
@@ -170,7 +170,7 @@ export function SessionUIProvider(
 
     referenceLookup = next.state
     next.effects.forEach((effect) =>
-      Promise.try(() => runReferenceLookup(effect)).catch((cause: unknown) =>
+      void Promise.try(() => runReferenceLookup(effect)).catch((cause: unknown) =>
         console.error("[session.reference]", cause),
       ),
     )

@@ -194,7 +194,7 @@ export function createMountedSession(session: SessionModel) {
 
       writes.state = next.state
       next.effects.forEach((effect) =>
-        Promise.try(() => runWrite(effect)).catch((cause: unknown) =>
+        void Promise.try(() => runWrite(effect)).catch((cause: unknown) =>
           console.error("[plugin] Composer write failed", cause),
         ),
       )

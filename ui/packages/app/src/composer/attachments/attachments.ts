@@ -251,7 +251,7 @@ export function createComposerAttachments(
     makeEventListener(document, "keydown", (event) => {
       if (event.key === "Escape") clearDrag()
     })
-    makeEventListener(document, "drop", handleDrop)
+    makeEventListener(document, "drop", (event) => void handleDrop(event))
   })
 
   return {

@@ -248,7 +248,7 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
 
     if (next.state !== commandsState()) setCommandsState(next.state)
     next.effects.forEach((effect) =>
-      Promise.try(() => runCommandEffect(effect)).catch((cause: unknown) => console.error("[session.commands]", cause)),
+      void Promise.try(() => runCommandEffect(effect)).catch((cause: unknown) => console.error("[session.commands]", cause)),
     )
   }
 

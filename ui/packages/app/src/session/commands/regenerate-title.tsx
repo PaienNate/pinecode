@@ -49,7 +49,7 @@ export function createSessionTitleRegenerator(): SessionTitleRegenerator {
 
     if (next.state !== previous) setState(next.state)
     next.effects.forEach((effect) =>
-      Promise.try(() => run(effect)).catch((cause: unknown) => console.error("[session.regenerateTitle]", cause)),
+      void Promise.try(() => run(effect)).catch((cause: unknown) => console.error("[session.regenerateTitle]", cause)),
     )
   }
 

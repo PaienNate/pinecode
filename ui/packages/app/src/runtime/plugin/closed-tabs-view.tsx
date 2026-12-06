@@ -184,7 +184,7 @@ export function createDeferredMenu<T>(options: { onChoose: (choice: T) => void; 
 
       setState(() => next.state)
       next.effects.forEach((effect) =>
-        Promise.try(() => run(effect)).catch((cause: unknown) => console.error("[plugin] menu choice failed", cause)),
+        void Promise.try(() => run(effect)).catch((cause: unknown) => console.error("[plugin] menu choice failed", cause)),
       )
     } finally {
       queue.shift()

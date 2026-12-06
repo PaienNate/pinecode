@@ -154,7 +154,7 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
       if (effect.type === "recent.commit") return setRecent("key", effect.key)
       // Each operation runs on its own, so one that throws can't drop the ones queued after it.
       effect.ops.forEach((op) =>
-        Promise.try(() => {
+        void Promise.try(() => {
           if (op.kind === "update") return setClosed((stack) => op.update(stack))
           reopenClosedTabNow(op.target, op.options)
         }).catch((error) => console.error("[tabs] closed tab operation failed", error)),

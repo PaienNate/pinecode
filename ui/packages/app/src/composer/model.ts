@@ -496,7 +496,7 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
 
       if (selected.arguments) return
 
-      return () => command.trigger(selected.id, "slash")
+      return () => void command.trigger(selected.id, "slash")
     },
     attachments: {
       picker: platform.openAttachmentPickerDialog,

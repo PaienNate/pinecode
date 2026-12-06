@@ -44,7 +44,7 @@ export function createSessionTreeController(options: SessionTreeControllerOption
 
     if (next.state !== machine()) setMachine(next.state)
     next.effects.forEach((effect) =>
-      Promise.try(() => run(effect)).catch((cause: unknown) => console.error("[session-tree]", cause)),
+      void Promise.try(() => run(effect)).catch((cause: unknown) => console.error("[session-tree]", cause)),
     )
   }
 
