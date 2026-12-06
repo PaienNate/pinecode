@@ -54,8 +54,8 @@ func TestLeaderPromptCarriesTheRoster(t *testing.T) {
 
 	for _, want := range []string{
 		"BASE PROMPT",
-		"- qwen3-flash · 净 26k · ¥0.9/M",
-		"- gemma-4 · 净 6k · 本地",
+		"- qwen3-flash · net 26k · ¥0.9/M",
+		"- gemma-4 · net 6k · 本地",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the leader prompt is missing %q:\n%s", want, got)
@@ -80,7 +80,7 @@ func TestStaffPromptIsItsSeatAndNothingElse(t *testing.T) {
 	}
 
 	// 认知边界：成员不知道梯队，不知道别人，不知道计划。
-	for _, banned := range []string{"成员（净值", "qwen3-flash"} {
+	for _, banned := range []string{"Members (net", "qwen3-flash"} {
 		if strings.Contains(got, banned) {
 			t.Errorf("the staff prompt leaks %q", banned)
 		}
@@ -101,7 +101,7 @@ func TestRosterIsEmptyWithoutMembers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SystemPrompt: %v", err)
 	}
-	if !strings.Contains(got, "本梯队没有成员") {
+	if !strings.Contains(got, "no members") {
 		t.Errorf("a leader with no members was not told so:\n%s", got)
 	}
 }

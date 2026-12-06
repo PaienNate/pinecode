@@ -47,14 +47,14 @@ func Roster(entries []StaffEntry) string {
 	}
 
 	var b strings.Builder
-	b.WriteString("成员（净值 = 窗口减去系统提示、工具说明与输出预留）：\n")
+	b.WriteString("Members (net = window minus system prompt, tool schemas and output reserve):\n")
 	for _, entry := range entries {
 		b.WriteString("- ")
 		b.WriteString(entry.Model)
-		b.WriteString(" · 净 ")
+		b.WriteString(" · net ")
 		b.WriteString(formatTokens(entry.NetTokens))
 		if entry.Estimated {
-			b.WriteString("（按估算窗口）")
+			b.WriteString(" (estimated window)")
 		}
 		if price := strings.TrimSpace(entry.Price); price != "" {
 			b.WriteString(" · ")
