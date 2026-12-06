@@ -16,7 +16,7 @@ import {
   type ToastRegistryTransition,
 } from "./machine"
 
-export interface ToastRegionProps extends ToasterProps {}
+export type ToastRegionProps = ToasterProps
 
 function ToastRegion(props: ToastRegionProps) {
   const i18n = useI18n()

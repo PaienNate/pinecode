@@ -1,7 +1,7 @@
 import { type ComponentProps, splitProps } from "solid-js"
 import "./divider.css"
 
-export interface DividerProps extends ComponentProps<"div"> {}
+export type DividerProps = ComponentProps<"div">
 
 export function Divider(props: DividerProps) {
   const [local, rest] = splitProps(props, ["class", "classList"])

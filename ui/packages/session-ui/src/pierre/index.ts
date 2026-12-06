@@ -16,7 +16,7 @@ registerCustomTheme(OpenCodeTheme.name, () => Promise.resolve(OpenCodeTheme), "z
 // Viewers and worker pools must agree: the pool's options win whenever it renders.
 export const highlightOptions = { theme: OpenCodeTheme.name, preferredHighlighter: "highlights" } as const
 
-export type DiffProps<T = {}> = FileDiffOptions<T, undefined> & {
+export type DiffProps<T = Record<never, never>> = FileDiffOptions<T, undefined> & {
   before: FileContents
   after: FileContents
   annotations?: DiffLineAnnotation<T>[]

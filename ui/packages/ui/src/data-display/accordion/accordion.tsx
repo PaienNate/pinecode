@@ -7,13 +7,13 @@ export interface AccordionProps extends Omit<ComponentProps<typeof Root>, "value
   value?: readonly string[]
 }
 
-export interface AccordionItemProps extends ComponentProps<typeof Item> {}
+export type AccordionItemProps = ComponentProps<typeof Item>
 
-export interface AccordionHeaderProps extends ComponentProps<typeof Header> {}
+export type AccordionHeaderProps = ComponentProps<typeof Header>
 
-export interface AccordionTriggerProps extends ComponentProps<typeof Trigger> {}
+export type AccordionTriggerProps = ComponentProps<typeof Trigger>
 
-export interface AccordionContentProps extends ComponentProps<typeof Content> {}
+export type AccordionContentProps = ComponentProps<typeof Content>
 
 function AccordionRoot(props: AccordionProps) {
   const [split, rest] = splitProps(props, ["class", "classList", "value"])

@@ -19,7 +19,7 @@ export const Short = Schema.String.check(Schema.isPattern(/^[^/#]+\/[^#]+(?:#[^#
   identifier: "Config.ModelShort",
 })
 
-export interface Selection extends Schema.Schema.Type<typeof Explicit> {}
+export type Selection = Schema.Schema.Type<typeof Explicit>
 export const Selection = Schema.Union([Short, Explicit])
   .pipe(
     Schema.decodeTo(Explicit, {

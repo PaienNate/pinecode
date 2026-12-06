@@ -11,7 +11,7 @@ export interface TabsProps extends ComponentProps<typeof Root> {
   orientation?: "horizontal" | "vertical"
 }
 
-export interface TabsListProps extends ComponentProps<typeof List> {}
+export type TabsListProps = ComponentProps<typeof List>
 
 export interface TabsTriggerProps extends ComponentProps<typeof Trigger> {
   classes?: { button?: string }
@@ -21,9 +21,9 @@ export interface TabsTriggerProps extends ComponentProps<typeof Trigger> {
   subtext?: JSX.Element | string
 }
 
-export interface TabsCloseButtonProps extends ComponentProps<"button"> {}
+export type TabsCloseButtonProps = ComponentProps<"button">
 
-export interface TabsContentProps extends ComponentProps<typeof Content> {}
+export type TabsContentProps = ComponentProps<typeof Content>
 
 const TabsContext = createContext<{ current: () => boolean }>({ current: () => false })
 

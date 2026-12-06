@@ -101,7 +101,7 @@ export type FileSearchControl = {
   register: (handle: FileSearchHandle | null) => void
 }
 
-export type TextFileProps<T = {}> = FileOptions<T, undefined> &
+export type TextFileProps<T = Record<never, never>> = FileOptions<T, undefined> &
   SharedProps<T> & {
     mode: "text"
     file: FileContents
@@ -131,9 +131,9 @@ type DiffPatchProps<T> = DiffBaseProps<T> & {
   after?: undefined
 }
 
-export type DiffFileProps<T = {}> = DiffPairProps<T> | DiffPatchProps<T>
+export type DiffFileProps<T = Record<never, never>> = DiffPairProps<T> | DiffPatchProps<T>
 
-export type FileProps<T = {}> = TextFileProps<T> | DiffFileProps<T>
+export type FileProps<T = Record<never, never>> = TextFileProps<T> | DiffFileProps<T>
 
 const sharedKeys = [
   "mode",
