@@ -123,7 +123,8 @@ export type NavigationKey = string
 /** `draft:${draftID}`, the same as `tabKey` for drafts, so draft keys never collide with sessions. */
 export type DraftKey = `draft:${string}`
 
-export type RowKey = NavigationKey | DraftKey
+// A navigation key is any string, so the draft shape adds no constituent of its own.
+export type RowKey = NavigationKey
 
 export const navigationKey = (server: ServerConnection.Key | string, id: string): NavigationKey => `${server}\0${id}`
 

@@ -95,8 +95,8 @@ export function createNamespaceStorage(driver: NamespaceDriver, name: string): N
 
       return selectNamespaceItem(state, key)
     },
-    setItem: async (key, value) => dispatch({ type: "write", key, value }),
-    removeItem: async (key) => dispatch({ type: "write", key, value: null }),
+    setItem: (key, value) => Promise.resolve(dispatch({ type: "write", key, value })),
+    removeItem: (key) => Promise.resolve(dispatch({ type: "write", key, value: null })),
     clear: async () => {
       dispatch({ type: "clear" })
       await driver.clear(name)

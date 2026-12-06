@@ -127,7 +127,7 @@ export const { use: useSettingsSurface, provider: SettingsSurfaceProvider } = cr
       const current = view()
 
       if (current.type === "root") {
-        if (!platform.settingsWindow) command.trigger("common.goBack")
+        if (!platform.settingsWindow) void command.trigger("common.goBack")
 
         return
       }
@@ -136,7 +136,7 @@ export const { use: useSettingsSurface, provider: SettingsSurfaceProvider } = cr
     }
 
     const close = () => {
-      if (open() && !platform.settingsWindow) command.trigger("common.goBack")
+      if (open() && !platform.settingsWindow) void command.trigger("common.goBack")
     }
 
     const stop = () => {

@@ -110,7 +110,7 @@ export type OpenCodeClient = ReturnType<(typeof import("./client.js"))["make"]>
 
 export type JsonValue = null | boolean | number | string | Array<JsonValue> | { [key: string]: JsonValue }
 
-export type FormValue = string | number | "Infinity" | "-Infinity" | "NaN" | boolean | Array<string>
+export type FormValue = string | number | boolean | Array<string>
 
 export type FormAnswer = { [x: string]: FormValue }
 

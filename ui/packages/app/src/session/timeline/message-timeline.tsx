@@ -336,7 +336,7 @@ function MessageTimelineView(
             onSelect: () => {
               const id = sessionID()
 
-              if (id) props.action.showDelete(id)
+              if (id) void props.action.showDelete(id)
             },
           },
         ],

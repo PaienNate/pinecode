@@ -25,7 +25,7 @@ export function createWebPlatform(version: string | undefined) {
       if (url.protocol !== "http:" && url.protocol !== "https:" && url.protocol !== "mailto:") return
       window.open(url.href, "_blank", "noopener,noreferrer")
     },
-    restart: async () => window.location.reload(),
+    restart: () => Promise.resolve(window.location.reload()),
     async notify(title, description, onClick) {
       if (!("Notification" in window)) return
 

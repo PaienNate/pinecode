@@ -59,7 +59,7 @@ self.onmessage = (event: MessageEvent<MarkdownWorkerRequest>) => {
   highlight(event.data)
 }
 
-async function parse(request: Extract<MarkdownWorkerRequest, { type: "parse" }>) {
+function parse(request: Extract<MarkdownWorkerRequest, { type: "parse" }>) {
   try {
     const html = parser.parse(request.text, { async: false })
     // postMessage clones synchronously. No fragment or token survives into the next request.

@@ -161,7 +161,7 @@ function createServerSyncContextInner(serverSDK: ServerSDK, data: Data) {
       return
     }
 
-    if (!event.location && (event.type === "config.updated" || event.type === "agent.updated")) bootstrap.refetch()
+    if (!event.location && (event.type === "config.updated" || event.type === "agent.updated")) void bootstrap.refetch()
   })
 
   onCleanup(unsub)

@@ -290,7 +290,7 @@ export function createDraftStore(driver: Driver, options: { grace?: number } = {
       const pieces = split(value)
       const ids = await externalize(value)
       ids.forEach((id, index) =>
-        sources.set(id, { blob: async () => new Blob([pieces[index]]), chunk: pieces[index] }),
+        sources.set(id, { blob: () => Promise.resolve(new Blob([pieces[index]])), chunk: pieces[index] }),
       )
 
       return { blob: { kind: "text", ids } }

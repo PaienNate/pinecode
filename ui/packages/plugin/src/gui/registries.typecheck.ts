@@ -43,7 +43,7 @@ export const codeBlocks: Plugin.Setup<typeof Fixture> = (ctx) => {
     languages: ["sh"],
     icon: "terminal",
     title: "Run",
-    run: async (input) => void input.session?.directory,
+    run: (input) => Promise.resolve(void input.session?.directory),
   })
 
   // @ts-expect-error an action needs an icon

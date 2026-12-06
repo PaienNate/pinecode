@@ -12,7 +12,7 @@ export const loadGlobalConfigQuery = (scope: ServerScope) =>
   queryOptions({
     queryKey: [scope, "config"],
     // TODO: Restore config loading when the V2 client exposes a config API.
-    queryFn: async (): Promise<Config> => ({}),
+    queryFn: () => Promise.resolve({} as Config),
   })
 
 type ProjectApi = {

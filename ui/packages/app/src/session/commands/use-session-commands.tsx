@@ -289,7 +289,7 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
     if (effect.type === "dialog.show") {
       const render = dialogs[effect.kind]
 
-      if (render) dialog.show(render, undefined, effect.kind === "jump" ? jumpDialog : undefined)
+      if (render) void dialog.show(render, undefined, effect.kind === "jump" ? jumpDialog : undefined)
 
       return
     }
