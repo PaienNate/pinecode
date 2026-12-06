@@ -187,24 +187,6 @@ test("unmounting ignores later results and stops the resolution timeout", () => 
   late.forEach((event) => expect(transitionSessionResolution(disposed.state, event).state).toBe(disposed.state))
 })
 
-// The route showed the preparing screen outside the machine, so a server that turned out to be incompatible while a
-// new session was being created stayed on "Creating worktree" instead of saying so.
-test("an incompatible server wins over a session that is still being prepared", () => {
-  const pending = { draft: { directory: "/draft" } }
-  const preparing = replay([open("ses_a", { pending })])
-  expect(preparing.state).toEqual({ status: "preparing", target: target("ses_a"), pending, attempt: 1 })
-
-  expect(sessionRouteView(preparing.state, { type: "checking", managed: false })).toEqual({
-    type: "preparing",
-    sessionID: "ses_a",
-    pending,
-  })
-  expect(sessionRouteView(preparing.state, { type: "incompatible" })).toEqual({
-    type: "incompatible",
-    sessionID: "ses_a",
-  })
-})
-
 // The created session reached the cache before the promotion settled, so the route briefly had both a pending
 // session and a cached one: the model picker read neither directory, and the session counted as viewed early.
 test("a prepared session stays prepared until its promotion settles, then shows without resolving", () => {
@@ -269,7 +251,6 @@ test("a session that does not resolve in time shows as unreachable and recovers"
   expect(timedOut.state).toEqual({ status: "unreachable", target: target("ses_a"), attempt: 1 })
   expect(timedOut.effects).toEqual([{ type: "timer.clear" }])
   expect(sessionRouteView(timedOut.state, { type: "healthy" })).toEqual({ type: "unreachable", sessionID: "ses_a" })
-  expect(sessionRouteView(timedOut.state, { type: "incompatible" }).type).toBe("incompatible")
 
   const repeated = transitionSessionResolution(timedOut.state, { type: "resolve.timed-out", attempt: 1 })
   expect(repeated.state).toBe(timedOut.state)
@@ -368,7 +349,6 @@ test("the document title names only a shown session with a real title", () => {
 
   expect(sessionDocumentTitle(sessionRouteView(ready("Fix the build"), undefined))).toBe("Fix the build")
   expect(sessionDocumentTitle(sessionRouteView(ready(), undefined))).toBeUndefined()
-  expect(sessionDocumentTitle(sessionRouteView(ready("Fix the build"), { type: "incompatible" }))).toBeUndefined()
   expect(sessionDocumentTitle(sessionRouteView(replay([open("ses_a")]).state, undefined))).toBeUndefined()
 })
 
@@ -379,12 +359,6 @@ const resolved: State = { status: "ready", target: target("ses_a"), session: inf
 const missing: State = { status: "not-found", target: target("ses_a"), attempt: 1 }
 
 test.each<{ name: string; health: ServerHealth; state: State; view: SessionRouteView<Session>["type"] }>([
-  {
-    name: "incompatible wins over a resolved session",
-    health: { type: "incompatible" },
-    state: resolved,
-    view: "incompatible",
-  },
   {
     name: "an unreachable server explains a pending session",
     health: { type: "unreachable" },

@@ -108,8 +108,6 @@ export function createHomeSessionsController(home: HomeController) {
 
     if (global.serverSignedOut(key) || health?.type === "unauthorized" || health?.type === "auth") return "auth"
 
-    if (health?.type === "incompatible") return "incompatible"
-
     if (health?.type === "unreachable" || health?.type === "stopped") return "offline"
 
     return "connecting"

@@ -92,11 +92,6 @@ export function TargetSessionRouteContent() {
         <SessionRouteErrorBoundary sessionID={params.id} serverKey={requireServerKey(params.serverKey)}>
           <ComposerFocusProvider sessionID={params.id}>
             <Switch>
-              <Match when={view().type === "incompatible"}>
-                <SessionStatePanel>
-                  <ServerUnavailablePanel reason="incompatible" onClose={closeTab} />
-                </SessionStatePanel>
-              </Match>
               <Match when={preparing()} keyed>
                 {(value) => <PreparingSession sessionID={value.sessionID} pending={value.pending} />}
               </Match>
@@ -127,7 +122,7 @@ export function TargetSessionRouteContent() {
               </Match>
               <Match when={view().type === "unreachable"}>
                 <SessionStatePanel>
-                  <ServerUnavailablePanel reason="unreachable" onClose={closeTab} />
+                  <ServerUnavailablePanel onClose={closeTab} />
                 </SessionStatePanel>
               </Match>
               <Match when={view().type === "resolving"}>

@@ -6,13 +6,12 @@ import { useGlobal } from "@/runtime/server/runtime"
 import { LocationProvider } from "@/workspaces/location"
 import { ModelsProvider } from "@/providers/models/models"
 import { ComposerPersistenceProvider } from "@/composer/persistence"
-import { ServerProvider, useServer } from "@/runtime/server/current"
+import { ServerProvider } from "@/runtime/server/current"
 import { ServerConnection } from "@/runtime/server/registry"
-import { isServerIncompatible } from "@/runtime/server/health-machine"
 import { useTabs, type DraftTab } from "@/shell/tabs/tabs"
 import { SessionUIProvider } from "@/shell/routes/session-ui-provider"
 import NewSession from "@/new-session/screen"
-import { ServerSignedOutPanel, ServerUnavailablePanel } from "@/session/server-unavailable-panel"
+import { ServerSignedOutPanel } from "@/session/server-unavailable-panel"
 import { ErrorPage } from "@/shell/errors/error"
 import { SessionPanelFrame, SessionRouteFrame } from "@/session/session-frame"
 
@@ -58,47 +57,26 @@ function ResolvedDraftRoute(props: { draft: DraftTab }) {
 }
 
 function ResolvedDraftContent(props: { draft: DraftTab }) {
-  const server = useServer()
-  const tabs = useTabs()
-
   return (
-    <Show
-      when={!isServerIncompatible(server.health)}
-      fallback={
+    <ErrorBoundary
+      fallback={(error) => (
         <SessionRouteFrame padded>
           <SessionPanelFrame raised>
-            <ServerUnavailablePanel
-              reason="incompatible"
-              onClose={() => {
-                const index = tabs.store.findIndex((tab) => tab.type === "draft" && tab.draftID === props.draft.draftID)
-
-                if (index !== -1) tabs.closeTab(index)
-              }}
-            />
+            <ErrorPage error={error} />
           </SessionPanelFrame>
         </SessionRouteFrame>
-      }
+      )}
     >
-      <ErrorBoundary
-        fallback={(error) => (
-          <SessionRouteFrame padded>
-            <SessionPanelFrame raised>
-              <ErrorPage error={error} />
-            </SessionPanelFrame>
-          </SessionRouteFrame>
-        )}
-      >
-        <ModelsProvider directory={props.draft.directory}>
-          <LocationProvider directory={props.draft.directory}>
-            <SessionUIProvider directory={props.draft.directory} server={props.draft.server}>
-              <DraftProviders>
-                <NewSession draftId={props.draft.draftID} />
-              </DraftProviders>
-            </SessionUIProvider>
-          </LocationProvider>
-        </ModelsProvider>
-      </ErrorBoundary>
-    </Show>
+      <ModelsProvider directory={props.draft.directory}>
+        <LocationProvider directory={props.draft.directory}>
+          <SessionUIProvider directory={props.draft.directory} server={props.draft.server}>
+            <DraftProviders>
+              <NewSession draftId={props.draft.draftID} />
+            </DraftProviders>
+          </SessionUIProvider>
+        </LocationProvider>
+      </ModelsProvider>
+    </ErrorBoundary>
   )
 }
 

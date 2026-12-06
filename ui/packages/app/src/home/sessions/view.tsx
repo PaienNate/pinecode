@@ -374,7 +374,6 @@ export function HomeSessionsView(props: HomeSessionsViewProps) {
 const UNAVAILABLE_TITLE = {
   offline: "session.error.unreachable",
   auth: "session.error.signedOut",
-  incompatible: "session.error.incompatible",
 } as const satisfies Record<HomeSessionsUnavailableReason, string>
 
 function failureDescription(failure: HomeSessionsFailure, language: ReturnType<typeof useLanguage>) {

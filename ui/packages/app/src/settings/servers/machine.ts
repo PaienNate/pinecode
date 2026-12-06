@@ -16,7 +16,7 @@ export type SettingsServerAvailability =
   | { readonly status: "unauthorized"; readonly connection?: ServerConnection.Any }
   | {
       readonly status: "unreachable"
-      readonly reason: "offline" | "incompatible" | "stopped"
+      readonly reason: "offline" | "stopped"
       readonly connection?: ServerConnection.Any
     }
 
@@ -49,7 +49,7 @@ export type ServerRetryTransition = {
   readonly effects: readonly ServerRetryEffect[]
 }
 
-type Stage = "stopped" | "starting" | "auth" | "failed" | "incompatible"
+type Stage = "stopped" | "starting" | "auth" | "failed"
 
 export function resolveServerAvailability(input: ServerAvailabilityInput): SettingsServerAvailability {
   // A listed plugin server's status already shows a sign-in in progress as starting, and a ready entry without an
@@ -68,8 +68,6 @@ export function resolveServerAvailability(input: ServerAvailabilityInput): Setti
     return { status: "unauthorized", connection }
 
   if (health?.type === "starting") return { status: "starting" }
-
-  if (health?.type === "incompatible") return { status: "unreachable", reason: "incompatible", connection }
 
   if (health?.type === "stopped") return { status: "unreachable", reason: "stopped", connection }
 

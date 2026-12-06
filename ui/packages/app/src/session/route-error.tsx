@@ -4,33 +4,18 @@ import { ErrorPage } from "@/shell/errors/error"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServer } from "@/runtime/server/current"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
-import { isServerIncompatible } from "@/runtime/server/health-machine"
-import { useTabs } from "@/shell/tabs/tabs"
 import { isSessionNotFoundError } from "@/runtime/server/errors"
-import { ServerUnavailablePanel } from "./server-unavailable-panel"
+import { useTabs } from "@/shell/tabs/tabs"
 
 export function SessionErrorFallback(props: { error: unknown; sessionID?: string; serverKey?: ServerConnection.Key }) {
   const activeServer = useServer()
-  const tabs = useTabs()
-
-  const closeSession = () => {
-    if (!props.sessionID) return
-    tabs.removeSessionTab({ server: activeServer.key, sessionId: props.sessionID })
-  }
 
   return (
     <Show
-      when={!isServerIncompatible(activeServer.health)}
-      fallback={<ServerUnavailablePanel reason="incompatible" onClose={props.sessionID ? closeSession : undefined} />}
+      when={props.sessionID && isSessionNotFoundError(props.error, props.sessionID) ? props.sessionID : undefined}
+      fallback={<ErrorPage error={props.error} />}
     >
-      <Show
-        when={props.sessionID && isSessionNotFoundError(props.error, props.sessionID) ? props.sessionID : undefined}
-        fallback={<ErrorPage error={props.error} />}
-      >
-        {(sessionID) => (
-          <SessionNotFoundPanel sessionID={sessionID()} serverKey={props.serverKey ?? activeServer.key} />
-        )}
-      </Show>
+      {(sessionID) => <SessionNotFoundPanel sessionID={sessionID()} serverKey={props.serverKey ?? activeServer.key} />}
     </Show>
   )
 }

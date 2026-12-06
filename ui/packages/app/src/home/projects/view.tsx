@@ -24,9 +24,7 @@ import { ServerHealthIndicator } from "@/servers/registry/row"
 import {
   isServerFailed,
   isServerHealthy,
-  isServerIncompatible,
   isServerUnauthorized,
-  selectServerVersion,
   type ServerHealth,
 } from "@/runtime/server/health-machine"
 import { ProjectMenuItems } from "./menu"
@@ -451,7 +449,6 @@ function HomeServerRow(props: {
 }) {
   const healthy = () => isServerHealthy(props.health)
   const authentication = () => signInRequired(props.server, props.health)
-  const incompatible = () => isServerIncompatible(props.health)
   const canToggle = () => healthy() && props.projectsForServer(props.server).length > 0
   const contextMenuID = () => serverContextMenuID(props.server)
   onCleanup(() => {
@@ -466,17 +463,13 @@ function HomeServerRow(props: {
       contentClass="max-w-80 break-words"
       placement="top"
       class="flex h-7 w-full min-w-0"
-      inactive={!incompatible() && !authentication()}
-      value={
-        authentication()
-          ? props.language.t("server.status.authentication")
-          : props.language.t("server.row.incompatible", { version: selectServerVersion(props.health) ?? "1" })
-      }
+      inactive={!authentication()}
+      value={props.language.t("server.status.authentication")}
     >
       <div
         class="group/server relative flex h-7 w-full min-w-0 items-center rounded-[6px]"
         data-home-row
-        data-dimmed={!healthy() && !incompatible()}
+        data-dimmed={!healthy() && !authentication()}
         data-selected={props.selected ? "" : undefined}
       >
         <HomeProjectNavButton
@@ -521,7 +514,7 @@ function HomeServerRow(props: {
           <span
             data-slot="home-row-label"
             class="flex min-w-0 flex-1 items-center gap-1"
-            classList={{ "opacity-60": !healthy() && !incompatible() }}
+            classList={{ "opacity-60": !healthy() && !authentication() }}
           >
             <span class="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
               {props.serverLabel(props.server)}

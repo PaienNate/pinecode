@@ -39,9 +39,6 @@ export function ServerHealthIndicator(props: { health?: ServerHealth }) {
           <Loader class="size-3 shrink-0" />
         </span>
       </Match>
-      <Match when={indicator() === "incompatible"}>
-        <Icon name="warning" size="small" class="shrink-0 text-icon-warning-base" />
-      </Match>
     </Switch>
   )
 }

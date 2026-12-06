@@ -5,9 +5,10 @@ import type { ServerConnection } from "./registry"
 export const PLUGIN_CONNECT_TIMEOUT_MS = 120_000
 
 /** Where a contributed server stands. Only a ready server has an endpoint. */
-export type PluginServerStatus =
-  | { readonly type: "stopped" | "starting" | "auth" | "failed" | "incompatible" }
-  | { readonly type: "ready"; readonly http: ServerConnection.HttpBase }
+export type PluginServerStatus = { readonly type: "stopped" | "starting" | "auth" | "failed" } | {
+  readonly type: "ready"
+  readonly http: ServerConnection.HttpBase
+}
 
 /** What the app reads from a plugin's `ServerEntry`, as plain values. */
 export type PluginEntrySnapshot = { readonly state: ServerState; readonly http?: ServerConnection.HttpBase }
@@ -116,7 +117,6 @@ const stages = {
   starting: { type: "starting" },
   auth: { type: "auth" },
   failed: { type: "failed" },
-  incompatible: { type: "incompatible" },
 } as const satisfies Record<Stage, PluginServerStatus>
 
 function updated(state: PluginServerState, entry: PluginEntrySnapshot): PluginServerTransition {

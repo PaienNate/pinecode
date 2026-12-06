@@ -107,7 +107,7 @@ test.each<{ name: string; event: PluginServerEvent; status: PluginServerStatus["
   expect(run(replay([settled(1, true), entry("ready", http)], ended.state).effects)).toEqual([])
 })
 
-test.each(["stopped", "starting", "ready", "failed", "incompatible"] as const)(
+test.each(["stopped", "starting", "ready", "failed"] as const)(
   "a server in %s does not start sign-in",
   (stage) => {
     const state = createPluginServerState({ state: stage, http })

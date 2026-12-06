@@ -447,9 +447,8 @@ export interface SettingsPage {
  * - `auth`: waiting for the user to sign in.
  * - `ready`: reachable; `http` holds its endpoint.
  * - `failed`: could not start.
- * - `incompatible`: running a version this app does not support.
  */
-export type ServerState = "stopped" | "starting" | "auth" | "ready" | "failed" | "incompatible"
+export type ServerState = "stopped" | "starting" | "auth" | "ready" | "failed"
 
 /** A server's latest health check. */
 export interface ServerHealth {
@@ -457,8 +456,6 @@ export interface ServerHealth {
   readonly healthy: boolean
   /** The version it reported. */
   readonly version?: string
-  /** The version is not supported by this app. */
-  readonly incompatible?: boolean
   /** A check is in flight. */
   readonly checking?: boolean
 }

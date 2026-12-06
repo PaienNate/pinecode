@@ -39,8 +39,6 @@ function toPluginHealth(health: ServerHealth | undefined): PluginHealth {
 
   if (health?.type === "unreachable" || health?.type === "unauthorized") return { healthy: false }
 
-  if (health?.type === "incompatible") return { healthy: false, incompatible: true }
-
   return undefined
 }
 
@@ -48,8 +46,6 @@ function fromPluginIndicator(indicator: PluginIndicator): ServerHealth | undefin
   if (indicator.auth) return { type: "auth" }
 
   if (indicator.connecting || indicator.health?.checking) return { type: "starting" }
-
-  if (indicator.health?.incompatible) return { type: "incompatible" }
 
   if (indicator.health === undefined) return undefined
 

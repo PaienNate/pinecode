@@ -69,7 +69,6 @@ describe("settings server availability", () => {
       [{ connection: http, health: { type: "healthy" as const } }, true],
       [{ connection: http, health: { type: "unreachable" as const } }, false],
       [{ connection: http, health: { type: "unauthorized" as const } }, false],
-      [{ connection: plugin({ type: "incompatible" }) }, false],
       [{ connection: plugin({ type: "starting" }) }, false],
     ] as const
 

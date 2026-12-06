@@ -27,8 +27,6 @@ export interface ServerRef {
   readonly local: boolean
   /** The app's own server, the desktop sidecar. */
   readonly builtin: boolean
-  /** The server's version works with this app; false after a health check found it incompatible. */
-  readonly compatible: boolean
   /** The event connection to this server is up. */
   readonly connected: boolean
 }

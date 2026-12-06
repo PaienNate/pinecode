@@ -17,7 +17,6 @@ export type ServerProbeResult =
 export type ServerHealth =
   | ServerProbeResult
   | { readonly type: "checking"; readonly managed: boolean }
-  | { readonly type: "incompatible" }
   | { readonly type: "starting" }
   | { readonly type: "auth" }
   | { readonly type: "stopped" }
@@ -154,19 +153,11 @@ export function canUseServer(health: ServerHealth | undefined) {
 
 /** The server's last answer, or its plugin, says it cannot be used. A check in flight is not a failure. */
 export function isServerFailed(health: ServerHealth | undefined) {
-  return health?.type === "unreachable" || health?.type === "unauthorized" || health?.type === "incompatible"
+  return health?.type === "unreachable" || health?.type === "unauthorized"
 }
 
 export function isServerUnauthorized(health: ServerHealth | undefined) {
   return health?.type === "unauthorized"
-}
-
-export function isServerIncompatible(health: ServerHealth | undefined) {
-  return health?.type === "incompatible"
-}
-
-export function selectServerVersion(health: ServerHealth | undefined) {
-  return health?.type === "healthy" ? health.version : undefined
 }
 
 export function selectServerHostname(health: ServerHealth | undefined) {

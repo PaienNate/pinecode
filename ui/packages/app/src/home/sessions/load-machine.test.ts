@@ -43,7 +43,7 @@ const view = (state: HomeSessionsLoadState, hasSessions = false) => selectHomeSe
 
 describe("home sessions load machine", () => {
   test("a server that cannot answer never shows placeholder rows or the search spinner", () => {
-    for (const reason of ["offline", "auth", "incompatible"] as const) {
+    for (const reason of ["offline", "auth"] as const) {
       const step = replay([target(reason), { type: "placeholder.due", since: 1 }])
 
       expect(view(step.state)).toEqual({ status: "unavailable", reason })

@@ -119,14 +119,13 @@ test("a check in flight does not read as a failed server", () => {
 })
 
 test("a contributed server that is not ready reports its stage and is never probed", () => {
-  const stages = ["stopped", "starting", "auth", "failed", "incompatible"] as const
+  const stages = ["stopped", "starting", "auth", "failed"] as const
 
   const expected: ServerHealth[] = [
     { type: "stopped" },
     { type: "starting" },
     { type: "auth" },
     { type: "unreachable" },
-    { type: "incompatible" },
   ]
 
   const seen = stages.map((stage, index) => {
@@ -140,7 +139,7 @@ test("a contributed server that is not ready reports its stage and is never prob
   expect(seen).toEqual(expected)
   // The inbox stops waiting for a server that cannot answer yet.
   seen.forEach((value) => expect(canUseServer(value)).toBe(false))
-  expect(seen.map(selectServerIndicator)).toEqual(["unknown", "connecting", "auth", "unreachable", "incompatible"])
+  expect(seen.map(selectServerIndicator)).toEqual(["unknown", "connecting", "auth", "unreachable"])
 })
 
 test("a background poll keeps the last answer until the next one arrives", () => {

@@ -81,7 +81,6 @@ export type SessionResolutionTransition<T, Scope, P = never> = {
 
 export type SessionRouteView<T, P = never> =
   | { readonly type: "idle" }
-  | { readonly type: "incompatible"; readonly sessionID: string }
   | { readonly type: "preparing"; readonly sessionID: string; readonly pending: P }
   | { readonly type: "signed-out"; readonly sessionID: string }
   | { readonly type: "unreachable"; readonly sessionID: string }
@@ -154,9 +153,6 @@ export function sessionRouteView<T, Scope, P = never>(
 ): SessionRouteView<T, P> {
   if (state.status === "idle") return IDLE_VIEW
   const sessionID = state.target.sessionID
-
-  // A server this app cannot talk to wins over everything, including a session that is still being created.
-  if (health?.type === "incompatible") return { type: "incompatible", sessionID }
 
   if (state.status === "preparing") return { type: "preparing", sessionID, pending: state.pending }
 

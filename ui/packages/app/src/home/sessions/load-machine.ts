@@ -12,7 +12,7 @@ export const HOME_SESSIONS_PLACEHOLDER_DELAY_MS = 250
 // Matches the list's reveal animation in view.css.
 export const HOME_SESSIONS_REVEAL_MS = 200
 
-export type HomeSessionsUnavailableReason = "offline" | "auth" | "incompatible"
+export type HomeSessionsUnavailableReason = "offline" | "auth"
 
 /**
  * The focused server as the list sees it. `cached` says the shared `["home-sessions", conn]` cache holds a list, which
