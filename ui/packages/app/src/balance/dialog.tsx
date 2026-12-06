@@ -7,6 +7,7 @@ import { usePlatform } from "@/runtime/platform/platform"
 import { useSettingsDialog } from "@/settings/command"
 import type { ServerSDK } from "@/runtime/server/client"
 import type { ProviderBalance, ProviderBalanceAmount, ProviderBalanceWindow } from "@opencode/client/heyapi"
+import { UsageOverview } from "./overview"
 import { createBalanceController } from "./controller"
 
 const amountLabel = (entry: ProviderBalanceAmount, locale: string) => {
@@ -17,7 +18,7 @@ const amountLabel = (entry: ProviderBalanceAmount, locale: string) => {
   return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 8 }).format(number)} ${entry.unit}`
 }
 
-export function BalanceDialog(props: { sdk: () => ServerSDK | undefined; name: string }) {
+export function BalanceDialog(props: { sdk: () => ServerSDK | undefined; name: string; overview?: boolean }) {
   const language = useLanguage()
   const platform = usePlatform()
   const openSettings = useSettingsDialog("providers")
@@ -28,8 +29,9 @@ export function BalanceDialog(props: { sdk: () => ServerSDK | undefined; name: s
   const windowTitle = (entry: ProviderBalanceWindow) => language.t(`balance.window.${entry.window}`)
 
   return <Dialog size="large" fit>
-    <DialogHeader><DialogTitleGroup title={language.t("balance.title")} description={`${props.name} · ${language.t("balance.description")}`} /></DialogHeader>
+    <DialogHeader><DialogTitleGroup title={language.t(props.overview ? "usage.recorded.title" : "balance.title")} description={`${props.name} · ${language.t("balance.description")}`} /></DialogHeader>
     <DialogBody class="max-h-[70vh] min-h-[180px] overflow-y-auto px-4 pb-4" data-scrollable>
+      <Show when={props.overview && props.sdk()} keyed>{(sdk) => <UsageOverview sdk={sdk} />}</Show>
       <Show when={state().phase === "loading"}><div class="flex justify-center py-5"><Loader /></div></Show>
       <Show when={state().phase === "failed"}><p role="alert">{language.t("balance.failed")} <Button variant="outline" onClick={controller.retry}>{language.t("usage.retry")}</Button></p></Show>
       <Show when={state().phase === "ready" && state().rows.length === 0}><p>{language.t("balance.empty")}</p></Show>
