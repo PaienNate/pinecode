@@ -9,8 +9,6 @@ import { useProviders } from "@/providers/catalog/providers"
 import { useData } from "@/runtime/server/current"
 import { normalizeAgentList, normalizeProviderList } from "@/runtime/server/global-sync/utils"
 import { isFreeModel, useModels } from "@/providers/models/models"
-import { modelBadge } from "@/usage/limits"
-import { createUsageLimits } from "@/usage/model"
 import {
   cycleModelVariant,
   durableVariantSelection,
@@ -51,7 +49,6 @@ export function createComposerControls(input: { model?: ModelSelection; sessionI
       selection.set(option.key, { recent: option.kind === "model" })
     },
   }
-  const usage = createUsageLimits({ model: () => (input.model ?? local.model).current(), sessionID: input.sessionID })
 
   const modelLabels = createMemo(() =>
     composerModelLabels(
@@ -152,7 +149,7 @@ export function createComposerControls(input: { model?: ModelSelection; sessionI
           ),
         label: key && modelLabels().get(composerModelLabelKey(key.providerID, key.modelID)),
         paid: providers.paid().length > 0,
-        badge: modelBadge(current, { free: !!current && isFreeModel(current), info: usage() }),
+        badge: current && isFreeModel(current) ? { kind: "free" } : undefined,
         // The session's model applies only to its agent, so resolve agents before showing a model.
         loading: loading(),
         preview: preview(),

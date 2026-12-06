@@ -338,14 +338,7 @@ export interface BaseContext {
    */
   readonly options: PluginOptions
   /**
-   * The client of the server that runs the plugin, the desktop app's own server, as `context.client` in a TUI plugin.
-   * Call the plugin's server part through it. A new client after that server restarts; read it where you call it.
-   * While the server is unreachable, every call rejects. A built-in plugin gets a client whose calls all reject.
-   *
-   * @example
-   * ```ts
-   * const result = await ctx.client.rpc(Acme).search({ query })
-   * ```
+   * The client of the server that runs the plugin. Read it where you call it so reconnects use the live transport.
    */
   readonly client: OpenCodeClient
   /**

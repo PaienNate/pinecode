@@ -1,3 +1,4 @@
+import { useSettingsDialog } from "@/settings/command"
 import { Popover } from "@kobalte/core/popover"
 import {
   batch,
@@ -37,8 +38,6 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { ExternalLink } from "@/runtime/platform/external-link"
 import { useData } from "@/runtime/server/current"
 import { useWorkspaceLocation } from "@/workspaces/location"
-import { createModelUsage, ModelUsageTag } from "@/usage/model"
-import { DialogUsage } from "@/usage/dialog"
 import {
   createDialogFlyoutState,
   createModelDrawerState,
@@ -70,12 +69,7 @@ import {
   ProviderModelSections,
 } from "@/providers/models/provider-group"
 import { consoleProviderName } from "@/providers/catalog/console"
-import { useIntegrations } from "@/providers/catalog/integrations"
-import { CONSOLE_INTEGRATION } from "@/providers/connect/dialog-machine"
-import { providerAccounts } from "@/settings/providers/accounts"
-import { useProviderAccountActions } from "@/settings/providers/account-actions"
-import { pickerSections, signInAccounts, splitFreeModels, type PickerSection } from "./picker-sections"
-import { WorkspaceHeader } from "./picker-header"
+import { pickerSections, splitFreeModels, type PickerSection } from "./picker-sections"
 import "@/settings/settings.css"
 import "@/shell/commands/dialog.css"
 import "./select-dialog.css"
@@ -117,7 +111,6 @@ const ModelList: Component<{
   model?: ModelState
 }> = (props) => {
   const language = useLanguage()
-  const usage = createModelUsage({ refresh: true })
 
   const controller = createModelSelectorController({
     model: props.model,
@@ -233,7 +226,6 @@ const ModelList: Component<{
                   <Show when={item.latest}>
                     <Badge class="shrink-0">{language.t("model.tag.latest")}</Badge>
                   </Show>
-                  <Show when={usage(item)}>{(value) => <ModelUsageTag usage={value()} />}</Show>
                 </div>
               </div>
               <div data-slot="settings-row-control" class="size-4">
@@ -329,7 +321,6 @@ export function ModelSelectorDrawer(props: {
   onClose?: () => void
 }) {
   const dialog = useDialog()
-  const location = useWorkspaceLocation()
 
   const controller = createModelSelectorController({
     model: props.model,
@@ -344,10 +335,7 @@ export function ModelSelectorDrawer(props: {
     void dialog.show(() => <DialogManageModels />)
   }
 
-  const connect = async () => {
-    const { DialogConnectProvider } = await import("@/providers/connect/dialog")
-    void dialog.show(() => <DialogConnectProvider directory={location().directory} selection={props.model} />)
-  }
+  const connect = useSettingsDialog("providers")
 
   return (
     <ModelDrawer
@@ -625,10 +613,6 @@ function ChatgptPlanFooter() {
 export function DialogSelectModel(props: { provider?: string; model?: ModelState }) {
   const dialog = useDialog()
   const language = useLanguage()
-  const data = useData()
-  const location = useWorkspaceLocation()
-  const integrations = useIntegrations(() => location().directory)
-  const accountActions = useProviderAccountActions(() => location().directory)
 
   const controller = createModelSelectorController({
     model: props.model,
@@ -646,16 +630,6 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
 
   const labels = createProviderLabels(controller.all)
   const chatgptPlan = createChatgptPlan(controller.current)
-  const usage = createModelUsage({ refresh: true })
-
-  const accounts = createMemo(() =>
-    signInAccounts(providerAccounts(integrations.list().find((integration) => integration.id === CONSOLE_INTEGRATION))),
-  )
-
-  const go = () => !!labels.group()?.providers.some((provider) => provider.id === "opencode-go")
-
-  // Loaded with the budgets above. Only a workspace the member subscribes to Go in has an allowance.
-  const goUsage = () => data.location.usage.limits(location().ref)?.go
 
   // `navigated`: the arrows have moved through the results since the query last changed.
   const [query, setQuery] = createStore({ search: "", navigated: false })
@@ -744,26 +718,7 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
     void dialog.show(() => <DialogManageModels />)
   }
 
-  const connect = async () => {
-    const { DialogConnectProvider } = await import("@/providers/connect/dialog")
-    // The model chosen after connecting applies to this composer.
-    void dialog.show(() => <DialogConnectProvider directory={location().directory} selection={props.model} />)
-  }
-
-  // Add account signs in to another OpenCode account; Manage accounts opens OpenCode's accounts.
-  const connectOpenCode = async (accounts: boolean) => {
-    const { DialogConnectProvider, useProviderConnectController } = await import("@/providers/connect/dialog")
-    const controller = useProviderConnectController()
-    controller.select(CONSOLE_INTEGRATION)
-    void dialog.show(() => (
-      <DialogConnectProvider
-        directory={location().directory}
-        controller={controller}
-        accounts={accounts}
-        selection={props.model}
-      />
-    ))
-  }
+  const connect = useSettingsDialog("providers")
 
   const flyoutRect = () => cachedFlyoutRect ?? (flyoutRef?.isConnected ? flyoutRef.getBoundingClientRect() : undefined)
 
@@ -1140,7 +1095,6 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
     const item = () => row.model.item
     const selected = () => isSelected(row.model.id)
     const active = () => row.attrs["data-active"] !== undefined
-    const budget = createMemo(() => usage(item()))
 
     return (
       <button
@@ -1200,16 +1154,6 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
             <Badge class="shrink-0">{language.t("model.tag.latest")}</Badge>
           </Show>
         </span>
-        {/* The active row shows its variant instead; its flyout leads with the budget. */}
-        <Show when={!active() && budget()}>
-          {(value) => (
-            <span data-slot="model-dialog-variant">
-              <ModelUsageTag usage={value()} />
-              {/* Holds the chevron's space, so the tag ends where the active row's variant label does. */}
-              <Icon name="chevron-right" class="invisible" />
-            </span>
-          )}
-        </Show>
         <Show when={active()}>
           <span data-slot="model-dialog-variant">
             <span class="truncate capitalize">{controller.variant(item()) ?? language.t("common.default")}</span>
@@ -1281,52 +1225,22 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
             section={(row) => row.section}
             header={(row) => (
               <span data-slot="model-dialog-header-label" class="flex min-w-0 flex-1 flex-col">
-                <Show when={row.workspace === "lead" && labels.group()}>
-                  {(group) => (
-                    <WorkspaceHeader
-                      workspace={group().workspace}
-                      accounts={accounts()}
-                      go={go()}
-                      usage={goUsage()}
-                      onActivate={(account) =>
-                        void accountActions.activate({
-                          integrationID: CONSOLE_INTEGRATION,
-                          provider: language.t("provider.connect.opencode.name"),
-                          account,
-                        })
-                      }
-                      onAdd={() => void connectOpenCode(false)}
-                      onManage={() => void connectOpenCode(true)}
-                      onViewUsage={() => void dialog.show(() => <DialogUsage location={location().ref} />)}
-                    />
-                  )}
-                </Show>
-                {/* OpenCode's own models sit right under the group's header, which also heads Go's when they lead. */}
-                <Show
-                  when={
-                    !(
-                      row.workspace === "lead" &&
-                      (row.item.provider.id === "opencode" || row.item.provider.id === "opencode-go")
-                    )
-                  }
+                <span
+                  data-slot="model-dialog-header-line"
+                  data-sub={row.workspace === "lead" ? "" : undefined}
+                  class="flex min-w-0 items-center gap-1.5"
                 >
-                  <span
-                    data-slot="model-dialog-header-line"
-                    data-sub={row.workspace === "lead" ? "" : undefined}
-                    class="flex min-w-0 items-center gap-1.5"
-                  >
-                    <span class="min-w-0 truncate">
-                      {row.list
-                        ? language.t(listTitles[row.list])
-                        : row.workspace && row.item.provider.id === "opencode-go"
-                          ? language.t("dialog.model.group.go")
-                          : labels.name(row.item.provider)}
-                    </span>
-                    <Show when={!row.list && labels.workspace(row.item.provider)}>
-                      {(workspace) => <Badge class="shrink-0">{workspace()}</Badge>}
-                    </Show>
+                  <span class="min-w-0 truncate">
+                    {row.list
+                      ? language.t(listTitles[row.list])
+                      : row.workspace && row.item.provider.id === "opencode-go"
+                        ? language.t("dialog.model.group.go")
+                        : labels.name(row.item.provider)}
                   </span>
-                </Show>
+                  <Show when={!row.list && labels.workspace(row.item.provider)}>
+                    {(workspace) => <Badge class="shrink-0">{workspace()}</Badge>}
+                  </Show>
+                </span>
               </span>
             )}
             empty={language.t("dialog.model.empty")}
@@ -1359,30 +1273,6 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
               onMouseEnter={() => dispatch({ type: "flyout.entered" })}
             >
               <MenuScroll>
-                <Show when={usage(item())}>
-                  {(value) => (
-                    <>
-                      <div
-                        data-slot="model-dialog-flyout-usage"
-                        class="cursor-default px-3 py-1.5 font-[440] tabular-nums select-none"
-                      >
-                        <div
-                          class="text-[13px] leading-5"
-                          classList={{
-                            "text-v2-state-fg-danger": value().reached,
-                            "text-v2-text-text-base": !value().reached,
-                          }}
-                        >
-                          {value().label}
-                        </div>
-                        <div class="text-[12px] leading-5 text-v2-text-text-muted">
-                          {language.t("usage.footer.resets", { time: value().resets })}
-                        </div>
-                      </div>
-                      <div data-slot="menu-v2-separator" role="separator" />
-                    </>
-                  )}
-                </Show>
                 {/* A model without variants still lists Default, its only option. */}
                 <For each={menuOptions(item())}>
                   {(value, index) => (

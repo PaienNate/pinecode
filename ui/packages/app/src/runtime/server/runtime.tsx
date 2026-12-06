@@ -213,6 +213,7 @@ function createServerController(
   const sdk = createServerSdkContext(conn, scope)
 
   const source = createData({
+    legacyIntegrations: false,
     api: () => sdk.api,
     initialMessageLimit: () => (timelinePreset(settings.general.timelineDetail())?.id === "compact" ? 40 : 20),
     event: {

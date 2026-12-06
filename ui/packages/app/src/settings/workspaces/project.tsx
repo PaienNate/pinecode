@@ -178,18 +178,9 @@ export const SettingsProjectGeneral: Component<{
               class="!w-full [&_[data-slot=textarea-v2-textarea]]:font-mono"
               rows={5}
               value={model.view().startup}
-              placeholder={language.t("dialog.project.edit.worktree.startup.placeholder")}
               aria-label={language.t("dialog.project.edit.worktree.startup")}
-              spellcheck={false}
-              invalid={model.view().failed.startup}
-              onInput={(event) => model.editStartup(event.currentTarget.value)}
-              onBlur={model.saveStartup}
+              disabled
             />
-            <SaveFailed when={model.view().failed.startup} onRetry={() => model.retry("startup")} />
-            <div class="project-settings-startup-hint flex flex-col">
-              <span>{inlineVariables(language.t("project.settings.worktree.startup.hint.base"))}</span>
-              <span>{inlineVariables(language.t("project.settings.worktree.startup.hint.new"))}</span>
-            </div>
           </div>
         </SettingsList>
       </div>
@@ -257,10 +248,4 @@ function SaveFailed(props: { when: boolean; onRetry: () => void }) {
       </div>
     </Show>
   )
-}
-
-function inlineVariables(text: string) {
-  return text
-    .split(/(\$[A-Z][A-Z0-9_]*)/g)
-    .map((part, index) => (index % 2 === 0 ? part : <code dir="ltr">{part}</code>))
 }

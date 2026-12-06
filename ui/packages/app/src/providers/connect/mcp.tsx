@@ -223,47 +223,14 @@ function createMcpController(
 
     if (!effect.enabled) await api.experimental.mcp.disconnect({ server: name, location: ref }, { signal })
 
-    if (effect.enabled && found.status.status !== "needs_auth")
-      await api.experimental.mcp.connect({ server: name, location: ref }, { signal })
+    if (effect.enabled && found.status.status === "needs_auth") {
+      throw new Error(input.language.t("mcp.auth.notSupported", { name }))
+    }
+
+    if (effect.enabled) await api.experimental.mcp.connect({ server: name, location: ref }, { signal })
 
     data.location.mcp.server.invalidate(ref)
     await data.location.mcp.server.sync(ref)
-    const current = data.location.mcp.server.list(ref)?.find((item) => item.name === name)
-    const integrationID = current?.integrationID
-
-    if (effect.enabled && current?.status.status === "needs_auth" && integrationID) {
-      const integration = await api.integration.get({ integrationID, location: ref }, { signal })
-      const method = integration.data?.methods.find((item) => item.type === "oauth" && !item.form?.length)
-
-      if (!method || method.type !== "oauth") throw new Error(input.language.t("mcp.auth.interactiveForm", { name }))
-
-      const started = await api.integration.oauth.connect(
-        { integrationID, methodID: method.id, location: ref },
-        { signal },
-      )
-
-      dispatch({
-        type: "toggle.authorizing",
-        name,
-        attempt,
-        url: started.data.url,
-        signIn: started.data.paste
-          ? {
-              integrationID,
-              attemptID: started.data.attemptID,
-              url: started.data.url,
-              lifetime: started.data.time.expires - started.data.time.created,
-            }
-          : undefined,
-      })
-    }
-
-    data.location.mcp.resource.invalidate(ref)
-    await data.location.mcp.resource.sync(ref)
-    // A successful HTTP response can still leave the MCP connection in a failed state.
-    const status = current?.status
-
-    if (status?.status === "failed") return { type: "toggle.failed", name, attempt, error: status.error, server: true }
 
     return { type: "toggle.succeeded", name, attempt }
   }

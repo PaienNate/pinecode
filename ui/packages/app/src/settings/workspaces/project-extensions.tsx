@@ -422,18 +422,7 @@ export const ProjectSettingsExtensions: Component<{
                   </Switch>
                 }
               >
-                <Button
-                  size="small"
-                  variant="ghost-muted"
-                  disabled={mcpRowView(mcp.state(), name, "needs_auth").busy}
-                  aria-busy={mcpRowView(mcp.state(), name, "needs_auth").busy}
-                  aria-label={language.t("dialog.mcp.signIn.open", { name })}
-                  onClick={() => mcp.dispatch({ type: "toggle.requested", name, enabled: true, status: "needs_auth" })}
-                >
-                  {language.t(
-                    mcpRowView(mcp.state(), name, "needs_auth").busy ? "dialog.mcp.signingIn" : "dialog.mcp.signIn",
-                  )}
-                </Button>
+                <span>{language.t("mcp.status.needs_auth")}</span>
               </Show>
             }
           >

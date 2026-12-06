@@ -4,7 +4,6 @@ import { normalizeProviderList } from "@/runtime/server/global-sync/utils"
 import { Iterable, pipe } from "effect"
 import { createEffect, createMemo, onCleanup, type Accessor } from "solid-js"
 import type { ProviderListResponse } from "@/runtime/server/types"
-import { useIntegrations } from "./integrations"
 import { popularProviders } from "./order"
 import { retryCatalog } from "./retry"
 
@@ -38,7 +37,6 @@ export function useProviders(directory: Accessor<string | undefined>) {
       }),
     )
   })
-  const integrations = useIntegrations(directory)
 
   const providers = createMemo(() => {
     const ref = location()
@@ -60,24 +58,9 @@ export function useProviders(directory: Accessor<string | undefined>) {
     ready,
     all: () => providers().all,
     default: () => providers().default,
-    // V2 servers list only available providers, so the connectable catalog
-    // comes from the integration list, with the provider catalog as fallback.
-    popular: () => {
-      const catalog = integrations
-        .list()
-        .filter((integration) => popularProviderSet.has(integration.id))
-        .map((integration) => ({ id: integration.id, name: integration.name }))
-
-      const seen = new Set(catalog.map((integration) => integration.id))
-
-      return pipe(
-        providers().all,
-        Iterable.map(([, p]) => p),
-        Iterable.filter((p) => popularProviderSet.has(p.id) && !seen.has(p.id)),
-        Iterable.map((p) => ({ id: p.id, name: p.name })),
-        (v) => [...catalog, ...v],
-      )
-    },
+    popular: () => Array.from(providers().all.values())
+      .filter((provider) => popularProviderSet.has(provider.id))
+      .map(({ id, name }) => ({ id, name })),
     connected: () => {
       const connected = new Set(providers().connected)
 
@@ -91,9 +74,7 @@ export function useProviders(directory: Accessor<string | undefined>) {
     // Any stored or detected connection, or a provider with models beyond the keyless OpenCode catalog.
     // Undefined until both catalogs load, so callers never mistake loading for a first run.
     anyConnection: () => {
-      if (!integrations.ready() || !ready()) return undefined
-
-      if (integrations.list().some((integration) => integration.connections.length > 0)) return true
+      if (!ready()) return undefined
 
       return providers().connected.some(
         (id) => id !== "opencode" && Object.keys(providers().all.get(id)?.models ?? {}).length > 0,

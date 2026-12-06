@@ -80,7 +80,10 @@ export function resolveAttachmentMediaTarget(
   if (!file.mime.startsWith("image/")) return NONE_ATTACHMENT_MEDIA_TARGET
 
   const source = file.source as PromptFileSource | undefined
-  if (source?.type === "uri") return { kind: "direct", src: source.uri }
+  if (source?.type === "uri") {
+    if (source.uri.startsWith("media:")) return resolveMediaUriTarget(source.uri, file.mime, options)
+    return { kind: "direct", src: source.uri }
+  }
 
   if ("data" in file && file.data !== undefined) return { kind: "direct", src: `data:${file.mime};base64,${file.data}` }
 

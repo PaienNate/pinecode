@@ -251,7 +251,6 @@ export function McpDialog(props: {
               const signIn = () => status()?.status === "needs_auth" && !!server()?.integrationID
 
               const view = () => mcpRowView(props.mcp.state(), item().name, status()?.status)
-              const busy = () => view().busy
 
               // The dot shows the status, as in the session's MCP list; the words stay for assistive technology.
               const label = () => {
@@ -293,16 +292,7 @@ export function McpDialog(props: {
                         </Switch>
                       }
                     >
-                      <Button
-                        size="small"
-                        variant="ghost-muted"
-                        disabled={busy()}
-                        aria-busy={busy()}
-                        aria-label={language.t("dialog.mcp.signIn.open", { name: item().name })}
-                        onClick={() => toggle(item().name, true)}
-                      >
-                        {language.t(busy() ? "dialog.mcp.signingIn" : "dialog.mcp.signIn")}
-                      </Button>
+                      <span>{language.t("mcp.status.needs_auth")}</span>
                     </Show>
                   </div>
                 </div>

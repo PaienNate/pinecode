@@ -169,8 +169,6 @@ export const SettingsExtensions: Component<{
                   {(item) => {
                     const row = () => mcpRowView(mcp.state(), item.name, item.status.status)
 
-                    const busy = () => row().busy
-
                     const managed = () => sources.managed(item.name)
 
                     const links = () => sources.links(item.name)
@@ -235,16 +233,7 @@ export const SettingsExtensions: Component<{
                                   </Switch>
                                 }
                               >
-                                <Button
-                                  size="small"
-                                  variant="ghost-muted"
-                                  disabled={busy()}
-                                  aria-busy={busy()}
-                                  aria-label={language.t("dialog.mcp.signIn.open", { name: item.name })}
-                                  onClick={() => toggle(item, true)}
-                                >
-                                  {language.t(busy() ? "dialog.mcp.signingIn" : "dialog.mcp.signIn")}
-                                </Button>
+                                <span>{language.t("mcp.status.needs_auth")}</span>
                               </Show>
                             }
                           >

@@ -24,7 +24,7 @@ export async function fetchSessionExport(input: {
     input.api.session.get({ sessionID: input.sessionID }, { signal: signal() }),
     input.api.session.message.list(
       { sessionID: input.sessionID, limit: 200, order: "asc" },
-      { signal: signal() },
+      { signal: signal(), mediaRefs: false },
     ),
   ])
 
@@ -38,7 +38,7 @@ export async function fetchSessionExport(input: {
           limit: 200,
           cursor: pages.at(-1)!.cursor.next ?? undefined,
         },
-        { signal: signal() },
+        { signal: signal(), mediaRefs: false },
       ),
     )
   }

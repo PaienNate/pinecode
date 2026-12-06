@@ -1,4 +1,4 @@
-import { OpenCode, withMediaRefs, type MediaRequestOptions } from "@opencode/client/promise"
+import { OpenCode, withMediaRefs, type MediaClient, type MediaRequestOptions, type OpenCodeClient } from "@opencode/client/promise"
 import type { ServerConnection } from "@/runtime/server/registry"
 import { decode64 } from "@/runtime/persistence/base64"
 
@@ -22,7 +22,7 @@ export function authFromToken(token: string | null) {
 /** `mediaRefs: false` reads stored media as inline bytes, for callers such as export that need self-contained messages. */
 export type ServerRequestOptions = MediaRequestOptions
 
-export function createApiForServer(input: { server: ServerConnection.HttpBase; fetch?: typeof globalThis.fetch }) {
+export function createApiForServer(input: { server: ServerConnection.HttpBase; fetch?: typeof globalThis.fetch }): ServerApi {
   return withMediaRefs(
     OpenCode.make({
       baseUrl: input.server.url,
@@ -35,7 +35,7 @@ export function createApiForServer(input: { server: ServerConnection.HttpBase; f
           }
         : undefined,
     }),
-  )
+  ) as ServerApi
 }
 
 /**
@@ -55,4 +55,4 @@ export function fileStreamUrl(server: ServerConnection.HttpBase, input: { path: 
   return url.href
 }
 
-export type ServerApi = ReturnType<typeof createApiForServer>
+export type ServerApi = MediaClient<OpenCodeClient>

@@ -28,7 +28,6 @@ import { createPanelSidebar, createRegion, MobilePanel } from "@/runtime/plugin/
 import { createMobileViews, MobileViewTabs } from "@/runtime/plugin/mobile"
 import { usePluginAttachment } from "@/runtime/plugin/host-apis"
 import { createMountedSession, type ScreenPrompt } from "@/runtime/plugin/mounted-session"
-import { useUsageExceededDialogs } from "./usage-exceeded-dialogs"
 import { SessionErrorFallback } from "./route-error"
 import { createSessionScreenLayout } from "./screen-layout"
 import { PaneTabs, SideRegion } from "@/runtime/plugin/side-region"
@@ -248,10 +247,6 @@ function SessionScreenContent(props: {
     focused: composer.focused,
     delivery: composer.quote.delivery,
     send: composer.quote.send,
-  })
-  useUsageExceededDialogs({
-    selection: () => composer.active()?.composer.model.selection,
-    onDone: () => composer.active()?.composer.restoreFocus(),
   })
 
   const quote = createTimelineQuote({

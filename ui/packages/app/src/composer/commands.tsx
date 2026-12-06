@@ -1,12 +1,10 @@
+import { useSettingsDialog } from "@/settings/command"
 import { ConversationPicker, type ConversationTarget } from "./conversation-picker"
 import { useCommand, type CommandOption } from "@/shell/commands/command"
 import { useLanguage } from "@/runtime/i18n/language"
 import { DialogSelectModel } from "@/providers/models/select-dialog"
 import { useLocal, type ModelSelection } from "@/providers/models/selection"
 import { useDialog } from "@opencode/ui/context/dialog"
-import { useSessionLayout } from "@/session/session-layout"
-import { useWorkspaceLocation } from "@/workspaces/location"
-import { useData } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
 import { formatServerError } from "@/runtime/server/errors"
 import { showToast } from "@/shell/notifications/toast"
@@ -25,9 +23,6 @@ export const useComposerCommands = (input: { model?: ModelSelection; target?: Co
   const dialog = useDialog()
   const language = useLanguage()
   const local = useLocal()
-  const workspace = useWorkspaceLocation()
-  const { params } = useSessionLayout()
-  const data = useData()
   const sdk = useServerSDK()
   const model = input.model ?? local.model
   const modelCommand = withCategory(language.t("command.category.model"))
@@ -36,12 +31,7 @@ export const useComposerCommands = (input: { model?: ModelSelection; target?: Co
   const viewCommand = withCategory(language.t("command.category.view"))
   const serverCommand = withCategory(language.t("command.category.server"))
 
-  // Mirrors the TUI's `/connect`, which the Console's setup steps tell people to run.
-  const connectProvider = async () => {
-    const { DialogConnectProvider } = await import("@/providers/connect/dialog")
-    // Like the TUI, the model chosen after connecting applies to this composer.
-    void dialog.show(() => <DialogConnectProvider directory={workspace().directory} selection={model} />)
-  }
+  const connectProvider = useSettingsDialog("providers")
 
   // Mirrors the TUI's `/reload`. The server rebuilds every loaded location and announces the changed agents,
   // commands, models and skills, so the data layer refreshes them without restarting the app.
@@ -89,22 +79,8 @@ export const useComposerCommands = (input: { model?: ModelSelection; target?: Co
   }
 
   const viewUsage = async () => {
-    const { DialogUsage } = await import("@/usage/dialog")
-    const current = model.current()
-
-    // Console refuses with 402 only when the workspace can't pay, which the dialog explains.
-    const last = params.id
-      ? data.session.message.list(params.id)?.findLast((message) => message.type === "assistant")
-      : undefined
-
-    void dialog.show(() => (
-      <DialogUsage
-        location={workspace().ref}
-        model={current && { providerID: current.provider.id, modelID: current.id, name: current.name }}
-        credits={last?.type === "assistant" && last.error?.status === 402}
-        onSwitchModel={chooseModel}
-      />
-    ))
+    const { BalanceDialog } = await import("@/balance/dialog")
+    void dialog.show(() => <BalanceDialog sdk={() => sdk} name={sdk.url} overview />)
   }
 
   command.register("composer", () => [

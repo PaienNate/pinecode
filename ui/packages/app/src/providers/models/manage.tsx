@@ -1,3 +1,4 @@
+import { useSettingsDialog } from "@/settings/command"
 import { Button } from "@opencode/ui/button"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { Icon } from "@opencode/ui/icon"
@@ -10,9 +11,6 @@ import { useLocal } from "@/providers/models/selection"
 import { isFreeModel } from "@/providers/models/models"
 import { popularProviders } from "@/providers/catalog/providers"
 import { useLanguage } from "@/runtime/i18n/language"
-import { useDialog } from "@opencode/ui/context/dialog"
-import { DialogConnectProvider } from "@/providers/connect/dialog"
-import { decode64 } from "@/runtime/persistence/base64"
 import { consoleModelGroup, ProviderModelSections } from "@/providers/models/provider-group"
 import { createModelPaint, modelPaintKey } from "./paint"
 import "@/settings/settings.css"
@@ -24,13 +22,9 @@ type ModelItem = ReturnType<ReturnType<typeof useLocal>["model"]["list"]>[number
 export const DialogManageModels: Component = () => {
   const local = useLocal()
   const language = useLanguage()
-  const dialog = useDialog()
   const [store, setStore] = createStore<{ collapsed: Record<string, boolean> }>({ collapsed: {} })
-  const directory = () => decode64(local.slug())
 
-  const handleConnectProvider = () => {
-    void dialog.show(() => <DialogConnectProvider directory={directory()} />)
-  }
+  const handleConnectProvider = useSettingsDialog("providers")
 
   const setProviderVisibility = (providerID: string, checked: boolean, free: boolean) => {
     local.model
