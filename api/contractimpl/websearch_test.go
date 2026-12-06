@@ -32,7 +32,7 @@ func TestWebSearchSettingsProbeAndSessionTool(t *testing.T) {
 	router := gin.New()
 	cfg := &utils.AppConfig{AdminTokens: []string{"operator-token"}}
 	api, _ := h.NewAPI(router, cfg)
-	h.ProtectWebSearch(api, cfg.AdminTokens)
+	h.ProtectWebSearch(api, cfg.AdminTokens, false)
 	d := Deps{WebSearch: store}
 	contract.RegisterWebsearch(api, New(d))
 	request := func(method, path, body, token string) *httptest.ResponseRecorder {
