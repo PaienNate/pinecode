@@ -40,7 +40,17 @@ function LiveFrame(props: { session: MountedSession; file: string; node: CanvasN
         if (!controller.signal.aborted) timer = setTimeout(poll, 4000)
       })
     }
-    const receive = (event: MessageEvent) => {
+    // The frame posts these shapes; every field is checked before use.
+    type FrameMessage = {
+      proto?: unknown
+      gen?: unknown
+      frame?: unknown
+      type?: unknown
+      title?: unknown
+      message?: unknown
+      level?: unknown
+    }
+    const receive = (event: MessageEvent<FrameMessage | null>) => {
       if (!active || event.origin !== "null" || event.source !== element?.contentWindow) return
       const value = event.data
       if (!value || value.proto !== proto) return

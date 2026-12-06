@@ -1,7 +1,11 @@
 export function parseWebSearchOutput(output?: string) {
   if (!output) return
   try {
-    const value = JSON.parse(output)
+    // The tool output crosses the wire as JSON; every field is checked below.
+    const value = JSON.parse(output) as {
+      results?: Array<{ url?: unknown }>
+      engines?: Array<{ engine?: unknown; status?: unknown; results?: unknown }>
+    } | null
     if (!Array.isArray(value?.results) || !Array.isArray(value?.engines)) return
     const urls: string[] = []
     for (const row of value.results) {
