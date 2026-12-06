@@ -14,7 +14,8 @@ import { basePath, stripBasePath, withBasePath } from "@/runtime/platform/base-p
  */
 export function BasePathRouter(props: BaseRouterProps) {
   const read = () => {
-    const state = history.state
+    // The History API types `state` as `any`; the router writes `_depth` into it.
+    const state = history.state as (Record<string, unknown> & { _depth?: unknown }) | null
 
     return {
       value: stripBasePath(location.pathname + location.search + location.hash),

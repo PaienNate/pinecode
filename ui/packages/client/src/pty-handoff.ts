@@ -68,7 +68,7 @@ async function publish(file: string, info: Info, handoff: PersistentPty.Handoff 
 export async function environment(file: string, env?: Readonly<Record<string, string>>) {
   const record = await read(file)
   const current: Info | undefined = await readFile(file, "utf8")
-    .then((text) => JSON.parse(text))
+    .then((text): unknown => JSON.parse(text))
     .catch(() => undefined)
   const handoff =
     record !== undefined && record.expiresAt > Date.now() && (current === undefined || same(record.source, current))
@@ -88,7 +88,7 @@ export async function clear(file: string) {
 
 async function read(file: string): Promise<Sidecar | undefined> {
   const value: unknown = await readFile(file + ".pty-handoff", "utf8")
-    .then((text) => JSON.parse(text))
+    .then((text): unknown => JSON.parse(text))
     .catch(() => undefined)
   if (typeof value !== "object" || value === null || !("source" in value) || !("handoff" in value)) return
   if (typeof value.source !== "object" || value.source === null) return

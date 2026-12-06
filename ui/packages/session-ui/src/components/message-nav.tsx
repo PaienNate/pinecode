@@ -144,9 +144,9 @@ function MessageDiffBars(props: { changes: { additions: number; deletions: numbe
     const adjustedDeleted = overflow > 0 && addedRaw <= deletedRaw ? deletedBars - overflow : deletedBars
 
     return [
-      ...Array(adjustedAdded).fill("var(--icon-diff-add-base)"),
-      ...Array(adjustedDeleted).fill("var(--icon-diff-delete-base)"),
-      ...Array(5 - adjustedAdded - adjustedDeleted).fill("var(--icon-weak-base)"),
+      ...Array<string>(adjustedAdded).fill("var(--icon-diff-add-base)"),
+      ...Array<string>(adjustedDeleted).fill("var(--icon-diff-delete-base)"),
+      ...Array<string>(5 - adjustedAdded - adjustedDeleted).fill("var(--icon-weak-base)"),
     ]
   })
 

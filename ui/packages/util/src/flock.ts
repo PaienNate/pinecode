@@ -243,10 +243,13 @@ export namespace Flock {
 
       const current = await readFile(metaPath, "utf8")
         .then((raw) => {
-          const parsed = JSON.parse(raw)
+          const parsed: unknown = JSON.parse(raw)
           if (!parsed || typeof parsed !== "object") return {}
           return {
-            token: "token" in parsed && typeof parsed.token === "string" ? parsed.token : undefined,
+            token:
+              "token" in parsed && typeof (parsed as { token?: unknown }).token === "string"
+                ? (parsed as { token: string }).token
+                : undefined,
           }
         })
         .catch((err) => {

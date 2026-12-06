@@ -1,6 +1,6 @@
 import { TextField as Kobalte } from "@kobalte/core/text-field"
 import { createSignal, onCleanup, Show, splitProps, untrack } from "solid-js"
-import type { ComponentProps } from "solid-js"
+import type { ComponentProps, JSX } from "solid-js"
 import { useI18n } from "../context/i18n"
 import { IconButton } from "@opencode/ui/icon-button"
 import { Icon } from "@opencode/ui/icon"
@@ -116,7 +116,7 @@ export function TextField(props: TextFieldProps) {
       defaultValue={local.defaultValue}
       value={local.value}
       onChange={local.onChange}
-      onKeyDown={local.onKeyDown}
+      onKeyDown={local.onKeyDown as JSX.EventHandlerUnion<HTMLElement, KeyboardEvent> | undefined}
       onClick={requestCopy}
       required={local.required}
       disabled={local.disabled}
@@ -131,9 +131,9 @@ export function TextField(props: TextFieldProps) {
       <div data-slot="input-wrapper">
         <Show
           when={local.multiline}
-          fallback={<Kobalte.Input {...others} data-slot="input-input" class={local.class} />}
+          fallback={<Kobalte.Input {...(others as ComponentProps<typeof Kobalte.Input>)} data-slot="input-input" class={local.class} />}
         >
-          <Kobalte.TextArea {...others} autoResize data-slot="input-input" class={local.class} />
+          <Kobalte.TextArea {...(others as ComponentProps<typeof Kobalte.TextArea>)} autoResize data-slot="input-input" class={local.class} />
         </Show>
         <Show when={local.copyable}>
           <Tooltip

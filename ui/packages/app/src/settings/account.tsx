@@ -17,9 +17,9 @@ export function AccountSettings() {
   })
   const [account] = createResource(async (): Promise<User | undefined> => {
     const config = await request("/api/v1/ui/config")
-    if (!config.ok || (await config.json()).noAuth) return
+    if (!config.ok || ((await config.json()) as { noAuth?: boolean }).noAuth) return
     const response = await request("/api/v1/user/info")
-    return response.ok ? (await response.json()).user : undefined
+    return response.ok ? ((await response.json()) as { user: User }).user : undefined
   })
   const [panel, setPanel] = createSignal<"profile" | "admin">()
   const [page, setPage] = createSignal(1)
