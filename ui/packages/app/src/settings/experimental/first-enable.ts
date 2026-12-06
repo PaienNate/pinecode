@@ -16,7 +16,8 @@ export async function firstEnable(input: {
 }) {
   input.enable()
 
-  await Promise.allSettled(input.stores.map((ready) => ready.promise))
+  // A store that loads synchronously has no promise to wait for.
+  await Promise.allSettled(input.stores.flatMap((ready) => (ready.promise ? [ready.promise] : [])))
 
   if (!input.pending() || !input.stores.every((ready) => ready())) return false
 

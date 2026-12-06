@@ -81,7 +81,11 @@ function inlineValuePreview(entry: ToolArgEntry): InlinePreview {
     return count === 0 ? { text: "{}", truncated: false } : { text: "{…}", truncated: true }
   }
 
-  return { text: typeof value === "object" ? JSON.stringify(value) : String(value), truncated: false }
+  // The string check first narrows the fallthrough to primitives, which `String` handles.
+  return {
+    text: typeof value === "string" ? value : typeof value === "object" ? JSON.stringify(value) : String(value),
+    truncated: false,
+  }
 }
 
 const overflowListeners = new WeakMap<Element, (overflows: boolean) => void>()
@@ -228,7 +232,13 @@ export function McpTool(props: ToolProps) {
                           when={Array.isArray(value) || Predicate.isObject(value)}
                           fallback={
                             <span data-slot="codemode-params-scalar" data-kind={scalarKind({ key, value })}>
-                              {value === null ? "null" : typeof value === "object" ? JSON.stringify(value) : String(value)}
+                              {value === null
+                                ? "null"
+                                : typeof value === "string"
+                                  ? value
+                                  : typeof value === "object"
+                                    ? JSON.stringify(value)
+                                    : String(value)}
                             </span>
                           }
                         >

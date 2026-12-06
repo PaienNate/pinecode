@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, test } from "vitest"
 
 const src = await readFile(new URL("../public/oc-theme-preload.js", import.meta.url), "utf8")
 
+// eslint-disable-next-line @typescript-eslint/no-implied-eval -- the test runs the same source the preload does
 const run = () => Function(src)()
 
 const setSystemDark = (matches: boolean) =>

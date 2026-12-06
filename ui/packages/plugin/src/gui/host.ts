@@ -262,6 +262,7 @@ export function evaluatePluginBundle(code: string, host: PluginBundleHost): Plug
   const module: BundleModule = { exports: {} }
 
   // `new Function` is typed `any`; the bundle runs with the CJS-shaped arguments below.
+  // eslint-disable-next-line @typescript-eslint/no-implied-eval -- a bundle is evaluated, not imported.
   const evaluate = new Function("require", "module", "exports", code) as (
     require: typeof host.require,
     module: BundleModule,
