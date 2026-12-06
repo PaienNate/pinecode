@@ -17,7 +17,6 @@ import (
 func RegisterServer(api huma.API, h Handler) {
 	huma.Register(api, ServerConnectOp, wrap[ServerConnectRequest, ServerConnectResponse]("server.connect", h))
 	huma.Register(api, ServerInfoOp, wrap[ServerInfoRequest, ServerInfoResponse]("server.info", h))
-	huma.Register(api, ServerPairOp, wrap[ServerPairRequest, ServerPairResponse]("server.pair", h))
 }
 
 // ServerConnectRequest is the request for GET /auth/connect/{code}.
@@ -59,26 +58,5 @@ var ServerInfoOp = huma.Operation{
 	Path:        "/api/info",
 	OperationID: "server.info",
 	Summary:     "Get server info",
-	Tags:        []string{"server"},
-}
-
-// ServerPairRequest is the request for POST /api/pair.
-type ServerPairRequest struct {
-	_ struct{} `json:"-"`
-}
-
-// ServerPairResponseBody is the 200 body of server.pair.
-type ServerPairResponseBody = PairingCode
-
-// ServerPairResponse is the 200 response for server.pair.
-type ServerPairResponse struct {
-	Body ServerPairResponseBody
-}
-
-var ServerPairOp = huma.Operation{
-	Method:      http.MethodPost,
-	Path:        "/api/pair",
-	OperationID: "server.pair",
-	Summary:     "Create pairing code",
 	Tags:        []string{"server"},
 }

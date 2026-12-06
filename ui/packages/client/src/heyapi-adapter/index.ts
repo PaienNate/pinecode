@@ -10,6 +10,7 @@
 //   const session = await api.session.get({ sessionID: "ses_1" })
 
 import { createClient, createConfig } from "@hey-api/client-fetch"
+import { consoleRoutes, type ConsoleApi } from "../legacy-console"
 import { call } from "./call"
 import { routes, type ContractApi } from "./routes.gen"
 
@@ -27,21 +28,36 @@ export type ApiConfig = {
 	fetch?: typeof globalThis.fetch
 }
 
+/** Keep a deployment prefix, but do not inherit page queries or fragments. */
+export function apiBaseUrl(value: string) {
+	return value.split(/[?#]/, 1)[0].replace(/\/+$/, "")
+}
+
 /**
  * createApi returns the namespaced client backed by the generated SDK.
  *
  * The tree is built from the route table, so adding an operation to the
  * contract makes it appear here without touching this file.
  */
-export function createApi(config: ApiConfig = {}): ContractApi {
+export function createApi(config?: ApiConfig, compatibility?: false): ContractApi
+export function createApi(config: ApiConfig, compatibility: true): ContractApi & ConsoleApi
+export function createApi(config: ApiConfig = {}, compatibility = false) {
 	const client = createClient(createConfig({
-		baseUrl: config.baseUrl ?? "",
+		baseUrl: apiBaseUrl(config.baseUrl ?? ""),
 		headers: config.headers,
+		querySerializer(query) {
+			const params = new URLSearchParams()
+			for (const [key, value] of Object.entries(query)) {
+				if (value === undefined || value === null) continue
+				for (const item of Array.isArray(value) ? value : [value]) params.append(key, String(item))
+			}
+			return params.toString()
+		},
 		fetch: config.fetch ?? globalThis.fetch,
 	}))
 
 	const api: Record<string, unknown> = {}
-	for (const [key, route] of Object.entries(routes)) {
+	for (const [key, route] of Object.entries({ ...routes, ...(compatibility ? consoleRoutes : {}) })) {
 		const parts = key.split(".")
 		let node = api
 		for (const part of parts.slice(0, -1)) {
@@ -54,7 +70,7 @@ export function createApi(config: ApiConfig = {}): ContractApi {
 		) => {
 			const noInput = !route.path.length && !route.query.length && !route.body
 			const requestOptions = options ?? (noInput ? input as typeof options : undefined)
-			return call(route, (input ?? {}) as Record<string, unknown>, requestOptions, client)
+			return call(route, (input ?? {}) as Record<string, unknown>, requestOptions, client, "method" in route ? route : undefined)
 		}
 	}
 

@@ -74,12 +74,14 @@ var ExperimentalMediaGetOp = huma.Operation{
 	Path:        "/api/experimental/media/{hash}",
 	OperationID: "experimental.media.get",
 	Summary:     "Read media blob",
+	Responses:   fileResponses(),
 	Tags:        []string{"experimental"},
 }
 
 // ExperimentalSkillFileRequest is the request for GET /api/experimental/skill/{skillID}/file/*.
 type ExperimentalSkillFileRequest struct {
 	SkillID           SkillID `path:"skillID" required:"true"`
+	Path              string  `path:"path"`
 	LocationDirectory string  `query:"location[directory]"`
 }
 
@@ -94,5 +96,6 @@ var ExperimentalSkillFileOp = huma.Operation{
 	Path:        "/api/experimental/skill/{skillID}/file/*path",
 	OperationID: "experimental.skill.file",
 	Summary:     "Read skill file",
+	Responses:   fileResponses(),
 	Tags:        []string{"experimental"},
 }

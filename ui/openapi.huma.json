@@ -72,6 +72,31 @@
         ],
         "type": "object"
       },
+      "Breakdown": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "tokens": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "count",
+          "tokens"
+        ],
+        "type": "object"
+      },
       "CanvasConsoleEntry": {
         "additionalProperties": false,
         "properties": {
@@ -1097,135 +1122,56 @@
         ],
         "type": "object"
       },
-      "ConnectionCredentialInfo": {
+      "Day": {
         "additionalProperties": false,
         "properties": {
-          "id": {
+          "cachedTokens": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "date": {
             "type": "string"
           },
-          "label": {
-            "type": "string"
+          "inputTokens": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
           },
-          "method": {
-            "type": "string"
+          "manual": {
+            "type": "boolean"
           },
-          "status": {
-            "$ref": "#/components/schemas/ConnectionStatus"
+          "outputTokens": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
           },
-          "type": {
-            "enum": [
-              "credential"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "label",
-          "method",
-          "type"
-        ],
-        "type": "object"
-      },
-      "ConnectionEnvInfo": {
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "status": {
-            "$ref": "#/components/schemas/ConnectionStatus"
-          },
-          "type": {
-            "enum": [
-              "env"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "type"
-        ],
-        "type": "object"
-      },
-      "ConnectionInfo": {
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/ConnectionCredentialInfo"
-          },
-          {
-            "$ref": "#/components/schemas/ConnectionEnvInfo"
-          }
-        ]
-      },
-      "ConnectionStatus": {
-        "additionalProperties": false,
-        "properties": {
-          "message": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          },
-          "url": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "message",
-          "status"
-        ],
-        "type": "object"
-      },
-      "CredentialUpdateRequestBody": {
-        "additionalProperties": false,
-        "properties": {
-          "label": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "label"
-        ],
-        "type": "object"
-      },
-      "DebugHeapDumpResponseBody": {
-        "additionalProperties": false,
-        "properties": {
-          "memory": {
-            "$ref": "#/components/schemas/DebugHeapDumpResponseBodyMemory"
-          },
-          "path": {
-            "type": "string"
-          },
-          "pid": {
+          "requests": {
             "format": "int64",
             "type": "integer"
+          },
+          "totalTokens": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
-          "memory",
-          "path",
-          "pid"
-        ],
-        "type": "object"
-      },
-      "DebugHeapDumpResponseBodyMemory": {
-        "additionalProperties": false,
-        "properties": {
-          "arrayBuffers": {},
-          "external": {},
-          "heapTotal": {},
-          "heapUsed": {},
-          "rss": {}
-        },
-        "required": [
-          "arrayBuffers",
-          "external",
-          "heapTotal",
-          "heapUsed",
-          "rss"
+          "date",
+          "inputTokens",
+          "outputTokens",
+          "cachedTokens",
+          "totalTokens",
+          "requests",
+          "manual"
         ],
         "type": "object"
       },
@@ -1369,97 +1315,6 @@
         },
         "required": [
           "data"
-        ],
-        "type": "object"
-      },
-      "ExperimentalPersistentPtyConnectTokenResponseBody": {
-        "additionalProperties": false,
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/PtyTicketConnectToken"
-          }
-        },
-        "required": [
-          "data"
-        ],
-        "type": "object"
-      },
-      "ExperimentalPersistentPtyCreateResponseBody": {
-        "additionalProperties": false,
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/PersistentPtyInfo"
-          }
-        },
-        "required": [
-          "data"
-        ],
-        "type": "object"
-      },
-      "ExperimentalPersistentPtyHandoffResponseBody": {
-        "additionalProperties": false,
-        "properties": {
-          "handoff": {
-            "$ref": "#/components/schemas/PersistentPtyHandoff"
-          }
-        },
-        "required": [
-          "handoff"
-        ],
-        "type": "object"
-      },
-      "ExperimentalPersistentPtyListResponseBody": {
-        "additionalProperties": false,
-        "properties": {
-          "data": {
-            "items": {
-              "$ref": "#/components/schemas/PersistentPtyInfo"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "data"
-        ],
-        "type": "object"
-      },
-      "ExperimentalPersistentPtySnapshotResponseBody": {
-        "additionalProperties": false,
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/PersistentPtySnapshot"
-          }
-        },
-        "required": [
-          "data"
-        ],
-        "type": "object"
-      },
-      "ExperimentalPersistentPtyUpdateResponseBody": {
-        "additionalProperties": false,
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/PersistentPtyInfo"
-          }
-        },
-        "required": [
-          "data"
-        ],
-        "type": "object"
-      },
-      "ExperimentalUsageLimitsResponseBody": {
-        "additionalProperties": false,
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/UsageLimitsInfo"
-          },
-          "location": {
-            "$ref": "#/components/schemas/LocationPublicRef"
-          }
-        },
-        "required": [
-          "data",
-          "location"
         ],
         "type": "object"
       },
@@ -1992,463 +1847,6 @@
         },
         "required": [
           "path"
-        ],
-        "type": "object"
-      },
-      "IntegrationAttemptEncoded": {
-        "additionalProperties": false,
-        "properties": {
-          "attemptID": {
-            "type": "string"
-          },
-          "instructions": {
-            "type": "string"
-          },
-          "mode": {
-            "type": "string"
-          },
-          "paste": {
-            "type": "boolean"
-          },
-          "time": {
-            "$ref": "#/components/schemas/IntegrationAttemptEncodedTime"
-          },
-          "url": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "attemptID",
-          "instructions",
-          "mode",
-          "time",
-          "url"
-        ],
-        "type": "object"
-      },
-      "IntegrationAttemptEncodedTime": {
-        "additionalProperties": false,
-        "properties": {
-          "created": {},
-          "expires": {}
-        },
-        "required": [
-          "created",
-          "expires"
-        ],
-        "type": "object"
-      },
-      "IntegrationCommandAttempt": {
-        "additionalProperties": false,
-        "properties": {
-          "attemptID": {
-            "type": "string"
-          },
-          "time": {
-            "$ref": "#/components/schemas/IntegrationCommandAttemptTime"
-          }
-        },
-        "required": [
-          "attemptID",
-          "time"
-        ],
-        "type": "object"
-      },
-      "IntegrationCommandAttemptTime": {
-        "additionalProperties": false,
-        "properties": {
-          "created": {},
-          "expires": {}
-        },
-        "required": [
-          "created",
-          "expires"
-        ],
-        "type": "object"
-      },
-      "IntegrationCommandConnectRequestBody": {
-        "additionalProperties": false,
-        "properties": {
-          "label": {
-            "type": "string"
-          },
-          "methodID": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "methodID"
-        ],
-        "type": "object"
-      },
-      "IntegrationCommandConnectResponseBody": {
-        "additionalProperties": false,
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/IntegrationCommandAttempt"
-          },
-          "location": {
-            "$ref": "#/components/schemas/LocationPublicRef"
-          }
-        },
-        "required": [
-          "data",
-          "location"
-        ],
-        "type": "object"
-      },
-      "IntegrationCommandMethod": {
-        "additionalProperties": false,
-        "properties": {
-          "command": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "id": {
-            "type": "string"
-          },
-          "label": {
-            "type": "string"
-          },
-          "type": {
-            "enum": [
-              "command"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "command",
-          "id",
-          "label",
-          "type"
-        ],
-        "type": "object"
-      },
-      "IntegrationCommandStatusResponseBody": {
-        "additionalProperties": false,
-        "properties": {
-          "data": {},
-          "location": {
-            "$ref": "#/components/schemas/LocationPublicRef"
-          }
-        },
-        "required": [
-          "data",
-          "location"
-        ],
-        "type": "object"
-      },
-      "IntegrationConnectExternalRequestBody": {
-        "additionalProperties": false,
-        "properties": {
-          "answer": {
-            "additionalProperties": {},
-            "type": "object"
-          },
-          "label": {
-            "type": "string"
-          },
-          "methodID": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "methodID"
-        ],
-        "type": "object"
-      },
-      "IntegrationConnectKeyRequestBody": {
-        "additionalProperties": false,
-        "properties": {
-          "answer": {
-            "additionalProperties": {},
-            "type": "object"
-          },
-          "key": {
-            "type": "string"
-          },
-          "label": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "key"
-        ],
-        "type": "object"
-      },
-      "IntegrationEnvMethod": {
-        "additionalProperties": false,
-        "properties": {
-          "names": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "type": {
-            "enum": [
-              "env"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "names",
-          "type"
-        ],
-        "type": "object"
-      },
-      "IntegrationExternalMethod": {
-        "additionalProperties": false,
-        "properties": {
-          "form": {
-            "items": {
-              "$ref": "#/components/schemas/FormField"
-            },
-            "type": "array"
-          },
-          "id": {
-            "type": "string"
-          },
-          "label": {
-            "type": "string"
-          },
-          "type": {
-            "enum": [
-              "external"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "label",
-          "type"
-        ],
-        "type": "object"
-      },
-      "IntegrationGetResponseBody": {
-        "additionalProperties": false,
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/IntegrationInfo"
-          },
-          "location": {
-            "$ref": "#/components/schemas/LocationPublicRef"
-          }
-        },
-        "required": [
-          "data",
-          "location"
-        ],
-        "type": "object"
-      },
-      "IntegrationInfo": {
-        "additionalProperties": false,
-        "properties": {
-          "connections": {
-            "items": {
-              "$ref": "#/components/schemas/ConnectionInfo"
-            },
-            "type": "array"
-          },
-          "id": {
-            "type": "string"
-          },
-          "metadata": {
-            "additionalProperties": {
-              "oneOf": [
-                {
-                  "type": "null"
-                },
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "boolean"
-                },
-                {
-                  "items": {},
-                  "type": "array"
-                },
-                {
-                  "additionalProperties": {},
-                  "type": "object"
-                }
-              ]
-            },
-            "type": "object"
-          },
-          "methods": {
-            "items": {
-              "$ref": "#/components/schemas/IntegrationMethod"
-            },
-            "type": "array"
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "connections",
-          "id",
-          "methods",
-          "name"
-        ],
-        "type": "object"
-      },
-      "IntegrationKeyMethod": {
-        "additionalProperties": false,
-        "properties": {
-          "form": {
-            "items": {
-              "$ref": "#/components/schemas/FormField"
-            },
-            "type": "array"
-          },
-          "label": {
-            "type": "string"
-          },
-          "type": {
-            "enum": [
-              "key"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "type"
-        ],
-        "type": "object"
-      },
-      "IntegrationListResponseBody": {
-        "additionalProperties": false,
-        "properties": {
-          "data": {
-            "items": {
-              "$ref": "#/components/schemas/IntegrationInfo"
-            },
-            "type": "array"
-          },
-          "location": {
-            "$ref": "#/components/schemas/LocationPublicRef"
-          }
-        },
-        "required": [
-          "data",
-          "location"
-        ],
-        "type": "object"
-      },
-      "IntegrationMethod": {
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/IntegrationOAuthMethod"
-          },
-          {
-            "$ref": "#/components/schemas/IntegrationCommandMethod"
-          },
-          {
-            "$ref": "#/components/schemas/IntegrationKeyMethod"
-          },
-          {
-            "$ref": "#/components/schemas/IntegrationExternalMethod"
-          },
-          {
-            "$ref": "#/components/schemas/IntegrationEnvMethod"
-          }
-        ]
-      },
-      "IntegrationOAuthMethod": {
-        "additionalProperties": false,
-        "properties": {
-          "form": {
-            "items": {
-              "$ref": "#/components/schemas/FormField"
-            },
-            "type": "array"
-          },
-          "id": {
-            "type": "string"
-          },
-          "label": {
-            "type": "string"
-          },
-          "type": {
-            "enum": [
-              "oauth"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "label",
-          "type"
-        ],
-        "type": "object"
-      },
-      "IntegrationOauthCompleteRequestBody": {
-        "additionalProperties": false,
-        "properties": {
-          "code": {
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "IntegrationOauthConnectRequestBody": {
-        "additionalProperties": false,
-        "properties": {
-          "answer": {
-            "additionalProperties": {},
-            "type": "object"
-          },
-          "label": {
-            "type": "string"
-          },
-          "methodID": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "methodID"
-        ],
-        "type": "object"
-      },
-      "IntegrationOauthConnectResponseBody": {
-        "additionalProperties": false,
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/IntegrationAttemptEncoded"
-          },
-          "location": {
-            "$ref": "#/components/schemas/LocationPublicRef"
-          }
-        },
-        "required": [
-          "data",
-          "location"
-        ],
-        "type": "object"
-      },
-      "IntegrationOauthStatusResponseBody": {
-        "additionalProperties": false,
-        "properties": {
-          "data": {},
-          "location": {
-            "$ref": "#/components/schemas/LocationPublicRef"
-          }
-        },
-        "required": [
-          "data",
-          "location"
         ],
         "type": "object"
       },
@@ -3628,23 +3026,6 @@
         ],
         "type": "object"
       },
-      "PairingCode": {
-        "additionalProperties": false,
-        "properties": {
-          "code": {
-            "type": "string"
-          },
-          "expires_in": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "code",
-          "expires_in"
-        ],
-        "type": "object"
-      },
       "PairingSession": {
         "additionalProperties": false,
         "properties": {
@@ -3840,256 +3221,6 @@
           "id",
           "messageID",
           "type"
-        ],
-        "type": "object"
-      },
-      "PersistentPtyCreateInput": {
-        "additionalProperties": false,
-        "properties": {
-          "args": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "command": {
-            "type": "string"
-          },
-          "cwd": {
-            "type": "string"
-          },
-          "env": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "type": "object"
-          },
-          "size": {
-            "$ref": "#/components/schemas/PersistentPtyCreateInputSize"
-          },
-          "title": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "args",
-          "env",
-          "title"
-        ],
-        "type": "object"
-      },
-      "PersistentPtyCreateInputSize": {
-        "additionalProperties": false,
-        "properties": {
-          "cols": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "rows": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "cols",
-          "rows"
-        ],
-        "type": "object"
-      },
-      "PersistentPtyHandoff": {
-        "additionalProperties": false,
-        "properties": {
-          "directory": {
-            "type": "string"
-          },
-          "expiresAt": {},
-          "instanceID": {
-            "type": "string"
-          },
-          "ticket": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "directory",
-          "expiresAt",
-          "instanceID",
-          "ticket"
-        ],
-        "type": "object"
-      },
-      "PersistentPtyInfo": {
-        "additionalProperties": false,
-        "properties": {
-          "args": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "command": {
-            "type": "string"
-          },
-          "cwd": {
-            "type": "string"
-          },
-          "exitCode": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "foregroundProcess": {
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          },
-          "output": {
-            "$ref": "#/components/schemas/PersistentPtyInfoOutput"
-          },
-          "pid": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "sessionID": {
-            "type": "string"
-          },
-          "size": {
-            "$ref": "#/components/schemas/PersistentPtyInfoSize"
-          },
-          "status": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "userTitle": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "args",
-          "command",
-          "cwd",
-          "foregroundProcess",
-          "id",
-          "output",
-          "pid",
-          "sessionID",
-          "size",
-          "status",
-          "title",
-          "userTitle"
-        ],
-        "type": "object"
-      },
-      "PersistentPtyInfoOutput": {
-        "additionalProperties": false,
-        "properties": {
-          "head": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "tail": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "head",
-          "tail"
-        ],
-        "type": "object"
-      },
-      "PersistentPtyInfoSize": {
-        "additionalProperties": false,
-        "properties": {
-          "cols": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "rows": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "cols",
-          "rows"
-        ],
-        "type": "object"
-      },
-      "PersistentPtySnapshot": {
-        "additionalProperties": false,
-        "properties": {
-          "checkpoint": {
-            "type": "string"
-          },
-          "cursor": {
-            "$ref": "#/components/schemas/PersistentPtySnapshotCursor"
-          },
-          "info": {
-            "$ref": "#/components/schemas/PersistentPtyInfo"
-          },
-          "text": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "checkpoint",
-          "cursor",
-          "info",
-          "text"
-        ],
-        "type": "object"
-      },
-      "PersistentPtySnapshotCursor": {
-        "additionalProperties": false,
-        "properties": {
-          "x": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "y": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "x",
-          "y"
-        ],
-        "type": "object"
-      },
-      "PersistentPtyUpdateInput": {
-        "additionalProperties": false,
-        "properties": {
-          "attachmentID": {
-            "type": "string"
-          },
-          "size": {
-            "$ref": "#/components/schemas/PersistentPtyUpdateInputSize"
-          },
-          "title": {
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "PersistentPtyUpdateInputSize": {
-        "additionalProperties": false,
-        "properties": {
-          "cols": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "rows": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "cols",
-          "rows"
         ],
         "type": "object"
       },
@@ -4958,23 +4089,6 @@
         ],
         "type": "object"
       },
-      "PtyTicketConnectToken": {
-        "additionalProperties": false,
-        "properties": {
-          "expires_in": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "ticket": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "expires_in",
-          "ticket"
-        ],
-        "type": "object"
-      },
       "ReferenceGitSource": {
         "additionalProperties": false,
         "properties": {
@@ -5071,18 +4185,73 @@
           }
         ]
       },
-      "RpcInput": {
+      "Report": {
         "additionalProperties": false,
         "properties": {
-          "input": {}
+          "dataset": {
+            "type": "string"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/Day"
+            },
+            "type": "array"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/Breakdown"
+            },
+            "type": "array"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/Breakdown"
+            },
+            "type": "array"
+          },
+          "providers": {
+            "items": {
+              "$ref": "#/components/schemas/Breakdown"
+            },
+            "type": "array"
+          },
+          "reasoning": {
+            "items": {
+              "$ref": "#/components/schemas/Breakdown"
+            },
+            "type": "array"
+          },
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/Breakdown"
+            },
+            "type": "array"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/Breakdown"
+            },
+            "type": "array"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/Totals"
+          }
         },
-        "type": "object"
-      },
-      "RpcOutput": {
-        "additionalProperties": false,
-        "properties": {
-          "output": {}
-        },
+        "required": [
+          "dataset",
+          "timezone",
+          "totals",
+          "days",
+          "models",
+          "providers",
+          "projects",
+          "sources",
+          "reasoning",
+          "skills"
+        ],
         "type": "object"
       },
       "ServerInfo": {
@@ -8644,6 +7813,128 @@
         ],
         "type": "object"
       },
+      "Totals": {
+        "additionalProperties": false,
+        "properties": {
+          "activeMs": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cachedTokens": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "calls": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "chats": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "costUsd": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "currentStreak": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "importedTurns": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "inputTokens": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "longestMs": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "longestStreak": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "maxDailyTokens": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "outputTokens": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "requests": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "skillCalls": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalTokens": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "uniqueSkills": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unknownUsage": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unpricedCalls": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "inputTokens",
+          "outputTokens",
+          "cachedTokens",
+          "totalTokens",
+          "costUsd",
+          "activeMs",
+          "longestMs",
+          "requests",
+          "calls",
+          "chats",
+          "skillCalls",
+          "uniqueSkills",
+          "currentStreak",
+          "longestStreak",
+          "maxDailyTokens",
+          "unpricedCalls",
+          "unknownUsage",
+          "importedTurns"
+        ],
+        "type": "object"
+      },
       "TreeNode": {
         "additionalProperties": false,
         "properties": {
@@ -8668,178 +7959,6 @@
           "parentID",
           "kind",
           "preview"
-        ],
-        "type": "object"
-      },
-      "UsageLimitsBudget": {
-        "additionalProperties": false,
-        "properties": {
-          "coverage": {
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          },
-          "inputPriceAtLeast": {
-            "format": "double",
-            "type": "number"
-          },
-          "limit": {
-            "format": "double",
-            "type": "number"
-          },
-          "models": {
-            "items": {
-              "$ref": "#/components/schemas/UsageLimitsBudgetModel"
-            },
-            "type": "array"
-          },
-          "per": {
-            "type": "string"
-          },
-          "picked": {
-            "type": "boolean"
-          },
-          "resetsAt": {
-            "format": "double",
-            "type": "number"
-          },
-          "scope": {
-            "type": "string"
-          },
-          "shared": {
-            "type": "boolean"
-          },
-          "spent": {
-            "format": "double",
-            "type": "number"
-          },
-          "vendors": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "coverage",
-          "id",
-          "limit",
-          "models",
-          "per",
-          "picked",
-          "resetsAt",
-          "scope",
-          "shared",
-          "spent",
-          "vendors"
-        ],
-        "type": "object"
-      },
-      "UsageLimitsBudgetModel": {
-        "additionalProperties": false,
-        "properties": {
-          "modelID": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "providerID": {
-            "type": "string"
-          },
-          "spent": {
-            "format": "double",
-            "type": "number"
-          }
-        },
-        "required": [
-          "modelID",
-          "name",
-          "providerID"
-        ],
-        "type": "object"
-      },
-      "UsageLimitsGo": {
-        "additionalProperties": false,
-        "properties": {
-          "monthly": {
-            "$ref": "#/components/schemas/UsageLimitsMeter"
-          },
-          "rolling": {
-            "$ref": "#/components/schemas/UsageLimitsMeter"
-          },
-          "weekly": {
-            "$ref": "#/components/schemas/UsageLimitsMeter"
-          }
-        },
-        "required": [
-          "monthly",
-          "rolling",
-          "weekly"
-        ],
-        "type": "object"
-      },
-      "UsageLimitsInfo": {
-        "additionalProperties": false,
-        "properties": {
-          "budgets": {
-            "items": {
-              "$ref": "#/components/schemas/UsageLimitsBudget"
-            },
-            "type": "array"
-          },
-          "go": {
-            "$ref": "#/components/schemas/UsageLimitsGo"
-          },
-          "workspace": {
-            "$ref": "#/components/schemas/UsageLimitsInfoWorkspace"
-          }
-        },
-        "required": [
-          "budgets",
-          "workspace"
-        ],
-        "type": "object"
-      },
-      "UsageLimitsInfoWorkspace": {
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "usageURL": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "usageURL"
-        ],
-        "type": "object"
-      },
-      "UsageLimitsMeter": {
-        "additionalProperties": false,
-        "properties": {
-          "limited": {
-            "type": "boolean"
-          },
-          "percent": {
-            "format": "double",
-            "type": "number"
-          },
-          "resetsAt": {
-            "format": "double",
-            "type": "number"
-          }
-        },
-        "required": [
-          "limited",
-          "percent",
-          "resetsAt"
         ],
         "type": "object"
       },
@@ -9476,157 +8595,6 @@
         ]
       }
     },
-    "/api/credential/{credentialID}": {
-      "delete": {
-        "operationId": "credential.remove",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "credentialID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Remove credential",
-        "tags": [
-          "credential"
-        ]
-      },
-      "patch": {
-        "operationId": "credential.update",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "credentialID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CredentialUpdateRequestBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Update credential",
-        "tags": [
-          "credential"
-        ]
-      }
-    },
-    "/api/credential/{credentialID}/activate": {
-      "post": {
-        "operationId": "credential.activate",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "credentialID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Activate credential",
-        "tags": [
-          "credential"
-        ]
-      }
-    },
-    "/api/debug/heap-dump": {
-      "post": {
-        "operationId": "debug.heapDump",
-        "parameters": [
-          {
-            "explode": false,
-            "in": "query",
-            "name": "directory",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DebugHeapDumpResponseBody"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Write a heap snapshot",
-        "tags": [
-          "debug"
-        ]
-      }
-    },
     "/api/event": {
       "get": {
         "operationId": "event.subscribe",
@@ -10088,7 +9056,16 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "File contents"
           },
           "default": {
             "content": {
@@ -10104,315 +9081,6 @@
         "summary": "Read media blob",
         "tags": [
           "experimental"
-        ]
-      }
-    },
-    "/api/experimental/persistent-pty/handoff": {
-      "post": {
-        "operationId": "experimental.persistentPty.handoff",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExperimentalPersistentPtyHandoffResponseBody"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "tags": [
-          "persistentPty"
-        ]
-      }
-    },
-    "/api/experimental/persistent-pty/shutdown": {
-      "post": {
-        "operationId": "experimental.persistentPty.shutdown",
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "tags": [
-          "persistentPty"
-        ]
-      }
-    },
-    "/api/experimental/persistent-pty/{ptyID}": {
-      "delete": {
-        "operationId": "experimental.persistentPty.remove",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "ptyID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "tags": [
-          "persistentPty"
-        ]
-      },
-      "put": {
-        "operationId": "experimental.persistentPty.update",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "ptyID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PersistentPtyUpdateInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExperimentalPersistentPtyUpdateResponseBody"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "tags": [
-          "persistentPty"
-        ]
-      }
-    },
-    "/api/experimental/persistent-pty/{ptyID}/connect-token": {
-      "post": {
-        "operationId": "experimental.persistentPty.connectToken",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "ptyID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "x-opencode-ticket",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExperimentalPersistentPtyConnectTokenResponseBody"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "tags": [
-          "persistentPty"
-        ]
-      }
-    },
-    "/api/experimental/persistent-pty/{ptyID}/snapshot": {
-      "get": {
-        "operationId": "experimental.persistentPty.snapshot",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "ptyID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExperimentalPersistentPtySnapshotResponseBody"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "tags": [
-          "persistentPty"
-        ]
-      }
-    },
-    "/api/experimental/session/{sessionID}/terminal": {
-      "get": {
-        "operationId": "experimental.persistentPty.list",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "sessionID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExperimentalPersistentPtyListResponseBody"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "tags": [
-          "persistentPty"
-        ]
-      },
-      "post": {
-        "operationId": "experimental.persistentPty.create",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "sessionID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PersistentPtyCreateInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExperimentalPersistentPtyCreateResponseBody"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "tags": [
-          "persistentPty"
         ]
       }
     },
@@ -10463,6 +9131,14 @@
             }
           },
           {
+            "in": "path",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "explode": false,
             "in": "query",
             "name": "location[directory]",
@@ -10473,7 +9149,16 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "File contents"
           },
           "default": {
             "content": {
@@ -10489,47 +9174,6 @@
         "summary": "Read skill file",
         "tags": [
           "experimental"
-        ]
-      }
-    },
-    "/api/experimental/usage/limits": {
-      "get": {
-        "operationId": "experimental.usage.limits",
-        "parameters": [
-          {
-            "explode": false,
-            "in": "query",
-            "name": "location[directory]",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExperimentalUsageLimitsResponseBody"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Get usage limits",
-        "tags": [
-          "usage"
         ]
       }
     },
@@ -10829,588 +9473,6 @@
         "summary": "Get server info",
         "tags": [
           "server"
-        ]
-      }
-    },
-    "/api/integration": {
-      "get": {
-        "operationId": "integration.list",
-        "parameters": [
-          {
-            "explode": false,
-            "in": "query",
-            "name": "location[directory]",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/IntegrationListResponseBody"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "List integrations",
-        "tags": [
-          "integration"
-        ]
-      }
-    },
-    "/api/integration/{integrationID}": {
-      "get": {
-        "operationId": "integration.get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "integrationID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "explode": false,
-            "in": "query",
-            "name": "location[directory]",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/IntegrationGetResponseBody"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Get integration",
-        "tags": [
-          "integration"
-        ]
-      }
-    },
-    "/api/integration/{integrationID}/connect/command": {
-      "post": {
-        "operationId": "integration.command.connect",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "integrationID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "explode": false,
-            "in": "query",
-            "name": "location[directory]",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IntegrationCommandConnectRequestBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/IntegrationCommandConnectResponseBody"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Begin command connection",
-        "tags": [
-          "integration"
-        ]
-      }
-    },
-    "/api/integration/{integrationID}/connect/command/{attemptID}": {
-      "delete": {
-        "operationId": "integration.command.cancel",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "integrationID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "attemptID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "explode": false,
-            "in": "query",
-            "name": "location[directory]",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Cancel command connection",
-        "tags": [
-          "integration"
-        ]
-      },
-      "get": {
-        "operationId": "integration.command.status",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "integrationID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "attemptID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "explode": false,
-            "in": "query",
-            "name": "location[directory]",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/IntegrationCommandStatusResponseBody"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Get command attempt status",
-        "tags": [
-          "integration"
-        ]
-      }
-    },
-    "/api/integration/{integrationID}/connect/external": {
-      "post": {
-        "operationId": "integration.connect.external",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "integrationID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "explode": false,
-            "in": "query",
-            "name": "location[directory]",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IntegrationConnectExternalRequestBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Connect with external credentials",
-        "tags": [
-          "integration"
-        ]
-      }
-    },
-    "/api/integration/{integrationID}/connect/key": {
-      "post": {
-        "operationId": "integration.connect.key",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "integrationID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "explode": false,
-            "in": "query",
-            "name": "location[directory]",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IntegrationConnectKeyRequestBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Connect with key",
-        "tags": [
-          "integration"
-        ]
-      }
-    },
-    "/api/integration/{integrationID}/connect/oauth": {
-      "post": {
-        "operationId": "integration.oauth.connect",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "integrationID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "explode": false,
-            "in": "query",
-            "name": "location[directory]",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IntegrationOauthConnectRequestBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/IntegrationOauthConnectResponseBody"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Begin OAuth connection",
-        "tags": [
-          "integration"
-        ]
-      }
-    },
-    "/api/integration/{integrationID}/connect/oauth/{attemptID}": {
-      "delete": {
-        "operationId": "integration.oauth.cancel",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "integrationID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "attemptID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "explode": false,
-            "in": "query",
-            "name": "location[directory]",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Cancel OAuth connection",
-        "tags": [
-          "integration"
-        ]
-      },
-      "get": {
-        "operationId": "integration.oauth.status",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "integrationID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "attemptID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "explode": false,
-            "in": "query",
-            "name": "location[directory]",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/IntegrationOauthStatusResponseBody"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Get OAuth attempt status",
-        "tags": [
-          "integration"
-        ]
-      }
-    },
-    "/api/integration/{integrationID}/connect/oauth/{attemptID}/complete": {
-      "post": {
-        "operationId": "integration.oauth.complete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "integrationID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "attemptID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "explode": false,
-            "in": "query",
-            "name": "location[directory]",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IntegrationOauthCompleteRequestBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Complete OAuth connection",
-        "tags": [
-          "integration"
         ]
       }
     },
@@ -11863,37 +9925,6 @@
         "summary": "Update model settings",
         "tags": [
           "model"
-        ]
-      }
-    },
-    "/api/pair": {
-      "post": {
-        "operationId": "server.pair",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PairingCode"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Create pairing code",
-        "tags": [
-          "server"
         ]
       }
     },
@@ -12633,73 +10664,6 @@
         "summary": "List references",
         "tags": [
           "reference"
-        ]
-      }
-    },
-    "/api/rpc/{rpcID}/{method}": {
-      "post": {
-        "operationId": "rpc.call",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "rpcID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "method",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "explode": false,
-            "in": "query",
-            "name": "location[directory]",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RpcInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RpcOutput"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Call a plugin RPC",
-        "tags": [
-          "rpc"
         ]
       }
     },
@@ -14963,6 +12927,87 @@
         "summary": "Enable a skill",
         "tags": [
           "skill"
+        ]
+      }
+    },
+    "/api/statistics": {
+      "get": {
+        "operationId": "statistics.report",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "timezone",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "provider",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "model",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "project",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Query recorded workbench usage",
+        "tags": [
+          "statistics"
         ]
       }
     },

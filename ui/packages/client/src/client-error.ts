@@ -9,6 +9,7 @@ export type ClientErrorReason =
 	| "UnexpectedStatus"
 	| "UnsupportedContentType"
 	| "MalformedResponse"
+	| "SseEventTooLarge"
 
 /** ClientError says the call failed before the server could answer it. */
 export class ClientError extends Error {

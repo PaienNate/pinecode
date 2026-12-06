@@ -6,6 +6,9 @@
 import type { OpenCodeEvent as ProtocolEvent } from "@opencode/protocol/groups/event"
 import type { LocationPublicRef, SessionGoal } from "../heyapi/types.gen"
 
+import { ClientError } from "../client-error.js"
+import { apiBaseUrl } from "../heyapi-adapter/index.js"
+
 export type OpenCodeEvent = ProtocolEvent | {
   readonly type: "session.goal.changed"
   readonly id: string
@@ -21,7 +24,7 @@ export type EventStreamConfig = {
 }
 
 const FRAME = "\n\n"
-const decoder = new TextDecoder()
+const maxFrameBytes = 16 * 1024 * 1024
 
 /**
  * subscribeEvents yields each event the server sends until the signal aborts.
@@ -34,15 +37,20 @@ export async function* subscribeEvents(
 	signal: AbortSignal,
 	onActivity: () => void,
 ): AsyncGenerator<OpenCodeEvent> {
-	const base = config.baseUrl || globalThis.location?.origin || ""
-	const url = new URL("api/event", base.endsWith("/") ? base : `${base}/`)
+	const base = apiBaseUrl(config.baseUrl || globalThis.location?.origin || "")
 	const send = config.fetch ?? globalThis.fetch
-	const response = await send(url.href, {
-		signal,
-		headers: { Accept: "text/event-stream", ...(config.headers ?? {}) },
-	})
+	const decoder = new TextDecoder()
+	let response: Response
+	try {
+		response = await send(`${base}/api/event`, {
+			signal,
+			headers: { Accept: "text/event-stream", ...(config.headers ?? {}) },
+		})
+	} catch (cause) {
+		throw new ClientError("Transport", { cause })
+	}
 
-	if (!response.ok || !response.body) throw new Error(`event stream failed with status ${response.status}`)
+	if (!response.ok || !response.body) throw new ClientError("UnexpectedStatus", { cause: { status: response.status } })
 
 	const reader = response.body.getReader()
 	let buffer = ""
@@ -50,18 +58,27 @@ export async function* subscribeEvents(
 	try {
 		while (true) {
 			const chunk = await reader.read()
-			if (chunk.done) return
+			if (chunk.done) {
+				if (buffer.trim() && buffer.includes("data:")) throw new ClientError("MalformedResponse")
+				return
+			}
 			onActivity()
 			buffer += decoder.decode(chunk.value, { stream: true })
 
+			buffer = buffer.replaceAll("\r\n", "\n")
 			let boundary = buffer.indexOf(FRAME)
 			while (boundary !== -1) {
+				if (boundary > maxFrameBytes) throw new ClientError("SseEventTooLarge")
 				const event = parseFrame(buffer.slice(0, boundary))
 				buffer = buffer.slice(boundary + FRAME.length)
 				if (event) yield event
 				boundary = buffer.indexOf(FRAME)
 			}
+			if (buffer.length > maxFrameBytes) throw new ClientError("SseEventTooLarge")
 		}
+	} catch (cause) {
+		if (cause instanceof ClientError) throw cause
+		throw new ClientError("Transport", { cause })
 	} finally {
 		await reader.cancel().catch(() => {})
 	}
@@ -77,9 +94,13 @@ function parseFrame(frame: string) {
 	if (data.length === 0) return undefined
 
 	try {
-		const value = JSON.parse(data.join("\n")) as { type?: unknown }
-		return typeof value.type === "string" ? (value as OpenCodeEvent) : undefined
-	} catch {
-		return undefined
+		const raw = data.join("\n")
+		if (new TextEncoder().encode(raw).length > maxFrameBytes) throw new ClientError("SseEventTooLarge")
+		const value = JSON.parse(raw) as { type?: unknown } | null
+		if (typeof value?.type !== "string") throw new ClientError("MalformedResponse")
+		return value as OpenCodeEvent
+	} catch (cause) {
+		if (cause instanceof ClientError) throw cause
+		throw new ClientError("MalformedResponse", { cause })
 	}
 }

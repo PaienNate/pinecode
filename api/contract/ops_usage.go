@@ -9,29 +9,22 @@ package contract
 import (
 	"github.com/danielgtaylor/huma/v2"
 	"net/http"
+
+	"auth/internal/statistics"
 )
 
-// RegisterUsage mounts the usage operations. Every handler goes through the
-// dispatcher, so an operation that is not implemented yet still answers with
-// a valid, empty body instead of a 404 the UI cannot render.
+// RegisterUsage mounts the workbench statistics query.
 func RegisterUsage(api huma.API, h Handler) {
-	huma.Register(api, ExperimentalUsageLimitsOp, wrap[ExperimentalUsageLimitsRequest, ExperimentalUsageLimitsResponse]("experimental.usage.limits", h))
+	huma.Register(api, huma.Operation{Method: http.MethodGet, Path: "/api/statistics", OperationID: "statistics.report", Summary: "Query recorded workbench usage", Tags: []string{"statistics"}}, wrap[StatisticsReportRequest, StatisticsReportResponse]("statistics.report", h))
 }
 
-// ExperimentalUsageLimitsRequest is the request for GET /api/experimental/usage/limits.
-type ExperimentalUsageLimitsRequest struct {
-	LocationDirectory string `query:"location[directory]"`
+// StatisticsReportRequest selects a range of recorded model usage.
+type StatisticsReportRequest struct {
+	From     string `query:"from"`
+	To       string `query:"to"`
+	Timezone string `query:"timezone"`
+	Provider string `query:"provider"`
+	Model    string `query:"model"`
+	Project  string `query:"project"`
 }
-
-// ExperimentalUsageLimitsResponse is the 200 response for experimental.usage.limits.
-type ExperimentalUsageLimitsResponse struct {
-	Body ExperimentalUsageLimitsResponseBody
-}
-
-var ExperimentalUsageLimitsOp = huma.Operation{
-	Method:      http.MethodGet,
-	Path:        "/api/experimental/usage/limits",
-	OperationID: "experimental.usage.limits",
-	Summary:     "Get usage limits",
-	Tags:        []string{"usage"},
-}
+type StatisticsReportResponse struct{ Body statistics.Report }

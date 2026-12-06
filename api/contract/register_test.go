@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -104,4 +105,61 @@ func serveRequest(t *testing.T, router *gin.Engine, req *http.Request) *http.Res
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, req)
 	return recorder.Result()
+}
+
+func TestRetiredWebRoutesAreNotMounted(t *testing.T) {
+	app := gin.New()
+	api := humagin.New(app, huma.DefaultConfig("contract test", "0.0.1"))
+	contract.RegisterAll(api, nil)
+	for _, path := range []string{"/api/pair", "/api/debug/heap-dump", "/api/rpc/{rpcID}/{method}"} {
+		if _, ok := api.OpenAPI().Paths[path]; ok {
+			t.Errorf("retired route still documented: %s", path)
+		}
+		w := httptest.NewRecorder()
+		requestPath := strings.NewReplacer("{rpcID}", "sample", "{method}", "call").Replace(path)
+		app.ServeHTTP(w, httptest.NewRequest(http.MethodPost, requestPath, nil))
+		if w.Code != http.StatusNotFound {
+			t.Errorf("%s: status %d, want 404", path, w.Code)
+		}
+	}
+	for _, route := range app.Routes() {
+		if strings.Contains(route.Path, "/persistent-pty/") || route.Path == "/api/experimental/session/:sessionID/terminal" {
+			t.Errorf("retired persistent PTY operation is mounted: %s %s", route.Method, route.Path)
+		}
+	}
+
+	if api.OpenAPI().Paths["/auth/connect/{code}"] == nil {
+		t.Fatal("pairing redemption must remain mounted")
+	}
+}
+
+func TestConsoleRoutesAreNotMounted(t *testing.T) {
+	app := gin.New()
+	api := humagin.New(app, huma.DefaultConfig("contract test", "0.0.1"))
+	contract.RegisterAll(api, nil)
+	retired := func(path string) bool {
+		return strings.HasPrefix(path, "/api/integration") || strings.HasPrefix(path, "/api/credential") || path == "/api/experimental/usage/limits"
+	}
+	for path := range api.OpenAPI().Paths {
+		if retired(path) {
+			t.Errorf("retired route still documented: %s", path)
+		}
+	}
+	for _, route := range app.Routes() {
+		if retired(route.Path) {
+			t.Errorf("retired route still mounted: %s %s", route.Method, route.Path)
+		}
+	}
+	for _, path := range []string{
+		"/api/provider", "/api/provider/balances", "/api/statistics", "/api/mcp",
+		"/api/experimental/mcp/{server}/connect", "/api/experimental/mcp/{server}/disconnect",
+		// The compatibility choices this plan keeps instead of retiring (E: eight items).
+		"/api/session/{sessionID}/background", "/api/experimental/job", "/api/experimental/job/{id}/cancel",
+		"/api/reference", "/api/experimental/flag", "/api/experimental/media/{hash}",
+		"/api/experimental/skill/{skillID}/file/*path", "/auth/connect/{code}",
+	} {
+		if api.OpenAPI().Paths[path] == nil {
+			t.Errorf("native route missing: %s", path)
+		}
+	}
 }

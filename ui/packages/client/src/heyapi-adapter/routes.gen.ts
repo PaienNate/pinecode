@@ -26,10 +26,6 @@ export type RouteKey =
 	| "config.prompts.list"
 	| "config.prompts.save"
 	| "config.shells"
-	| "credential.activate"
-	| "credential.remove"
-	| "credential.update"
-	| "debug.heap.dump"
 	| "event.subscribe"
 	| "experimental.config.update"
 	| "experimental.flag.get"
@@ -41,33 +37,13 @@ export type RouteKey =
 	| "experimental.mcp.connect"
 	| "experimental.mcp.disconnect"
 	| "experimental.media.get"
-	| "experimental.persistent.pty.connect.token"
-	| "experimental.persistent.pty.create"
-	| "experimental.persistent.pty.handoff"
-	| "experimental.persistent.pty.list"
-	| "experimental.persistent.pty.remove"
-	| "experimental.persistent.pty.shutdown"
-	| "experimental.persistent.pty.snapshot"
-	| "experimental.persistent.pty.update"
 	| "experimental.session.wait"
 	| "experimental.skill.file"
-	| "experimental.usage.limits"
 	| "form.list"
 	| "fs.find"
 	| "fs.list"
 	| "fs.read"
 	| "fs.upload"
-	| "integration.command.cancel"
-	| "integration.command.connect"
-	| "integration.command.status"
-	| "integration.connect.external"
-	| "integration.connect.key"
-	| "integration.get"
-	| "integration.list"
-	| "integration.oauth.cancel"
-	| "integration.oauth.complete"
-	| "integration.oauth.connect"
-	| "integration.oauth.status"
 	| "location.get"
 	| "location.reload"
 	| "mcp.list"
@@ -95,10 +71,8 @@ export type RouteKey =
 	| "provider.remove"
 	| "provider.update"
 	| "reference.list"
-	| "rpc.call"
 	| "server.connect"
 	| "server.info"
-	| "server.pair"
 	| "session.active"
 	| "session.background"
 	| "session.canvas.frame"
@@ -147,6 +121,7 @@ export type RouteKey =
 	| "skill.enable"
 	| "skill.get"
 	| "skill.list"
+	| "statistics.report"
 	| "team.delete"
 	| "team.list"
 	| "team.save"
@@ -184,10 +159,6 @@ export const routes: Record<RouteKey, Route> = {
 	"config.prompts.list": { op: "configPromptsList", path: [], query: [], body: false, unwrap: false },
 	"config.prompts.save": { op: "configPromptsSave", path: ["key"], query: [], body: true, unwrap: false },
 	"config.shells": { op: "configShells", path: [], query: [], body: false, unwrap: false },
-	"credential.activate": { op: "credentialActivate", path: ["credentialID"], query: [], body: false, unwrap: false },
-	"credential.remove": { op: "credentialRemove", path: ["credentialID"], query: [], body: false, unwrap: false },
-	"credential.update": { op: "credentialUpdate", path: ["credentialID"], query: [], body: true, unwrap: false },
-	"debug.heap.dump": { op: "debugHeapDump", path: [], query: ["directory"], body: false, unwrap: false },
 	"event.subscribe": { op: "eventSubscribe", path: [], query: ["types"], body: false, unwrap: false },
 	"experimental.config.update": { op: "experimentalConfigUpdate", path: [], query: [], body: true, unwrap: false },
 	"experimental.flag.get": { op: "experimentalFlagGet", path: [], query: ["location[directory]"], body: false, unwrap: false },
@@ -198,34 +169,14 @@ export const routes: Record<RouteKey, Route> = {
 	"experimental.job.list": { op: "experimentalJobList", path: [], query: ["descendants", "kind", "sessionID", "status"], body: false, unwrap: false },
 	"experimental.mcp.connect": { op: "experimentalMcpConnect", path: ["server"], query: ["location[directory]"], body: false, unwrap: false },
 	"experimental.mcp.disconnect": { op: "experimentalMcpDisconnect", path: ["server"], query: ["location[directory]"], body: false, unwrap: false },
-	"experimental.media.get": { op: "experimentalMediaGet", path: ["hash"], query: [], body: false, unwrap: false },
-	"experimental.persistent.pty.connect.token": { op: "experimentalPersistentPtyConnectToken", path: ["ptyID"], query: [], body: false, unwrap: true },
-	"experimental.persistent.pty.create": { op: "experimentalPersistentPtyCreate", path: ["sessionID"], query: [], body: true, unwrap: true },
-	"experimental.persistent.pty.handoff": { op: "experimentalPersistentPtyHandoff", path: [], query: [], body: false, unwrap: false },
-	"experimental.persistent.pty.list": { op: "experimentalPersistentPtyList", path: ["sessionID"], query: [], body: false, unwrap: false },
-	"experimental.persistent.pty.remove": { op: "experimentalPersistentPtyRemove", path: ["ptyID"], query: [], body: false, unwrap: false },
-	"experimental.persistent.pty.shutdown": { op: "experimentalPersistentPtyShutdown", path: [], query: [], body: false, unwrap: false },
-	"experimental.persistent.pty.snapshot": { op: "experimentalPersistentPtySnapshot", path: ["ptyID"], query: [], body: false, unwrap: true },
-	"experimental.persistent.pty.update": { op: "experimentalPersistentPtyUpdate", path: ["ptyID"], query: [], body: true, unwrap: true },
+	"experimental.media.get": { op: "experimentalMediaGet", path: ["hash"], query: [], body: false, unwrap: false, binaryOutput: true },
 	"experimental.session.wait": { op: "experimentalSessionWait", path: ["sessionID"], query: [], body: false, unwrap: false },
-	"experimental.skill.file": { op: "experimentalSkillFile", path: ["skillID"], query: ["location[directory]"], body: false, unwrap: false },
-	"experimental.usage.limits": { op: "experimentalUsageLimits", path: [], query: ["location[directory]"], body: false, unwrap: false },
+	"experimental.skill.file": { op: "experimentalSkillFile", path: ["path", "skillID"], query: ["location[directory]"], body: false, unwrap: false, binaryOutput: true },
 	"form.list": { op: "formList", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"fs.find": { op: "fsFind", path: [], query: ["limit", "location[directory]", "query", "type"], body: false, unwrap: false },
 	"fs.list": { op: "fsList", path: [], query: ["location[directory]", "path"], body: false, unwrap: false },
 	"fs.read": { op: "fsRead", path: [], query: ["location[directory]", "path"], body: false, unwrap: false, binaryOutput: true },
 	"fs.upload": { op: "fsUpload", path: [], query: ["location[directory]", "path"], body: true, unwrap: false, binaryInput: true },
-	"integration.command.cancel": { op: "integrationCommandCancel", path: ["attemptID", "integrationID"], query: ["location[directory]"], body: false, unwrap: false },
-	"integration.command.connect": { op: "integrationCommandConnect", path: ["integrationID"], query: ["location[directory]"], body: true, unwrap: false },
-	"integration.command.status": { op: "integrationCommandStatus", path: ["attemptID", "integrationID"], query: ["location[directory]"], body: false, unwrap: false },
-	"integration.connect.external": { op: "integrationConnectExternal", path: ["integrationID"], query: ["location[directory]"], body: true, unwrap: false },
-	"integration.connect.key": { op: "integrationConnectKey", path: ["integrationID"], query: ["location[directory]"], body: true, unwrap: false },
-	"integration.get": { op: "integrationGet", path: ["integrationID"], query: ["location[directory]"], body: false, unwrap: false },
-	"integration.list": { op: "integrationList", path: [], query: ["location[directory]"], body: false, unwrap: false },
-	"integration.oauth.cancel": { op: "integrationOauthCancel", path: ["attemptID", "integrationID"], query: ["location[directory]"], body: false, unwrap: false },
-	"integration.oauth.complete": { op: "integrationOauthComplete", path: ["attemptID", "integrationID"], query: ["location[directory]"], body: true, unwrap: false },
-	"integration.oauth.connect": { op: "integrationOauthConnect", path: ["integrationID"], query: ["location[directory]"], body: true, unwrap: false },
-	"integration.oauth.status": { op: "integrationOauthStatus", path: ["attemptID", "integrationID"], query: ["location[directory]"], body: false, unwrap: false },
 	"location.get": { op: "locationGet", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"location.reload": { op: "locationReload", path: [], query: [], body: false, unwrap: false },
 	"mcp.list": { op: "mcpList", path: [], query: ["location[directory]"], body: false, unwrap: false },
@@ -253,10 +204,8 @@ export const routes: Record<RouteKey, Route> = {
 	"provider.remove": { op: "providerRemove", path: ["providerID"], query: [], body: false, unwrap: false },
 	"provider.update": { op: "providerUpdate", path: ["providerID"], query: [], body: true, unwrap: true },
 	"reference.list": { op: "referenceList", path: [], query: ["location[directory]"], body: false, unwrap: false },
-	"rpc.call": { op: "rpcCall", path: ["method", "rpcID"], query: ["location[directory]"], body: true, unwrap: false },
 	"server.connect": { op: "serverConnect", path: ["code"], query: [], body: false, unwrap: false },
 	"server.info": { op: "serverInfo", path: [], query: [], body: false, unwrap: false },
-	"server.pair": { op: "serverPair", path: [], query: [], body: false, unwrap: false },
 	"session.active": { op: "sessionActive", path: [], query: [], body: false, unwrap: true },
 	"session.background": { op: "sessionBackground", path: ["sessionID"], query: [], body: false, unwrap: false },
 	"session.canvas.frame": { op: "sessionCanvasFrame", path: ["sessionID"], query: [], body: true, unwrap: false },
@@ -305,6 +254,7 @@ export const routes: Record<RouteKey, Route> = {
 	"skill.enable": { op: "skillEnable", path: ["name"], query: [], body: false, unwrap: false },
 	"skill.get": { op: "skillGet", path: ["name"], query: ["location[directory]"], body: false, unwrap: true },
 	"skill.list": { op: "skillList", path: [], query: ["location[directory]"], body: false, unwrap: false },
+	"statistics.report": { op: "statisticsReport", path: [], query: ["from", "model", "project", "provider", "timezone", "to"], body: false, unwrap: false },
 	"team.delete": { op: "teamDelete", path: ["name"], query: [], body: false, unwrap: false },
 	"team.list": { op: "teamList", path: [], query: [], body: false, unwrap: false },
 	"team.save": { op: "teamSave", path: [], query: ["location[directory]"], body: true, unwrap: false },
@@ -339,16 +289,6 @@ export type ContractApi = {
 		};
 		shells: Operation<HeyApi.ConfigShellsData, HeyApi.ConfigShellsResponse>;
 	};
-	credential: {
-		activate: Operation<HeyApi.CredentialActivateData, HeyApi.CredentialActivateResponse>;
-		remove: Operation<HeyApi.CredentialRemoveData, HeyApi.CredentialRemoveResponse>;
-		update: Operation<HeyApi.CredentialUpdateData, HeyApi.CredentialUpdateResponse>;
-	};
-	debug: {
-		heap: {
-			dump: Operation<HeyApi.DebugHeapDumpData, HeyApi.DebugHeapDumpResponse>;
-		};
-	};
 	event: {
 		subscribe: Operation<HeyApi.EventSubscribeData, HeyApi.EventSubscribeResponse>;
 	};
@@ -373,30 +313,13 @@ export type ContractApi = {
 			disconnect: Operation<HeyApi.ExperimentalMcpDisconnectData, HeyApi.ExperimentalMcpDisconnectResponse>;
 		};
 		media: {
-			get: Operation<HeyApi.ExperimentalMediaGetData, HeyApi.ExperimentalMediaGetResponses[200]>;
-		};
-		persistent: {
-			pty: {
-				connect: {
-					token: Operation<HeyApi.ExperimentalPersistentPtyConnectTokenData, HeyApi.ExperimentalPersistentPtyConnectTokenResponseBody["data"]>;
-				};
-				create: Operation<HeyApi.ExperimentalPersistentPtyCreateData, HeyApi.ExperimentalPersistentPtyCreateResponseBody["data"]>;
-				handoff: Operation<HeyApi.ExperimentalPersistentPtyHandoffData, HeyApi.ExperimentalPersistentPtyHandoffResponse>;
-				list: Operation<HeyApi.ExperimentalPersistentPtyListData, HeyApi.ExperimentalPersistentPtyListResponse>;
-				remove: Operation<HeyApi.ExperimentalPersistentPtyRemoveData, HeyApi.ExperimentalPersistentPtyRemoveResponse>;
-				shutdown: Operation<HeyApi.ExperimentalPersistentPtyShutdownData, HeyApi.ExperimentalPersistentPtyShutdownResponse>;
-				snapshot: Operation<HeyApi.ExperimentalPersistentPtySnapshotData, HeyApi.ExperimentalPersistentPtySnapshotResponseBody["data"]>;
-				update: Operation<HeyApi.ExperimentalPersistentPtyUpdateData, HeyApi.ExperimentalPersistentPtyUpdateResponseBody["data"]>;
-			};
+			get: Operation<HeyApi.ExperimentalMediaGetData, Uint8Array<ArrayBuffer>>;
 		};
 		session: {
 			wait: Operation<HeyApi.ExperimentalSessionWaitData, HeyApi.ExperimentalSessionWaitResponse>;
 		};
 		skill: {
-			file: Operation<HeyApi.ExperimentalSkillFileData, HeyApi.ExperimentalSkillFileResponses[200]>;
-		};
-		usage: {
-			limits: Operation<HeyApi.ExperimentalUsageLimitsData, HeyApi.ExperimentalUsageLimitsResponse>;
+			file: Operation<HeyApi.ExperimentalSkillFileData, Uint8Array<ArrayBuffer>>;
 		};
 	};
 	form: {
@@ -407,25 +330,6 @@ export type ContractApi = {
 		list: Operation<HeyApi.FsListData, HeyApi.FsListResponse>;
 		read: Operation<HeyApi.FsReadData, Uint8Array<ArrayBuffer>>;
 		upload: Operation<HeyApi.FsUploadData, HeyApi.FsUploadResponse>;
-	};
-	integration: {
-		command: {
-			cancel: Operation<HeyApi.IntegrationCommandCancelData, HeyApi.IntegrationCommandCancelResponse>;
-			connect: Operation<HeyApi.IntegrationCommandConnectData, HeyApi.IntegrationCommandConnectResponse>;
-			status: Operation<HeyApi.IntegrationCommandStatusData, HeyApi.IntegrationCommandStatusResponse>;
-		};
-		connect: {
-			external: Operation<HeyApi.IntegrationConnectExternalData, HeyApi.IntegrationConnectExternalResponse>;
-			key: Operation<HeyApi.IntegrationConnectKeyData, HeyApi.IntegrationConnectKeyResponse>;
-		};
-		get: Operation<HeyApi.IntegrationGetData, HeyApi.IntegrationGetResponse>;
-		list: Operation<HeyApi.IntegrationListData, HeyApi.IntegrationListResponse>;
-		oauth: {
-			cancel: Operation<HeyApi.IntegrationOauthCancelData, HeyApi.IntegrationOauthCancelResponse>;
-			complete: Operation<HeyApi.IntegrationOauthCompleteData, HeyApi.IntegrationOauthCompleteResponse>;
-			connect: Operation<HeyApi.IntegrationOauthConnectData, HeyApi.IntegrationOauthConnectResponse>;
-			status: Operation<HeyApi.IntegrationOauthStatusData, HeyApi.IntegrationOauthStatusResponse>;
-		};
 	};
 	location: {
 		get: Operation<HeyApi.LocationGetData, HeyApi.LocationGetResponse>;
@@ -484,13 +388,9 @@ export type ContractApi = {
 	reference: {
 		list: Operation<HeyApi.ReferenceListData, HeyApi.ReferenceListResponse>;
 	};
-	rpc: {
-		call: Operation<HeyApi.RpcCallData, HeyApi.RpcCallResponse>;
-	};
 	server: {
 		connect: Operation<HeyApi.ServerConnectData, HeyApi.ServerConnectResponse>;
 		info: Operation<HeyApi.ServerInfoData, HeyApi.ServerInfoResponse>;
-		pair: Operation<HeyApi.ServerPairData, HeyApi.ServerPairResponse>;
 	};
 	session: {
 		active: Operation<HeyApi.SessionActiveData, HeyApi.SessionActiveResponseBody["data"]>;
@@ -565,6 +465,9 @@ export type ContractApi = {
 		enable: Operation<HeyApi.SkillEnableData, HeyApi.SkillEnableResponse>;
 		get: Operation<HeyApi.SkillGetData, HeyApi.SkillGetResponseBody["data"]>;
 		list: Operation<HeyApi.SkillListData, HeyApi.SkillListResponse>;
+	};
+	statistics: {
+		report: Operation<HeyApi.StatisticsReportData, HeyApi.StatisticsReportResponse>;
 	};
 	team: {
 		delete: Operation<HeyApi.TeamDeleteData, HeyApi.TeamDeleteResponse>;

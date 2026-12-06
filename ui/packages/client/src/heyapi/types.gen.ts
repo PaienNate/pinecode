@@ -20,6 +20,12 @@ export type AgentListResponseBody = {
     location: LocationPublicRef;
 };
 
+export type Breakdown = {
+    count: number;
+    name: string;
+    tokens: number | null;
+};
+
 export type CanvasConsoleEntry = {
     level: string;
     message: string;
@@ -338,44 +344,14 @@ export type ConfigWorktree = {
     directory: string;
 };
 
-export type ConnectionCredentialInfo = {
-    id: string;
-    label: string;
-    method: string;
-    status?: ConnectionStatus;
-    type: 'credential';
-};
-
-export type ConnectionEnvInfo = {
-    name: string;
-    status?: ConnectionStatus;
-    type: 'env';
-};
-
-export type ConnectionInfo = ConnectionCredentialInfo | ConnectionEnvInfo;
-
-export type ConnectionStatus = {
-    message: string;
-    status: string;
-    url?: string;
-};
-
-export type CredentialUpdateRequestBody = {
-    label: string;
-};
-
-export type DebugHeapDumpResponseBody = {
-    memory: DebugHeapDumpResponseBodyMemory;
-    path: string;
-    pid: number;
-};
-
-export type DebugHeapDumpResponseBodyMemory = {
-    arrayBuffers: unknown;
-    external: unknown;
-    heapTotal: unknown;
-    heapUsed: unknown;
-    rss: unknown;
+export type Day = {
+    cachedTokens: number | null;
+    date: string;
+    inputTokens: number | null;
+    manual: boolean;
+    outputTokens: number | null;
+    requests: number;
+    totalTokens: number | null;
 };
 
 export type ErrorDetail = {
@@ -442,35 +418,6 @@ export type ExperimentalFsWriteResponseBody = {
 
 export type ExperimentalJobListResponseBody = {
     data: Array<JobInfo>;
-};
-
-export type ExperimentalPersistentPtyConnectTokenResponseBody = {
-    data: PtyTicketConnectToken;
-};
-
-export type ExperimentalPersistentPtyCreateResponseBody = {
-    data: PersistentPtyInfo;
-};
-
-export type ExperimentalPersistentPtyHandoffResponseBody = {
-    handoff: PersistentPtyHandoff;
-};
-
-export type ExperimentalPersistentPtyListResponseBody = {
-    data: Array<PersistentPtyInfo>;
-};
-
-export type ExperimentalPersistentPtySnapshotResponseBody = {
-    data: PersistentPtySnapshot;
-};
-
-export type ExperimentalPersistentPtyUpdateResponseBody = {
-    data: PersistentPtyInfo;
-};
-
-export type ExperimentalUsageLimitsResponseBody = {
-    data: UsageLimitsInfo;
-    location: LocationPublicRef;
 };
 
 export type FileDiffInfo = {
@@ -614,131 +561,6 @@ export type FsListResponseBody = {
 
 export type FsUploadResult = {
     path: string;
-};
-
-export type IntegrationAttemptEncoded = {
-    attemptID: string;
-    instructions: string;
-    mode: string;
-    paste?: boolean;
-    time: IntegrationAttemptEncodedTime;
-    url: string;
-};
-
-export type IntegrationAttemptEncodedTime = {
-    created: unknown;
-    expires: unknown;
-};
-
-export type IntegrationCommandAttempt = {
-    attemptID: string;
-    time: IntegrationCommandAttemptTime;
-};
-
-export type IntegrationCommandAttemptTime = {
-    created: unknown;
-    expires: unknown;
-};
-
-export type IntegrationCommandConnectRequestBody = {
-    label?: string;
-    methodID: string;
-};
-
-export type IntegrationCommandConnectResponseBody = {
-    data: IntegrationCommandAttempt;
-    location: LocationPublicRef;
-};
-
-export type IntegrationCommandMethod = {
-    command: Array<string>;
-    id: string;
-    label: string;
-    type: 'command';
-};
-
-export type IntegrationCommandStatusResponseBody = {
-    data: unknown;
-    location: LocationPublicRef;
-};
-
-export type IntegrationConnectExternalRequestBody = {
-    answer?: {};
-    label?: string;
-    methodID: string;
-};
-
-export type IntegrationConnectKeyRequestBody = {
-    answer?: {};
-    key: string;
-    label?: string;
-};
-
-export type IntegrationEnvMethod = {
-    names: Array<string>;
-    type: 'env';
-};
-
-export type IntegrationExternalMethod = {
-    form?: Array<FormField>;
-    id: string;
-    label: string;
-    type: 'external';
-};
-
-export type IntegrationGetResponseBody = {
-    data: IntegrationInfo;
-    location: LocationPublicRef;
-};
-
-export type IntegrationInfo = {
-    connections: Array<ConnectionInfo>;
-    id: string;
-    metadata?: {
-        [key: string]: null | string | number | boolean | Array<unknown> | {};
-    };
-    methods: Array<IntegrationMethod>;
-    name: string;
-};
-
-export type IntegrationKeyMethod = {
-    form?: Array<FormField>;
-    label?: string;
-    type: 'key';
-};
-
-export type IntegrationListResponseBody = {
-    data: Array<IntegrationInfo>;
-    location: LocationPublicRef;
-};
-
-export type IntegrationMethod = IntegrationOAuthMethod | IntegrationCommandMethod | IntegrationKeyMethod | IntegrationExternalMethod | IntegrationEnvMethod;
-
-export type IntegrationOAuthMethod = {
-    form?: Array<FormField>;
-    id: string;
-    label: string;
-    type: 'oauth';
-};
-
-export type IntegrationOauthCompleteRequestBody = {
-    code?: string;
-};
-
-export type IntegrationOauthConnectRequestBody = {
-    answer?: {};
-    label?: string;
-    methodID: string;
-};
-
-export type IntegrationOauthConnectResponseBody = {
-    data: IntegrationAttemptEncoded;
-    location: LocationPublicRef;
-};
-
-export type IntegrationOauthStatusResponseBody = {
-    data: unknown;
-    location: LocationPublicRef;
 };
 
 export type JobCodeMode = {
@@ -1059,11 +881,6 @@ export type ModelVariant = {
     settings?: unknown;
 };
 
-export type PairingCode = {
-    code: string;
-    expires_in: number;
-};
-
 export type PairingSession = {
     token: string;
 };
@@ -1113,78 +930,6 @@ export type PermissionSource = {
     id: string;
     messageID: string;
     type: string;
-};
-
-export type PersistentPtyCreateInput = {
-    args: Array<string>;
-    command?: string;
-    cwd?: string;
-    env: {
-        [key: string]: string;
-    };
-    size?: PersistentPtyCreateInputSize;
-    title: string;
-};
-
-export type PersistentPtyCreateInputSize = {
-    cols: number;
-    rows: number;
-};
-
-export type PersistentPtyHandoff = {
-    directory: string;
-    expiresAt: unknown;
-    instanceID: string;
-    ticket: string;
-};
-
-export type PersistentPtyInfo = {
-    args: Array<string>;
-    command: string;
-    cwd: string;
-    exitCode?: number;
-    foregroundProcess: string;
-    id: string;
-    output: PersistentPtyInfoOutput;
-    pid: number;
-    sessionID: string;
-    size: PersistentPtyInfoSize;
-    status: string;
-    title: string;
-    userTitle: string;
-};
-
-export type PersistentPtyInfoOutput = {
-    head: number;
-    tail: number;
-};
-
-export type PersistentPtyInfoSize = {
-    cols: number;
-    rows: number;
-};
-
-export type PersistentPtySnapshot = {
-    checkpoint: string;
-    cursor: PersistentPtySnapshotCursor;
-    info: PersistentPtyInfo;
-    text: string;
-};
-
-export type PersistentPtySnapshotCursor = {
-    x: number;
-    y: number;
-};
-
-export type PersistentPtyUpdateInput = {
-    attachmentID?: string;
-    size?: PersistentPtyUpdateInputSize;
-    title?: string;
-};
-
-export type PersistentPtyUpdateInputSize = {
-    cols: number;
-    rows: number;
 };
 
 export type PersonalFileListResponseBody = {
@@ -1442,11 +1187,6 @@ export type ProviderUpdateResponseBody = {
     data: ProviderInfo;
 };
 
-export type PtyTicketConnectToken = {
-    expires_in: number;
-    ticket: string;
-};
-
 export type ReferenceGitSource = {
     branch?: string;
     repository: string;
@@ -1473,12 +1213,17 @@ export type ReferenceLocalSource = {
 
 export type ReferenceSource = ReferenceLocalSource | ReferenceGitSource;
 
-export type RpcInput = {
-    input?: unknown;
-};
-
-export type RpcOutput = {
-    output?: unknown;
+export type Report = {
+    dataset: string;
+    days: Array<Day>;
+    models: Array<Breakdown>;
+    projects: Array<Breakdown>;
+    providers: Array<Breakdown>;
+    reasoning: Array<Breakdown>;
+    skills: Array<Breakdown>;
+    sources: Array<Breakdown>;
+    timezone: string;
+    totals: Totals;
 };
 
 export type ServerInfo = {
@@ -2320,58 +2065,33 @@ export type ToolTextContent = {
     type: 'text';
 };
 
+export type Totals = {
+    activeMs: number | null;
+    cachedTokens: number | null;
+    calls: number;
+    chats: number;
+    costUsd: number | null;
+    currentStreak: number;
+    importedTurns: number;
+    inputTokens: number | null;
+    longestMs: number | null;
+    longestStreak: number;
+    maxDailyTokens: number | null;
+    outputTokens: number | null;
+    requests: number;
+    skillCalls: number;
+    totalTokens: number | null;
+    uniqueSkills: number;
+    unknownUsage: number;
+    unpricedCalls: number;
+};
+
 export type TreeNode = {
     id: string;
     kind: string;
     messageID?: string;
     parentID: string;
     preview: string;
-};
-
-export type UsageLimitsBudget = {
-    coverage: string;
-    id: string;
-    inputPriceAtLeast?: number;
-    limit: number;
-    models: Array<UsageLimitsBudgetModel>;
-    per: string;
-    picked: boolean;
-    resetsAt: number;
-    scope: string;
-    shared: boolean;
-    spent: number;
-    vendors: Array<string>;
-};
-
-export type UsageLimitsBudgetModel = {
-    modelID: string;
-    name: string;
-    providerID: string;
-    spent?: number;
-};
-
-export type UsageLimitsGo = {
-    monthly: UsageLimitsMeter;
-    rolling: UsageLimitsMeter;
-    weekly: UsageLimitsMeter;
-};
-
-export type UsageLimitsInfo = {
-    budgets: Array<UsageLimitsBudget>;
-    go?: UsageLimitsGo;
-    workspace: UsageLimitsInfoWorkspace;
-};
-
-export type UsageLimitsInfoWorkspace = {
-    id: string;
-    name?: string;
-    usageURL: string;
-};
-
-export type UsageLimitsMeter = {
-    limited: boolean;
-    percent: number;
-    resetsAt: number;
 };
 
 export type VcsBranch = {
@@ -2642,114 +2362,6 @@ export type ConfigShellsResponses = {
 };
 
 export type ConfigShellsResponse = ConfigShellsResponses[keyof ConfigShellsResponses];
-
-export type CredentialRemoveData = {
-    body?: never;
-    path: {
-        credentialID: string;
-    };
-    query?: never;
-    url: '/api/credential/{credentialID}';
-};
-
-export type CredentialRemoveErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type CredentialRemoveError = CredentialRemoveErrors[keyof CredentialRemoveErrors];
-
-export type CredentialRemoveResponses = {
-    /**
-     * No Content
-     */
-    204: void;
-};
-
-export type CredentialRemoveResponse = CredentialRemoveResponses[keyof CredentialRemoveResponses];
-
-export type CredentialUpdateData = {
-    body: CredentialUpdateRequestBody;
-    path: {
-        credentialID: string;
-    };
-    query?: never;
-    url: '/api/credential/{credentialID}';
-};
-
-export type CredentialUpdateErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type CredentialUpdateError = CredentialUpdateErrors[keyof CredentialUpdateErrors];
-
-export type CredentialUpdateResponses = {
-    /**
-     * No Content
-     */
-    204: void;
-};
-
-export type CredentialUpdateResponse = CredentialUpdateResponses[keyof CredentialUpdateResponses];
-
-export type CredentialActivateData = {
-    body?: never;
-    path: {
-        credentialID: string;
-    };
-    query?: never;
-    url: '/api/credential/{credentialID}/activate';
-};
-
-export type CredentialActivateErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type CredentialActivateError = CredentialActivateErrors[keyof CredentialActivateErrors];
-
-export type CredentialActivateResponses = {
-    /**
-     * No Content
-     */
-    204: void;
-};
-
-export type CredentialActivateResponse = CredentialActivateResponses[keyof CredentialActivateResponses];
-
-export type DebugHeapDumpData = {
-    body?: never;
-    path?: never;
-    query?: {
-        directory?: string;
-    };
-    url: '/api/debug/heap-dump';
-};
-
-export type DebugHeapDumpErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type DebugHeapDumpError = DebugHeapDumpErrors[keyof DebugHeapDumpErrors];
-
-export type DebugHeapDumpResponses = {
-    /**
-     * OK
-     */
-    200: DebugHeapDumpResponseBody;
-};
-
-export type DebugHeapDumpResponse = DebugHeapDumpResponses[keyof DebugHeapDumpResponses];
 
 export type EventSubscribeData = {
     body?: never;
@@ -3047,225 +2659,12 @@ export type ExperimentalMediaGetError = ExperimentalMediaGetErrors[keyof Experim
 
 export type ExperimentalMediaGetResponses = {
     /**
-     * OK
+     * File contents
      */
-    200: unknown;
+    200: Blob | File;
 };
 
-export type ExperimentalPersistentPtyHandoffData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/experimental/persistent-pty/handoff';
-};
-
-export type ExperimentalPersistentPtyHandoffErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type ExperimentalPersistentPtyHandoffError = ExperimentalPersistentPtyHandoffErrors[keyof ExperimentalPersistentPtyHandoffErrors];
-
-export type ExperimentalPersistentPtyHandoffResponses = {
-    /**
-     * OK
-     */
-    200: ExperimentalPersistentPtyHandoffResponseBody;
-};
-
-export type ExperimentalPersistentPtyHandoffResponse = ExperimentalPersistentPtyHandoffResponses[keyof ExperimentalPersistentPtyHandoffResponses];
-
-export type ExperimentalPersistentPtyShutdownData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/experimental/persistent-pty/shutdown';
-};
-
-export type ExperimentalPersistentPtyShutdownErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type ExperimentalPersistentPtyShutdownError = ExperimentalPersistentPtyShutdownErrors[keyof ExperimentalPersistentPtyShutdownErrors];
-
-export type ExperimentalPersistentPtyShutdownResponses = {
-    /**
-     * No Content
-     */
-    204: void;
-};
-
-export type ExperimentalPersistentPtyShutdownResponse = ExperimentalPersistentPtyShutdownResponses[keyof ExperimentalPersistentPtyShutdownResponses];
-
-export type ExperimentalPersistentPtyRemoveData = {
-    body?: never;
-    path: {
-        ptyID: string;
-    };
-    query?: never;
-    url: '/api/experimental/persistent-pty/{ptyID}';
-};
-
-export type ExperimentalPersistentPtyRemoveErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type ExperimentalPersistentPtyRemoveError = ExperimentalPersistentPtyRemoveErrors[keyof ExperimentalPersistentPtyRemoveErrors];
-
-export type ExperimentalPersistentPtyRemoveResponses = {
-    /**
-     * No Content
-     */
-    204: void;
-};
-
-export type ExperimentalPersistentPtyRemoveResponse = ExperimentalPersistentPtyRemoveResponses[keyof ExperimentalPersistentPtyRemoveResponses];
-
-export type ExperimentalPersistentPtyUpdateData = {
-    body: PersistentPtyUpdateInput;
-    path: {
-        ptyID: string;
-    };
-    query?: never;
-    url: '/api/experimental/persistent-pty/{ptyID}';
-};
-
-export type ExperimentalPersistentPtyUpdateErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type ExperimentalPersistentPtyUpdateError = ExperimentalPersistentPtyUpdateErrors[keyof ExperimentalPersistentPtyUpdateErrors];
-
-export type ExperimentalPersistentPtyUpdateResponses = {
-    /**
-     * OK
-     */
-    200: ExperimentalPersistentPtyUpdateResponseBody;
-};
-
-export type ExperimentalPersistentPtyUpdateResponse = ExperimentalPersistentPtyUpdateResponses[keyof ExperimentalPersistentPtyUpdateResponses];
-
-export type ExperimentalPersistentPtyConnectTokenData = {
-    body?: never;
-    headers?: {
-        'x-opencode-ticket'?: string;
-    };
-    path: {
-        ptyID: string;
-    };
-    query?: never;
-    url: '/api/experimental/persistent-pty/{ptyID}/connect-token';
-};
-
-export type ExperimentalPersistentPtyConnectTokenErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type ExperimentalPersistentPtyConnectTokenError = ExperimentalPersistentPtyConnectTokenErrors[keyof ExperimentalPersistentPtyConnectTokenErrors];
-
-export type ExperimentalPersistentPtyConnectTokenResponses = {
-    /**
-     * OK
-     */
-    200: ExperimentalPersistentPtyConnectTokenResponseBody;
-};
-
-export type ExperimentalPersistentPtyConnectTokenResponse = ExperimentalPersistentPtyConnectTokenResponses[keyof ExperimentalPersistentPtyConnectTokenResponses];
-
-export type ExperimentalPersistentPtySnapshotData = {
-    body?: never;
-    path: {
-        ptyID: string;
-    };
-    query?: never;
-    url: '/api/experimental/persistent-pty/{ptyID}/snapshot';
-};
-
-export type ExperimentalPersistentPtySnapshotErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type ExperimentalPersistentPtySnapshotError = ExperimentalPersistentPtySnapshotErrors[keyof ExperimentalPersistentPtySnapshotErrors];
-
-export type ExperimentalPersistentPtySnapshotResponses = {
-    /**
-     * OK
-     */
-    200: ExperimentalPersistentPtySnapshotResponseBody;
-};
-
-export type ExperimentalPersistentPtySnapshotResponse = ExperimentalPersistentPtySnapshotResponses[keyof ExperimentalPersistentPtySnapshotResponses];
-
-export type ExperimentalPersistentPtyListData = {
-    body?: never;
-    path: {
-        sessionID: string;
-    };
-    query?: never;
-    url: '/api/experimental/session/{sessionID}/terminal';
-};
-
-export type ExperimentalPersistentPtyListErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type ExperimentalPersistentPtyListError = ExperimentalPersistentPtyListErrors[keyof ExperimentalPersistentPtyListErrors];
-
-export type ExperimentalPersistentPtyListResponses = {
-    /**
-     * OK
-     */
-    200: ExperimentalPersistentPtyListResponseBody;
-};
-
-export type ExperimentalPersistentPtyListResponse = ExperimentalPersistentPtyListResponses[keyof ExperimentalPersistentPtyListResponses];
-
-export type ExperimentalPersistentPtyCreateData = {
-    body: PersistentPtyCreateInput;
-    path: {
-        sessionID: string;
-    };
-    query?: never;
-    url: '/api/experimental/session/{sessionID}/terminal';
-};
-
-export type ExperimentalPersistentPtyCreateErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type ExperimentalPersistentPtyCreateError = ExperimentalPersistentPtyCreateErrors[keyof ExperimentalPersistentPtyCreateErrors];
-
-export type ExperimentalPersistentPtyCreateResponses = {
-    /**
-     * OK
-     */
-    200: ExperimentalPersistentPtyCreateResponseBody;
-};
-
-export type ExperimentalPersistentPtyCreateResponse = ExperimentalPersistentPtyCreateResponses[keyof ExperimentalPersistentPtyCreateResponses];
+export type ExperimentalMediaGetResponse = ExperimentalMediaGetResponses[keyof ExperimentalMediaGetResponses];
 
 export type ExperimentalSessionWaitData = {
     body?: never;
@@ -3298,6 +2697,7 @@ export type ExperimentalSkillFileData = {
     body?: never;
     path: {
         skillID: string;
+        path: string;
     };
     query?: {
         'location[directory]'?: string;
@@ -3316,37 +2716,12 @@ export type ExperimentalSkillFileError = ExperimentalSkillFileErrors[keyof Exper
 
 export type ExperimentalSkillFileResponses = {
     /**
-     * OK
+     * File contents
      */
-    200: unknown;
+    200: Blob | File;
 };
 
-export type ExperimentalUsageLimitsData = {
-    body?: never;
-    path?: never;
-    query?: {
-        'location[directory]'?: string;
-    };
-    url: '/api/experimental/usage/limits';
-};
-
-export type ExperimentalUsageLimitsErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type ExperimentalUsageLimitsError = ExperimentalUsageLimitsErrors[keyof ExperimentalUsageLimitsErrors];
-
-export type ExperimentalUsageLimitsResponses = {
-    /**
-     * OK
-     */
-    200: ExperimentalUsageLimitsResponseBody;
-};
-
-export type ExperimentalUsageLimitsResponse = ExperimentalUsageLimitsResponses[keyof ExperimentalUsageLimitsResponses];
+export type ExperimentalSkillFileResponse = ExperimentalSkillFileResponses[keyof ExperimentalSkillFileResponses];
 
 export type FormListData = {
     body?: never;
@@ -3513,328 +2888,6 @@ export type ServerInfoResponses = {
 };
 
 export type ServerInfoResponse = ServerInfoResponses[keyof ServerInfoResponses];
-
-export type IntegrationListData = {
-    body?: never;
-    path?: never;
-    query?: {
-        'location[directory]'?: string;
-    };
-    url: '/api/integration';
-};
-
-export type IntegrationListErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type IntegrationListError = IntegrationListErrors[keyof IntegrationListErrors];
-
-export type IntegrationListResponses = {
-    /**
-     * OK
-     */
-    200: IntegrationListResponseBody;
-};
-
-export type IntegrationListResponse = IntegrationListResponses[keyof IntegrationListResponses];
-
-export type IntegrationGetData = {
-    body?: never;
-    path: {
-        integrationID: string;
-    };
-    query?: {
-        'location[directory]'?: string;
-    };
-    url: '/api/integration/{integrationID}';
-};
-
-export type IntegrationGetErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type IntegrationGetError = IntegrationGetErrors[keyof IntegrationGetErrors];
-
-export type IntegrationGetResponses = {
-    /**
-     * OK
-     */
-    200: IntegrationGetResponseBody;
-};
-
-export type IntegrationGetResponse = IntegrationGetResponses[keyof IntegrationGetResponses];
-
-export type IntegrationCommandConnectData = {
-    body: IntegrationCommandConnectRequestBody;
-    path: {
-        integrationID: string;
-    };
-    query?: {
-        'location[directory]'?: string;
-    };
-    url: '/api/integration/{integrationID}/connect/command';
-};
-
-export type IntegrationCommandConnectErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type IntegrationCommandConnectError = IntegrationCommandConnectErrors[keyof IntegrationCommandConnectErrors];
-
-export type IntegrationCommandConnectResponses = {
-    /**
-     * OK
-     */
-    200: IntegrationCommandConnectResponseBody;
-};
-
-export type IntegrationCommandConnectResponse = IntegrationCommandConnectResponses[keyof IntegrationCommandConnectResponses];
-
-export type IntegrationCommandCancelData = {
-    body?: never;
-    path: {
-        integrationID: string;
-        attemptID: string;
-    };
-    query?: {
-        'location[directory]'?: string;
-    };
-    url: '/api/integration/{integrationID}/connect/command/{attemptID}';
-};
-
-export type IntegrationCommandCancelErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type IntegrationCommandCancelError = IntegrationCommandCancelErrors[keyof IntegrationCommandCancelErrors];
-
-export type IntegrationCommandCancelResponses = {
-    /**
-     * No Content
-     */
-    204: void;
-};
-
-export type IntegrationCommandCancelResponse = IntegrationCommandCancelResponses[keyof IntegrationCommandCancelResponses];
-
-export type IntegrationCommandStatusData = {
-    body?: never;
-    path: {
-        integrationID: string;
-        attemptID: string;
-    };
-    query?: {
-        'location[directory]'?: string;
-    };
-    url: '/api/integration/{integrationID}/connect/command/{attemptID}';
-};
-
-export type IntegrationCommandStatusErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type IntegrationCommandStatusError = IntegrationCommandStatusErrors[keyof IntegrationCommandStatusErrors];
-
-export type IntegrationCommandStatusResponses = {
-    /**
-     * OK
-     */
-    200: IntegrationCommandStatusResponseBody;
-};
-
-export type IntegrationCommandStatusResponse = IntegrationCommandStatusResponses[keyof IntegrationCommandStatusResponses];
-
-export type IntegrationConnectExternalData = {
-    body: IntegrationConnectExternalRequestBody;
-    path: {
-        integrationID: string;
-    };
-    query?: {
-        'location[directory]'?: string;
-    };
-    url: '/api/integration/{integrationID}/connect/external';
-};
-
-export type IntegrationConnectExternalErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type IntegrationConnectExternalError = IntegrationConnectExternalErrors[keyof IntegrationConnectExternalErrors];
-
-export type IntegrationConnectExternalResponses = {
-    /**
-     * No Content
-     */
-    204: void;
-};
-
-export type IntegrationConnectExternalResponse = IntegrationConnectExternalResponses[keyof IntegrationConnectExternalResponses];
-
-export type IntegrationConnectKeyData = {
-    body: IntegrationConnectKeyRequestBody;
-    path: {
-        integrationID: string;
-    };
-    query?: {
-        'location[directory]'?: string;
-    };
-    url: '/api/integration/{integrationID}/connect/key';
-};
-
-export type IntegrationConnectKeyErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type IntegrationConnectKeyError = IntegrationConnectKeyErrors[keyof IntegrationConnectKeyErrors];
-
-export type IntegrationConnectKeyResponses = {
-    /**
-     * No Content
-     */
-    204: void;
-};
-
-export type IntegrationConnectKeyResponse = IntegrationConnectKeyResponses[keyof IntegrationConnectKeyResponses];
-
-export type IntegrationOauthConnectData = {
-    body: IntegrationOauthConnectRequestBody;
-    path: {
-        integrationID: string;
-    };
-    query?: {
-        'location[directory]'?: string;
-    };
-    url: '/api/integration/{integrationID}/connect/oauth';
-};
-
-export type IntegrationOauthConnectErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type IntegrationOauthConnectError = IntegrationOauthConnectErrors[keyof IntegrationOauthConnectErrors];
-
-export type IntegrationOauthConnectResponses = {
-    /**
-     * OK
-     */
-    200: IntegrationOauthConnectResponseBody;
-};
-
-export type IntegrationOauthConnectResponse = IntegrationOauthConnectResponses[keyof IntegrationOauthConnectResponses];
-
-export type IntegrationOauthCancelData = {
-    body?: never;
-    path: {
-        integrationID: string;
-        attemptID: string;
-    };
-    query?: {
-        'location[directory]'?: string;
-    };
-    url: '/api/integration/{integrationID}/connect/oauth/{attemptID}';
-};
-
-export type IntegrationOauthCancelErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type IntegrationOauthCancelError = IntegrationOauthCancelErrors[keyof IntegrationOauthCancelErrors];
-
-export type IntegrationOauthCancelResponses = {
-    /**
-     * No Content
-     */
-    204: void;
-};
-
-export type IntegrationOauthCancelResponse = IntegrationOauthCancelResponses[keyof IntegrationOauthCancelResponses];
-
-export type IntegrationOauthStatusData = {
-    body?: never;
-    path: {
-        integrationID: string;
-        attemptID: string;
-    };
-    query?: {
-        'location[directory]'?: string;
-    };
-    url: '/api/integration/{integrationID}/connect/oauth/{attemptID}';
-};
-
-export type IntegrationOauthStatusErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type IntegrationOauthStatusError = IntegrationOauthStatusErrors[keyof IntegrationOauthStatusErrors];
-
-export type IntegrationOauthStatusResponses = {
-    /**
-     * OK
-     */
-    200: IntegrationOauthStatusResponseBody;
-};
-
-export type IntegrationOauthStatusResponse = IntegrationOauthStatusResponses[keyof IntegrationOauthStatusResponses];
-
-export type IntegrationOauthCompleteData = {
-    body: IntegrationOauthCompleteRequestBody;
-    path: {
-        integrationID: string;
-        attemptID: string;
-    };
-    query?: {
-        'location[directory]'?: string;
-    };
-    url: '/api/integration/{integrationID}/connect/oauth/{attemptID}/complete';
-};
-
-export type IntegrationOauthCompleteErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type IntegrationOauthCompleteError = IntegrationOauthCompleteErrors[keyof IntegrationOauthCompleteErrors];
-
-export type IntegrationOauthCompleteResponses = {
-    /**
-     * No Content
-     */
-    204: void;
-};
-
-export type IntegrationOauthCompleteResponse = IntegrationOauthCompleteResponses[keyof IntegrationOauthCompleteResponses];
 
 export type LocationGetData = {
     body?: never;
@@ -4111,31 +3164,6 @@ export type ModelConfigUpdateResponses = {
 };
 
 export type ModelConfigUpdateResponse = ModelConfigUpdateResponses[keyof ModelConfigUpdateResponses];
-
-export type ServerPairData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/pair';
-};
-
-export type ServerPairErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type ServerPairError = ServerPairErrors[keyof ServerPairErrors];
-
-export type ServerPairResponses = {
-    /**
-     * OK
-     */
-    200: PairingCode;
-};
-
-export type ServerPairResponse = ServerPairResponses[keyof ServerPairResponses];
 
 export type PermissionRequestListData = {
     body?: never;
@@ -4601,36 +3629,6 @@ export type ReferenceListResponses = {
 };
 
 export type ReferenceListResponse = ReferenceListResponses[keyof ReferenceListResponses];
-
-export type RpcCallData = {
-    body: RpcInput;
-    path: {
-        rpcID: string;
-        method: string;
-    };
-    query?: {
-        'location[directory]'?: string;
-    };
-    url: '/api/rpc/{rpcID}/{method}';
-};
-
-export type RpcCallErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type RpcCallError = RpcCallErrors[keyof RpcCallErrors];
-
-export type RpcCallResponses = {
-    /**
-     * OK
-     */
-    200: RpcOutput;
-};
-
-export type RpcCallResponse = RpcCallResponses[keyof RpcCallResponses];
 
 export type SessionListData = {
     body?: never;
@@ -5966,6 +4964,38 @@ export type SkillEnableResponses = {
 };
 
 export type SkillEnableResponse = SkillEnableResponses[keyof SkillEnableResponses];
+
+export type StatisticsReportData = {
+    body?: never;
+    path?: never;
+    query?: {
+        from?: string;
+        to?: string;
+        timezone?: string;
+        provider?: string;
+        model?: string;
+        project?: string;
+    };
+    url: '/api/statistics';
+};
+
+export type StatisticsReportErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type StatisticsReportError = StatisticsReportErrors[keyof StatisticsReportErrors];
+
+export type StatisticsReportResponses = {
+    /**
+     * OK
+     */
+    200: Report;
+};
+
+export type StatisticsReportResponse = StatisticsReportResponses[keyof StatisticsReportResponses];
 
 export type TeamListData = {
     body?: never;

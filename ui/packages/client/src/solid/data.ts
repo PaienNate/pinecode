@@ -71,6 +71,8 @@ type OpenCodeEventMap = { [Type in OpenCodeEvent["type"]]: Extract<OpenCodeEvent
 export type CreateDataInput = {
   readonly api: () => OpenCodeClient
   readonly directory: string
+  /** Preload integrations only when talking to an older OpenCode server. */
+  readonly legacyIntegrations?: boolean
   /** Raw-message window used for an initial transcript read. Older pages retain their normal size. */
   readonly initialMessageLimit?: () => number
   readonly event: {
@@ -716,7 +718,7 @@ export function createData(config: CreateDataInput) {
 
     if (page.data.length < CHILD_PAGE || !page.cursor.next) return page.data
 
-    return [...page.data, ...(await listChildren({ cursor: page.cursor.next, limit: String(CHILD_PAGE) }))]
+    return [...page.data, ...(await listChildren({ limit: String(CHILD_PAGE), cursor: page.cursor.next }))]
   }
 
   // Walk parentID upward through loaded session info to the family root. When a
@@ -1619,7 +1621,7 @@ function handleEvent(event: OpenCodeEvent) {
         if (active)
           refresh(() =>
             Promise.all([
-              result.location.integration.sync(location),
+              config.legacyIntegrations !== false && result.location.integration.sync(location),
               result.location.model.sync(location),
               result.location.provider.sync(location),
             ]),
@@ -2116,7 +2118,7 @@ function handleEvent(event: OpenCodeEvent) {
           const started = deletionEpoch
           const [info, children] = await Promise.all([
             api().session.get({ sessionID }).catch(evictMissing),
-            options?.children ? listChildren({ parentID: sessionID, order: "desc", limit: String(CHILD_PAGE) }) : [],
+            options?.children ? listChildren({ limit: String(CHILD_PAGE), order: "desc", parentID: sessionID }) : [],
           ])
           const sessions = [info, ...children].filter((session) => (deletedAt.get(session.id) ?? 0) <= started)
           batch(() => {
@@ -2284,6 +2286,9 @@ function handleEvent(event: OpenCodeEvent) {
           }
           const cursor = store.session.messageCursor[sessionID]
           if (!cursor || signal?.aborted) return
+          const controller = new AbortController()
+          const cancel = () => controller.abort(signal?.reason)
+          signal?.addEventListener("abort", cancel, { once: true })
           setStore("session", "messageLoading", sessionID, true)
           const current = (): boolean => messageLoads.get(sessionID) === request
           const request = (async () => {
@@ -2296,7 +2301,7 @@ function handleEvent(event: OpenCodeEvent) {
                   limit: String(options?.all ? 200 : messagePageLimit),
                   cursor: next,
                 },
-                { signal },
+                { signal: controller.signal },
               )
               // A branch reset can reuse the same cursor, but not the same page request.
               if (signal?.aborted || !current()) return
@@ -2322,6 +2327,7 @@ function handleEvent(event: OpenCodeEvent) {
               if (!signal?.aborted && current()) throw error
             })
             .finally(() => {
+              signal?.removeEventListener("abort", cancel)
               if (current()) setStore("session", "messageLoading", sessionID, false)
             })
           track(messageLoads, sessionID, request)
@@ -2530,7 +2536,7 @@ function handleEvent(event: OpenCodeEvent) {
           result.location.vcs.sync(location),
           result.location.agent.sync(location),
           result.location.command.sync(location),
-          result.location.integration.sync(location),
+          config.legacyIntegrations !== false && result.location.integration.sync(location),
           result.location.mcp.server.sync(location),
           result.location.mcp.resource.sync(location),
           result.location.model.sync(location),
@@ -2624,6 +2630,9 @@ export type Data = ReturnType<typeof createData>
 // 404 is a declared status, so the client parses its body as a tagged error and fails on the old server's empty,
 // non-JSON body before it can report the status. Undeclared statuses such as 500 or 502 fail as UnexpectedStatus.
 function missingEndpoint(error: unknown) {
+  if (error instanceof ContractError)
+    return error.status === 404 && (error.detail == null || error.detail === "" ||
+      (typeof error.detail === "object" && Object.keys(error.detail).length === 0))
   if (!(error instanceof ClientError)) return false
   if (error.reason === "UnexpectedStatus") return (error.cause as { status?: number } | undefined)?.status === 404
   return error.reason === "UnsupportedContentType"

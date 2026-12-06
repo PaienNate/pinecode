@@ -25,7 +25,7 @@ type Feature struct {
 // frontend depends on it: the head of the list is what makes the app boot,
 // the tail is optional surface that can wait.
 var Features = []Feature{
-	{Name: "server", Enabled: true, Register: RegisterServer},     // 3 ops
+	{Name: "server", Enabled: true, Register: RegisterServer},     // 2 ops
 	{Name: "location", Enabled: true, Register: RegisterLocation}, // 2 ops
 	{Name: "project", Enabled: true, Register: RegisterProject},   // 2 ops
 	{Name: "config", Enabled: true, Register: RegisterConfig},     // 3 ops
@@ -45,16 +45,11 @@ var Features = []Feature{
 	{Name: "vcs", Enabled: true, Register: RegisterVcs},                     // 5 ops
 	{Name: "worktree", Enabled: true, Register: RegisterWorktree},           // 4 ops
 	{Name: "shell", Enabled: true, Register: RegisterShell},                 // 4 ops
-	{Name: "integration", Enabled: true, Register: RegisterIntegration},     // 11 ops
 	{Name: "mcp", Enabled: true, Register: RegisterMcp},                     // 7 ops
 	{Name: "event", Enabled: true, Register: RegisterEvent},                 // 1 ops
 	{Name: "websearch", Enabled: true, Register: RegisterWebsearch},         // 1 ops
 	{Name: "usage", Enabled: true, Register: RegisterUsage},                 // 1 ops
 	{Name: "flag", Enabled: true, Register: RegisterFlag},                   // 1 ops
-	{Name: "credential", Enabled: true, Register: RegisterCredential},       // 3 ops
-	{Name: "rpc", Enabled: true, Register: RegisterRpc},                     // 1 ops
-	{Name: "debug", Enabled: true, Register: RegisterDebug},                 // 1 ops
-	{Name: "persistentPty", Enabled: true, Register: RegisterPersistentPty}, // 8 ops
 	{Name: "experimental", Enabled: true, Register: RegisterExperimental},   // 4 ops
 }
 

@@ -1,6 +1,7 @@
 import { PersistentPty } from "@opencode/schema/persistent-pty"
 import { Schema } from "effect"
-import type { ExperimentalPersistentPtyConnectTokenInput, OpenCodeClient } from "../promise"
+import type { OpenCodeClient } from "../promise"
+import { legacyPtyRequest, legacyTransports } from "../legacy-pty.js"
 
 // Declares only the fields clients read, so servers can add or drop the rest without a client silently ignoring a
 // message it depends on.
@@ -53,7 +54,7 @@ export type PtyClientOptions = {
 }
 
 export type PersistentPtyConnectInput = {
-  readonly ptyID: ExperimentalPersistentPtyConnectTokenInput["ptyID"]
+  readonly ptyID: string
   readonly cursor: number
   readonly attachmentID: string
   readonly takeover?: boolean
@@ -62,9 +63,12 @@ export type PersistentPtyConnectInput = {
 export function createPersistentPtyClient(api: OpenCodeClient, options: PtyClientOptions) {
   return {
     async connect(input: PersistentPtyConnectInput) {
-      const token = await api.experimental.persistent.pty.connect.token({
-        ptyID: input.ptyID,
-      }, { headers: { "x-opencode-ticket": "1" } })
+      const transport = legacyTransports.get(api) ?? { baseUrl: options.url }
+      const result = await legacyPtyRequest(transport, `${encodeURIComponent(input.ptyID)}/connect-token`, {
+        headers: { "x-opencode-ticket": "1" },
+      })
+      const token = result?.data
+      if (typeof token?.ticket !== "string" || !token.ticket) throw new Error("Invalid persistent terminal ticket")
       const baseUrl = new URL(options.url)
       if (!baseUrl.pathname.endsWith("/")) baseUrl.pathname += "/"
       const url = new URL(`api/experimental/persistent-pty/${encodeURIComponent(input.ptyID)}/connect`, baseUrl)

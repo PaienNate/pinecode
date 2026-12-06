@@ -6,8 +6,6 @@
 // OpenCode client this repository used to carry.
 
 import type {
-	IntegrationCommandConnectResponseBody,
-	IntegrationOauthConnectResponseBody,
 	LocationPublicInfo,
 	ProjectUpdateRequestBody,
 	PromptAgentAttachment,
@@ -28,10 +26,12 @@ import type {
 	ProjectListResponse,
 } from "../heyapi/types.gen"
 
+import type { IntegrationCommandConnectResponseBody, IntegrationOauthConnectResponseBody } from "../legacy-console-types"
 export * from "../heyapi/types.gen"
+export * from "../legacy-console-types"
 export { OpenCode } from "./client.js"
 export * from "./errors.js"
-export { mediaHashFromUri, withMediaRefs, type MediaRequestOptions } from "./media.js"
+export { mediaHashFromUri, withMediaRefs, type MediaRequestOptions, type MediaClient } from "./media.js"
 export type { ClientOptions, RequestOptions } from "./client.js"
 
 // Names the app still uses that the generated contract spells differently.

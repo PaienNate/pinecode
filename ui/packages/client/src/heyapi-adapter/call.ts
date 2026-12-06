@@ -5,6 +5,7 @@
 // route table says which parameter names belong where, so the split happens
 // here once instead of in every call site.
 
+import { invokeConsole, type consoleRoutes } from "../legacy-console"
 import * as sdk from "../heyapi/sdk.gen"
 import { ClientError } from "../client-error.js"
 import type { Client } from "@hey-api/client-fetch"
@@ -25,9 +26,13 @@ export class ContractError extends Error {
 		this.op = op
 		this.detail = detail
 		this.status = status
-		if (detail && typeof detail === "object" && "_tag" in detail && typeof detail._tag === "string") {
+		if (detail && typeof detail === "object") {
 			const payload = detail as Record<string, unknown>
-			if (typeof payload.message === "string") this.message = payload.message
+			const name = payload._tag ?? payload.name
+			const data = payload.data as { message?: unknown } | undefined
+			const message = payload.message ?? payload.detail ?? data?.message
+			if (typeof name === "string") this.name = name
+			if (typeof message === "string") this.message = message
 			for (const key of ["_tag", "sessionID", "messageID", "requestID", "id", "path", "location", "shellID", "kind", "field", "service", "type", "data"]) {
 				if (Object.hasOwn(payload, key)) Object.defineProperty(this, key, { value: payload[key], enumerable: true })
 			}
@@ -54,16 +59,27 @@ export function split(route: Route, input: Record<string, unknown>) {
 
 	const query: Record<string, unknown> = {}
 	const grouped = new Set<string>()
+	const queryKeys = new Set(route.query)
+	const nestedKeys = new Map<string, Map<string, string>>()
 	for (const key of route.query) {
 		const match = bracketed.exec(key)
-		if (match) {
-			const nested = input[match[1]] as Record<string, unknown> | undefined
-			const value = nested?.[match[2]]
-			if (value !== undefined && value !== null) query[key] = value
-			grouped.add(match[1])
-			continue
+		if (!match) continue
+		grouped.add(match[1])
+		const fields = nestedKeys.get(match[1]) ?? new Map<string, string>()
+		fields.set(match[2], key)
+		nestedKeys.set(match[1], fields)
+	}
+	for (const [key, value] of Object.entries(input)) {
+		const fields = nestedKeys.get(key)
+		if (fields) {
+			if (value == null || typeof value !== "object") continue
+			for (const [field, item] of Object.entries(value)) {
+				const wireKey = fields.get(field)
+				if (wireKey && item != null) query[wireKey] = item
+			}
+		} else if (queryKeys.has(key) && !bracketed.test(key) && value !== undefined) {
+			query[key] = value === null && key === "parentID" ? "null" : value
 		}
-		if (input[key] !== undefined) query[key] = input[key] === null && key === "parentID" ? "null" : input[key]
 	}
 
 	let body: unknown
@@ -97,24 +113,36 @@ export async function call<T>(
 	input: Record<string, unknown> = {},
 	options: { headers?: HeadersInit; signal?: AbortSignal } = {},
 	client?: Client,
+	legacy?: (typeof consoleRoutes)[keyof typeof consoleRoutes],
 ): Promise<T> {
 	const fn = (sdk as unknown as Record<string, (options: unknown) => Promise<Result<T>>>)[route.op]
-	if (!fn) throw new ContractError(route.op, `no generated function named ${route.op}`)
+	if (!fn && !(legacy && client)) throw new ContractError(route.op, `no generated function named ${route.op}`)
 
 	let result: Result<T>
 	try {
-		result = await fn({
+		const request = {
 			client, ...split(route, input), headers: options.headers, signal: options.signal,
 			...(route.binaryInput ? { bodySerializer: null } : {}),
 			...(route.binaryOutput ? { parseAs: "arrayBuffer" } : {}),
-		})
+		}
+		result = legacy && client ? await invokeConsole(client, legacy, request) as Result<T> : await fn(request)
 	} catch (cause) {
 		if (cause instanceof ClientError) throw cause
 		// The request never produced an answer: DNS, connection refused, an aborted fetch.
 		throw new ClientError("Transport", { cause })
 	}
 	if (result.error !== undefined) {
-		throw new ContractError(route.op, result.error, result.response?.status)
+		const status = result.response?.status
+		const error = result.error
+		const structured = error !== null && typeof error === "object" && Object.keys(error).length > 0
+		if (status && status >= 500 && !structured) {
+			throw new ClientError("UnexpectedStatus", { cause: { status }, detail: String(status) })
+		}
+		throw new ContractError(route.op, error, status)
+	}
+	const contentType = result.response?.headers.get("content-type")?.split(";", 1)[0]
+	if (!route.binaryOutput && result.response?.status !== 204 && contentType && !contentType.endsWith("/json") && !contentType.endsWith("+json")) {
+		throw new ClientError("UnsupportedContentType", { detail: contentType })
 	}
 
 	// The contract answers a single value inside `{ data }`; a page keeps its
