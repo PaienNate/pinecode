@@ -50,7 +50,12 @@ func validateTemplate(key, src string) error {
 	}
 	for _, m := range templateAction.FindAllStringSubmatch(src, -1) {
 		action := strings.TrimSpace(m[1])
-		if action == ".CWD" && (key == "agent" || key == "leader" || key == "staff") {
+
+		// The environment placeholders are the ones the shipped templates use.
+		// This list has to grow with them: a default an operator cannot save back
+		// is a settings page that rejects its own text.
+		if (key == "agent" || key == "leader" || key == "staff") &&
+			(action == ".CWD" || action == ".OS" || action == ".Shell" || action == ".Time" || action == ".Language") {
 			continue
 		}
 		if key == "leader" && (action == ".Subagents" || action == "if .Subagents" || action == "else" || action == "end") {

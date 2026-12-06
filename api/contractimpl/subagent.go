@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"runtime"
 	"strings"
 	"time"
 
@@ -266,7 +267,13 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 	systemPrompt, err := agent.SystemPrompt(agent.SystemPromptRequest{
 		Role:      agent.RoleStaff,
 		Templates: templates,
-		Data:      prompts.TemplateData{CWD: in.directory},
+		Data: prompts.TemplateData{
+			CWD:      in.directory,
+			OS:       prompts.OSName(runtime.GOOS),
+			Shell:    prompts.ShellName(agentConfig().Shell.Command),
+			Time:     prompts.Clock(time.Now()),
+			Language: prompts.LanguageLabel(preferredLanguage(ctx)),
+		},
 	})
 	if err != nil {
 		return subagent.Result{Status: "blocked", Blocked: err.Error(), TranscriptID: in.child.ID}

@@ -1,4 +1,11 @@
 // Package prompts owns the instruction text PineCode sends to models.
+//
+// The templates are sectioned with tags such as <profile> and <rules>, copied in
+// shape from a published system prompt of a different product. Those tags are
+// written for the model to attend to; nothing parses them, and no code may start
+// to. The only tag-shaped text this program itself injects is in
+// internal/agent/compact.go (<conversation-summary>, <previous-summary>,
+// <new-messages>), which wraps data rather than instructions.
 package prompts
 
 import (
@@ -6,9 +13,87 @@ import (
 	"fmt"
 	"strings"
 	"text/template"
+	"time"
 )
 
-type TemplateData struct{ CWD, Subagents, SubagentRole string }
+// TemplateData is everything a mode template or role block may read.
+//
+// Every field is stable for a session, because the rendered prompt is the
+// provider's cache prefix: a value that moved between turns would cost the
+// whole conversation's cache. Nothing time-, turn- or request-dependent
+// belongs here.
+type TemplateData struct {
+	// CWD is the directory the session works in.
+	CWD string
+	// OS is the host system as a person writes it (see OSName), not runtime.GOOS.
+	OS string
+	// Shell is the shell a command runs in, as the prompt states it: the name a
+	// reader sees, never empty (see ShellName).
+	Shell string
+	// Time is when the turn starts, as a reader writes it (see Clock). It changes
+	// every turn, and with it the provider's prompt cache prefix: that is a cost
+	// this prompt pays on purpose, to tell the model what "now" means.
+	Time string
+	// Language is the user's declared reply language, or a phrase that tells the
+	// model to follow the message when the client reports none (see LanguageLabel).
+	Language string
+
+	// Subagents is the roster a leader reads.
+	Subagents string
+	// SubagentRole is the seat block a member receives.
+	SubagentRole string
+}
+
+// OSName turns a runtime.GOOS value into the name a reader recognises.
+//
+// An unknown system is returned as it came: a prompt that says "freebsd" is
+// better than one that says nothing.
+func OSName(goos string) string {
+	switch goos {
+	case "darwin":
+		return "macOS"
+	case "windows":
+		return "Windows"
+	case "linux":
+		return "Linux"
+	}
+
+	return goos
+}
+
+// ShellName is the shell a command runs in, as the prompt states it.
+//
+// The shell tool runs `sh` when the configuration names none, so the prompt says
+// so instead of leaving the line blank: a model that does not know the
+// interpreter writes commands for the wrong one.
+func ShellName(command string) string {
+	if name := strings.TrimSpace(command); name != "" {
+		return name
+	}
+
+	return "sh（宿主默认）"
+}
+
+// Clock renders the moment a turn starts in the one form a model reads without
+// arithmetic: UTC, minutes, no seconds and no timezone guessing.
+func Clock(at time.Time) string {
+	return at.UTC().Format("2006-01-02 15:04 UTC")
+}
+
+// LanguageLabel states the language the user wants answers in.
+//
+// The app's own setting lives in the browser and never reaches the server, so
+// the client's declared language is a hint rather than a fact; when it is
+// missing or meaningless, the prompt asks the model to follow the message
+// instead of inventing a language.
+func LanguageLabel(tag string) string {
+	if name := strings.TrimSpace(tag); name != "" {
+		return name
+	}
+
+	return "unknown - answer in the language the user writes in"
+}
+
 type Templates struct {
 	Dir       string
 	Overrides map[string]string

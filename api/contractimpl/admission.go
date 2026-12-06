@@ -254,6 +254,11 @@ func promptMessage(p contract.SessionInboxUserPayload, created int64) (piagent.U
 	return m, nil
 }
 func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
+	// The prompt states the user's language, and this header is the only place
+	// the server ever learns it.
+	if request, ok := ctx.(interface{ Header(string) string }); ok {
+		ctx = withPreferredLanguage(ctx, request.Header("Accept-Language"))
+	}
 	req, ok := in.(*contract.SessionPromptRequest)
 	if !ok {
 		return nil, humaBadRequest("invalid prompt")

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -50,23 +51,50 @@ func promptWithCatalog(base string, loadout []piagent.AgentTool, skillCatalog st
 	}
 
 	var prompt strings.Builder
-	prompt.WriteString(base)
-	if len(loadout) > 0 {
-		names := make([]string, 0, len(loadout))
-		for _, tool := range loadout {
-			names = append(names, "`"+tool.Name()+"`")
-		}
-		prompt.WriteString("\n\n本回合可用工具：")
-		prompt.WriteString(strings.Join(names, ", "))
-		prompt.WriteByte('\n')
-	}
+	prompt.WriteString(strings.TrimRight(base, "\n"))
+
 	if skillCatalog != "" {
-		prompt.WriteString("\n\n本回合可通过 `skill` 读取的技能：\n")
+		prompt.WriteString("\n\n<skills>\n")
 		prompt.WriteString(skillCatalog)
-		prompt.WriteByte('\n')
+		prompt.WriteString("\n</skills>")
+	}
+
+	// Tools travel with their descriptions and schemas, in the reference prompt's
+	// own layout, so a model reads what each tool is for before it reads the wire
+	// declaration the provider carries beside it.
+	if len(loadout) > 0 {
+		prompt.WriteString("\n\n# Tools\n")
+		for _, tool := range loadout {
+			prompt.WriteString("\n## ")
+			prompt.WriteString(tool.Name())
+			prompt.WriteString("\n\n")
+			if description := strings.TrimSpace(tool.Description()); description != "" {
+				prompt.WriteString(description)
+				prompt.WriteString("\n\n")
+			}
+			prompt.WriteString("```json\n")
+			prompt.WriteString(toolDeclaration(tool))
+			prompt.WriteString("\n```")
+		}
 	}
 
 	return strings.TrimRight(prompt.String(), "\n")
+}
+
+// toolDeclaration is the name and schema a model reads in the tool reference.
+//
+// The schema is passed through as it is: it is already JSON Schema, which is
+// what the rest of the request carries.
+func toolDeclaration(tool piagent.AgentTool) string {
+	encoded, err := json.Marshal(map[string]any{
+		"name":       tool.Name(),
+		"parameters": json.RawMessage(tool.Parameters()),
+	})
+	if err != nil {
+		return string(tool.Parameters())
+	}
+
+	return string(encoded)
 }
 
 // skillRoots names where a session looks for skills.
@@ -213,7 +241,15 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	if err != nil {
 		return err
 	}
-	templateData := prompts.TemplateData{CWD: row.Directory}
+	// The data is built once and shared by the mode template and the role block,
+	// so a leader and an ordinary session read the same environment.
+	templateData := prompts.TemplateData{
+		CWD:      row.Directory,
+		OS:       prompts.OSName(runtime.GOOS),
+		Shell:    prompts.ShellName(agentConfig().Shell.Command),
+		Time:     prompts.Clock(time.Now()),
+		Language: prompts.LanguageLabel(preferredLanguage(ctx)),
+	}
 	base, err := prompts.RenderSource("agent", prompts.Source("agent", templates.Overrides), templateData)
 	if err != nil {
 		return err
@@ -224,7 +260,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 			Role:      agent.RoleLeader,
 			Base:      turnPrompt,
 			Templates: templates,
-			Data:      prompts.TemplateData{CWD: row.Directory},
+			Data:      templateData,
 			Staff:     turnTeam.Roster,
 		})
 		if err != nil {

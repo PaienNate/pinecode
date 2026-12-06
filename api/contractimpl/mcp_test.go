@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strings"
 	"testing"
 	"time"
 
@@ -12,7 +11,6 @@ import (
 
 	"auth/api/contract"
 	"auth/internal/mcp"
-	"auth/internal/piagent"
 )
 
 func TestMcpStatusCoversEveryPhase(t *testing.T) {
@@ -418,43 +416,4 @@ func TestMcpListNamesTheDirectoryItAnsweredFor(t *testing.T) {
 	if got := string(catalog.Location.Directory); got != deps.Directory {
 		t.Fatalf("catalog location.directory = %q, want %q", got, deps.Directory)
 	}
-}
-
-// TestSystemPromptNamesTheToolsTheAgentHas guards the other half of "what can this
-// agent call": the tools reach the model through the system prompt, so an MCP tool
-// must be named there. Without it the model can call a tool it cannot enumerate,
-// which is what "it is registered but it does not know what it has" looks like from
-// a conversation.
-//
-// The description must NOT be repeated: it already travels in the tool's schema on
-// the same request, and the MCP descriptions are long enough that the second copy
-// was the largest avoidable part of the prompt.
-func TestSystemPromptNamesTheToolsTheAgentHas(t *testing.T) {
-	prompt := systemPromptFor([]piagent.AgentTool{
-		fakeTool{name: "goland_read_file", description: "Reads a file through the IDE"},
-	}, "")
-
-	if !strings.Contains(prompt, "goland_read_file") {
-		t.Fatalf("the prompt does not name the tool:\n%s", prompt)
-	}
-	if strings.Contains(prompt, "Reads a file through the IDE") {
-		t.Fatalf("the prompt repeats the tool description, which its schema already carries:\n%s", prompt)
-	}
-}
-
-// fakeTool is the least an AgentTool can be, for a test that only reads its name.
-type fakeTool struct {
-	name        string
-	description string
-}
-
-func (f fakeTool) Name() string                             { return f.name }
-func (f fakeTool) Description() string                      { return f.description }
-func (f fakeTool) Parameters() json.RawMessage              { return json.RawMessage(`{"type":"object"}`) }
-func (f fakeTool) ExecutionMode() piagent.ToolExecutionMode { return piagent.ToolExecutionParallel }
-func (f fakeTool) PrepareArguments(raw json.RawMessage) json.RawMessage {
-	return raw
-}
-func (f fakeTool) Execute(context.Context, piagent.ToolCall, json.RawMessage, piagent.ToolUpdateFunc) (piagent.AgentToolResult, error) {
-	return piagent.AgentToolResult{}, nil
 }
