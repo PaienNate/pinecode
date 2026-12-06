@@ -216,13 +216,15 @@ export function Select<T>(props: SelectProps<T>) {
         </Item>
       )}
       onChange={(next) => {
-        const v = next == null ? null : Array.isArray(next) ? (next[0] ?? null) : next
+        // Kobalte types the value as `any`; it is one option or a list of them.
+        const raw: unknown = next
+        const v = raw == null ? null : Array.isArray(raw) ? (raw[0] ?? null) : raw
         dispatch({
           type: "option.selected",
-          key: v === null ? undefined : keyFor(v),
+          key: v === null ? undefined : keyFor(v as T),
           closing: others.closeOnSelection ?? true,
         })
-        local.onSelect?.(v)
+        local.onSelect?.(v as T | null)
       }}
       onOpenChange={(open) => {
         overlayFocus.openChanged(open)

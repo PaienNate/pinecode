@@ -68,7 +68,7 @@ async function publish(file: string, info: Info, handoff: PersistentPty.Handoff 
 export async function environment(file: string, env?: Readonly<Record<string, string>>) {
   const record = await read(file)
   const current: Info | undefined = await readFile(file, "utf8")
-    .then((text): unknown => JSON.parse(text))
+    .then((text) => JSON.parse(text) as Info | undefined)
     .catch(() => undefined)
   const handoff =
     record !== undefined && record.expiresAt > Date.now() && (current === undefined || same(record.source, current))

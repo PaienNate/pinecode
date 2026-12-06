@@ -92,7 +92,8 @@ const wrapError = (description: string, cause: unknown): AppProcessError =>
   cause instanceof AppProcessError ? cause : new AppProcessError({ command: description, cause })
 
 export const abortError = (signal: AbortSignal): Error => {
-  const reason = signal.reason
+  // lib.dom types `reason` as `any`; it is whatever `abort(reason)` was given.
+  const reason: unknown = signal.reason
   if (reason instanceof Error) return reason
   const err = new Error("Aborted")
   err.name = "AbortError"

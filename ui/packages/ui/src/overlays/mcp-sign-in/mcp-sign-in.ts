@@ -46,7 +46,9 @@ export function createMcpSignIn(host: McpSignInHost) {
   let pollController: AbortController | undefined
   let submitController: AbortController | undefined
 
-  const describe = (error: Error | string) => host.message(error instanceof Error ? error : new Error(error))
+  // A rejection carries whatever the host threw; only an Error or a string is text.
+  const describe = (error: unknown) =>
+    host.message(error instanceof Error ? error : new Error(typeof error === "string" ? error : "sign-in failed"))
 
   const dispatch = (event: McpSignInEvent) => {
     const previous = untrack(signInState)
