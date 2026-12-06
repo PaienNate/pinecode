@@ -146,6 +146,7 @@ export default function SessionFileList(props: {
         data-total-rows={props.files.length}
         style={{ position: "relative", height: `${virtualizer.getTotalSize()}px` }}
       >
+        {/* eslint-disable-next-line solid/no-innerhtml -- the sprite sheet is static, trusted markup */}
         <div aria-hidden="true" class="hidden" innerHTML={spriteSheet} />
         <For each={virtualRowKeys()}>
           {(key) => {

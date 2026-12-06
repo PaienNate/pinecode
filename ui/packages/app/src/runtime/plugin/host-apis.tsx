@@ -423,7 +423,8 @@ export function createHostApis() {
         // Under the plugin's root owner, so the toast closes with the plugin, not with the component that showed it.
         const registered = runWithOwner(owner, () => register(dismiss))
 
-        return { dismiss: registered ?? dismiss }
+        // The host's cleanup may answer a promise; the toast API's `dismiss` does not.
+        return { dismiss: registered ? () => void registered() : dismiss }
       },
     }),
     // The user's notification settings live in the app interface, so a notification waits for it to mount. One that

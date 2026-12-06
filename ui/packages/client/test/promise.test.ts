@@ -47,10 +47,7 @@ test("nests a method under client.experimental exactly when its route is experim
       url = undefined
       const result: unknown = value(input)
       if (typeof result === "object" && result !== null && Symbol.asyncIterator in result) {
-        await (result as AsyncIterable<unknown>)
-          [Symbol.asyncIterator]()
-          .next()
-          .catch(() => undefined)
+        await (result as AsyncIterable<unknown>)[Symbol.asyncIterator]().next().catch(() => undefined)
       } else await Promise.resolve(result).catch(() => undefined)
       const method = [...path, name].join(".")
       if (url === undefined) throw new Error(`${method} did not send a request`)

@@ -397,7 +397,12 @@ function createHost(input: HostInput) {
 
         const run = (effect: PluginDialogEffect) => {
           // Closes this dialog, not whichever is on top, when the plugin or the scope that opened it goes away.
-          if (effect.type === "register") return void (edge.release = register(handle.close))
+          if (effect.type === "register") {
+            const release = register(handle.close)
+            // The host's cleanup may answer a promise; `edge.release` does not.
+            edge.release = () => void release()
+            return
+          }
 
           // A dialog opened before the app interface mounts, as during setup, shows after its first render: never
           // behind the startup screen, and never before a route that focuses itself as it mounts.

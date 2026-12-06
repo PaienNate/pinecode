@@ -28,7 +28,7 @@ import type {
 
 import type { IntegrationCommandConnectResponseBody, IntegrationOauthConnectResponseBody } from "../legacy-console-types"
 import type { FlatInput } from "../heyapi-adapter/routes.gen"
-import { make } from "./client.js"
+import type { make } from "./client.js"
 export * from "../heyapi/types.gen"
 export * from "../legacy-console-types"
 export { OpenCode } from "./client.js"

@@ -111,9 +111,7 @@ export function ClosedTabsSection(props: { entries: readonly ClosedSideTab[]; on
               setState("expanded", true)
               // Wait for the newly revealed rows to mount before moving focus off the removed button.
               queueMicrotask(() => {
-                section
-                  ?.querySelectorAll<HTMLButtonElement>('[data-slot="side-recently-closed-row"]')
-                  [SECTION_LIMIT]?.focus()
+                section?.querySelectorAll<HTMLButtonElement>('[data-slot="side-recently-closed-row"]')[SECTION_LIMIT]?.focus()
               })
             }}
           >
