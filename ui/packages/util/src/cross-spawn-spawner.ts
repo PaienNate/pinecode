@@ -419,6 +419,7 @@ const makeCrossSpawnSpawner = Effect.gen(function* () {
           groups.add(proc.pid!)
         }
         settle = Teardown.track(
+          // eslint-disable-next-line @typescript-eslint/no-base-to-string -- shell arguments are text at runtime
           `child ${proc.pid} running: ${[command.command, ...command.args].join(" ").slice(0, 200)}`,
         )
         resume(Effect.succeed([proc, closed, exited, () => settle()]))

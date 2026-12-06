@@ -1,5 +1,10 @@
 import type { FormAnswer, FormField, FormValue } from "@opencode/client/promise"
 
+/** True for a value whose `String()` form is its own text, not `[object Object]`. */
+const isText = (value: unknown): value is string | number | boolean | bigint | symbol | null | undefined =>
+  value === null || typeof value !== "object"
+
+
 /** How long opening the browser may take before the link is shown to open by hand; desktop IPC can hang. */
 export const FORM_BROWSER_OPEN_TIMEOUT_MS = 5_000
 
@@ -362,7 +367,7 @@ function initial(field: FormField, index: number): ProviderFormStep {
     kind: "text",
     index,
     field,
-    text: typeof field.default === "string" ? field.default : typeof field.default === "object" || field.default === undefined ? "" : String(field.default),
+    text: isText(field.default) ? String(field.default) : "",
     error: undefined,
   }
 }

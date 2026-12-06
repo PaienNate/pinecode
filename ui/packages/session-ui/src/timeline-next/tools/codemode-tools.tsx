@@ -8,6 +8,11 @@ import { BasicTool } from "../../components/basic-tool"
 import { ConsoleCopy, toolInput, type ToolProps } from "../../tools/tool-renderer"
 import { repeatCountOf, splitToolNamespace } from "../codemode"
 
+/** True for a value whose `String()` form is its own text, not `[object Object]`. */
+const isText = (value: unknown): value is string | number | boolean | bigint | symbol | null | undefined =>
+  value === null || typeof value !== "object"
+
+
 /** Compact ×N count badge for consecutive identical calls collapsed from a Code Mode loop. */
 export function RepeatBadge(props: { count?: number }) {
   const i18n = useI18n()
@@ -82,10 +87,7 @@ function inlineValuePreview(entry: ToolArgEntry): InlinePreview {
   }
 
   // The string check first narrows the fallthrough to primitives, which `String` handles.
-  return {
-    text: typeof value === "string" ? value : typeof value === "object" ? JSON.stringify(value) : String(value),
-    truncated: false,
-  }
+  return { text: isText(value) ? String(value) : JSON.stringify(value), truncated: false }
 }
 
 const overflowListeners = new WeakMap<Element, (overflows: boolean) => void>()
@@ -232,13 +234,7 @@ export function McpTool(props: ToolProps) {
                           when={Array.isArray(value) || Predicate.isObject(value)}
                           fallback={
                             <span data-slot="codemode-params-scalar" data-kind={scalarKind({ key, value })}>
-                              {value === null
-                                ? "null"
-                                : typeof value === "string"
-                                  ? value
-                                  : typeof value === "object"
-                                    ? JSON.stringify(value)
-                                    : String(value)}
+                              {value === null ? "null" : isText(value) ? String(value) : JSON.stringify(value)}
                             </span>
                           }
                         >

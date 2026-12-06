@@ -83,6 +83,7 @@ export const requireExitIn =
 
 const describeCommand = (command: ChildProcess.Command): string => {
   if (command._tag === "StandardCommand") {
+    // eslint-disable-next-line @typescript-eslint/no-base-to-string -- shell arguments are text at runtime
     return command.args.length ? `${command.command} ${command.args.join(" ")}` : command.command
   }
   return `${describeCommand(command.left)} | ${describeCommand(command.right)}`

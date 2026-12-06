@@ -11,6 +11,11 @@ import { ClientError } from "../client-error.js"
 import type { Client } from "@hey-api/client-fetch"
 import type { Route } from "./routes.gen"
 
+/** True for a value whose `String()` form is its own text, not `[object Object]`. */
+const isText = (value: unknown): value is string | number | boolean | bigint | symbol | null | undefined =>
+  value === null || typeof value !== "object"
+
+
 /** What the fetch client resolves to; `error` is set for non-2xx answers. */
 type Result<T> = { data?: T; error?: unknown; response?: Response }
 
@@ -55,7 +60,7 @@ export function split(route: Route, input: Record<string, unknown>) {
 	for (const key of route.path) {
 		const value = input[key]
 		if (value === undefined || value === null) continue
-		path[key] = typeof value === "string" ? value : String(value)
+		path[key] = isText(value) ? String(value) : ""
 	}
 
 	const query: Record<string, unknown> = {}

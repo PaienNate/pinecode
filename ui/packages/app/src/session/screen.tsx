@@ -50,6 +50,11 @@ import { reviewGlyphFill, SessionReviewToggle } from "./header/session-header-ac
 import { createTimelineCache } from "./timeline/cache"
 import { createPanelMotion, holdLandingWidth, panelOpacity, setPanelResizing } from "@/shell/panel-motion"
 
+/** True for a value whose `String()` form is its own text, not `[object Object]`. */
+const isText = (value: unknown): value is string | number | boolean | bigint | symbol | null | undefined =>
+  value === null || typeof value !== "object"
+
+
 export function SessionScreenView(props: { session: SessionModel }) {
   // Link handling for the rest of the screen; each cached timeline provides its own for its session.
   const mounted = createMountedSession(props.session)
@@ -403,7 +408,7 @@ function SessionScreenContent(props: {
       <Show when={timeline.resource.error}>
         {(error) => {
           const value = error()
-          throw value instanceof Error ? value : new Error(typeof value === "string" ? value : String(value))
+          throw value instanceof Error ? value : new Error(isText(value) ? String(value) : "request failed")
         }}
       </Show>
       <div class="relative isolate flex-1 min-h-0 overflow-hidden">
