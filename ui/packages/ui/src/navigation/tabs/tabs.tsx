@@ -3,6 +3,7 @@ import { createContext, Show, splitProps, useContext, type JSX } from "solid-js"
 import type { Component, ComponentProps, ParentProps } from "solid-js"
 import { useI18n } from "../../context/i18n"
 import "./tabs-current.css"
+import { mergedClassList } from "../../components/class-list"
 
 export type TabsVariant = "panel" | "underline" | "surface" | "line" | "pill" | "settings"
 
@@ -50,10 +51,7 @@ function TabsRoot(props: TabsProps) {
         data-component={current() ? "tabs-v2" : "tabs"}
         data-variant={dataVariant()}
         data-orientation={local.orientation || "horizontal"}
-        classList={{
-          ...local.classList,
-          [local.class ?? ""]: !!local.class,
-        }}
+        classList={mergedClassList(local.classList, local.class)}
       >
         {local.children}
       </Root>
@@ -69,10 +67,7 @@ function TabsList(props: TabsListProps) {
     <List
       {...rest}
       data-slot={ctx.current() ? "tabs-v2-list" : "tabs-list"}
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      classList={mergedClassList(local.classList, local.class)}
     />
   )
 }
@@ -100,10 +95,7 @@ function TabsTrigger(props: ParentProps<TabsTriggerProps>) {
     <div
       data-slot={wrapperSlot()}
       data-value={props.value}
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      classList={mergedClassList(local.classList, local.class)}
       onMouseDown={(event) => {
         if (event.button !== 1 || !local.onMiddleClick) return
         event.preventDefault()
@@ -187,10 +179,7 @@ function TabsContent(props: ParentProps<TabsContentProps>) {
     <Content
       {...rest}
       data-slot={ctx.current() ? "tabs-v2-content" : "tabs-content"}
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      classList={mergedClassList(local.classList, local.class)}
     >
       {local.children}
     </Content>

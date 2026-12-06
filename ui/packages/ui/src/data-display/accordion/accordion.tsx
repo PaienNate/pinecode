@@ -1,6 +1,7 @@
 import { Content, Header, Item, Root, Trigger } from "@kobalte/core/accordion"
 import { splitProps } from "solid-js"
 import type { ComponentProps, ParentProps } from "solid-js"
+import { mergedClassList } from "../../components/class-list"
 
 export interface AccordionProps extends Omit<ComponentProps<typeof Root>, "value"> {
   /** Controlled expanded items. Kobalte reads this iterable into its own selection; it never mutates this array. */
@@ -24,10 +25,7 @@ function AccordionRoot(props: AccordionProps) {
       {...rest}
       value={split.value as string[] | undefined}
       data-component="accordion"
-      classList={{
-        ...split.classList,
-        [split.class ?? ""]: !!split.class,
-      }}
+      classList={mergedClassList(split.classList, split.class)}
     />
   )
 }
@@ -39,10 +37,7 @@ function AccordionItem(props: AccordionItemProps) {
     <Item
       {...rest}
       data-slot="accordion-item"
-      classList={{
-        ...split.classList,
-        [split.class ?? ""]: !!split.class,
-      }}
+      classList={mergedClassList(split.classList, split.class)}
     />
   )
 }
@@ -54,10 +49,7 @@ function AccordionHeader(props: ParentProps<AccordionHeaderProps>) {
     <Header
       {...rest}
       data-slot="accordion-header"
-      classList={{
-        ...split.classList,
-        [split.class ?? ""]: !!split.class,
-      }}
+      classList={mergedClassList(split.classList, split.class)}
     >
       {split.children}
     </Header>
@@ -71,10 +63,7 @@ function AccordionTrigger(props: ParentProps<AccordionTriggerProps>) {
     <Trigger
       {...rest}
       data-slot="accordion-trigger"
-      classList={{
-        ...split.classList,
-        [split.class ?? ""]: !!split.class,
-      }}
+      classList={mergedClassList(split.classList, split.class)}
     >
       {split.children}
     </Trigger>
@@ -88,10 +77,7 @@ function AccordionContent(props: ParentProps<AccordionContentProps>) {
     <Content
       {...rest}
       data-slot="accordion-content"
-      classList={{
-        ...split.classList,
-        [split.class ?? ""]: !!split.class,
-      }}
+      classList={mergedClassList(split.classList, split.class)}
     >
       {split.children}
     </Content>

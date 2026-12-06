@@ -25,6 +25,7 @@ import { MenuScroll } from "../../components/menu-scroll"
 import { createOverlayFocus } from "../../context/overlay-focus"
 import { createSelectHighlightState, transitionSelectHighlight, type SelectHighlightEvent } from "./machine"
 import "./select.css"
+import { mergedClassList } from "../../components/class-list"
 
 function groupOptions<T>(options: T[], groupBy?: (x: T) => string): { category: string; options: T[] }[] {
   if (!groupBy) {
@@ -242,10 +243,7 @@ export function Select<T>(props: SelectProps<T>) {
         data-numeric={local.numeric ? "" : undefined}
         disabled={local.disabled}
         data-disabled={local.disabled ? "" : undefined}
-        classList={{
-          ...local.classList,
-          [local.class ?? ""]: !!local.class,
-        }}
+        classList={mergedClassList(local.classList, local.class)}
       >
         <div data-slot="select-v2-value">
           <Value<T> data-slot="select-v2-value-text" class={local.valueClass}>

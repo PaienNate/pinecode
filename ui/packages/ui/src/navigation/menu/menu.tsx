@@ -46,6 +46,7 @@ import {
 } from "./submenu-machine"
 import { createOverlayFocus, openGesture, releaseOpenGesture, retainOpenGesture } from "../../context/overlay-focus"
 import "./menu.css"
+import { mergedClassList } from "../../components/class-list"
 
 const ChevronRight: Component = () => (
   <svg
@@ -134,7 +135,7 @@ function MenuItem(props: ParentProps<MenuItemProps>) {
       {...r}
       data-component="menu-v2-item"
       data-appearance={ctx.appearance()}
-      classList={{ ...s.classList, [s.class ?? ""]: !!s.class }}
+      classList={mergedClassList(s.classList, s.class)}
     >
       <ItemBody shortcut={s.shortcut} badge={s.badge}>
         {s.children}
@@ -175,7 +176,7 @@ function MenuItemRow(props: ParentProps<MenuItemRowProps>) {
       data-component="menu-v2-item"
       data-row=""
       data-appearance={ctx.appearance()}
-      classList={{ ...s.classList, [s.class ?? ""]: !!s.class }}
+      classList={mergedClassList(s.classList, s.class)}
     >
       <DropdownMenu.GroupLabel data-slot="menu-v2-item-content">{s.label}</DropdownMenu.GroupLabel>
       <span data-slot="menu-v2-item-actions" onKeyDown={onKeyDown}>
@@ -199,7 +200,7 @@ function MenuCheckboxItem(props: ParentProps<MenuCheckboxItemProps>) {
       {...r}
       data-component="menu-v2-item"
       data-appearance={ctx.appearance()}
-      classList={{ ...s.classList, [s.class ?? ""]: !!s.class }}
+      classList={mergedClassList(s.classList, s.class)}
     >
       <ItemBody
         shortcut={s.shortcut}
@@ -230,7 +231,7 @@ function MenuRadioItem(props: ParentProps<MenuRadioItemProps>) {
       {...r}
       data-component="menu-v2-item"
       data-appearance={ctx.appearance()}
-      classList={{ ...s.classList, [s.class ?? ""]: !!s.class }}
+      classList={mergedClassList(s.classList, s.class)}
     >
       <ItemBody
         shortcut={s.shortcut}
@@ -376,7 +377,7 @@ function MenuSubTrigger(props: ParentProps<MenuSubTriggerProps>) {
       ref={assignRef}
       data-component="menu-v2-item"
       data-appearance={ctx.appearance()}
-      classList={{ ...s.classList, [s.class ?? ""]: !!s.class }}
+      classList={mergedClassList(s.classList, s.class)}
     >
       <ItemBody shortcut={s.shortcut} badge={s.badge} trailing={<ChevronRight />}>
         {s.children}
@@ -395,7 +396,7 @@ function MenuSubContent(props: ComponentProps<typeof DropdownMenu.SubContent>) {
       data-kb-top-layer=""
       data-component="menu-v2-content"
       data-appearance={ctx.appearance()}
-      classList={{ ...s.classList, [s.class ?? ""]: !!s.class }}
+      classList={mergedClassList(s.classList, s.class)}
     >
       <SubmenuGroupProvider>{s.children}</SubmenuGroupProvider>
     </DropdownMenu.SubContent>
@@ -411,7 +412,7 @@ function MenuGroupLabel(props: ComponentProps<typeof DropdownMenu.GroupLabel>) {
       {...r}
       data-slot="menu-v2-group-label"
       data-appearance={ctx.appearance()}
-      classList={{ ...s.classList, [s.class ?? ""]: !!s.class }}
+      classList={mergedClassList(s.classList, s.class)}
     />
   )
 }
@@ -425,7 +426,7 @@ function MenuSeparator(props: ComponentProps<typeof DropdownMenu.Separator>) {
       {...r}
       data-slot="menu-v2-separator"
       data-appearance={ctx.appearance()}
-      classList={{ ...s.classList, [s.class ?? ""]: !!s.class }}
+      classList={mergedClassList(s.classList, s.class)}
     />
   )
 }
@@ -476,7 +477,7 @@ function MenuContent(props: ComponentProps<typeof DropdownMenu.Content>) {
       data-kb-top-layer=""
       data-component="menu-v2-content"
       data-appearance={ctx.appearance()}
-      classList={{ ...s.classList, [s.class ?? ""]: !!s.class }}
+      classList={mergedClassList(s.classList, s.class)}
     >
       <SubmenuGroupProvider>{s.children}</SubmenuGroupProvider>
     </DropdownMenu.Content>
@@ -568,7 +569,7 @@ function MenuContextContent(props: ComponentProps<typeof ContextMenu.Content>) {
       }}
       data-component="menu-v2-content"
       data-appearance={ctx.appearance()}
-      classList={{ ...s.classList, [s.class ?? ""]: !!s.class }}
+      classList={mergedClassList(s.classList, s.class)}
     >
       <SubmenuGroupProvider>{s.children}</SubmenuGroupProvider>
     </ContextMenu.Content>

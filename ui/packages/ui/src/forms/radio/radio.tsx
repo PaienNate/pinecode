@@ -12,6 +12,7 @@ import {
 import { Show, splitProps, type JSX } from "solid-js"
 import type { ComponentProps, ParentProps } from "solid-js"
 import "./radio.css"
+import { mergedClassList } from "../../components/class-list"
 
 export interface RadioGroupProps extends ParentProps<ComponentProps<typeof Root>> {
   label?: JSX.Element
@@ -37,10 +38,7 @@ export function RadioGroup(props: RadioGroupProps) {
       {...others}
       data-component="radio-v2"
       data-surface={local.surface ?? "base"}
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      classList={mergedClassList(local.classList, local.class)}
     >
       <Show when={local.label}>
         {(label) => (
@@ -71,10 +69,7 @@ export function RadioItem(props: RadioItemProps) {
     <Item
       {...others}
       data-slot="radio-v2-item"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      classList={mergedClassList(local.classList, local.class)}
     >
       <ItemInput data-slot="radio-v2-item-input" />
       <div data-slot="radio-v2-item-control-stack">

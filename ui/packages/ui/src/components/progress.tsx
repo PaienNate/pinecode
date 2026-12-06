@@ -1,6 +1,7 @@
 import { Progress as Kobalte } from "@kobalte/core/progress"
 import { Show, splitProps } from "solid-js"
 import type { ComponentProps, ParentProps } from "solid-js"
+import { mergedClassList } from "./class-list"
 
 export interface ProgressProps extends ParentProps<ComponentProps<typeof Kobalte>> {
   hideLabel?: boolean
@@ -14,10 +15,7 @@ export function Progress(props: ProgressProps) {
     <Kobalte
       {...others}
       data-component="progress"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      classList={mergedClassList(local.classList, local.class)}
     >
       <Show when={local.children || local.showValueLabel}>
         <div data-slot="progress-header">

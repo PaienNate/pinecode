@@ -1,6 +1,7 @@
 import { ContextMenu as Kobalte } from "@kobalte/core/context-menu"
 import { splitProps } from "solid-js"
 import type { ComponentProps, ParentProps } from "solid-js"
+import { mergedClassList } from "./class-list"
 
 export type ContextMenuProps = ComponentProps<typeof Kobalte>
 
@@ -51,10 +52,7 @@ function ContextMenuTrigger(props: ParentProps<ContextMenuTriggerProps>) {
     <Kobalte.Trigger
       {...rest}
       data-slot="context-menu-trigger"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      classList={mergedClassList(local.classList, local.class)}
     >
       {local.children}
     </Kobalte.Trigger>
@@ -68,10 +66,7 @@ function ContextMenuIcon(props: ParentProps<ContextMenuIconProps>) {
     <Kobalte.Icon
       {...rest}
       data-slot="context-menu-icon"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      classList={mergedClassList(local.classList, local.class)}
     >
       {local.children}
     </Kobalte.Icon>
@@ -89,10 +84,7 @@ function ContextMenuContent(props: ParentProps<ContextMenuContentProps>) {
     <Kobalte.Content
       {...rest}
       data-component="context-menu-content"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      classList={mergedClassList(local.classList, local.class)}
     >
       {local.children}
     </Kobalte.Content>
@@ -106,10 +98,7 @@ function ContextMenuArrow(props: ContextMenuArrowProps) {
     <Kobalte.Arrow
       {...rest}
       data-slot="context-menu-arrow"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      classList={mergedClassList(local.classList, local.class)}
     />
   )
 }
@@ -121,10 +110,7 @@ function ContextMenuSeparator(props: ContextMenuSeparatorProps) {
     <Kobalte.Separator
       {...rest}
       data-slot="context-menu-separator"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      classList={mergedClassList(local.classList, local.class)}
     />
   )
 }
@@ -136,10 +122,7 @@ function ContextMenuGroup(props: ParentProps<ContextMenuGroupProps>) {
     <Kobalte.Group
       {...rest}
       data-slot="context-menu-group"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      classList={mergedClassList(local.classList, local.class)}
     >
       {local.children}
     </Kobalte.Group>
@@ -153,10 +136,7 @@ function ContextMenuGroupLabel(props: ParentProps<ContextMenuGroupLabelProps>) {
     <Kobalte.GroupLabel
       {...rest}
       data-slot="context-menu-group-label"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      classList={mergedClassList(local.classList, local.class)}
     >
       {local.children}
     </Kobalte.GroupLabel>
@@ -170,10 +150,7 @@ function ContextMenuItem(props: ParentProps<ContextMenuItemProps>) {
     <Kobalte.Item
       {...rest}
       data-slot="context-menu-item"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      classList={mergedClassList(local.classList, local.class)}
     >
       {local.children}
     </Kobalte.Item>
@@ -187,10 +164,7 @@ function ContextMenuItemLabel(props: ParentProps<ContextMenuItemLabelProps>) {
     <Kobalte.ItemLabel
       {...rest}
       data-slot="context-menu-item-label"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      classList={mergedClassList(local.classList, local.class)}
     >
       {local.children}
     </Kobalte.ItemLabel>
@@ -204,10 +178,7 @@ function ContextMenuItemDescription(props: ParentProps<ContextMenuItemDescriptio
     <Kobalte.ItemDescription
       {...rest}
       data-slot="context-menu-item-description"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      classList={mergedClassList(local.classList, local.class)}
     >
       {local.children}
     </Kobalte.ItemDescription>
@@ -221,10 +192,7 @@ function ContextMenuItemIndicator(props: ParentProps<ContextMenuItemIndicatorPro
     <Kobalte.ItemIndicator
       {...rest}
       data-slot="context-menu-item-indicator"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      classList={mergedClassList(local.classList, local.class)}
     >
       {local.children}
     </Kobalte.ItemIndicator>
@@ -238,10 +206,7 @@ function ContextMenuRadioGroup(props: ParentProps<ContextMenuRadioGroupProps>) {
     <Kobalte.RadioGroup
       {...rest}
       data-slot="context-menu-radio-group"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      classList={mergedClassList(local.classList, local.class)}
     >
       {local.children}
     </Kobalte.RadioGroup>
@@ -255,10 +220,7 @@ function ContextMenuRadioItem(props: ParentProps<ContextMenuRadioItemProps>) {
     <Kobalte.RadioItem
       {...rest}
       data-slot="context-menu-radio-item"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      classList={mergedClassList(local.classList, local.class)}
     >
       {local.children}
     </Kobalte.RadioItem>
@@ -272,10 +234,7 @@ function ContextMenuCheckboxItem(props: ParentProps<ContextMenuCheckboxItemProps
     <Kobalte.CheckboxItem
       {...rest}
       data-slot="context-menu-checkbox-item"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      classList={mergedClassList(local.classList, local.class)}
     >
       {local.children}
     </Kobalte.CheckboxItem>
@@ -293,10 +252,7 @@ function ContextMenuSubTrigger(props: ParentProps<ContextMenuSubTriggerProps>) {
     <Kobalte.SubTrigger
       {...rest}
       data-slot="context-menu-sub-trigger"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      classList={mergedClassList(local.classList, local.class)}
     >
       {local.children}
     </Kobalte.SubTrigger>
@@ -310,10 +266,7 @@ function ContextMenuSubContent(props: ParentProps<ContextMenuSubContentProps>) {
     <Kobalte.SubContent
       {...rest}
       data-component="context-menu-sub-content"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      classList={mergedClassList(local.classList, local.class)}
     >
       {local.children}
     </Kobalte.SubContent>

@@ -2,6 +2,7 @@ import type { Root } from "@kobalte/core/button"
 import { type ComponentProps, Show, splitProps } from "solid-js"
 import { Icon, type IconProps } from "@opencode/ui/icon"
 import "./button.css"
+import { mergedClassList } from "../../components/class-list"
 
 export interface ButtonProps
   extends Omit<ComponentProps<typeof Root>, "type">,
@@ -44,10 +45,7 @@ export function Button(props: ButtonProps) {
       data-variant={split.variant || "neutral"}
       data-icon={split.icon}
       data-flush={split.flush}
-      classList={{
-        ...split.classList,
-        [split.class ?? ""]: !!split.class,
-      }}
+      classList={mergedClassList(split.classList, split.class)}
     >
       <Show when={split.icon}>{(icon) => <Icon name={icon()} />}</Show>
       {props.children}
