@@ -725,13 +725,13 @@ function usePlugins(props: ServiceProps): ServiceSource {
     cached: () => undefined,
     // Only the machine holds the list, so a new data store keeps it on show while it loads again.
     retain: true,
-    task: async (signal) => {
+    task: (signal) => {
       // The plugin surface is retired: nothing serves a plugin list any more, so
       // this catalog stays empty rather than reading an endpoint that is gone.
       void signal
       void props.directory
 
-      return [] as CatalogItem[]
+      return Promise.resolve([] as CatalogItem[])
     },
   })
 

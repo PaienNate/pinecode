@@ -86,7 +86,7 @@ export function createElicitationDockState(
             (field.type === "number" || field.type === "integer") &&
             field.default !== undefined &&
             typeof field.default !== "object"
-              ? [[field.key, String(field.default)]]
+              ? [[field.key, String(field.default as string | number | boolean)]]
               : [],
           ),
         ),

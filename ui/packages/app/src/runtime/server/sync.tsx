@@ -176,7 +176,7 @@ function createServerSyncContextInner(serverSDK: ServerSDK, data: Data) {
   }
 
   const updateConfigMutation = useMutation(() => ({
-    mutationFn: async (config: Config) => {
+    mutationFn: (config: Config) => {
       // TODO: Restore config updates when the V2 client exposes a config API.
       // await serverSDK.api.experimental.config.update({ config })
       throw new Error(`Config updates are unavailable: ${Object.keys(config).length} fields were not saved`)

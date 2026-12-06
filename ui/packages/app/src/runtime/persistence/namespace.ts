@@ -111,7 +111,7 @@ export function createNamespaceStorage(driver: NamespaceDriver, name: string): N
 
       return selectNamespaceKeys(state).length
     },
-    get length() {
+    get length(): Promise<number> {
       return storage.getLength()
     },
     flush: () => {

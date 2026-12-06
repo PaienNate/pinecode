@@ -59,7 +59,7 @@ function ResolvedDraftRoute(props: { draft: DraftTab }) {
 function ResolvedDraftContent(props: { draft: DraftTab }) {
   return (
     <ErrorBoundary
-      fallback={(error) => (
+      fallback={(error: unknown) => (
         <SessionRouteFrame padded>
           <SessionPanelFrame raised>
             <ErrorPage error={error} />

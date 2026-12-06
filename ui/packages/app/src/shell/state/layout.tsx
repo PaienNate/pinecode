@@ -757,7 +757,7 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
               setEphemeral("sessionTabPreview", session, nextPreview)
             })
           },
-          async open(tab: string) {
+          open(tab: string) {
             const session = key()
             applyTabs(session, openSessionTab(tabState(session), tab))
           },

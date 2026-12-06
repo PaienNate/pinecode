@@ -9,7 +9,7 @@ export const BUILTINS_UPDATED = "opencode:gui-plugins-updated"
 // Accepting the list here keeps a plugin edit from reloading the window; hmr.tsx reloads that plugin.
 if (import.meta.hot)
   import.meta.hot.accept("@opencode/gui-plugins/renderer", (module) => {
-    const next: readonly Entry[] | undefined = module?.builtins
+    const next = module?.builtins as readonly Entry[] | undefined
 
     if (next) window.dispatchEvent(new CustomEvent(BUILTINS_UPDATED, { detail: next }))
   })

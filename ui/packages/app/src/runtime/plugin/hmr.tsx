@@ -8,7 +8,7 @@ export default function PluginHotReload() {
   const host = usePluginHost()
   makeEventListener(window, BUILTINS_UPDATED, (event) => {
     if (!(event instanceof CustomEvent)) return
-    const next: readonly Entry[] = event.detail
+    const next = event.detail as readonly Entry[]
     next.forEach((definition) => {
       const current = host.definitions().find((item) => item.id === definition.id)
 

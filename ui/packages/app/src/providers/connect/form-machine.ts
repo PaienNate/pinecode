@@ -362,7 +362,7 @@ function initial(field: FormField, index: number): ProviderFormStep {
     kind: "text",
     index,
     field,
-    text: field.default === undefined || typeof field.default === "object" ? "" : String(field.default),
+    text: field.default === undefined || typeof field.default === "object" ? "" : String(field.default as string | number | boolean),
     error: undefined,
   }
 }

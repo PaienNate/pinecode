@@ -79,7 +79,7 @@ export function AppBaseProviders(
         <LanguageProvider locale={props.locale} onNativeTranslations={props.onNativeTranslations}>
           <UiI18nBridge>
             <ErrorBoundary
-              fallback={(error) => {
+              fallback={(error: unknown) => {
                 if (CAPTURES_CRASHES)
                   void import("@sentry/solid").then(({ captureException }) => captureException(error))
 
