@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
@@ -415,6 +416,33 @@ func TestStreamResponsesDistinguishContentMissingAndUnsupported(t *testing.T) {
 	}
 }
 
+// TestDeclaredButUnbackedReadsAnswerEmptyNot501 covers the operations the UI
+// polls on every session open but no store backs yet: an empty, correctly shaped
+// 200 keeps the panels empty without a failed request in the browser console.
+func TestDeclaredButUnbackedReadsAnswerEmptyNot501(t *testing.T) {
+	app, dir := newApp(t)
+	query := "?location%5Bdirectory%5D=" + url.QueryEscape(dir)
+
+	cases := []struct {
+		name string
+		path string
+		want string
+	}{
+		{"job", "/api/experimental/job?sessionID=ses_x&descendants=true&status=running", `"data":[]`},
+		{"flag", "/api/experimental/flag" + query, `"data":{}`},
+		{"reference", "/api/reference" + query, `"data":[]`},
+	}
+	for _, tc := range cases {
+		status, body := get(t, app, tc.path)
+		if status != http.StatusOK {
+			t.Fatalf("%s: status = %d, want 200; body = %s", tc.name, status, body)
+		}
+		if !bytes.Contains(body, []byte(tc.want)) {
+			t.Fatalf("%s: body = %s, want it to contain %s", tc.name, body, tc.want)
+		}
+	}
+}
+
 // TestSessionMessageListProjectsTheLog covers the pi-format import: entries are
 // stored as their own records, and a tool result is merged into the assistant
 // message that called the tool, which is how the UI renders one tool card.
@@ -514,6 +542,11 @@ func TestSessionMessageListProjectsTheLog(t *testing.T) {
 // even when its model listing cannot be fetched, listed back, and removed.
 func TestProviderCreateListRemove(t *testing.T) {
 	app, _ := newApp(t)
+	// The settings page is not the only reader of the catalog: every open session's model picker
+	// keeps the copy it loaded, so a change has to be announced or it stays stale until the page is
+	// reloaded.
+	events, unsubscribe := contract.SubscribeEvents()
+	defer unsubscribe()
 
 	// An unreachable base URL: the listing fails, the row must still be kept.
 	status, body := post(t, app, "/api/provider", map[string]any{
@@ -541,6 +574,10 @@ func TestProviderCreateListRemove(t *testing.T) {
 	if created.Data.Name != "本地 OpenAI" {
 		t.Errorf("name = %q, want the display name", created.Data.Name)
 	}
+	// Both catalogs: the model list is built from the models a provider keeps, so a picker that only
+	// hears about the provider row keeps showing the models it had before the edit.
+	awaitCatalogEvent(t, events, "provider.updated")
+	awaitCatalogEvent(t, events, "model.updated")
 
 	// Listed back, and the model list is empty because the provider was
 	// unreachable.
@@ -584,6 +621,8 @@ func TestProviderCreateListRemove(t *testing.T) {
 	if recorder.Code != http.StatusNoContent {
 		t.Fatalf("delete status = %d, want 204", recorder.Code)
 	}
+	awaitCatalogEvent(t, events, "provider.updated")
+	awaitCatalogEvent(t, events, "model.updated")
 
 	_, body = get(t, app, "/api/provider")
 	if err := json.Unmarshal(body, &listed); err != nil {
@@ -591,6 +630,22 @@ func TestProviderCreateListRemove(t *testing.T) {
 	}
 	if len(listed.Data) != 0 {
 		t.Fatalf("got %d providers after delete, want 0", len(listed.Data))
+	}
+}
+
+// awaitCatalogEvent drains the stream until one of the wanted type arrives.
+func awaitCatalogEvent(t *testing.T, events <-chan map[string]any, want string) {
+	t.Helper()
+	deadline := time.After(time.Second)
+	for {
+		select {
+		case event := <-events:
+			if event["type"] == want {
+				return
+			}
+		case <-deadline:
+			t.Fatalf("no %s event was published", want)
+		}
 	}
 }
 

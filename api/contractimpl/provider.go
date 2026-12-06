@@ -338,6 +338,7 @@ func (d Deps) providerCreate(ctx context.Context, in any) (any, error) {
 		return nil, humaBadRequest(err.Error())
 	}
 
+	announceProviderChange()
 	out := &contract.ProviderCreateResponse{}
 	out.Body = contract.ProviderCreateResponseBody{Data: providerDTO(*row)}
 	return out, nil
@@ -378,6 +379,7 @@ func (d Deps) providerUpdate(ctx context.Context, in any) (any, error) {
 
 	out := &contract.ProviderUpdateResponse{}
 	d.Balances.Invalidate(id)
+	announceProviderChange()
 	out.Body = contract.ProviderUpdateResponseBody{Data: providerDTO(*row)}
 	return out, nil
 }
@@ -399,6 +401,7 @@ func (d Deps) providerRemove(in any) (any, error) {
 		return nil, err
 	}
 	d.Balances.Invalidate(id)
+	announceProviderChange()
 	return &contract.ProviderRemoveResponse{}, nil
 }
 
@@ -472,6 +475,7 @@ func (d Deps) providerModels(ctx context.Context, in any) (any, error) {
 		return nil, err
 	}
 
+	announceProviderChange()
 	out := &contract.ProviderModelsResponse{}
 	out.Body = make(contract.ProviderModelsResponseBody, 0, len(models))
 	for _, model := range models {
@@ -479,6 +483,16 @@ func (d Deps) providerModels(ctx context.Context, in any) (any, error) {
 		out.Body = append(out.Body, modelDTO(*row, model, settings))
 	}
 	return out, nil
+}
+
+// announceProviderChange tells every open client to reread the catalogs a provider edit changes.
+//
+// Both, because the model list is built from the models each provider keeps: announcing only the
+// provider leaves every session's model picker on the models the row had before the edit, which
+// is why a page reload used to be the only way to see the new ones.
+func announceProviderChange() {
+	contract.PublishTypedEvent("provider.updated", map[string]any{})
+	contract.PublishTypedEvent("model.updated", map[string]any{})
 }
 
 // providerInputFromRow is the one place a stored row becomes the adapter input a
