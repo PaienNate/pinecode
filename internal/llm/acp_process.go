@@ -185,7 +185,7 @@ func startACPProcess(ctx context.Context, spec acpSpec, log *slog.Logger) (*acpP
 	var initRaw json.RawMessage
 	err = p.call(hctx, "initialize", acpsdk.InitializeRequest{
 		ProtocolVersion: acpsdk.ProtocolVersionNumber,
-		ClientInfo:      &acpsdk.Implementation{Name: "coddy", Title: acpsdk.Ptr("Coddy"), Version: version.Version},
+		ClientInfo:      &acpsdk.Implementation{Name: "coddy", Title: acpsdk.Ptr("Coddy"), Version: version.Token()},
 	}, &initRaw)
 	if err == nil {
 		if p.init, err = decodeACPInitialize(initRaw); err != nil {

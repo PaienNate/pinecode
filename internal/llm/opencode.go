@@ -102,7 +102,7 @@ func opencodeAPIBase(configured string) string {
 
 // opencodeUserAgent is the client name the gateway asks for: Coddy's own, with
 // its version, never the SDK default.
-func opencodeUserAgent() string { return "coddy/" + version.Get() }
+func opencodeUserAgent() string { return "coddy/" + version.Token() }
 
 // opencodeProtocol is the wire protocol one OpenCode model is served over.
 type opencodeProtocol int

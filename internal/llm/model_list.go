@@ -146,7 +146,7 @@ func ListModels(ctx context.Context, in ProviderInput) ([]ModelEntry, error) {
 			req.Header.Set("User-Agent", "Anthropic/Go")
 		}
 		if in.UserAgent == "coddy" {
-			req.Header.Set("User-Agent", "Coddy/"+version.Get())
+			req.Header.Set("User-Agent", "Coddy/"+version.Token())
 		}
 		// A relay's listing endpoint wants the same headers its completions
 		// endpoint does; without them the picker stays empty on exactly the

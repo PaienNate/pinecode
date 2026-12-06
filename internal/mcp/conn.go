@@ -96,7 +96,7 @@ func dialStdio(ctx context.Context, declaration Declaration, dir string, onTools
 	client := sdk.NewClient(&sdk.Implementation{
 		Name:    "pinecode",
 		Title:   "PineCode",
-		Version: version.Version,
+		Version: version.Token(),
 	}, options)
 
 	session, err := client.Connect(ctx, process.transport, nil)

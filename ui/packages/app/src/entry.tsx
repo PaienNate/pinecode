@@ -7,13 +7,13 @@ import { AppBaseProviders, AppInterface } from "@/app"
 import { loadInitialLocale } from "@/runtime/i18n/language"
 import { PlatformProvider } from "@/runtime/platform/platform"
 import { createWebPlatform } from "@/runtime/platform/web"
+import { readBuildVersion } from "@/runtime/platform/version"
 import { isStandalone, PwaRoutePersistence, restorePwaRoute } from "@/runtime/platform/pwa"
 import { KeyboardInsets } from "@/runtime/platform/keyboard"
 import en from "@/runtime/i18n/en"
 import zh from "@/runtime/i18n/zh"
 import { WorkbenchAuth } from "@/runtime/server/workbench-auth"
 import { authFromToken } from "@/runtime/server/api"
-import pkg from "../package.json"
 import { ServerConnection } from "@/runtime/server/registry"
 
 const getLocale = () => {
@@ -50,14 +50,15 @@ const clearAuthToken = () => {
   history.replaceState(null, "", location.pathname + (params.size ? `?${params}` : "") + location.hash)
 }
 
-// package.json carries the last stable version on every channel, so the server's build passes its own release.
-const web = createWebPlatform(import.meta.env.VITE_OPENCODE_VERSION ?? pkg.version)
+// The binary that serves this page also reports its version in the document, so the UI has no version of its own.
+const buildVersion = readBuildVersion()
+const web = createWebPlatform(buildVersion)
 
 if (import.meta.env.VITE_SENTRY_DSN) {
   init({
     dsn: import.meta.env.VITE_SENTRY_DSN,
     environment: import.meta.env.VITE_SENTRY_ENVIRONMENT ?? import.meta.env.MODE,
-    release: import.meta.env.VITE_SENTRY_RELEASE ?? `web@${pkg.version}`,
+    release: import.meta.env.VITE_SENTRY_RELEASE ?? `web@${buildVersion ?? "dev"}`,
     initialScope: {
       tags: {
         platform: "web",

@@ -1,26 +1,43 @@
-// Package version provides the application version string.
-// The Version and Revision variables are injected at build time via -ldflags (see the Makefile targets print-version and print-revision):
-//
-//	go build -ldflags "-X auth/internal/version.Version=$(make -s print-version) -X auth/internal/version.Revision=$(make -s print-revision)"
-//
-//	Otherwise run `make build` from the repository. Without -X Version stays "dev" and Revision empty.
+// Package version formats the version facts the Go toolchain stamped into the
+// binary. versioninfo reads them from debug.ReadBuildInfo — the module version,
+// the VCS revision and whether the tree was dirty — so nothing here is injected
+// with -ldflags and there is no second source to drift from.
 package version
 
-// Version is set at build time via -ldflags. Falls back to "dev".
-var Version = "dev"
+import (
+	"strings"
 
-// Revision is the full commit the binary was built from, set at build time the
-// same way as Version (see the Makefile). It is empty when the build did not
-// pass it; the build info the Go toolchain stamps (vcs.revision) is the
-// fallback then. The build names it because Go 1.26 and earlier recognise a
-// checkout only by a .git directory, so with such a toolchain a worktree nested
-// in another checkout would be stamped with the enclosing checkout's commit.
-var Revision string
+	"github.com/earthboundkid/versioninfo/v2"
+)
 
-// Get returns the current version string.
-func Get() string {
-	if Version == "" {
-		return "dev"
+// Short is the version to show a person. A tagged build reports its tag; a
+// build from a checkout reports the short revision. versioninfo's own Short
+// glue repeats the commit and the dirty marker that a checkout's pseudo-version
+// already carries, so this names each fact once.
+func Short() string {
+	version := versioninfo.Version
+	if version != "" && version != "(devel)" && !strings.HasPrefix(version, "v0.0.0-") {
+		if versioninfo.DirtyBuild && !strings.HasSuffix(version, "+dirty") {
+			return version + "-dirty"
+		}
+		return version
 	}
-	return Version
+
+	revision := versioninfo.Revision
+	if revision == "" || revision == "unknown" {
+		return "devel"
+	}
+	if len(revision) > 7 {
+		revision = revision[:7]
+	}
+	if versioninfo.DirtyBuild {
+		return "rev " + revision + "-dirty"
+	}
+	return "rev " + revision
 }
+
+// Token is Short shaped for HTTP headers and protocol fields. A User-Agent
+// product token cannot carry the space: "rev abc1234" would read as two
+// products. Every outbound identity (LLM user agents, MCP and ACP client info)
+// uses this form.
+func Token() string { return strings.ReplaceAll(Short(), " ", "-") }

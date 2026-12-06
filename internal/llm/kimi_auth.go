@@ -222,9 +222,9 @@ func kimiPostForDevice(ctx context.Context, client *http.Client, endpoint string
 	if !kimiDeviceIDPattern.MatchString(deviceID) {
 		return 0, errors.New("kimi: invalid device identifier")
 	}
-	req.Header.Set("User-Agent", "coddy/"+version.Get())
+	req.Header.Set("User-Agent", "coddy/"+version.Token())
 	req.Header.Set("X-Msh-Platform", "kimi_code_cli")
-	req.Header.Set("X-Msh-Version", version.Get())
+	req.Header.Set("X-Msh-Version", version.Token())
 	req.Header.Set("X-Msh-Device-Id", deviceID)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")

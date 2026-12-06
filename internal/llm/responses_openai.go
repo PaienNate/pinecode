@@ -86,7 +86,7 @@ func newOpenAIResponsesProvider(in ProviderInput, hc *http.Client) *openAIRespon
 		opts = append(opts, option.WithAPIKey(key))
 	}
 	if in.UserAgent == "coddy" {
-		opts = append(opts, option.WithHeader("User-Agent", "Coddy/"+version.Get()))
+		opts = append(opts, option.WithHeader("User-Agent", "Coddy/"+version.Token()))
 	}
 	if hc != nil {
 		opts = append(opts, option.WithHTTPClient(hc))
