@@ -535,22 +535,10 @@ func (p *anthropicProvider) buildParams(system string, messages []anthropic.Mess
 	if len(tools) > 0 {
 		anthTools := make([]anthropic.ToolUnionParam, len(tools))
 		for i, t := range tools {
-			schemaBytes, _ := json.Marshal(t.InputSchema)
-			var schemaMap map[string]interface{}
-			_ = json.Unmarshal(schemaBytes, &schemaMap)
-
-			var propsRaw interface{}
-			if schemaMap != nil {
-				propsRaw = schemaMap["properties"]
-			}
-
 			tp := anthropic.ToolParam{
 				Name:        t.Name,
 				Description: anthropic.String(t.Description),
-				InputSchema: anthropic.ToolInputSchemaParam{
-					Type:       "object",
-					Properties: propsRaw,
-				},
+				InputSchema: anthropicInputSchema(t.InputSchema),
 			}
 			anthTools[i] = anthropic.ToolUnionParam{OfTool: &tp}
 		}
@@ -558,6 +546,40 @@ func (p *anthropicProvider) buildParams(system string, messages []anthropic.Mess
 	}
 
 	return params
+}
+
+// anthropicInputSchema keeps the parts of a JSON Schema Anthropic accepts.
+//
+// required belongs here: a schema that loses it tells the model every parameter
+// is optional, and the parameter it then omits only surfaces as a validation
+// error after the call, which costs a turn.
+func anthropicInputSchema(schema any) anthropic.ToolInputSchemaParam {
+	out := anthropic.ToolInputSchemaParam{Type: "object"}
+
+	encoded, err := json.Marshal(schema)
+	if err != nil {
+		return out
+	}
+
+	var decoded map[string]any
+	if err := json.Unmarshal(encoded, &decoded); err != nil || decoded == nil {
+		return out
+	}
+
+	out.Properties = decoded["properties"]
+
+	switch required := decoded["required"].(type) {
+	case []any:
+		for _, item := range required {
+			if name, ok := item.(string); ok {
+				out.Required = append(out.Required, name)
+			}
+		}
+	case []string:
+		out.Required = required
+	}
+
+	return out
 }
 
 // requestParams is the Messages API request for a conversation: the system
