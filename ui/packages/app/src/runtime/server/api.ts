@@ -35,7 +35,7 @@ export function createApiForServer(input: { server: ServerConnection.HttpBase; f
           }
         : undefined,
     }),
-  ) as ServerApi
+  )
 }
 
 /**

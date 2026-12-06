@@ -79,8 +79,8 @@ export function createTimelineModel(input: { session: Pick<SessionModel, "identi
           })
         },
         // The error boundary rethrows it, so a rejection without a value still needs one.
-        (error) =>
-          settle({ type: "sync.failed", attempt, error: error instanceof Object ? error : new Error(String(error)) }),
+        (error: unknown) =>
+          settle({ type: "sync.failed", attempt, error: error instanceof Error ? error : new Error(String(error)) }),
       )
 
       return
