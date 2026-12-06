@@ -26,7 +26,7 @@ export const load = (dir: string) =>
         warn: false,
       })
       await config.load()
-      return config.flat as Record<string, unknown>
+      return config.flat
     },
     catch: (cause) => cause,
     // The fallback is a bare {}; without the annotation its type is not the config record.
