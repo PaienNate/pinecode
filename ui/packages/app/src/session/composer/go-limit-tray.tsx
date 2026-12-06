@@ -23,6 +23,7 @@ const decodeGoLimitBody = Schema.decodeUnknownOption(
 
 type GoLimit = { name?: string; reset?: string; link: string }
 
+// The wire event carries the same shape with readonly fields; the tray only reads it.
 function goLimit(locale: string, event: SessionStepFailed): GoLimit {
   const metadata = Option.getOrUndefined(decodeGoLimitBody(event.data.error.response?.body))?.metadata
   const workspace = metadata?.workspace
@@ -58,7 +59,8 @@ export function SessionGoLimitTray(props: {
     location().event.on("session.step.failed", (event) => {
       if (!props.sessionID || event.data.sessionID !== props.sessionID) return
 
-      if (event.data.error.type === "provider.go-limit") setLimit(goLimit(language.locale(), event))
+      if (event.data.error.type === "provider.go-limit")
+        setLimit(goLimit(language.locale(), event as unknown as SessionStepFailed))
     }),
   )
 

@@ -27,7 +27,7 @@ test("console MCPs recognize only managed gateway entries and sort by name", () 
   const entries = [
     document({
       slack: gateway("slack"),
-      github: { ...gateway("github"), protocol: "2026-07-28" },
+      github: { ...(gateway("github") as object), protocol: "2026-07-28" },
       oauth: { type: "remote", url: `${consoleUrl}/api/integration-gateway/oauth/mcp` },
       other: { type: "remote", url: "https://example.com/mcp", oauth: false },
       local: { type: "local", command: ["x"] },

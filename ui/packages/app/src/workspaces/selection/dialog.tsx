@@ -469,7 +469,7 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
           },
         },
       },
-      renderRowDecoration(context) {
+      renderRowDecoration(context: { row: { kind: string }; item: { path: string } }) {
         if (context.row.kind !== "directory") return null
         const current = untrack(machines).tree
 
@@ -601,13 +601,15 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
           }
         }
       `,
-      onExpansionChange(change) {
+      onExpansionChange(change: { path: string; expanded: boolean }) {
         if (change.expanded) dispatchTree({ type: "dir.expanded", dir: change.path })
       },
-      onSelectionChange(paths) {
+      onSelectionChange(paths: readonly string[]) {
         dispatchTree({ type: "tree.selected", path: paths.at(-1) })
       },
-    })
+      // `onExpansionChange` is read by the tree at runtime and is not part of the
+      // option type this library version declares (same cast as pierre-tree.tsx).
+    } as unknown as ConstructorParameters<typeof FileTree>[0])
 
     if (!container) return
     tree.render({ containerWrapper: container })

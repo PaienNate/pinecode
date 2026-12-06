@@ -1,6 +1,7 @@
 import {
   isFormAlreadySettledError,
   isFormNotFoundError,
+  type FormAnswer,
   type FormInfo,
   type FormOption,
   type SessionFormReplyInput,
@@ -65,12 +66,13 @@ export function createWebSearchRequest(input: {
       respondDone?.resolve()
       respondDone = Promise.withResolvers<void>()
       stopEvents = input.events.listen((event) => {
-        if (event.type === "form.created") return dispatch({ type: "form.created", form: event.data.form })
+        if (event.type === "form.created")
+          return dispatch({ type: "form.created", form: event.data.form as unknown as FormInfo })
 
         if (event.type === "form.cancelled") return dispatch({ type: "form.cancelled", id: event.data.id })
 
         if (event.type === "form.replied")
-          dispatch({ type: "form.replied", id: event.data.id, answer: event.data.answer })
+          dispatch({ type: "form.replied", id: event.data.id, answer: event.data.answer as unknown as FormAnswer })
       })
 
       return

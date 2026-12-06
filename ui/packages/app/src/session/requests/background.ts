@@ -1,6 +1,5 @@
 import type {
   JobInfo,
-  JsonValue,
   SessionInfo,
   SessionMessageAssistant,
   SessionMessageInfo,
@@ -47,7 +46,7 @@ const decodeCall = Schema.decodeUnknownOption(
 )
 
 // Tool input and metadata are open JSON, so a field of the wrong type reads as absent.
-const text = (value: JsonValue | undefined) => Option.getOrUndefined(decodeString(value))
+const text = (value: unknown) => Option.getOrUndefined(decodeString(value))
 
 export function createSessionBackground(input: {
   sessionID: () => string | undefined
@@ -160,7 +159,7 @@ export function createSessionBackground(input: {
       (info) => info.time.created,
     ).flatMap((info): Subagent[] => {
       const owned = jobs.filter((job) => {
-        const owner = job.kind === "subagent" ? job.childSessionID : job.sessionID
+        const owner = "childSessionID" in job ? job.childSessionID : job.sessionID
 
         return owner === info.id || descends(owner, info.id)
       })
@@ -195,7 +194,7 @@ export function createSessionBackground(input: {
 
     // A shell whose call ended while it runs has a running job.
     const moved = new Set(
-      (input.jobs?.() ?? []).flatMap((job) => (job.kind === "shell" && job.status === "running" ? [job.shellID] : [])),
+      (input.jobs?.() ?? []).flatMap((job) => ("shellID" in job && job.status === "running" ? [job.shellID] : [])),
     )
 
     const shells = oldestFirst(input.shells(), (shell) => shell.time.started).flatMap((shell) => {
@@ -294,7 +293,7 @@ function firstLine(code: string | undefined) {
 }
 
 // The commands of the shells a running script has started and not finished.
-function executeShellCommands(calls: JsonValue | undefined) {
+function executeShellCommands(calls: unknown) {
   if (!Array.isArray(calls)) return []
 
   return calls.flatMap((call) =>

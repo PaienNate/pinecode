@@ -430,7 +430,7 @@ export async function listPickerDirectory(
   return result.data.map((entry) => {
     const absolute = pickerAbsolutePath(entry.path, result.location.directory)
 
-    return { name: getFilename(absolute), type: entry.type, absolute }
+    return { name: getFilename(absolute), type: entry.type as "directory" | "file", absolute }
   })
 }
 

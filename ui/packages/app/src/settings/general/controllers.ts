@@ -139,7 +139,7 @@ export function createServerShellController(server: Accessor<ServerConnection.An
       }
     },
     write: async (value, context) => {
-      await context.sdk.api.experimental.config.update({ shell: value || null })
+      await context.sdk.api.experimental.config.update({ shell: value || undefined })
     },
     onError: (failure) => notifyServerSettingError(language, failure),
   })

@@ -350,7 +350,7 @@ export function createSessionStore<T extends object>(input: {
       return created.handle
     },
     dispose: () => {
-      stop()
+      stop?.()
       dispatch({ type: "disposed" })
     },
   }

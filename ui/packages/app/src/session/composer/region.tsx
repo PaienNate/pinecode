@@ -1,5 +1,5 @@
 import type { SessionUserActions } from "@opencode/session-ui/message"
-import type { ShellOutputInput } from "@opencode/client/promise"
+import type { PromptFileSource, ShellOutputInput } from "@opencode/client/promise"
 import { getFilename, sameDirectory } from "@opencode/util/path"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { isScrollKeyTarget, scrollKey, scrollKeyOwner } from "@opencode/ui/scroll-view"
@@ -45,7 +45,7 @@ import { useOpenSessionRoute } from "../session-identity-header"
 import { resolveSessionComposerSelection } from "./selection"
 import { composerModelLabelKey, composerModelLabels, composerProviderName } from "@/composer/model-label"
 import { useProviders } from "@/providers/catalog/providers"
-import { SubagentBar } from "./subagent-bar"
+import { SubagentBar, type SubagentStatus } from "./subagent-bar"
 import { createSessionRequestModel } from "../requests/model"
 import type { Region } from "@/runtime/plugin/panels"
 import { SessionLocationMissing } from "./location-missing"
@@ -108,20 +108,21 @@ export function createActiveSessionRegion(input: {
   )
 
   const openAttachment: NonNullable<SessionUserActions["openAttachment"]> = (file) => {
-    const source = file.source
+    const source = ("source" in file ? file.source : undefined) as PromptFileSource | undefined
+    const mime = ("mime" in file ? file.mime : undefined) as string | undefined
     const fileData = "data" in file ? file.data : undefined
-    const fileUri = "uri" in file ? file.uri : undefined
+    const fileUri = ("uri" in file ? file.uri : undefined) as string | undefined
 
     const inlineUrl =
-      source?.type === "uri" ? source.uri : fileData !== undefined ? `data:${file.mime};base64,${fileData}` : undefined
+      source?.type === "uri" ? source.uri : fileData !== undefined && mime ? `data:${mime};base64,${fileData}` : undefined
 
     const download = () => {
       void (
         inlineUrl
-          ? Promise.resolve(inlineUrl)
-          : fileUri
-            ? server.media.load(fileUri, file.mime)
-            : Promise.resolve(undefined)
+            ? Promise.resolve(inlineUrl)
+            : fileUri && mime
+              ? server.media.load(fileUri, mime)
+              : Promise.resolve(undefined)
       ).then((url) => {
         if (!url) return
         const anchor = document.createElement("a")
@@ -548,11 +549,20 @@ export function ActiveSessionComposerRegion(props: {
     get directory() {
       return location().directory
     },
-    output: (input: ShellOutputInput) => server.api.shell.output(input),
+    output: (input: ShellOutputInput) =>
+      server.api.shell.output({
+        id: input.id,
+        location: input.location,
+        cursor: input.cursor === undefined ? undefined : String(input.cursor),
+        limit: input.limit === undefined ? undefined : String(input.limit),
+      }),
     ended: (id: string) =>
       server.api.shell.get({ id, location: { directory: location().directory } }).then(
         (response) => ({
-          status: response.data.status === "running" ? ("killed" as const) : response.data.status,
+          status:
+            response.data.status === "running"
+              ? ("killed" as const)
+              : (response.data.status as "exited" | "timeout" | "killed"),
           exit: response.data.exit,
           completed: response.data.time.completed,
         }),
@@ -590,10 +600,12 @@ export function ActiveSessionComposerRegion(props: {
     }
   }
 
-  const subagentStatus = () => {
+  const subagentStatus = (): SubagentStatus | undefined => {
     if (props.session.data.working()) return "running"
 
-    return props.session.data.info()?.outcome
+    const outcome = props.session.data.info()?.outcome
+
+    return outcome === "succeeded" || outcome === "failed" || outcome === "interrupted" ? outcome : undefined
   }
 
 

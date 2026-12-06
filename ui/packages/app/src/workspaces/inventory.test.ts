@@ -17,7 +17,9 @@ function setup(list: (directory: string) => Promise<WorktreeDirectory[]>) {
     queryClient: client,
     api: () => ({
       list: (input) => {
-        const directory = input.projectID
+        const directory = input?.projectID
+
+        if (!directory) return Promise.resolve([])
         calls.push(directory)
 
         return list(directory)

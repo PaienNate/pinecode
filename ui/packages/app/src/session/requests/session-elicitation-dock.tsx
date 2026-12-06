@@ -219,5 +219,5 @@ function Label(props: { field: Field }) {
 }
 
 function inputType(format: FormStringField["format"]) {
-  return format ? inputTypes[format] : "text"
+  return format ? inputTypes[format as keyof typeof inputTypes] : "text"
 }

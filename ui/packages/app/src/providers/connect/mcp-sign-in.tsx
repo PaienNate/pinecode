@@ -2,7 +2,7 @@ import { Show } from "solid-js"
 import { Button } from "@opencode/ui/button"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { Loader } from "@opencode/ui/loader"
-import { createMcpSignIn, type McpSignInFailure } from "@opencode/ui/mcp-sign-in"
+import { createMcpSignIn, type McpSignInAttemptStatus, type McpSignInFailure } from "@opencode/ui/mcp-sign-in"
 import { RedirectPasteForm } from "@opencode/ui/redirect-paste"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
@@ -33,7 +33,10 @@ export function DialogMcpSignIn(props: {
   const signIn = createMcpSignIn({
     url: props.url,
     lifetime: props.lifetime,
-    status: (signal) => serverSDK.api.integration.oauth.status(attempt, { signal }).then((response) => response.data),
+    status: (signal) =>
+      serverSDK.api.integration.oauth
+        .status(attempt, { signal })
+        .then((response) => response.data as McpSignInAttemptStatus),
     complete: (code, signal) => serverSDK.api.integration.oauth.complete({ ...attempt, code }, { signal }),
     cancel: () => serverSDK.api.integration.oauth.cancel(attempt),
     sync: props.onSync,

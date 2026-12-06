@@ -3,6 +3,10 @@ import { useData } from "@/runtime/server/current"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { useServerSDK } from "@/runtime/server/client"
 
+// The config schema types an agent's `model` object loosely; this is the shape
+// the server writes for the object form.
+type ConfigModelRef = { providerID: string; model: string; variant?: string }
+
 export function useConfiguredModel() {
   const data = useData()
   const location = useWorkspaceLocation()
@@ -23,7 +27,10 @@ export function useConfiguredModel() {
 
     if (!model) return
 
-    if (typeof model !== "string") return { providerID: model.providerID, modelID: model.model, variant: model.variant }
+    if (typeof model !== "string") {
+      const ref = model as ConfigModelRef
+      return { providerID: ref.providerID, modelID: ref.model, variant: ref.variant }
+    }
     const [providerID, ...parts] = model.split("/")
 
     return { providerID, modelID: parts.join("/"), variant: undefined }

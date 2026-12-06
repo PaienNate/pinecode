@@ -140,7 +140,8 @@ export function useUsageExceededDialogs(input?: {
       if (evt.data.sessionID !== params.id || dialog.active) return
       const error = evt.data.error
 
-      if (error.type === "provider.free-limit") return whenGoUpsellReady(showFreeLimitDialog, evt)
+      if (error.type === "provider.free-limit")
+        return whenGoUpsellReady(showFreeLimitDialog, evt as unknown as SessionStepFailed)
 
       if (error.type !== "provider.chatgpt-limit" && error.type !== "provider.chatgpt-workspace-limit") return
 

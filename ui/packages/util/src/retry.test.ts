@@ -1,4 +1,4 @@
-import { listenTCP } from "../../test-support/tcp"
+import { listenTCP } from "../../test-support/tcp.ts"
 import { describe, expect, test } from "vitest"
 import { retry } from "./retry.js"
 

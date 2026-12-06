@@ -14,30 +14,42 @@ function isLegacyAgentList(input: AgentListOutput["data"] | Agent[]): input is A
   return input.every((agent) => !("request" in agent))
 }
 
+// The list endpoints type `settings` as unknown; the runtime shape is a record.
+const asOptions = (value: unknown): Record<string, unknown> =>
+  value && typeof value === "object" ? (value as Record<string, unknown>) : {}
+
+// The server may add a release channel this build does not know yet.
+const asModelStatus = (status: string): Provider["models"][string]["status"] =>
+  status === "alpha" || status === "beta" || status === "deprecated" ? status : "active"
+
+// The list endpoint types an agent's mode as a plain string.
+const asAgentMode = (mode: string): Agent["mode"] => (mode === "subagent" || mode === "primary" ? mode : "all")
+
 export function normalizeAgentList(input: AgentListOutput["data"] | Agent[]): Agent[] {
   if (isLegacyAgentList(input)) return input
 
-  return input.map((agent) => ({
-    name: agent.id,
-    description: agent.description,
-    mode: agent.mode,
-    hidden: agent.hidden,
-    temperature: Number.isFinite(agent.request.settings.temperature)
-      ? Number(agent.request.settings.temperature)
-      : undefined,
-    topP: Number.isFinite(agent.request.settings.topP) ? Number(agent.request.settings.topP) : undefined,
-    color: agent.color,
-    permission: agent.permissions.map((rule) => ({
-      permission: rule.action,
-      pattern: rule.resource,
-      action: rule.effect,
-    })),
-    model: agent.model && { providerID: agent.model.providerID, modelID: agent.model.id },
-    variant: agent.model?.variant,
-    prompt: agent.system,
-    options: agent.request.settings,
-    steps: agent.steps,
-  }))
+  return input.map((agent) => {
+    const settings = asOptions(agent.request.settings)
+    return {
+      name: agent.id,
+      description: agent.description,
+      mode: asAgentMode(agent.mode),
+      hidden: agent.hidden,
+      temperature: Number.isFinite(settings.temperature) ? Number(settings.temperature) : undefined,
+      topP: Number.isFinite(settings.topP) ? Number(settings.topP) : undefined,
+      color: agent.color,
+      permission: agent.permissions.map((rule) => ({
+        permission: rule.action,
+        pattern: rule.resource,
+        action: rule.effect as "allow" | "deny" | "ask",
+      })),
+      model: agent.model && { providerID: agent.model.providerID, modelID: agent.model.id },
+      variant: agent.model?.variant,
+      prompt: agent.system,
+      options: settings,
+      steps: agent.steps,
+    }
+  })
 }
 
 export function normalizeProviderList(
@@ -62,7 +74,7 @@ export function normalizeProviderList(
       name: provider.name,
       source: "custom",
       env: [],
-      options: provider.settings ?? {},
+      options: asOptions(provider.settings),
       models: {},
     })
   }
@@ -115,11 +127,11 @@ export function normalizeProviderList(
         },
       },
       limit: model.limit,
-      status: model.status,
-      options: model.settings ?? {},
+      status: asModelStatus(model.status),
+      options: asOptions(model.settings),
       headers: model.headers ?? {},
       release_date: model.time.released === 0 ? "" : new Date(model.time.released).toISOString().slice(0, 10),
-      variants: Object.fromEntries(model.variants.map((variant) => [variant.id, variant.settings ?? {}])),
+      variants: Object.fromEntries(model.variants.map((variant) => [variant.id, asOptions(variant.settings)])),
       speed: model.experimental?.speed,
     }
   }

@@ -9,7 +9,7 @@ const filesystemEvent = (file: string, event: FilesystemEvent["data"]["event"]):
   created: 1,
   type: "filesystem.changed",
   data: { file, event },
-})
+}) as unknown as FilesystemEvent
 
 describe("file watcher invalidation", () => {
   test("reloads open files and refreshes loaded parent on add", () => {

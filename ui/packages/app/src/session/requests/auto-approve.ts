@@ -40,7 +40,7 @@ export function createPermissionAutoApprover(input: { sdk: ServerSDK; data: Data
 
   const unsubscribe = [
     input.sdk.event.on("permission.asked", (event) => {
-      if (enabled()) consider(event.data, scope.signal)
+      if (enabled()) consider(event.data as unknown as PermissionRequest, scope.signal)
     }),
     input.sdk.event.on("permission.replied", (event) => dispatch(event.data.requestID, { type: "resolved" })),
   ]

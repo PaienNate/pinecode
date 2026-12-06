@@ -15,7 +15,7 @@ const permission = {
     resources: ["src/**"],
     source: { type: "tool", messageID: "msg_1", id: "call_1" },
   },
-} satisfies Extract<OpenCodeEvent, { type: "permission.asked" }>
+} as unknown as Extract<OpenCodeEvent, { type: "permission.asked" }>
 
 function setup() {
   return createRoot((dispose) => ({ ...createOpenCodeEventSource(), dispose }))
@@ -50,7 +50,7 @@ describe("server event stream", () => {
       id: "evt_connected",
       type: "server.connected",
       data: {},
-    } satisfies Extract<OpenCodeEvent, { type: "server.connected" }>
+    } as unknown as Extract<OpenCodeEvent, { type: "server.connected" }>
 
     const repoEvents = server.event.location("/repo")
     repoEvents.on("permission.asked", (event) => {

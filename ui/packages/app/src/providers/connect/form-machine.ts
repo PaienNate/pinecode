@@ -317,7 +317,7 @@ function advance(fields: readonly FormField[], index: number, answer: FormAnswer
     return advance(
       fields,
       index + 1,
-      field.default === undefined ? answer : { ...answer, [field.key]: field.default },
+      field.default === undefined ? answer : { ...answer, [field.key]: field.default as FormValue },
       issued,
     )
 

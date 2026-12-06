@@ -88,7 +88,7 @@ test.each([
     },
     expected: true,
   },
-] satisfies { event: OpenCodeEvent; expected: boolean }[])(
+] as unknown as { event: OpenCodeEvent; expected: boolean }[])(
   "$event.type keeps a preview: $expected",
   ({ event, expected }) => {
     expect(isSidebarSessionActivity(event)).toBe(expected)

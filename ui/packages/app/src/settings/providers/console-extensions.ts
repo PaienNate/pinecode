@@ -13,7 +13,8 @@ export function consoleMcps(entries: readonly ConfigEntry[], active: readonly Co
 
   entries.forEach((entry) => {
     if (entry.type !== "document") return
-    Object.entries(entry.info.mcp?.servers ?? {}).forEach(([name, config]) => {
+    const servers = (entry.info.mcp?.servers ?? {}) as Record<string, ServerConfig>
+    Object.entries(servers).forEach(([name, config]) => {
       const source = gateway(config)
 
       if (source) offered.set(name, source)
@@ -21,7 +22,11 @@ export function consoleMcps(entries: readonly ConfigEntry[], active: readonly Co
   })
 
   const effective = new Map(
-    active.flatMap((entry) => (entry.type === "document" ? Object.entries(entry.info.mcp?.servers ?? {}) : [])),
+    active.flatMap((entry) =>
+      entry.type === "document"
+        ? Object.entries((entry.info.mcp?.servers ?? {}) as Record<string, ServerConfig>)
+        : [],
+    ),
   )
 
   return [...offered]
@@ -29,7 +34,7 @@ export function consoleMcps(entries: readonly ConfigEntry[], active: readonly Co
     .map(([name, source]) => {
       const current = effective.get(name)
 
-      const owner = current && gateway(current)
+      const owner = current ? gateway(current) : undefined
 
       return { name, ...source, overridden: owner?.server !== source.server || owner?.slug !== source.slug }
     })

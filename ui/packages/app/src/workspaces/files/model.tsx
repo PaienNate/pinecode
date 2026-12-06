@@ -68,6 +68,7 @@ export const { use: useFile, provider: FileProvider, context: FileContext } = cr
         serverSDK.api.fs.list({ path: dir, location: { directory: scope() } }).then((x) =>
           x.data.map((entry) => ({
             ...entry,
+            type: entry.type as "directory" | "file",
             name: getFilename(entry.path),
             absolute: `${scope()}/${entry.path}`,
             ignored: false,

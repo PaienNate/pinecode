@@ -28,6 +28,18 @@ import {
   type ProviderDialogEffect,
   type ProviderDialogEvent,
 } from "./dialog-machine"
+
+// The contract types the attempt status as `any`, so the client hands it back
+// unknown. Narrow it once here instead of trusting the wire shape.
+type IntegrationAttemptStatus = {
+  status: "pending" | "complete" | "expired" | "failed"
+  message?: string
+}
+
+const attemptStatus = (value: unknown): IntegrationAttemptStatus | undefined =>
+  value && typeof value === "object" && typeof (value as { status?: unknown }).status === "string"
+    ? (value as IntegrationAttemptStatus)
+    : undefined
 import { connectMethods, type ProviderConnectEffect, type ProviderConnectEvent } from "./machine"
 
 const signInDefaults = new Map([["google-ai-plan", { modelID: "gemini-4-hydrogen", variant: "high" }]])
@@ -497,7 +509,9 @@ export function createProviderDialogController(options: {
         .status({ integrationID, attemptID: effect.signIn.command.attemptID, location })
         .then(
           (response) => {
-            const status = response.data
+            const status = attemptStatus(response.data)
+
+            if (!status) return polled({ status: "failed", error: language.t("provider.connect.command.expired") })
 
             if (status.status === "pending") return polled({ status: "pending", output: status.message ?? "" })
 
@@ -505,7 +519,10 @@ export function createProviderDialogController(options: {
 
             polled({
               status: "failed",
-              error: status.status === "failed" ? status.message : language.t("provider.connect.command.expired"),
+              error:
+                status.status === "failed" && status.message
+                  ? status.message
+                  : language.t("provider.connect.command.expired"),
             })
           },
           (error) => polled({ status: "failed", error: formatServerError(error, language.t) }),
@@ -518,7 +535,15 @@ export function createProviderDialogController(options: {
       .status({ integrationID, attemptID: effect.signIn.authorization.attemptID, location })
       .then(
         (response) => {
-          const status = response.data
+          const status = attemptStatus(response.data)
+
+          if (!status)
+            return polled({
+              status: "failed",
+              error: isConsole
+                ? language.t("provider.connect.console.statusFailed")
+                : language.t("provider.connect.oauth.expired"),
+            })
 
           if (status.status === "pending") return polled({ status: "pending" })
 
@@ -533,11 +558,11 @@ export function createProviderDialogController(options: {
           polled({
             status: "failed",
             error:
-              isConsole && status.message.includes("expired_token")
+              isConsole && status.message?.includes("expired_token")
                 ? language.t("provider.connect.console.expired")
-                : isConsole && status.message.includes("access_denied")
+                : isConsole && status.message?.includes("access_denied")
                   ? language.t("provider.connect.console.denied")
-                  : status.message,
+                  : (status.message ?? language.t("provider.connect.oauth.expired")),
           })
         },
         (error) =>

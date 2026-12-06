@@ -268,7 +268,14 @@ export function SessionUIProvider(
         agents={settings.visibility.customAgents()}
         flags={data.location.flags.list({ directory: directory() })}
         shellRunning={(id) => !!data.shell.get(id)}
-        shellOutput={(input) => serverSDK.api.shell.output(input)}
+        shellOutput={(input) =>
+          serverSDK.api.shell.output({
+            id: input.id,
+            location: input.location,
+            cursor: input.cursor === undefined ? undefined : String(input.cursor),
+            limit: input.limit === undefined ? undefined : String(input.limit),
+          })
+        }
         readMedia={(uri, mime, signal) => serverSDK.media.load(uri, mime, signal)}
         peekMedia={(uri, mime) => serverSDK.media.peek(uri, mime)}
         toolFile={toolFile}

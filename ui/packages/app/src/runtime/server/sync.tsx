@@ -151,7 +151,8 @@ function createServerSyncContextInner(serverSDK: ServerSDK, data: Data) {
   const unsub = serverSDK.event.listen((event) => {
     connection.handleEvent({ type: event.type })
 
-    if (event.type === "project.updated") applyProjectUpdate(event.data)
+    if (event.type === "project.updated")
+      applyProjectUpdate(event.data as unknown as Parameters<typeof updateProjectInfo>[1])
 
     if (event.type === "worktree.updated") {
       void worktrees.list(event.data.projectID)

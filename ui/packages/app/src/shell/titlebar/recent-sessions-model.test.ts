@@ -627,7 +627,7 @@ test("only a new root session reloads Recent", () => {
       data: { sessionID, projectID: "project", location: { directory: "/project" }, slug: sessionID, version: "1", parentID },
     }) as unknown as OpenCodeEvent
 
-  const cases: [OpenCodeEvent, boolean][] = [
+  const cases = [
     [created("ses_new"), true],
     [created("ses_sub", "ses_root"), false],
     [{ ...envelope("ses_root"), type: "session.execution.succeeded", data: { sessionID: "ses_root" } }, false],
@@ -646,7 +646,7 @@ test("only a new root session reloads Recent", () => {
     [{ ...envelope("ses_root"), type: "session.archived", data: { sessionID: "ses_root" } }, false],
     [{ ...envelope("ses_root"), type: "session.unarchived", data: { sessionID: "ses_root" } }, false],
     [{ ...envelope("ses_root"), type: "session.renamed", data: { sessionID: "ses_root", title: "Renamed" } }, false],
-  ]
+  ] as unknown as [OpenCodeEvent, boolean][]
 
   expect(cases.map(([value]) => recentReloadsOn(value))).toEqual(cases.map(([, expected]) => expected))
 })

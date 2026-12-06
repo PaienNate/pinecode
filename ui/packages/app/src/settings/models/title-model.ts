@@ -15,6 +15,10 @@ type ConfigDocument = Extract<ConfigEntry, { type: "document" }>
 
 type ConfigModelValue = NonNullable<NonNullable<ConfigDocument["info"]["agents"]>[string]["model"]>
 
+// The config schema types an agent's `model` object loosely; this is the shape
+// the server writes for the object form.
+type ConfigModelRef = { providerID: string; model: string; variant?: string }
+
 type TitleModelRef = {
   readonly providerID: string
   readonly modelID: string
@@ -26,7 +30,8 @@ function formatConfigModelSelection(value: ConfigModelValue | undefined) {
 
   if (Predicate.isString(value)) return value.trim()
 
-  return `${value.providerID}/${value.model}${value.variant ? `#${value.variant}` : ""}`
+  const ref = value as ConfigModelRef
+  return `${ref.providerID}/${ref.model}${ref.variant ? `#${ref.variant}` : ""}`
 }
 
 function extractGlobalTitleModel(entries: readonly ConfigEntry[]) {
@@ -34,7 +39,7 @@ function extractGlobalTitleModel(entries: readonly ConfigEntry[]) {
     .flatMap((entry) => (entry.info.agents?.title?.model !== undefined ? [entry.info.agents.title.model] : []))
     .at(-1)
 
-  return formatConfigModelSelection(latest)
+  return formatConfigModelSelection(latest ?? undefined)
 }
 
 export function parseTitleModelRef(raw: string): TitleModelRef | undefined {
@@ -81,7 +86,7 @@ export function createTitleModelController() {
       await sdk.api.experimental.config.update({
         agents: {
           title: {
-            model: value || null,
+            model: value || undefined,
           },
         },
       })
