@@ -64,16 +64,20 @@ export function isMathFence(lang: string | undefined) {
 
 const katexLimits = { trust: false, maxSize: 10, maxExpand: 1000 }
 
+/** `katex` ships no types here; this is the one call this module makes. */
+const renderKatex = katex as unknown as (text: string, options: Record<string, unknown>) => string
+
 function renderFenceMath(source: string) {
   try {
-    return katex.renderToString(source, { ...katexLimits, throwOnError: true, displayMode: true })
+    return renderKatex(source, { ...katexLimits, throwOnError: true, displayMode: true })
   } catch {
     return undefined
   }
 }
 
 function renderMath(token: Tokens.Generic) {
-  return katex.renderToString(token.text, { ...katexLimits, throwOnError: false, displayMode: token.displayMode }) as string
+  // `Tokens.Generic` types `text` loosely; the renderer takes a string.
+  return renderKatex(token.text as string, { ...katexLimits, throwOnError: false, displayMode: token.displayMode })
 }
 
 function mathExtension(render: (token: Tokens.Generic) => string): MarkedExtension {

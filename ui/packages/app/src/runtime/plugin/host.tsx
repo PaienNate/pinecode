@@ -533,7 +533,8 @@ function createHost(input: HostInput) {
             const instance = createInstance(effect.definition, dispose, root, effect.messages)
 
             // Setup and every scope under it read the plugin's context, e.g. `createKeyed` with a token.
-            if (root) root.context = { ...root.context, [PluginContext.id]: instance.context as unknown }
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- Solid types `Owner.context` as `any`; it carries the plugin context here.
+            if (root) root.context = { ...root.context, [PluginContext.id]: instance.context }
 
             dispatch({ type: "created", id: effect.id, attempt: effect.attempt, instance, setup: effect.setup })
           } catch (cause) {

@@ -194,7 +194,7 @@ const NATURE: Definition[] = [
             [`${prefix}h${i}`, range(r, low, high)],
             [`${prefix}s${i}`, slope * range(r, 0.8, 1.3)],
           ]).flat(),
-        )
+        ) as Record<string, number>
 
       return {
         grid: 16,

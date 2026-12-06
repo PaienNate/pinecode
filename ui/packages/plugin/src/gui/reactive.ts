@@ -125,7 +125,8 @@ export function createKeyed<S extends KeyedSource>(
         scope.dispose()
       })
 
-      if (scope.owner) scope.owner.context = { ...scope.owner.context, [LifetimeContext.id]: lifetime as unknown }
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- Solid types `Owner.context` as `any`; it carries the plugin context here.
+      if (scope.owner) scope.owner.context = { ...scope.owner.context, [LifetimeContext.id]: lifetime }
       runWithOwner(scope.owner, run)
     }),
   )

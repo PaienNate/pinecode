@@ -934,7 +934,8 @@ export class BlockParser {
           this.finalize(container, this.lineNumber)
         }
       } else if (this.offset < ln.length && !this.blank) {
-        container = this.addChild("paragraph", this.offset)
+        // `addChild` moves `this.tip`; the next iteration reads the new container from there.
+        this.addChild("paragraph", this.offset)
         this.advanceNextNonspace()
         this.addLine()
       }
