@@ -3,7 +3,9 @@ package utils
 import (
 	"embed"
 	"fmt"
+	"maps"
 	"os"
+	"sync/atomic"
 
 	"github.com/knadh/koanf/parsers/yaml"
 	"github.com/knadh/koanf/providers/file"
@@ -15,17 +17,17 @@ import (
 	"auth/internal/config"
 )
 
-var configStore = koanf.New(".")
-
 // currentConfig is the configuration this process loaded, kept so a handler deep
 // in the API reads the same values without threading them through every call.
-var currentConfig *AppConfig
+var currentConfig atomic.Pointer[AppConfig]
 
 // Current returns the configuration this process loaded, or the defaults before
 // a load has happened, as in a test or a tool that runs without the server.
 func Current() *AppConfig {
-	if currentConfig != nil {
-		return currentConfig
+	if active := currentConfig.Load(); active != nil {
+		clone := *active
+		clone.Agent.Agents = maps.Clone(active.Agent.Agents)
+		return &clone
 	}
 	defaults := defaultConfig()
 
@@ -144,7 +146,7 @@ func defaultConfig() AppConfig {
 
 		ImageSizeLimit: 4096,
 		ImageCompress:  true,
-		RegisterOpen:   true,
+		RegisterOpen:   false,
 
 		CorsAllowOrigins: "*",
 		TrustedProxies:   []string{},
@@ -194,8 +196,8 @@ func defaultConfig() AppConfig {
 	}
 }
 
-func ReadConfig() (*AppConfig, error) {
-	configStore = koanf.New(".")
+func loadConfig(create bool) (*AppConfig, error) {
+	configStore := koanf.New(".")
 
 	if err := os.MkdirAll("./data", 0755); err != nil {
 		return nil, fmt.Errorf("create data dir failed: %w", err)
@@ -208,9 +210,9 @@ func ReadConfig() (*AppConfig, error) {
 
 	provider := file.Provider("./data/config.yaml")
 	if err := configStore.Load(provider, yaml.Parser()); err != nil {
-		if os.IsNotExist(err) {
+		if create && os.IsNotExist(err) {
 			fmt.Println("配置文件不存在，创建默认配置: ./data/config.yaml")
-			if writeErr := WriteConfig(&defaults); writeErr != nil {
+			if writeErr := writeConfig(&defaults); writeErr != nil {
 				return nil, fmt.Errorf("write default config failed: %w", writeErr)
 			}
 		} else {
@@ -225,8 +227,6 @@ func ReadConfig() (*AppConfig, error) {
 	if err := configStore.UnmarshalWithConf("", &config, koanf.UnmarshalConf{Tag: "mapstructure"}); err != nil {
 		return nil, fmt.Errorf("unmarshal config failed: %w", err)
 	}
-	currentConfig = &config
-
 	if dsn := getEnv("DSN", ""); dsn != "" {
 		config.DSN = dsn
 	}
@@ -234,17 +234,57 @@ func ReadConfig() (*AppConfig, error) {
 		config.DSN = dsn
 	}
 
-	if config.PrintConfig {
-		configStore.Print()
-	}
-
 	return &config, nil
 }
 
+func ReadConfig() (*AppConfig, error) {
+	cfg, err := loadConfig(true)
+	if err != nil {
+		return nil, err
+	}
+	currentConfig.Store(cfg)
+	return cfg, nil
+}
+
+// ReloadRuntimeConfig applies only settings read dynamically by the agent.
+func ReloadRuntimeConfig() error {
+	incoming, err := loadConfig(false)
+	if err != nil {
+		return err
+	}
+	active := Current()
+	// The live MCP pool keeps its startup trust and idle policy.
+	incoming.Agent.MCP = active.Agent.MCP
+	active.Agent, active.Goal = incoming.Agent, incoming.Goal
+	currentConfig.Store(active)
+	return nil
+}
+
 func WriteConfig(config *AppConfig) error {
+	if err := writeConfig(config); err != nil {
+		return err
+	}
+	snapshot := *config
+	currentConfig.Store(&snapshot)
+	return nil
+}
+
+func writeConfig(config *AppConfig) error {
 	content, err := yamlv3.Marshal(config)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile("./data/config.yaml", content, 0644)
+	temp, err := os.CreateTemp("./data", ".config-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(temp.Name())
+	if _, err = temp.Write(content); err != nil {
+		temp.Close()
+		return err
+	}
+	if err = temp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(temp.Name(), "./data/config.yaml")
 }

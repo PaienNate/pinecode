@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -141,6 +142,28 @@ func isSQLiteDSN(dsn string) bool {
 	return !strings.Contains(dsn, "://")
 }
 
+// DatabaseLocation describes the database without printing connection credentials.
+func DatabaseLocation(dsn string) string {
+	if !isSQLiteDSN(dsn) {
+		if strings.HasPrefix(dsn, "postgres") {
+			return "PostgreSQL"
+		}
+		if strings.HasPrefix(dsn, "mysql://") || strings.Contains(dsn, "@tcp(") {
+			return "MySQL"
+		}
+		return "外部数据库"
+	}
+	path := sqlitePath(dsn)
+	if isMemoryPath(path) || strings.Contains(dsn, "mode=memory") {
+		return "SQLite (内存)"
+	}
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return "SQLite (路径不可解析)"
+	}
+	return absolute
+}
+
 // autoMigrate 自动迁移数据库表
 func autoMigrate() error {
 	models := []any{
@@ -157,6 +180,8 @@ func autoMigrate() error {
 		&OAuthRefreshTokenModel{},
 		&OAuthConsentModel{},
 		&ProjectModel{},
+		&ManagedWorktree{},
+		&TurnSnapshot{},
 		&SessionModel{},
 		&SessionEntryModel{}, &PromptOverrideModel{},
 		&SessionInboxModel{},

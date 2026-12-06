@@ -20,6 +20,7 @@ import (
 	"auth/internal/piagentcoddy"
 	"auth/internal/prompts"
 	"auth/internal/skills"
+	"auth/internal/statistics"
 	"auth/internal/tooling"
 	"auth/internal/tools"
 	"auth/model"
@@ -27,6 +28,7 @@ import (
 	"auth/service/session"
 	"auth/utils"
 	"gorm.io/gorm"
+	"log"
 )
 
 // replayLimit bounds how much history a prompt replays into the agent.
@@ -116,6 +118,9 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		return humaBadRequest(fmt.Sprintf("provider %s: %v", providerRow.Name, err))
 	}
 
+	ctx, stats := statistics.Begin(ctx, d.Statistics, statistics.Event{Session: sessionID, Project: row.ProjectID, Provider: providerRow.Name, Model: modelID, Source: "workbench", Requests: 1}, func(err error) { log.Printf("record workbench statistics: %v", err) })
+	defer stats.Finish()
+
 	// The context budget this turn folds against. The model's own setting wins,
 	// then the window its provider reports, then the default.
 	contextWindow, _ := effectiveWindow(modelSettings, providerRow, modelID)
@@ -149,6 +154,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	if err != nil || len(initial) == 0 {
 		return err
 	}
+	beforeSnapshot := d.captureTurn(ctx, row.Directory)
 	if !w.synthetic {
 		for _, message := range initial {
 			if text := titleText(message); text != "" {
@@ -555,9 +561,18 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	}
 	id := newMessageID()
 	created := time.Now().UnixMilli()
+	var afterSnapshot []byte
+	if beforeSnapshot != nil {
+		afterSnapshot = d.captureTurn(context.WithoutCancel(ctx), row.Directory)
+	}
 	if err := db.Transaction(func(tx *gorm.DB) error {
 		if err := session.Append(tx, sessionID, session.Entry{ID: id, Type: "idle", Data: idleMarkerData(idleOutcome, idleFailure), Created: created}); err != nil {
 			return err
+		}
+		if afterSnapshot != nil {
+			if err := tx.Create(&model.TurnSnapshot{IdleID: id, SessionID: sessionID, Directory: row.Directory, Before: beforeSnapshot, After: afterSnapshot}).Error; err != nil {
+				return fmt.Errorf("persist turn snapshot: %w", err)
+			}
 		}
 		return tx.Model(&model.SessionModel{}).Where("id = ?", sessionID).Update("time_idle", created).Error
 	}); err != nil {

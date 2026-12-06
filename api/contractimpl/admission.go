@@ -312,6 +312,14 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 	created := time.Now().UnixMilli()
 	// Serialize reconciliation and insertion, not model execution.
 	d.Runs.admissions.Lock()
+	current, readErr := d.sessionAt(db, sid)
+	if readErr != nil || current.Directory != row.Directory {
+		d.Runs.admissions.Unlock()
+		if readErr != nil {
+			return nil, readErr
+		}
+		return nil, huma.Error409Conflict("session moved while the prompt was prepared; retry in the new location")
+	}
 	var existing model.SessionInboxModel
 	q := db.Where("session_id = ? AND id = ?", sid, id).Limit(1).Find(&existing)
 	switch {

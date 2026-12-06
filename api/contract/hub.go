@@ -87,10 +87,20 @@ func PublishEvent(event map[string]any) {
 // client requires both on every event it handles, and one caller forgetting
 // them crashes the stream reader.
 func PublishTypedEvent(eventType string, data map[string]any) {
-	PublishEvent(map[string]any{
-		"id":      nextEventID(),
-		"type":    strings.TrimSpace(eventType),
-		"created": time.Now().UnixMilli(),
-		"data":    data,
-	})
+	publishTypedEvent(eventType, nil, data)
+}
+
+// PublishLocatedEvent sends an event scoped to a workspace location.
+func PublishLocatedEvent(eventType, directory string, data map[string]any) {
+	publishTypedEvent(eventType, map[string]string{"directory": directory}, data)
+}
+
+func publishTypedEvent(eventType string, location map[string]string, data map[string]any) {
+	event := map[string]any{
+		"id": nextEventID(), "type": strings.TrimSpace(eventType), "created": time.Now().UnixMilli(), "data": data,
+	}
+	if location != nil {
+		event["location"] = location
+	}
+	PublishEvent(event)
 }

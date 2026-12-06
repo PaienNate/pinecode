@@ -233,3 +233,13 @@ func variantPtr(value string) *string {
 func agentConfig() agentconfig.Config {
 	return utils.Current().Agent
 }
+
+func (d Deps) locationReload() (any, error) {
+	if err := utils.ReloadRuntimeConfig(); err != nil {
+		return nil, humaBadRequest("configuration could not be reloaded")
+	}
+	for _, event := range []string{"config.updated", "model.updated", "agent.updated"} {
+		contract.PublishTypedEvent(event, map[string]any{})
+	}
+	return &contract.LocationReloadResponse{}, nil
+}

@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"reflect"
+	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -20,6 +21,7 @@ import (
 
 	"auth/api/contract"
 	"auth/internal/mcp"
+	"auth/internal/statistics"
 	"auth/internal/tools/web"
 	"auth/model"
 	"auth/service/balance"
@@ -27,7 +29,9 @@ import (
 
 // Deps is what the implemented operations need to answer.
 type Deps struct {
-	Balances *balance.Manager
+	Statistics *statistics.Store
+	Lifetime   context.Context
+	Balances   *balance.Manager
 	// Directory is the absolute path this server works in. It backs the default
 	// location and the project the UI sees before anything else is opened.
 	Directory string
@@ -52,6 +56,8 @@ type Deps struct {
 // New returns the dispatcher for the implemented operations. An operation it
 // does not handle returns nil, which the contract layer turns into the zero
 // value of that operation's response.
+var runtimeSettingsMu sync.Mutex
+
 func New(d Deps) contract.Handler {
 	if d.Balances == nil {
 		d.Balances = balance.NewManager()
@@ -70,6 +76,15 @@ func New(d Deps) contract.Handler {
 
 	return func(ctx context.Context, opID string, in any) (any, error) {
 		switch opID {
+		case "location.reload", "experimental.config.update", "model.config.update", "team.save", "team.delete":
+			runtimeSettingsMu.Lock()
+			defer runtimeSettingsMu.Unlock()
+		}
+		switch opID {
+		case "location.reload":
+			return d.locationReload()
+		case "statistics.report":
+			return d.statisticsReport(in.(*contract.StatisticsReportRequest))
 		case "provider.balance.list":
 			return d.providerBalanceList()
 		case "provider.balance.refresh":
@@ -95,6 +110,12 @@ func New(d Deps) contract.Handler {
 			return d.fileUpload(ctx, in.(*contract.FsUploadRequest))
 		case "fs.find":
 			return d.fileFind(ctx, in.(*contract.FsFindRequest))
+		case "experimental.fs.watch":
+			req := in.(*contract.ExperimentalFsWatchRequest)
+			return &contract.ExperimentalFsWatchResponse{}, d.setWatch(req.LocationDirectory, req.Body.Path, true)
+		case "experimental.fs.unwatch":
+			req := in.(*contract.ExperimentalFsUnwatchRequest)
+			return &contract.ExperimentalFsUnwatchResponse{}, d.setWatch(req.LocationDirectory, req.Body.Path, false)
 		case "experimental.fs.write":
 			return d.fileWrite(in.(*contract.ExperimentalFsWriteRequest))
 		case "websearch.settings.get":
@@ -109,6 +130,28 @@ func New(d Deps) contract.Handler {
 			return d.serverInfo()
 		case "location.get":
 			return d.locationGet(in)
+		case "vcs.init":
+			return d.vcsInit(ctx, in.(*contract.VcsInitRequest))
+		case "vcs.status":
+			return d.vcsStatus(ctx, in.(*contract.VcsStatusRequest))
+		case "vcs.diff":
+			return d.vcsDiff(ctx, in.(*contract.VcsDiffRequest))
+		case "vcs.get":
+			return d.vcsGet(ctx, in.(*contract.VcsGetRequest))
+		case "vcs.branch.list":
+			return d.vcsBranches(ctx, in.(*contract.VcsBranchListRequest))
+		case "worktree.refresh":
+			return d.worktreeRefresh(ctx, in.(*contract.WorktreeRefreshRequest))
+		case "worktree.create":
+			return d.worktreeCreate(ctx, in.(*contract.WorktreeCreateRequest))
+		case "worktree.remove":
+			return d.worktreeRemove(ctx, in.(*contract.WorktreeRemoveRequest))
+		case "session.diff":
+			return d.sessionDiff(in.(*contract.SessionDiffRequest))
+		case "session.move":
+			return d.sessionMove(ctx, in.(*contract.SessionMoveRequest))
+		case "worktree.list":
+			return d.worktreeList(ctx, in.(*contract.WorktreeListRequest))
 		case "project.list":
 			return d.projectList(in)
 		case "project.update":
@@ -142,6 +185,17 @@ func New(d Deps) contract.Handler {
 			return d.sessionInterrupt(ctx, in)
 		case "experimental.session.wait":
 			return d.sessionWait(ctx, in.(*contract.ExperimentalSessionWaitRequest))
+
+		case "session.shell":
+			return d.sessionShell(in.(*contract.SessionShellRequest))
+		case "shell.get":
+			return d.shellGet(in.(*contract.ShellGetRequest))
+		case "shell.list":
+			return d.shellList(in.(*contract.ShellListRequest))
+		case "shell.output":
+			return d.shellOutput(in.(*contract.ShellOutputRequest))
+		case "shell.remove":
+			return d.shellRemove(in.(*contract.ShellRemoveRequest))
 		case "session.command":
 			return d.sessionCommand(ctx, in)
 		case "command.list":

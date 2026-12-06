@@ -84,3 +84,26 @@ func TestReadConfigEmailSMTPBackups(t *testing.T) {
 		t.Fatalf("unexpected backup[1]: %+v", cfg.Email.SMTPBackups[1])
 	}
 }
+
+func TestReloadRuntimeConfigPreservesStartupSettings(t *testing.T) {
+	initial := readTestConfig(t, "dsn: ./initial.db\nserveAt: ':4007'\nagent:\n  shell:\n    command: /bin/old\n")
+	if err := os.WriteFile("data/config.yaml", []byte("dsn: ./different.db\nserveAt: ':9000'\nagent:\n  shell:\n    command: /bin/new\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ReloadRuntimeConfig(); err != nil {
+		t.Fatal(err)
+	}
+	active := Current()
+	if active.DSN != initial.DSN || active.ServeAt != initial.ServeAt || active.Agent.Shell.Command != "/bin/new" {
+		t.Fatal("reload changed startup settings or missed agent settings")
+	}
+	if err := os.WriteFile("data/config.yaml", []byte("agent: ["), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ReloadRuntimeConfig(); err == nil {
+		t.Fatal("malformed configuration accepted")
+	}
+	if Current().Agent.Shell.Command != "/bin/new" {
+		t.Fatal("failed reload disturbed active settings")
+	}
+}
