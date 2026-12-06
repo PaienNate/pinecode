@@ -1,0 +1,123 @@
+package project
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+func gitRead(ctx context.Context, root string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", root}, args...)...)
+	cmd.Env = []string{}
+	for _, entry := range os.Environ() {
+		if !strings.HasPrefix(entry, "GIT_") {
+			cmd.Env = append(cmd.Env, entry)
+		}
+	}
+	return cmd.Output()
+}
+
+func Worktrees(ctx context.Context, root string) ([]string, error) {
+	output, err := gitRead(ctx, root, "worktree", "list", "--porcelain", "-z")
+	if err != nil {
+		return nil, fmt.Errorf("list Git worktrees: %w", err)
+	}
+	rows := []string{}
+	for field := range strings.SplitSeq(string(output), "\x00") {
+		name, ok := strings.CutPrefix(field, "worktree ")
+		if !ok {
+			continue
+		}
+		dir := filepath.Clean(name)
+		info, err := os.Stat(dir)
+		if err != nil || !info.IsDir() {
+			continue
+		}
+		resolved, err := ResolveDirectory(dir)
+		if err != nil || resolved.Vcs != "git" || resolved.Canonical != root {
+			continue
+		}
+		rows = append(rows, resolved.Directory)
+	}
+	return rows, nil
+}
+
+// InitGit initializes Git in a directory that has no discovered VCS.
+func InitGit(ctx context.Context, dir string) error {
+	_, err := gitRead(ctx, dir, "init", "--quiet")
+	if err != nil {
+		return fmt.Errorf("initialize Git repository: %w", err)
+	}
+	return nil
+}
+
+// WorktreeMarker is private to the Git administrative directory, not the checkout.
+func WorktreeMarker(ctx context.Context, root, dir string) (string, error) {
+	loc, err := ResolveDirectory(dir)
+	if err != nil || loc.Canonical != root || loc.Directory == root {
+		return "", fmt.Errorf("not a linked checkout of this project")
+	}
+	out, err := gitRead(ctx, dir, "rev-parse", "--absolute-git-dir", "--show-toplevel")
+	if err != nil {
+		return "", err
+	}
+	parts := strings.Split(strings.TrimRight(string(out), "\r\n"), "\n")
+	if len(parts) != 2 || filepath.Clean(strings.TrimSuffix(parts[1], "\r")) != dir {
+		return "", fmt.Errorf("not a checkout root")
+	}
+	gitDir := filepath.Clean(strings.TrimSuffix(parts[0], "\r"))
+	if filepath.Dir(gitDir) != filepath.Join(root, ".git", "worktrees") {
+		return "", fmt.Errorf("unexpected Git administration directory")
+	}
+	return filepath.Join(gitDir, "pinecode-owner"), nil
+}
+
+func WorktreeOwned(ctx context.Context, root, dir, token string) bool {
+	marker, err := WorktreeMarker(ctx, root, dir)
+	if err != nil {
+		return false
+	}
+	info, err := os.Lstat(marker)
+	if err != nil || !info.Mode().IsRegular() || info.Size() != int64(len(token)) {
+		return false
+	}
+	raw, err := os.ReadFile(marker)
+	return err == nil && string(raw) == token
+}
+
+func AddWorktree(ctx context.Context, root, from, dir, ref string) error {
+	if ref == "" {
+		ref = "HEAD"
+	}
+	commit, err := gitRead(ctx, from, "rev-parse", "--verify", "--end-of-options", ref+"^{commit}")
+	if err != nil {
+		return fmt.Errorf("resolve starting commit: %w", err)
+	}
+	_, err = gitRead(ctx, root, "-c", "core.hooksPath="+os.DevNull, "worktree", "add", "--detach", "--", dir, strings.TrimSpace(string(commit)))
+	return err
+}
+
+func RemoveCleanWorktree(ctx context.Context, root, dir string) error {
+	refs, err := gitRead(ctx, dir, "for-each-ref", "--contains=HEAD", "--format=%(refname)", "refs/heads", "refs/remotes", "refs/tags")
+	if err != nil {
+		return err
+	}
+	if len(strings.TrimSpace(string(refs))) == 0 {
+		return fmt.Errorf("checkout has commits not protected by another reference")
+	}
+	dirty, err := gitRead(ctx, dir, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored=matching")
+	if err != nil {
+		return err
+	}
+	if len(dirty) > 0 {
+		return fmt.Errorf("checkout contains changes or untracked files")
+	}
+	_, err = gitRead(ctx, root, "worktree", "remove", "--", dir)
+	return err
+}

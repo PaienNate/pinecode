@@ -9,12 +9,16 @@
 package project
 
 import (
+	"context"
 	"crypto/sha1"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -43,7 +47,56 @@ func ResolveDirectory(directory string) (Resolved, error) {
 	}
 
 	canonical, vcs := discoverRoot(abs)
+	if vcs == "git" {
+		canonical = mainCheckout(canonical)
+	}
 	return Resolved{Directory: abs, Canonical: canonical, Vcs: vcs}, nil
+}
+
+// mainCheckout only accepts Git-managed linked checkouts. A separate git dir
+// (including a submodule) or a copied .git pointer is not a shared project.
+func mainCheckout(root string) string {
+	marker := filepath.Join(root, ".git")
+	info, err := os.Lstat(marker)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 4096 {
+		return root
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", "-C", root, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir")
+	for _, entry := range os.Environ() {
+		if !strings.HasPrefix(entry, "GIT_") {
+			cmd.Env = append(cmd.Env, entry)
+		}
+	}
+	output, err := cmd.Output()
+	paths := strings.Split(strings.TrimRight(string(output), "\r\n"), "\n")
+	if err != nil || len(paths) != 2 {
+		return root
+	}
+	dir, common := filepath.Clean(strings.TrimSuffix(paths[0], "\r")), filepath.Clean(strings.TrimSuffix(paths[1], "\r"))
+	if !filepath.IsAbs(common) || filepath.Base(common) != ".git" || filepath.Dir(dir) != filepath.Join(common, "worktrees") {
+		return root
+	}
+	if info, err := os.Lstat(common); err != nil || !info.IsDir() {
+		return root
+	}
+	back := filepath.Join(dir, "gitdir")
+	if info, err := os.Lstat(back); err != nil || !info.Mode().IsRegular() || info.Size() > 4096 {
+		return root
+	}
+	raw, err := os.ReadFile(back)
+	if err != nil {
+		return root
+	}
+	target := strings.TrimSpace(string(raw))
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(dir, target)
+	}
+	if filepath.Clean(target) != marker {
+		return root
+	}
+	return filepath.Dir(common)
 }
 
 // discoverRoot walks up from directory looking for a version control marker.

@@ -121,7 +121,6 @@ func (d Deps) teamSave(in any) (any, error) {
 	// The process reads the file it just wrote, so the next turn in any session
 	// sees the team without a restart — the same contract the other settings
 	// handlers keep.
-	*cfg = staged
 
 	out := &contract.TeamSaveResponse{}
 	out.Body.Warnings = make([]contract.TeamWarningInfo, 0, len(warnings))
@@ -172,7 +171,6 @@ func (d Deps) teamDelete(in any) (any, error) {
 	if err := utils.WriteConfig(&staged); err != nil {
 		return nil, err
 	}
-	*cfg = staged
 
 	return &contract.TeamDeleteResponse{}, nil
 }

@@ -28,6 +28,9 @@ var errSessionBusy = errors.New("session is already running a turn")
 // replay the same log, append their answers twice and interleave their events.
 // `acquire` enforces it; the gate is released when the turn settles.
 type runRegistry struct {
+	shells     map[string]*shellExecution
+	watches    *fileWatches
+	workspace  sync.Mutex
 	admissions sync.Mutex
 	workers    map[string]bool
 	// After Stop, a new admission can reopen the drain. Until then a queue stays parked.
@@ -51,6 +54,8 @@ type sessionRun struct {
 
 func newRunRegistry() *runRegistry {
 	return &runRegistry{
+		shells:  make(map[string]*shellExecution),
+		watches: &fileWatches{leases: make(map[watchedPath]watchLease)},
 		workers: map[string]bool{}, afterStop: map[string]string{},
 		runs:  map[string]*sessionRun{},
 		gates: map[string]chan struct{}{},

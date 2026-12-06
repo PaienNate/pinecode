@@ -125,6 +125,8 @@ func (d Deps) sessionCreate(in any) (any, error) {
 		}
 	}
 
+	d.Runs.workspace.Lock()
+	defer d.Runs.workspace.Unlock()
 	row, err := session.Create(db, input)
 	if err != nil {
 		return nil, err
@@ -202,7 +204,7 @@ func (d Deps) sessionRemove(req *contract.SessionRemoveRequest) (any, error) {
 		if children > 0 {
 			return huma.Error409Conflict("remove child sessions before their parent")
 		}
-		for _, table := range []any{&model.SessionInboxModel{}, &model.SessionEntryModel{}} {
+		for _, table := range []any{&model.SessionInboxModel{}, &model.SessionEntryModel{}, &model.TurnSnapshot{}} {
 			if err := tx.Where("session_id = ?", id).Delete(table).Error; err != nil {
 				return err
 			}

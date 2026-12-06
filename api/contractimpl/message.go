@@ -526,6 +526,10 @@ func applyToolResult(out []contract.SessionMessageInfo, ref toolRef, payload map
 // projectBashExecution renders a shell run as the contract's shell message.
 func projectBashExecution(payload map[string]any, row model.SessionEntryModel, out *[]contract.SessionMessageInfo) {
 	output := stringOf(payload["output"])
+	shellID := stringOf(payload["shellID"])
+	if shellID == "" {
+		shellID = row.ID
+	}
 	status := "completed"
 	if cancelled, _ := payload["cancelled"].(bool); cancelled {
 		status = "failed"
@@ -537,7 +541,7 @@ func projectBashExecution(payload map[string]any, row model.SessionEntryModel, o
 		ID:      messageID(row.ID),
 		Type:    "shell",
 		Command: stringOf(payload["command"]),
-		ShellID: contract.ShellID(row.ID),
+		ShellID: contract.ShellID(shellID),
 		Status:  status,
 		Time:    contract.SessionMessageShellTime{Created: float64(row.Created)},
 	}
