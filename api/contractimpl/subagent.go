@@ -278,7 +278,16 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 		return subagent.Result{Status: "blocked", Blocked: err.Error(), TranscriptID: in.child.ID}
 	}
 
-	loadout := tools.Loadout(toolEnv, tools.Face{Tools: agent.StaffTools(), MCP: picks})
+	// The member face is hand-written in another package, so a renamed tool would
+	// otherwise shrink it silently. A blocked report is the honest outcome: a
+	// member running with fewer tools than the team was written for would report
+	// a task done that it never had the means to do.
+	face := tools.Face{Tools: agent.StaffTools(), MCP: picks}
+	if err := tools.ValidateFace(face); err != nil {
+		return subagent.Result{Status: "blocked", Blocked: err.Error(), TranscriptID: in.child.ID}
+	}
+
+	loadout := tools.Loadout(toolEnv, face)
 	systemPrompt = promptWithCatalog(systemPrompt, loadout, skills.Catalog(available))
 	policy := permissionSet(in.db, in.projectID)
 	child := piagent.NewAgent(piagent.AgentOptions{

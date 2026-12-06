@@ -62,9 +62,17 @@ func (d Deps) resolveTeamTurn(db *gorm.DB, row *model.SessionModel) (*teamTurn, 
 		})
 	}
 
+	// The leadership face is a hand-written list in another package. Validating it
+	// here is what turns a renamed tool from "the lead quietly lost a capability"
+	// into a refused turn that names the offender.
+	face := tools.Face{Tools: agentpkg.LeaderTools(), MCP: picks}
+	if err := tools.ValidateFace(face); err != nil {
+		return nil, fmt.Errorf("team %s: %w", name, err)
+	}
+
 	return &teamTurn{
 		Team:   team,
-		Face:   tools.Face{Tools: agentpkg.LeaderTools(), MCP: picks},
+		Face:   face,
 		Roster: roster,
 		Tool:   d.subagentTool(db, row, team),
 	}, nil

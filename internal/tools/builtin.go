@@ -1,6 +1,10 @@
 package tools
 
 import (
+	"fmt"
+	"sort"
+	"strings"
+
 	"auth/internal/piagent"
 	"auth/internal/tooling"
 	"auth/internal/tools/canvastool"
@@ -8,6 +12,7 @@ import (
 	"auth/internal/tools/question"
 	"auth/internal/tools/shell"
 	loadskills "auth/internal/tools/skills"
+	"auth/internal/tools/subagent"
 	"auth/internal/tools/todo"
 	"auth/internal/tools/web"
 
@@ -15,6 +20,113 @@ import (
 	// that reason only: nothing else in this package knows MCP exists.
 	mcpserver "auth/internal/mcp"
 )
+
+// builtinBuilders is every tool this build always has, in the order it is
+// offered.
+var builtinBuilders = []func() *tooling.Tool{
+	// Reading.
+	fs.ReadTool,
+	fs.GlobTool,
+	fs.GrepTool,
+	fs.ListTool,
+	// Writing. `write`, `edit` and `apply_patch` all change a file, so they
+	// share one permission action.
+	fs.WriteTool,
+	fs.EditTool,
+	fs.ApplyPatchTool,
+	fs.MkdirTool,
+	fs.MoveTool,
+	fs.RemoveTool,
+	fs.RmdirTool,
+	fs.TouchTool,
+	// Running.
+	shell.ShellTool,
+	// Pulling a catalogued skill into the turn.
+	loadskills.SkillTool,
+	// The session's own working plan; the reader sees it beside the composer.
+	todo.WriteTool,
+	// Reading a public page the workspace does not carry.
+	web.WebFetchTool,
+	// Putting a decision to the reader mid-turn.
+	question.AskTool,
+}
+
+// canvasToolNames are offered only to a session with a canvas, but they exist in
+// every build. A face may name them for a role that is never given a canvas
+// session: refusing the face would be rejecting a typo that is not one.
+var canvasToolNames = []string{"canvas_show", "canvas_inspect"}
+
+// delegatedToolNames are attached by the caller rather than built here: the
+// delegation tool needs a team and a session store, neither of which this package
+// has. They are real names all the same, so a face may name them.
+var delegatedToolNames = []string{subagent.ToolName}
+
+// KnownToolNames is every built-in tool name this build can offer.
+//
+// It is the superset across sessions, not what a particular turn gets: this
+// answers "is that a real tool", which is the question a face validation asks,
+// and a session without a canvas still has the two canvas tools in the source.
+func KnownToolNames() []string {
+	names := make([]string, 0, len(builtinBuilders)+len(canvasToolNames)+len(delegatedToolNames))
+	for _, build := range builtinBuilders {
+		names = append(names, build().Definition.Name)
+	}
+	names = append(names, canvasToolNames...)
+	names = append(names, delegatedToolNames...)
+	sort.Strings(names)
+
+	return names
+}
+
+// ValidateFace reports the names in a restricted face that this build cannot
+// produce.
+//
+// A restricted face is written by hand — in code today, in a config file
+// tomorrow — so a name in it can be a typo or a tool that was renamed. Silently
+// dropping such a name is the worst of all outcomes: the face is narrower than
+// whoever wrote it believes, and nothing anywhere says so. A role that was
+// promised a tool simply never gets it, and the first symptom is a model
+// improvising with a tool it was not meant to have.
+//
+// An unrestricted face (nil Tools) has nothing to validate.
+func ValidateFace(face Face) error {
+	if face.Tools == nil {
+		return nil
+	}
+
+	known := make(map[string]struct{}, len(builtinBuilders)+len(canvasToolNames)+len(delegatedToolNames))
+	for _, name := range KnownToolNames() {
+		known[name] = struct{}{}
+	}
+
+	var unknown []string
+	for _, name := range face.Tools {
+		if _, ok := known[name]; ok {
+			continue
+		}
+		unknown = append(unknown, name)
+	}
+	if len(unknown) == 0 {
+		return nil
+	}
+
+	return fmt.Errorf("tool face names unknown tool %s; this build offers: %s",
+		quoteAll(unknown), strings.Join(KnownToolNames(), ", "))
+}
+
+// quoteAll renders names the way an error message reads best.
+func quoteAll(names []string) string {
+	if len(names) == 1 {
+		return fmt.Sprintf("%q", names[0])
+	}
+
+	quoted := make([]string, 0, len(names))
+	for _, name := range names {
+		quoted = append(quoted, fmt.Sprintf("%q", name))
+	}
+
+	return strings.Join(quoted, ", ")
+}
 
 // Loadout is every tool this server exposes, in a stable order.
 //
@@ -30,33 +142,7 @@ import (
 // prompt asks the model to respect.
 func Loadout(env *tooling.Env, face Face) []piagent.AgentTool {
 	registry := tooling.NewRegistry()
-	for _, build := range []func() *tooling.Tool{
-		// Reading.
-		fs.ReadTool,
-		fs.GlobTool,
-		fs.GrepTool,
-		fs.ListTool,
-		// Writing. `write`, `edit` and `apply_patch` all change a file, so they
-		// share one permission action.
-		fs.WriteTool,
-		fs.EditTool,
-		fs.ApplyPatchTool,
-		fs.MkdirTool,
-		fs.MoveTool,
-		fs.RemoveTool,
-		fs.RmdirTool,
-		fs.TouchTool,
-		// Running.
-		shell.ShellTool,
-		// Pulling a catalogued skill into the turn.
-		loadskills.SkillTool,
-		// The session's own working plan; the reader sees it beside the composer.
-		todo.WriteTool,
-		// Reading a public page the workspace does not carry.
-		web.WebFetchTool,
-		// Putting a decision to the reader mid-turn.
-		question.AskTool,
-	} {
+	for _, build := range builtinBuilders {
 		registry.Register(build())
 	}
 

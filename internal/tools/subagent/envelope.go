@@ -64,6 +64,13 @@ type Result struct {
 // contract while the server owns the sessions.
 type Runner func(ctx context.Context, req Request) (Result, error)
 
+// ToolName is the name a lead's delegation tool is offered under.
+//
+// It is exported because the name is a fact about the whole build, not just this
+// package: the tool-face validation has to recognize it as a real tool even
+// though it is only attached when a team lead runs.
+const ToolName = "subagent"
+
 // Tool builds the delegation tool a lead is offered.
 //
 // The name is "subagent" and the arguments are agent/description/prompt because
@@ -73,7 +80,7 @@ type Runner func(ctx context.Context, req Request) (Result, error)
 func Tool(runner Runner) *tooling.Tool {
 	return &tooling.Tool{
 		Definition: tooling.Definition{
-			Name: "subagent",
+			Name: ToolName,
 			Description: "Delegate one task to a member of your team. The member is discarded when it " +
 				"returns, so put everything it needs in the prompt: the goal, the files, and the " +
 				"acceptance command if there is one. It answers with a short report, never a diff.",
