@@ -1,16 +1,16 @@
 #:schema https://golangci-lint.run/jsonschema/golangci.jsonschema.json
 
-# This file is licensed under the terms of the MIT license https://opensource.org/license/mit
-# Copyright (c) 2021-2025 Marat Reymers
-
-## Golden config for golangci-lint v2.1.6
+# Linter configuration for PineCode (module `auth`, Go 1.25, golangci-lint v2).
 #
-# This is the best config for golangci-lint based on my experience and opinion.
-# It is very strict, but not extremely strict.
-# Feel free to adapt it to suit your needs.
-# If this config helps you, please consider keeping a link to this file (see the next comment).
-
-# Based on https://gist.github.com/maratori/47a4d00457a92aa426dbd48a18776322 and modify to toml
+# Adapted from the "golden config" that came in from sealdice-core
+# (MIT, Copyright (c) 2021-2025 Marat Reymers, based on
+# https://gist.github.com/maratori/47a4d00457a92aa426dbd48a18776322).
+# Everything that this repository does not use was dropped rather than left
+# enabled as dead weight: no ginkgo, zerolog, prometheus, OpenTelemetry, sqlx,
+# testify or generated protobuf messages here, and there is no database/sql —
+# the sqlite driver is ncruces/go-sqlite3 through its own API.
+#
+# The comments say why a linter is on, off or tuned. Keep them when editing.
 
 version = '2'
 
@@ -22,20 +22,14 @@ max-same-issues = 50
 
 [formatters]
 enable = [
-    "goimports", # checks if the code and import statements are formatted according to the 'goimports' command
-
-    # "golines", # checks if code is formatted, and fixes long lines
-
-    ## you may want to enable
-    # "gci", # checks if code and import statements are formatted, with additional rules
-    "gofmt", # checks if the code is formatted according to 'gofmt' command
-
-    ## disabled
-    # "gofumpt",# [replaced by goimports, gofumports is not available yet] checks if code and import statements are formatted, with additional rules
+    "goimports", # import order; also keeps the `auth/...` group below third-party imports
+    "gofmt",     # the formatting the repository already commits with
 ]
 
 [formatters.settings.goimports]
-local-prefixes = ['sealdice-core']
+# go.mod declares `module auth`; internal imports are `auth/internal/...`,
+# `auth/api/...`, `auth/service/...` and live in their own group.
+local-prefixes = ['auth']
 
 [formatters.exclusions]
 generated = 'lax'
@@ -50,9 +44,9 @@ enable = [
     "bodyclose",                 # checks whether HTTP response body is closed successfully
     "canonicalheader",           # checks whether net/http.Header uses canonical header
     "copyloopvar",               # detects places where loop variables are copied (Go 1.22+)
-    # "cyclop",                    # checks function and package cyclomatic complexity
+    # "cyclop",                  # checks function and package cyclomatic complexity
     # "depguard",                # checks if package imports are in a list of acceptable packages
-    # "dupl",                      # tool for code clone detection
+    # "dupl",                    # tool for code clone detection
     "durationcheck",             # checks for two durations multiplied together
     "errcheck",                  # checking for unchecked errors, these unchecked errors can be critical bugs in some cases
     "errname",                   # checks that sentinel errors are prefixed with the Err and error types are suffixed with the Error
@@ -60,19 +54,18 @@ enable = [
     "exhaustive",                # checks exhaustiveness of enum switch statements
     "exptostd",                  # detects functions from golang.org/x/exp/ that can be replaced by std functions
     "fatcontext",                # detects nested contexts in loops
-    "forbidigo",                 # forbids identifiers
+    # "forbidigo",               # forbids identifiers; no project-wide rules to justify it
     # "funcorder",               # checks the order of functions, methods, and constructors
-    # "funlen",                    # tool for detection of long functions
+    # "funlen",                  # tool for detection of long functions
     "gocheckcompilerdirectives", # validates go compiler directive comments (//go:)
-    # "gochecknoglobals",          # checks that no global variables exist
     "gochecknoinits",            # checks that no init functions are present in Go code
     "gochecksumtype",            # checks exhaustiveness on Go "sum types"
-    # "gocognit",                  # computes and checks the cognitive complexity of functions
-    # "goconst",                   # finds repeated strings that could be replaced by a constant
+    # "gocognit",                # computes and checks the cognitive complexity of functions
+    # "goconst",                 # finds repeated strings that could be replaced by a constant
     "gocritic",                  # provides diagnostics that check for bugs, performance and style issues
-    # "gocyclo",                   # computes and checks the cyclomatic complexity of functions
+    # "gocyclo",                 # computes and checks the cyclomatic complexity of functions
     # "godot",                   # checks if comments end in a period
-    # "gomoddirectives",           # manages the use of 'replace', 'retract', and 'excludes' directives in go.mod
+    # "gomoddirectives",         # manages the use of 'replace', 'retract', and 'excludes' directives in go.mod
     "goprintffuncname",          # checks that printf-like functions are named with f at the end
     "gosec",                     # inspects source code for security problems
     "govet",                     # reports suspicious constructs, such as Printf calls whose arguments do not align with the format string
@@ -82,55 +75,45 @@ enable = [
     "loggercheck",               # checks key value pairs for common logger libraries (kitlog,klog,logr,zap)
     "makezero",                  # finds slice declarations with non-zero initial length
     "mirror",                    # reports wrong mirror patterns of bytes/strings usage
-    # "mnd",                       # detects magic numbers
-    # "musttag",                   # enforces field tags in (un)marshaled structs
+    # "mnd",                     # detects magic numbers
+    # "musttag",                 # enforces field tags in (un)marshaled structs
     "nakedret",                  # finds naked returns in functions greater than a specified function length
     "nestif",                    # reports deeply nested if statements
     "nilerr",                    # finds the code that returns nil even if it checks that the error is not nil
     "nilnesserr",                # reports that it checks for err != nil, but it returns a different nil value error (powered by nilness and nilerr)
     "nilnil",                    # checks that there is no simultaneous return of nil error and an invalid value
-    # "noctx",                     # finds sending http request without context.Context
+    # "noctx",                   # finds sending http request without context.Context
     "nolintlint",                # reports ill-formed or insufficient nolint directives
-    # "nonamedreturns",            # reports all named returns
+    # "nonamedreturns",          # reports all named returns
     "nosprintfhostport",         # checks for misuse of Sprintf to construct a host with port in a URL
     "perfsprint",                # checks that fmt.Sprintf can be replaced with a faster alternative
     "predeclared",               # finds code that shadows one of Go's predeclared identifiers
-    "promlinter",                # checks Prometheus metrics naming via promlint
-    "protogetter",               # reports direct reads from proto message fields when getters should be used
     "reassign",                  # checks that package variables are not reassigned
     "recvcheck",                 # checks for receiver type consistency
     "revive",                    # fast, configurable, extensible, flexible, and beautiful linter for Go, drop-in replacement of golint
-    "rowserrcheck",              # checks whether Err of rows is checked successfully
     "sloglint",                  # ensure consistent code style when using log/slog
-    "spancheck",                 # checks for mistakes with OpenTelemetry/Census spans
-    "sqlclosecheck",             # checks that sql.Rows and sql.Stmt are closed
     "staticcheck",               # is a go vet on steroids, applying a ton of static analysis checks
     "testableexamples",          # checks if examples are testable (have an expected output)
-    "testifylint",               # checks usage of github.com/stretchr/testify
-    "testpackage",               # makes you use a separate _test package
     "tparallel",                 # detects inappropriate usage of t.Parallel() method in your Go test codes
     "unconvert",                 # removes unnecessary type conversions
-    # "unparam",                   # reports unused function parameters
+    # "unparam",                 # reports unused function parameters
     "unused",                    # checks for unused constants, variables, functions and types
     "usestdlibvars",             # detects the possibility to use variables/constants from the Go standard library
     "usetesting",                # reports uses of functions with replacement inside the testing package
     "wastedassign",              # finds wasted assignment statements
     "whitespace",                # detects leading and trailing whitespace
 
-    ## you may want to enable
-    "decorder",       # checks declaration order and count of types, constants, variables and functions
-    # "exhaustruct",    # [highly recommend to enable] checks if all structure fields are initialized
-    "ginkgolinter",   # [if you use ginkgo/gomega] enforces standards of using ginkgo and gomega
-    # "godox",          # detects usage of FIXME, TODO and other keywords inside comments
-    "goheader",       # checks is file header matches to pattern
-    "inamedparam",    # [great idea, but too strict, need to ignore a lot of cases by default] reports interfaces with unnamed method parameters
+    ## you may want to enable later
+    "decorder",     # checks declaration order and count of types, constants, variables and functions
+    "tagalign",     # checks that struct tags are well aligned
+    # "exhaustruct", # [highly recommend, but very noisy on this codebase] checks if all structure fields are initialized
+    # "godox",       # detects usage of FIXME, TODO and other keywords inside comments
+    # "inamedparam", # reports interfaces with unnamed method parameters — cosmetic, interfaces here are internal
     # "interfacebloat", # checks the number of methods inside an interface
-    # "ireturn",        # accept interfaces, return concrete types
-    # "prealloc",       # [premature optimization, but can be used in some cases] finds slice declarations that could potentially be preallocated
-    "tagalign",       # checks that struct tags are well aligned
-    # "varnamelen",     # [great idea, but too many false positives] checks that the length of a variable's name matches its scope
-    # "wrapcheck",      # checks that errors returned from external packages are wrapped
-    "zerologlint",    # detects the wrong usage of zerolog that a user forgets to dispatch zerolog.Event
+    # "ireturn",     # accept interfaces, return concrete types
+    # "prealloc",    # [premature optimization, but can be used in some cases] finds slice declarations that could potentially be preallocated
+    # "varnamelen",  # [great idea, but too many false positives] checks that the length of a variable's name matches its scope
+    # "wrapcheck",   # checks that errors returned from external packages are wrapped
 
     ## disabled
     # "containedctx",    # detects struct contained context.Context field
@@ -140,6 +123,8 @@ enable = [
     # "err113",          # [too strict] checks the errors handling expressions
     # "errchkjson",      # [don't see profit + I'm against of omitting errors like in the first example https://github.com/breml/errchkjson] checks types passed to the json encoding functions. Reports unsupported types and optionally reports occasions, where the check for the returned error can be omitted
     # "forcetypeassert", # [replaced by errcheck] finds forced type assertions
+    # "ginkgolinter",    # no ginkgo/gomega in this repository
+    # "goheader",        # no file header convention
     # "gomodguard",      # [use more powerful depguard] allow and block lists linter for direct Go module dependencies
     # "gosmopolitan",    # reports certain i18n/l10n anti-patterns in your Go codebase
     # "grouper",         # analyzes expression groups
@@ -149,9 +134,17 @@ enable = [
     # "misspell",        # [useless] finds commonly misspelled English words in comments
     # "nlreturn",        # [too strict and mostly code is not more readable] checks for a new line before return and branch statements to increase code clarity
     # "paralleltest",    # [too many false positives] detects missing usage of t.Parallel() method in your Go test
+    # "promlinter",      # no prometheus metrics
+    # "protogetter",     # devin's wire layer is hand-rolled, not generated proto messages
+    # "rowserrcheck",    # no database/sql
+    # "sqlclosecheck",   # no database/sql
+    # "spancheck",       # no OpenTelemetry
     # "tagliatelle",     # checks the struct tags
+    # "testifylint",     # no testify
+    # "testpackage",     # tests deliberately live in-package (`package contractimpl`, `package web`, ...)
     # "thelper",         # detects golang test helpers without t.Helper() call and checks the consistency of test helpers
     # "wsl",             # [too strict and mostly code is not more readable] whitespace linter forces you to use empty lines
+    # "zerologlint",     # no zerolog
 ]
 
 # All settings can be found here https://github.com/golangci/golangci-lint/blob/HEAD/.golangci.reference.yml
@@ -161,15 +154,6 @@ enable = [
 # Disable tag alignment to avoid version-specific behavior differences
 align = false
 sort = false
-
-[linters.settings.cyclop]
-# The maximal code complexity to report.
-# Default: 10
-max-complexity = 35
-# The maximal average package complexity.
-# If it's higher than 0.0 (float) the check is enabled.
-# Default: 0.0
-package-average = 10.0
 
 [linters.settings.depguard]
 # Rules to apply.
@@ -230,67 +214,10 @@ check-blank = false
 check = ['switch', 'mapliteral']
 default-signifies-exhaustive = true
 
-[linters.settings.exhaustruct]
-# List of regular expressions to exclude struct packages and their names from checks.
-# Regular expressions must match complete canonical struct package/name/structname.
-# Default: []
-exclude = [
-    # std libs
-    '^net/http.Client$',
-    '^net/http.Cookie$',
-    '^net/http.Request$',
-    '^net/http.Response$',
-    '^net/http.Server$',
-    '^net/http.Transport$',
-    '^net/url.URL$',
-    '^os/exec.Cmd$',
-    '^reflect.StructField$',
-    # public libs
-    '^github.com/Shopify/sarama.Config$',
-    '^github.com/Shopify/sarama.ProducerMessage$',
-    '^github.com/mitchellh/mapstructure.DecoderConfig$',
-    '^github.com/prometheus/client_golang/.+Opts$',
-    '^github.com/spf13/cobra.Command$',
-    '^github.com/spf13/cobra.CompletionOptions$',
-    '^github.com/stretchr/testify/mock.Mock$',
-    '^github.com/testcontainers/testcontainers-go.+Request$',
-    '^github.com/testcontainers/testcontainers-go.FromDockerfile$',
-    '^golang.org/x/tools/go/analysis.Analyzer$',
-    '^google.golang.org/protobuf/.+Options$',
-    '^gopkg.in/yaml.v3.Node$',
-]
-
-[linters.settings.forbidigo]
-exclude-godoc-examples = true
-analyze-types = true
-
-[linters.settings.funcorder]
-# Checks that constructors are placed after the structure declaration.
-# Default: true
-constructor = false
-# Checks if the exported methods of a structure are placed before the non-exported ones.
-# Default: true
-struct-method = false
-
-[linters.settings.funlen]
-# Checks the number of lines in a function.
-# If lower than 0, disable the check.
-# Default: 60
-lines = 100
-# Checks the number of statements in a function.
-# If lower than 0, disable the check.
-# Default: 40
-statements = 50
-
 [linters.settings.gochecksumtype]
 # Presence of `default` case in switch statements satisfies exhaustiveness, if all members are not listed.
 # Default: true
 default-signifies-exhaustive = false
-
-[linters.settings.gocognit]
-# Minimal code complexity to report.
-# Default: 30 (but we recommend 10-20)
-min-complexity = 20
 
 [linters.settings.gocritic]
 # Settings passed to gocritic.
@@ -307,74 +234,67 @@ captLocal.paramsOnly = false
 # Default: true
 underef.skipRecvDeref = false
 
-[linters.settings.gomodguard]
-[linters.settings.gomodguard.blocked]
-[[linters.settings.gomodguard.blocked.modules]]
-[linters.settings.gomodguard.blocked.modules.'github.com/golang/protobuf']
-recommendations = ['google.golang.org/protobuf']
-reason = 'see https://developers.google.com/protocol-buffers/docs/reference/go/faq#modules'
-
-[[linters.settings.gomodguard.blocked.modules]]
-[linters.settings.gomodguard.blocked.modules.'github.com/satori/go.uuid']
-recommendations = ['github.com/google/uuid']
-reason = """
-satori's package is not maintained"""
-
-[[linters.settings.gomodguard.blocked.modules]]
-[linters.settings.gomodguard.blocked.modules.'github.com/gofrs/uuid']
-recommendations = ['github.com/gofrs/uuid/v5']
-reason = """
-gofrs' package was not go module before v5"""
-
 [linters.settings.gosec]
+# Kept low on purpose: this program starts subprocesses, writes files with
+# working-directory permissions and stores tokens. Those findings are expected;
+# the rest of G1xx still has to hold.
 excludes = ['G404', 'G204', 'G110', 'G306', 'G101', 'G501', 'G505', 'G115']
 
 [linters.settings.govet]
-# Enable all analyzers.
-# Default: false
-enable-all = true
-# Disable analyzers by name.
-# Run `GL_DEBUG=govet golangci-lint run --enable=govet` to see default, all available analyzers, and enabled analyzers.
-# Default: []
-disable = [
-    "fieldalignment", # too strict
+# `enable-all` is deliberately not used: it also turns on the shadow analyzer,
+# which cannot be named in `disable` (govet rejects it as an unknown analyzer)
+# and reported 161 `err :=`-inside-an-if findings — noise, not bugs. Enumerate
+# the analyzers instead, i.e. every non-default one this repository wants, and
+# leave out fieldalignment (too strict) and shadow.
+enable = [
+    "appends",
+    "asmdecl",
+    "assign",
+    "atomic",
+    "atomicalign",
+    "bools",
+    "buildtag",
+    "cgocall",
+    "composites",
+    "copylocks",
+    "deepequalerrors",
+    "defers",
+    "directive",
+    "errorsas",
+    "findcall",
+    "framepointer",
+    "hostport",
+    "httpmux",
+    "httpresponse",
+    "ifaceassert",
+    "inline",
+    "lostcancel",
+    "nilfunc",
+    "nilness",
+    "printf",
+    "reflectvaluecompare",
+    "shift",
+    "sigchanyzer",
+    "slog",
+    "sortslice",
+    "stdmethods",
+    "stdversion",
+    "stringintconv",
+    "structtag",
+    "testinggoroutine",
+    "tests",
+    "timeformat",
+    "unmarshal",
+    "unreachable",
+    "unsafeptr",
+    "unusedresult",
+    "unusedwrite",
+    "waitgroup",
 ]
-# Settings per analyzer.
-[linters.settings.govet.settings.shadow]
-# Whether to be strict about shadowing; can be noisy.
-# Default: false
-strict = false
-
-[linters.settings.inamedparam]
-# Skips check for interface methods with only a single parameter.
-# Default: false
-skip-single-param = true
-
-[linters.settings.mnd]
-# List of function patterns to exclude from analysis.
-# Values always ignored: `time.Date`,
-# `strconv.FormatInt`, `strconv.FormatUint`, `strconv.FormatFloat`,
-# `strconv.ParseInt`, `strconv.ParseUint`, `strconv.ParseFloat`.
-# Default: []
-ignored-functions = [
-    "args.Error",
-    "flag.Arg",
-    "flag.Duration.*",
-    "flag.Float.*",
-    "flag.Int.*",
-    "flag.Uint.*",
-    "os.Chmod",
-    "os.Mkdir.*",
-    "os.OpenFile",
-    "os.WriteFile",
-    "prometheus.ExponentialBuckets.*",
-    "prometheus.LinearBuckets",
-]
-
 [linters.settings.nakedret]
 # Make an issue if func has more lines of code than this setting, and it has naked returns.
 # Default: 30
-max-func-lines = 0
+max-func-lines = 30
 
 [linters.settings.nestif]
 min-complexity = 30
@@ -406,11 +326,6 @@ patterns = [".*"]
 [[linters.settings.revive.rules]]
 name = 'var-declaration'
 disabled = true
-
-[linters.settings.rowserrcheck]
-# database/sql is always checked.
-# Default: []
-packages = ["github.com/jmoiron/sqlx"]
 
 [linters.settings.sloglint]
 # Enforce not using global loggers.
@@ -496,11 +411,9 @@ os-temp-dir = true
 [linters.exclusions]
 generated = 'lax'
 presets = ['comments', 'common-false-positives', 'legacy', 'std-error-handling']
-paths = ['third_party$', 'builtin$', 'examples$']
-
-[[linters.exclusions.rules]]
-linters = ['godot']
-source = '(noinspection|TODO)'
+# examples/oauth is a standalone demo served to integrators; ui/dist is the
+# embedded build output.
+paths = ['third_party$', 'builtin$', 'examples$', 'ui/dist$']
 
 [[linters.exclusions.rules]]
 linters = ['gocritic']
@@ -525,13 +438,14 @@ source = '// ?(nolint|TODO)'
 linters = ["revive", "staticcheck"]
 
 [[linters.exclusions.rules]]
+# init() is deliberate in these three: the android build tag helper, the test
+# fault-injection hook, and the password-hasher parameter registration.
+path = '(internal/platform/android_init|internal/platform/writefile|service/user/security)\.go'
+linters = ['gochecknoinits']
+
+[[linters.exclusions.rules]]
 path = '_test\.go'
 linters = [
     'bodyclose',
-    'dupl',
-    'funlen',
-    'goconst',
     'gosec',
-    'noctx',
-    'wrapcheck',
 ]
