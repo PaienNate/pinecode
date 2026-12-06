@@ -31,6 +31,11 @@ version.yaml
 assets/
 !ui/assets/
 !ui/reference/assets/
+!ui/packages/app/public/assets/
+!ui/packages/app/src/assets/
+!ui/packages/ui/src/assets/
+ui/packages/ui/src/assets/images/social-share-black.png
+ui/packages/ui/src/assets/audio/*.mp3
 data.db
 chat.db
 static/
