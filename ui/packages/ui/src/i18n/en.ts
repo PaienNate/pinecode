@@ -290,6 +290,7 @@ const source = {
   "ui.tool.loadedSkill": "Loaded {{name}} skill",
   "ui.tool.loadedSkills.one": "Loaded {{name}} skill",
   "ui.tool.loadedSkills.other": "Loaded {{name}} skills",
+  "ui.tool.canvasShow": "Open canvas",
   "ui.tool.list": "List",
   "ui.tool.glob": "Glob",
   "ui.tool.grep": "Grep",

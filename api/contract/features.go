@@ -25,18 +25,20 @@ type Feature struct {
 // frontend depends on it: the head of the list is what makes the app boot,
 // the tail is optional surface that can wait.
 var Features = []Feature{
-	{Name: "server", Enabled: true, Register: RegisterServer},               // 3 ops
-	{Name: "location", Enabled: true, Register: RegisterLocation},           // 2 ops
-	{Name: "project", Enabled: true, Register: RegisterProject},             // 2 ops
-	{Name: "config", Enabled: true, Register: RegisterConfig},               // 3 ops
-	{Name: "model", Enabled: true, Register: RegisterModel},                 // 1 ops
-	{Name: "provider", Enabled: true, Register: RegisterProvider},           // 5 ops
-	{Name: "agent", Enabled: true, Register: RegisterAgent},                 // 1 ops
-	{Name: "team", Enabled: true, Register: RegisterTeam},                   // 4 ops
-	{Name: "session", Enabled: true, Register: RegisterSession},             // 31 ops
+	{Name: "server", Enabled: true, Register: RegisterServer},     // 3 ops
+	{Name: "location", Enabled: true, Register: RegisterLocation}, // 2 ops
+	{Name: "project", Enabled: true, Register: RegisterProject},   // 2 ops
+	{Name: "config", Enabled: true, Register: RegisterConfig},     // 3 ops
+	{Name: "model", Enabled: true, Register: RegisterModel},       // 1 ops
+	{Name: "provider", Enabled: true, Register: RegisterProvider}, // 5 ops
+	{Name: "agent", Enabled: true, Register: RegisterAgent},       // 1 ops
+	{Name: "team", Enabled: true, Register: RegisterTeam},         // 4 ops
+	{Name: "session", Enabled: true, Register: RegisterSession},   // 31 ops
+	{Name: "canvas", Enabled: true, Register: RegisterCanvas},
 	{Name: "form", Enabled: true, Register: RegisterForm},                   // 1 ops
 	{Name: "permission", Enabled: true, Register: RegisterPermission},       // 4 ops
-	{Name: "filesystem", Enabled: true, Register: RegisterFilesystem},       // 6 ops
+	{Name: "filesystem", Enabled: true, Register: RegisterFilesystem},       // 7 ops
+	{Name: "personalFiles", Enabled: true, Register: RegisterPersonalFiles}, // 4 ops
 	{Name: "skill", Enabled: true, Register: RegisterSkill},                 // 1 ops
 	{Name: "command", Enabled: true, Register: RegisterCommand},             // 1 ops
 	{Name: "reference", Enabled: true, Register: RegisterReference},         // 1 ops

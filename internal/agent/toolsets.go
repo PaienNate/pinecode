@@ -17,7 +17,7 @@ package agent
 // 要拦的是更常见的那件事：顺手把活干了。所以它的用途写在角色提示词里，
 // 限定为"紧急时自己上手"的三档具体情形，而不是一句"尽量少用"。
 var leaderTools = []string{
-	"read", "glob", "grep", "list", "skill", "webfetch", "shell", "subagent",
+	"read", "glob", "grep", "list", "skill", "webfetch", "shell", "subagent", "canvas_inspect",
 }
 
 // staffTools 是一次性成员的工具面：能读、能写、能跑。
@@ -29,7 +29,7 @@ var leaderTools = []string{
 var staffTools = []string{
 	"read", "glob", "grep", "list",
 	"write", "edit", "apply_patch", "mkdir", "mv", "rm", "rmdir", "touch",
-	"shell", "skill", "webfetch",
+	"shell", "skill", "webfetch", "canvas_show", "canvas_inspect",
 }
 
 // LeaderTools returns the leadership tool face.

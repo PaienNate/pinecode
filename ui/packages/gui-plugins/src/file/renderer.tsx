@@ -412,6 +412,7 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
       },
     },
     active,
+    openSource,
     open,
   }
 

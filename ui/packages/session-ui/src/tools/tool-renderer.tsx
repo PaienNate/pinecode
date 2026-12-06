@@ -1844,6 +1844,23 @@ function ReadImage(props: { path: string; onContentRendered?: () => void }) {
 }
 
 ToolRegistry.register({
+  name: "canvas_show",
+  render(props) {
+    const i18n = useI18n()
+    const markdown = useMarkdown()
+    const path = createMemo(() => {
+      try {
+        const file: unknown = JSON.parse(props.output ?? "").file
+        if (typeof file === "string" && /\.canvas$/i.test(file) && !file.split(/[\\/]/).some((part) => !part || part === "..") && !file.includes(":")) return file
+      } catch { return undefined }
+    })
+    return <BasicTool {...props} icon="bullet-list" hasContent={!!path()} trigger={{ title: i18n.t("ui.tool.canvasShow"), subtitle: path() }}>
+      <Show when={path()}>{(file) => <button class="underline" type="button" onClick={() => markdown?.openLocalFile?.(file())}>{file()}</button>}</Show>
+    </BasicTool>
+  },
+})
+
+ToolRegistry.register({
   name: "list",
   render(props) {
     const i18n = useI18n()

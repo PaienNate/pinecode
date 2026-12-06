@@ -20,6 +20,42 @@ export type AgentListResponseBody = {
     location: LocationPublicRef;
 };
 
+export type CanvasConsoleEntry = {
+    level: string;
+    message: string;
+};
+
+export type CanvasFrameBody = {
+    file: string;
+    frame?: string;
+    token?: string;
+};
+
+export type CanvasFrameResponseBody = {
+    stamp: string;
+    url: string;
+};
+
+export type CanvasReference = {
+    file: string;
+    frame?: string;
+};
+
+export type CanvasReportBody = {
+    closed?: boolean;
+    console?: Array<CanvasConsoleEntry>;
+    loaded: boolean;
+    stamp: string;
+    title?: string;
+    token: string;
+};
+
+export type CanvasShowBody = {
+    device?: string;
+    file?: string;
+    path: string;
+};
+
 export type CommandInfo = {
     description?: string;
     name: string;
@@ -574,6 +610,10 @@ export type FsFindResponseBody = {
 export type FsListResponseBody = {
     data: Array<FileSystemEntry>;
     location: LocationPublicRef;
+};
+
+export type FsUploadResult = {
+    path: string;
 };
 
 export type IntegrationAttemptEncoded = {
@@ -1145,6 +1185,10 @@ export type PersistentPtyUpdateInput = {
 export type PersistentPtyUpdateInputSize = {
     cols: number;
     rows: number;
+};
+
+export type PersonalFileListResponseBody = {
+    data: Array<FileSystemEntry>;
 };
 
 export type Project = {
@@ -3417,6 +3461,34 @@ export type FsListResponses = {
 
 export type FsListResponse = FsListResponses[keyof FsListResponses];
 
+export type FsUploadData = {
+    body?: Blob | File;
+    path?: never;
+    query: {
+        'location[directory]'?: string;
+        path: string;
+    };
+    url: '/api/fs/upload';
+};
+
+export type FsUploadErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type FsUploadError = FsUploadErrors[keyof FsUploadErrors];
+
+export type FsUploadResponses = {
+    /**
+     * OK
+     */
+    200: FsUploadResult;
+};
+
+export type FsUploadResponse = FsUploadResponses[keyof FsUploadResponses];
+
 export type ServerInfoData = {
     body?: never;
     path?: never;
@@ -4119,6 +4191,126 @@ export type PermissionSavedListResponses = {
 
 export type PermissionSavedListResponse = PermissionSavedListResponses[keyof PermissionSavedListResponses];
 
+export type PersonalFilesDownloadData = {
+    body?: never;
+    headers?: {
+        Authorization?: string;
+    };
+    path?: never;
+    query?: {
+        path?: string;
+    };
+    url: '/api/personal/files/download';
+};
+
+export type PersonalFilesDownloadErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type PersonalFilesDownloadError = PersonalFilesDownloadErrors[keyof PersonalFilesDownloadErrors];
+
+export type PersonalFilesDownloadResponses = {
+    /**
+     * File contents
+     */
+    200: Blob | File;
+};
+
+export type PersonalFilesDownloadResponse = PersonalFilesDownloadResponses[keyof PersonalFilesDownloadResponses];
+
+export type PersonalFilesListData = {
+    body?: never;
+    headers?: {
+        Authorization?: string;
+    };
+    path?: never;
+    query?: {
+        path?: string;
+    };
+    url: '/api/personal/files/list';
+};
+
+export type PersonalFilesListErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type PersonalFilesListError = PersonalFilesListErrors[keyof PersonalFilesListErrors];
+
+export type PersonalFilesListResponses = {
+    /**
+     * OK
+     */
+    200: PersonalFileListResponseBody;
+};
+
+export type PersonalFilesListResponse = PersonalFilesListResponses[keyof PersonalFilesListResponses];
+
+export type PersonalFilesMkdirData = {
+    body?: never;
+    headers?: {
+        Authorization?: string;
+    };
+    path?: never;
+    query?: {
+        path?: string;
+    };
+    url: '/api/personal/files/mkdir';
+};
+
+export type PersonalFilesMkdirErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type PersonalFilesMkdirError = PersonalFilesMkdirErrors[keyof PersonalFilesMkdirErrors];
+
+export type PersonalFilesMkdirResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type PersonalFilesMkdirResponse = PersonalFilesMkdirResponses[keyof PersonalFilesMkdirResponses];
+
+export type PersonalFilesUploadData = {
+    body?: Blob | File;
+    headers?: {
+        Authorization?: string;
+    };
+    path?: never;
+    query?: {
+        path?: string;
+    };
+    url: '/api/personal/files/upload';
+};
+
+export type PersonalFilesUploadErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type PersonalFilesUploadError = PersonalFilesUploadErrors[keyof PersonalFilesUploadErrors];
+
+export type PersonalFilesUploadResponses = {
+    /**
+     * OK
+     */
+    200: FsUploadResult;
+};
+
+export type PersonalFilesUploadResponse = PersonalFilesUploadResponses[keyof PersonalFilesUploadResponses];
+
 export type ProjectListData = {
     body?: never;
     path?: never;
@@ -4659,6 +4851,87 @@ export type SessionBackgroundResponses = {
 };
 
 export type SessionBackgroundResponse = SessionBackgroundResponses[keyof SessionBackgroundResponses];
+
+export type SessionCanvasFrameData = {
+    body: CanvasFrameBody;
+    path: {
+        sessionID: string;
+    };
+    query?: never;
+    url: '/api/session/{sessionID}/canvas/frame';
+};
+
+export type SessionCanvasFrameErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SessionCanvasFrameError = SessionCanvasFrameErrors[keyof SessionCanvasFrameErrors];
+
+export type SessionCanvasFrameResponses = {
+    /**
+     * OK
+     */
+    200: CanvasFrameResponseBody;
+};
+
+export type SessionCanvasFrameResponse = SessionCanvasFrameResponses[keyof SessionCanvasFrameResponses];
+
+export type SessionCanvasReportData = {
+    body: CanvasReportBody;
+    path: {
+        sessionID: string;
+    };
+    query?: never;
+    url: '/api/session/{sessionID}/canvas/report';
+};
+
+export type SessionCanvasReportErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SessionCanvasReportError = SessionCanvasReportErrors[keyof SessionCanvasReportErrors];
+
+export type SessionCanvasReportResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type SessionCanvasReportResponse = SessionCanvasReportResponses[keyof SessionCanvasReportResponses];
+
+export type SessionCanvasShowData = {
+    body: CanvasShowBody;
+    path: {
+        sessionID: string;
+    };
+    query?: never;
+    url: '/api/session/{sessionID}/canvas/show';
+};
+
+export type SessionCanvasShowErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SessionCanvasShowError = SessionCanvasShowErrors[keyof SessionCanvasShowErrors];
+
+export type SessionCanvasShowResponses = {
+    /**
+     * OK
+     */
+    200: CanvasReference;
+};
+
+export type SessionCanvasShowResponse = SessionCanvasShowResponses[keyof SessionCanvasShowResponses];
 
 export type SessionCommandData = {
     body: SessionCommandRequestBody;

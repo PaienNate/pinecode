@@ -275,18 +275,18 @@ func mountStatic(router *gin.Engine, cfg *utils.AppConfig) {
 			fileServer.ServeHTTP(c.Writer, c.Request)
 			return
 		}
-		// SPA 回退。
-		entry, err := fs.Open("/index.html")
+		// FileServer redirects /index.html to ./, which loops on SPA deep links.
+		index, err := fs.Open("/index.html")
 		if err != nil {
 			c.Status(http.StatusNotFound)
 			return
 		}
-		defer entry.Close()
-		info, err := entry.Stat()
-		if err != nil || info.IsDir() {
+		defer index.Close()
+		info, err := index.Stat()
+		if err != nil || !info.Mode().IsRegular() {
 			c.Status(http.StatusNotFound)
 			return
 		}
-		http.ServeContent(c.Writer, c.Request, "index.html", info.ModTime(), entry)
+		http.ServeContent(c.Writer, c.Request, "index.html", info.ModTime(), index)
 	})
 }

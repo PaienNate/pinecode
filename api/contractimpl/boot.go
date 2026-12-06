@@ -74,10 +74,25 @@ func New(d Deps) contract.Handler {
 			return d.providerBalanceList()
 		case "provider.balance.refresh":
 			return d.providerBalanceRefresh(ctx, in.(*contract.ProviderBalanceRefreshRequest))
+		case "session.canvas.show":
+			return d.canvasShow(in.(*contract.CanvasShowRequest))
+		case "session.canvas.frame":
+			return d.canvasFrame(in.(*contract.CanvasFrameRequest))
+		case "session.canvas.report":
+			return d.canvasReport(in.(*contract.CanvasReportRequest))
+		case "canvas.resource":
+			return d.canvasResource(in.(*contract.CanvasResourceRequest))
+		case "personal.files.list", "personal.files.mkdir", "personal.files.download":
+			return d.personalFile(ctx, opID, in.(*contract.PersonalFileRequest), nil)
+		case "personal.files.upload":
+			req := in.(*contract.PersonalFileUploadRequest)
+			return d.personalFile(ctx, opID, &req.PersonalFileRequest, req.RawBody)
 		case "fs.read":
 			return d.fileRead(in.(*contract.FsReadRequest))
 		case "fs.list":
 			return d.fileList(in.(*contract.FsListRequest))
+		case "fs.upload":
+			return d.fileUpload(ctx, in.(*contract.FsUploadRequest))
 		case "fs.find":
 			return d.fileFind(ctx, in.(*contract.FsFindRequest))
 		case "experimental.fs.write":

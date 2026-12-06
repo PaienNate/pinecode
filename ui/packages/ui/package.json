@@ -40,6 +40,7 @@
     "./badge": "./src/data-display/badge/badge.tsx",
     "./button": "./src/actions/button/button.tsx",
     "./button.css": "./src/actions/button/button.css",
+    "./file-upload": "./src/files/upload.tsx",
     "./checkbox": "./src/forms/checkbox/checkbox.tsx",
     "./dialog": "./src/overlays/dialog/dialog.tsx",
     "./diff-changes": "./src/data-display/diff-changes/diff-changes.tsx",

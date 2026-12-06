@@ -9,6 +9,9 @@ type Env struct {
 	// CWD is the session working directory. Relative tool paths resolve here.
 	CWD string
 
+	// CanvasSession is set only for the session workspace.
+	CanvasSession string
+
 	// Shell is the shell a command runs in, from the agent's configuration. Empty
 	// means the host default.
 	Shell string

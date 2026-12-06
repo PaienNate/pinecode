@@ -30,3 +30,5 @@ ui最终要使用heyapi + tanstack query对接huma进行维护，否则我们难
 ## Web 搜索与服务托盘
 
 多引擎 Web 搜索的配置、逐引擎实网诊断和 Windows 服务托盘用法见 [操作说明](docs/websearch-and-serve-tray.md)。托盘只控制浏览器 Web 服务，不包含桌面壳。
+
+PineCode Web 使用指南：[文件管理与 Canvas](docs/files-and-canvas.md)。
