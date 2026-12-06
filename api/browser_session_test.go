@@ -63,6 +63,12 @@ func TestBrowserSessionLifecycle(t *testing.T) {
 		t.Fatalf("invalid login response: status %d, cookies %d", w.Code, len(cookies))
 	}
 	c := cookies[0]
+	// The server accepts the token for 15 days, so the browser has to keep the cookie that long: a
+	// cookie without a lifetime is dropped when the browser closes, and the user looks signed out
+	// while the token still works.
+	if want := int(users.AccessTokenTTL.Seconds()); c.MaxAge != want {
+		t.Fatalf("login cookie MaxAge = %d, want %d", c.MaxAge, want)
+	}
 	if w := request("GET", "/api/v1/user/info", "", "", c); w.Code != 200 {
 		t.Fatalf("read with cookie: %d %s", w.Code, w.Body)
 	}

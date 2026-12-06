@@ -10,6 +10,10 @@ import (
 	"gorm.io/gorm"
 )
 
+// AccessTokenTTL is how long a sign-in lasts. The browser cookie is given the same lifetime, so
+// closing the browser does not end a session the server still accepts.
+const AccessTokenTTL = 15 * 24 * time.Hour
+
 func AccessTokenDeleteByID(tokenID string) error {
 	return model.GetDB().Where("id = ?", tokenID).Delete(&model.AccessTokenModel{}).Error
 }
@@ -26,7 +30,7 @@ func AccessTokenDeleteAllByUserID(userID string) error {
 
 // AccessTokenGenerate 生成新的 access token
 func AccessTokenGenerate(userID string) (string, error) {
-	return AccessTokenGenerateWithTTL(userID, 15*24*time.Hour)
+	return AccessTokenGenerateWithTTL(userID, AccessTokenTTL)
 }
 
 // AccessTokenGenerateWithTTL 使用指定 TTL 生成 access token
@@ -34,7 +38,7 @@ func AccessTokenGenerateWithTTL(userID string, ttl time.Duration) (string, error
 	db := model.GetDB()
 
 	if ttl <= 0 {
-		ttl = 15 * 24 * time.Hour
+		ttl = AccessTokenTTL
 	}
 
 	var user model.UserModel
@@ -95,7 +99,7 @@ func loadUserByAccessToken(db *gorm.DB, accessToken *model.AccessTokenModel) (*m
 
 // AccessTokenRefresh 刷新 access token
 func AccessTokenRefresh(tokenID string) (string, error) {
-	return AccessTokenRefreshWithTTL(tokenID, 15*24*time.Hour)
+	return AccessTokenRefreshWithTTL(tokenID, AccessTokenTTL)
 }
 
 // AccessTokenRefreshWithTTL 使用指定 TTL 刷新 access token
@@ -103,7 +107,7 @@ func AccessTokenRefreshWithTTL(tokenID string, ttl time.Duration) (string, error
 	db := model.GetDB()
 
 	if ttl <= 0 {
-		ttl = 15 * 24 * time.Hour
+		ttl = AccessTokenTTL
 	}
 
 	var accessToken model.AccessTokenModel

@@ -3,8 +3,10 @@ package user
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"auth/api/h"
+	userService "auth/service/user"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humagin"
 )
@@ -46,6 +48,11 @@ func browserSessionResponse(ctx context.Context, token, message string) *browser
 	c := http.Cookie{Name: "Authorization", Value: token, Path: "/", HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode}
 	if token == "" {
 		c.MaxAge = -1
+	} else {
+		// The lifetime of the token, not of the browser session: a cookie without one is dropped on
+		// close, and the user appears signed out while the server still accepts the token.
+		c.MaxAge = int(userService.AccessTokenTTL / time.Second)
+		c.Expires = time.Now().Add(userService.AccessTokenTTL)
 	}
 	out := &browserSessionOutput{SetCookie: c.String(), CacheControl: "no-store"}
 	out.Body.Message = message
