@@ -32,7 +32,6 @@ func TestWebSearchSettingsProbeAndSessionTool(t *testing.T) {
 	router := gin.New()
 	cfg := &utils.AppConfig{AdminTokens: []string{"operator-token"}}
 	api, _ := h.NewAPI(router, cfg)
-	h.ProtectWebSearch(api, cfg.AdminTokens, false)
 	d := Deps{WebSearch: store}
 	contract.RegisterWebsearch(api, New(d))
 	request := func(method, path, body, token string) *httptest.ResponseRecorder {
@@ -44,9 +43,6 @@ func TestWebSearchSettingsProbeAndSessionTool(t *testing.T) {
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, req)
 		return w
-	}
-	if w := request("POST", "/api/websearch/test", `{"engine":"searxng"}`, ""); w.Code != 401 || calls.Load() != 0 {
-		t.Fatalf("anonymous probe: %d %s, calls=%d", w.Code, w.Body, calls.Load())
 	}
 	patch := fmt.Sprintf(`{"enabled":true,"engines":["searxng"],"searxngURL":%q,"keys":{"brave":"configured-secret"}}`, engine.URL)
 	if w := request("PATCH", "/api/websearch/settings", patch, "operator-token"); w.Code != 200 || strings.Contains(w.Body.String(), "configured-secret") || !strings.Contains(w.Body.String(), `"brave":true`) {

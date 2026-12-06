@@ -1726,8 +1726,7 @@ export const dict = {
 
   "settings.websearch.title": "Web search",
   "settings.websearch.description": "Configure the engines this server uses for web search.",
-  "settings.websearch.admin": "Administrator token (if required)",
-  "settings.websearch.load": "Load settings",
+  "settings.websearch.reload": "Reload settings",
   "settings.websearch.enabled": "Enable web search in sessions",
   "settings.websearch.endpoint": "SearXNG base URL",
   "settings.websearch.engineTimeout": "Per-engine timeout (s)",
@@ -1735,7 +1734,7 @@ export const dict = {
   "settings.websearch.maxConcurrent": "Concurrent engines",
   "settings.websearch.save": "Save",
   "settings.websearch.saved": "Search settings saved.",
-  "settings.websearch.failed": "Request failed. Check the administrator token, server and settings.",
+  "settings.websearch.failed": "Request failed. Check the server and the settings.",
   "settings.websearch.test": "Test",
   "settings.websearch.testAll": "Test all engines",
   "settings.websearch.testHint": "Tests use saved settings and make live requests, which may consume quota.",

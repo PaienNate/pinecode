@@ -1,5 +1,5 @@
 import { Button } from "@opencode/ui/button"
-import { For, Show, createSignal, onCleanup, type JSX } from "solid-js"
+import { For, Show, createSignal, onCleanup, onMount, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
 
@@ -8,7 +8,6 @@ export function SettingsWebSearch(props: { headerAction?: JSX.Element }) {
   const api = useServerSDK().api.websearch
   type Settings = Awaited<ReturnType<typeof api.settings.get>>
   type Report = Awaited<ReturnType<typeof api.test>>[number]
-  const [token, setToken] = createSignal("")
   const [settings, setSettings] = createSignal<Settings>()
   const [keys, setKeys] = createSignal<Record<string, string>>({})
   const [reports, setReports] = createSignal<Record<string, Report>>({})
@@ -16,10 +15,9 @@ export function SettingsWebSearch(props: { headerAction?: JSX.Element }) {
   const [notice, setNotice] = createSignal<"failed" | "saved">()
   const controller = new AbortController()
   onCleanup(() => controller.abort())
-  const options = () => ({
-    signal: controller.signal,
-    headers: token().trim() ? { Authorization: `Bearer ${token().trim()}` } : undefined,
-  })
+  // Search settings belong to the workbench: reaching this page is the whole authorization, so the
+  // page loads them on open and no administrator token is asked for.
+  const options = () => ({ signal: controller.signal })
   const run = async (action: () => Promise<void>) => {
     if (busy()) return
     setBusy(true)
@@ -35,6 +33,7 @@ export function SettingsWebSearch(props: { headerAction?: JSX.Element }) {
   const load = () => run(async () => {
     setSettings(await api.settings.get(undefined, options()))
   })
+  onMount(() => void load())
   const change = (patch: Partial<Settings>) => setSettings((current) => current && { ...current, ...patch })
   const move = (i: number, step: number) => {
     const next = [...(settings()?.engines ?? [])]
@@ -67,18 +66,9 @@ export function SettingsWebSearch(props: { headerAction?: JSX.Element }) {
       </div>
       <div class="settings-tab-body flex flex-col gap-4">
         <p>{t("settings.websearch.description")}</p>
-        <form class="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); void load() }}>
-          <label class="flex flex-col gap-1">
-            {t("settings.websearch.admin")}
-            <input type="password" autocomplete="off" value={token()} disabled={busy()} onInput={(event) => {
-              setToken(event.currentTarget.value)
-              setSettings(undefined)
-              setKeys({})
-              setReports({})
-            }} />
-          </label>
-          <Button type="submit" size="small" disabled={busy()}>{t("settings.websearch.load")}</Button>
-        </form>
+        <div class="flex flex-wrap gap-2">
+          <Button size="small" disabled={busy()} onClick={() => void load()}>{t("settings.websearch.reload")}</Button>
+        </div>
         <Show when={notice()}>
           <p role="status">{notice() === "saved" ? t("settings.websearch.saved") : t("settings.websearch.failed")}</p>
         </Show>

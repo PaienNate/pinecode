@@ -189,7 +189,6 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool) error {
 		workingDir = root
 	}
 	h.ProtectWorkbench(api, noAuth)
-	h.ProtectWebSearch(api, config.AdminTokens, noAuth)
 	contract.RegisterAll(api, contractimpl.New(contractimpl.Deps{
 		Lifetime:   ctx,
 		Statistics: statistics.New("./data"),

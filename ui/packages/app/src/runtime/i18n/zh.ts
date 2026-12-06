@@ -645,8 +645,7 @@ export const dict = {
 
   "settings.websearch.title": "网页搜索",
   "settings.websearch.description": "配置此服务器使用的网页搜索引擎。",
-  "settings.websearch.admin": "管理员令牌（如需要）",
-  "settings.websearch.load": "加载设置",
+  "settings.websearch.reload": "重新加载设置",
   "settings.websearch.enabled": "在会话中启用网页搜索",
   "settings.websearch.endpoint": "SearXNG 基础地址",
   "settings.websearch.engineTimeout": "单引擎超时（秒）",
@@ -654,7 +653,7 @@ export const dict = {
   "settings.websearch.maxConcurrent": "引擎并发数",
   "settings.websearch.save": "保存",
   "settings.websearch.saved": "已保存搜索设置。",
-  "settings.websearch.failed": "请求失败，请检查管理员令牌、服务器和配置。",
+  "settings.websearch.failed": "请求失败，请检查服务器和配置。",
   "settings.websearch.test": "测试",
   "settings.websearch.testAll": "测试全部引擎",
   "settings.websearch.testHint": "检测使用已保存的配置，会发送实网请求，可能消耗额度。",
