@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { OpenCode } from "../src/promise/index"
 
 test("session.create forwards parentID from the Promise client", async () => {

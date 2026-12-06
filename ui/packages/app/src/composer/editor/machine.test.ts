@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import {
   INITIAL_EDITOR_SYNC_STATE,
   INPUT_PARSED,

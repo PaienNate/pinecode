@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import {
   createExtensionLoadState,
   EXTENSION_LOAD_TIMEOUT_MS,

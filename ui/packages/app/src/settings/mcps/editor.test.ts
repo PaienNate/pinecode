@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { disabledToolsOf, withToolEnabled } from "./editor"
 
 // The tool switches sit beside the entry's text and edit that text, so these two helpers are what

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, jest, test } from "bun:test"
+import { afterEach, describe, expect, vi, test } from "vitest"
 import { fileContentFromBytes, headStreamedFile, MAX_MEDIA_BYTES } from "./artifact"
 import { approxBytes } from "./content-cache"
 
@@ -14,10 +14,11 @@ describe("fileContentFromBytes", () => {
 
     const video = new Uint8Array(40 * 1024 * 1024)
     const content = fileContentFromBytes("arcade-update-draft.mp4", video)
-    expect(content).toEqual({
+    const { bytes, ...metadata } = content
+    expect(bytes).toBe(video)
+    expect(metadata).toEqual({
       type: "binary",
       content: "",
-      bytes: video,
       mimeType: "video/mp4",
     })
     expect(approxBytes(content)).toBe(video.byteLength)
@@ -49,7 +50,7 @@ describe("fileContentFromBytes", () => {
 // The media HEAD skips the API's request queue, so it bounds its own wait for a response, and only that wait.
 describe("headStreamedFile", () => {
   afterEach(() => {
-    jest.useRealTimers()
+    vi.useRealTimers()
   })
 
   function server() {
@@ -65,14 +66,14 @@ describe("headStreamedFile", () => {
   }
 
   test("gives up on a server that sends no response within a minute", async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     const head = server()
     const response = headStreamedFile(head.fetch, "http://server/a.mp4", new AbortController().signal)
 
-    jest.advanceTimersByTime(59_999)
+    vi.advanceTimersByTime(59_999)
     expect(head.calls[0]?.signal?.aborted).toBe(false)
 
-    jest.advanceTimersByTime(1)
+    vi.advanceTimersByTime(1)
     const error = await response.catch((cause: unknown) => cause)
 
     expect(error).toBeInstanceOf(DOMException)
@@ -80,14 +81,14 @@ describe("headStreamedFile", () => {
   })
 
   test("drops the deadline once the server answers", async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     const head = server()
     const response = headStreamedFile(head.fetch, "http://server/a.mp4", new AbortController().signal)
 
     head.calls[0]?.answer(new Response(null, { headers: { "content-length": "9" } }))
     await expect(response).resolves.toBeInstanceOf(Response)
 
-    jest.advanceTimersByTime(10 * 60_000)
+    vi.advanceTimersByTime(10 * 60_000)
     expect(head.calls[0]?.signal?.aborted).toBe(false)
   })
 

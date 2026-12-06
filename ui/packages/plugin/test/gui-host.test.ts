@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { evaluatePluginBundle, inertModule, pluginIdAvailable, type InertModule } from "../src/gui/host"
 import { Contract } from "../src/gui/core"
 import { define } from "../src/gui/plugin"
@@ -34,7 +34,7 @@ describe("plugin GUI bundles", () => {
     expect(bundle.definition.os).toEqual(["macos"])
     expect(bundle.definition.i18n).toEqual({ fr: { title: "Notes" }, en: {} })
     expect(bundle.definition.icons).toEqual({ logo: "<svg viewBox='0 0 16 16'/>" })
-    expect(bundle.setup).toBeFunction()
+    expect(bundle.setup).toEqual(expect.any(Function))
     expect(bundle.main).toBeUndefined()
   })
 
@@ -44,11 +44,11 @@ describe("plugin GUI bundles", () => {
       exports.default = { setup: () => void review.Changes, main() {} }
     `
 
-    expect(evaluate(code, "main").main).toBeFunction()
+    expect(evaluate(code, "main").main).toEqual(expect.any(Function))
   })
 
   test("accept a bundler's default mode, where the plugin is the module itself", () => {
-    expect(evaluate("module.exports = { main() {} }").main).toBeFunction()
+    expect(evaluate("module.exports = { main() {} }").main).toEqual(expect.any(Function))
   })
 
   // A malformed definition fails the plugin, not the host, and the error names the field so its author sees what to fix.

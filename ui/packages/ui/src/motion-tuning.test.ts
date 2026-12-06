@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test"
+import { afterEach, describe, expect, test } from "vitest"
 import { motionGlobals, motionTuning } from "./motion-tuning"
 
 const presets = {

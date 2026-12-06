@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import type { ServerHealth } from "@/runtime/server/health-machine"
 import {
   createSessionResolutionState,

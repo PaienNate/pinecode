@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import type { SessionMessageAssistant, SessionMessageInfo } from "@opencode/client/promise"
 import { TimelineRow } from "../timeline/timeline-row"
 import { timelineGaps } from "./spacing"

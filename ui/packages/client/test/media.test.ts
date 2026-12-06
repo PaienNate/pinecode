@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { mediaHashFromUri, OpenCode, withMediaRefs } from "../src/promise/index"
 
 test("withMediaRefs asks for media refs on message and inbox reads only", async () => {

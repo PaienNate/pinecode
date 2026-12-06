@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { ServerScope } from "@/runtime/server/scope"
 import { Persist, removePersisted } from "./storage"
 

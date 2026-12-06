@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import type { SessionMessageInfo } from "@opencode/client/promise"
 import { labTool } from "../lab/current-session-scenarios"
 import { changesAfter, scriptOutputLayout } from "./script-output"

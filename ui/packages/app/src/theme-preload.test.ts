@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, test } from "bun:test"
+import { readFile } from "node:fs/promises"
+import { beforeEach, describe, expect, test } from "vitest"
 
-const src = await Bun.file(new URL("../public/oc-theme-preload.js", import.meta.url)).text()
+const src = await readFile(new URL("../public/oc-theme-preload.js", import.meta.url), "utf8")
 
 const run = () => Function(src)()
 

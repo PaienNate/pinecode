@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { parseSessionID, parseSessionMention, serializeSessionMention, sessionMentions } from "./session-mention.js"
 
 const id = "ses_0123456789abcdefghijklmnop"

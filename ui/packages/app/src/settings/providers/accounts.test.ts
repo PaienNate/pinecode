@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import type { IntegrationInfo } from "@opencode/client/promise"
 import { activeProviderAccount, providerAccounts } from "./accounts"
 

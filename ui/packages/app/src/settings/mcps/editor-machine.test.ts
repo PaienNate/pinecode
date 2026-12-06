@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import type { McpServerDetail } from "@opencode/client/promise"
 import { blankDraft, MCP_REDACTED, type McpEditorDraft, type McpEditorTarget, type McpScope } from "./editor"
 import {

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { isSessionNotFoundError, isUnauthorizedError, OpenCode } from "../src/promise/index"
 
 test("exposes every standard HTTP API group", () => {
@@ -94,7 +94,7 @@ test("exposes every standard HTTP API group", () => {
   expect(Object.keys(client.experimental.media)).toEqual(["get"])
   expect(Object.keys(client.experimental.browser)).toEqual(["tunnel"])
   expect(Object.keys(client.experimental.automation)).toEqual(["create", "list", "get", "pause", "resume", "run", "delete"])
-  expect(client.experimental.persistentPty.read).toBeFunction()
+  expect(client.experimental.persistentPty.read).toEqual(expect.any(Function))
 })
 
 test("nests a method under client.experimental exactly when its route is experimental", async () => {

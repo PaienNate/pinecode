@@ -1,4 +1,6 @@
-import { appendFile, rename, rm, writeFile } from "node:fs/promises"
+import { serveHTTP } from "../../../../test/http.ts"
+import { setTimeout as sleep } from "node:timers/promises"
+import { access, appendFile, readFile, rename, rm, writeFile } from "node:fs/promises"
 
 const [registration, mode, delay] = process.argv.slice(2)
 if (registration === undefined || mode === undefined) throw new Error("Missing service fixture arguments")
@@ -21,8 +23,8 @@ let controlled = ""
 if (mode === "controlled") {
   await appendFile(registration + ".starts", process.pid + "\n")
   const release = registration + `.release-${process.pid}`
-  while (!(await Bun.file(release).exists())) await Bun.sleep(5)
-  controlled = await Bun.file(release).text()
+  while (!(await access(release).then(() => true, () => false))) await sleep(5)
+  controlled = await readFile(release, "utf8")
   if (controlled === "fail") {
     process.stderr.write("actionable startup failure: storage initialization denied\n")
     process.exit(23)
@@ -36,9 +38,9 @@ if (mode === "delayed" || mode === "delayed-failed" || mode === "coordinated" ||
     .catch(() => false)
   if (!owner) process.exit(mode === "coordinated-failed-loser" ? 1 : 0)
   if (mode === "coordinated" || mode === "coordinated-failed-loser") {
-    while ((await Bun.file(registration + ".starts").text()).trim().split("\n").length < 2) await Bun.sleep(10)
-    if (mode === "coordinated-failed-loser") await Bun.sleep(Number(delay ?? 1_500))
-  } else await Bun.sleep(Number(delay))
+    while ((await readFile(registration + ".starts", "utf8")).trim().split("\n").length < 2) await sleep(10)
+    if (mode === "coordinated-failed-loser") await sleep(Number(delay ?? 1_500))
+  } else await sleep(Number(delay))
   if (mode === "delayed-failed") process.exit(1)
 }
 
@@ -54,9 +56,7 @@ const handoff = {
   ticket: crypto.randomUUID(),
   expiresAt: Date.now() + 30_000,
 }
-const server = Bun.serve({
-  port: 0,
-  async fetch(request): Promise<Response> {
+const server = await serveHTTP(async (request) => {
     const pathname = new URL(request.url).pathname
     if (mode === "protocol" && pathname === "/api/experimental/persistent-pty/handoff") {
       await writeFile(registration + ".handoff-request", "")
@@ -71,7 +71,7 @@ const server = Bun.serve({
     if (pathname === "/api/experimental/persistent-pty/handoff" && mode === "handoff-broken")
       return new Response(null, { status: 500 })
     if (pathname !== "/api/info") return new Response(null, { status: 404 })
-    if (mode === "protocol" && (await Bun.file(registration + ".missing-health").exists()))
+    if (mode === "protocol" && (await access(registration + ".missing-health").then(() => true, () => false)))
       return new Response(null, { status: 404 })
     requests += 1
     if (mode === "starting") await writeFile(registration + ".status-request", "")
@@ -81,10 +81,10 @@ const server = Bun.serve({
     }
     if (mode === "modern" && requests === 1) {
       await writeFile(registration + ".first-request", "")
-      while (!(await Bun.file(registration + ".release").exists())) await Bun.sleep(5)
+      while (!(await access(registration + ".release").then(() => true, () => false))) await sleep(5)
       return new Response(null, { status: 503 })
     }
-    if (mode === "starting" && !(await Bun.file(registration + ".release").exists()))
+    if (mode === "starting" && !(await access(registration + ".release").then(() => true, () => false)))
       return Response.json(
         { version, pid: process.pid, urls: [server.url.toString()], paths: { tmp: "/tmp/opencode" } },
         { status: 503 },
@@ -100,7 +100,6 @@ const server = Bun.serve({
       urls: [server.url.toString()],
       paths: { tmp: "/tmp/opencode" },
     })
-  },
 })
 
 // Install handlers before publishing: a test may signal as soon as the registration appears.
@@ -128,8 +127,8 @@ async function shutdown(signal?: NodeJS.Signals) {
   if (mode === "lingering") {
     await rm(registration, { force: true })
     await writeFile(registration + ".unregistered", "")
-    await Bun.sleep(Number(delay))
+    await sleep(Number(delay))
   }
-  server.stop(true)
+  await server.close()
   process.exit()
 }

@@ -1,4 +1,5 @@
-import { afterEach, expect, jest, test } from "bun:test"
+import { setTimeout as sleep } from "node:timers/promises"
+import { afterEach, expect, vi, test } from "vitest"
 import { createRoot } from "solid-js"
 import { createData, type CreateDataInput } from "../src/solid"
 import { OpenCode, type OpenCodeEvent, type SessionInboxItem } from "../src/promise"
@@ -146,7 +147,7 @@ test("a sequenced request leaves only once the prompt made before it has settled
     const failing = setup.data.session.sequence(item.sessionID, () => Promise.reject(new Error("command failed")))
     const last = setup.data.session.sequence(item.sessionID, async () => void paths.push("shell"))
     const failed = failing.catch((error: Error) => error.message)
-    await Bun.sleep(0)
+    await sleep(0)
     expect(paths).toEqual([])
 
     prepared.resolve()
@@ -159,10 +160,10 @@ test("a sequenced request leaves only once the prompt made before it has settled
   }
 })
 
-afterEach(() => void jest.useRealTimers())
+afterEach(() => void vi.useRealTimers())
 
 test("a sequenced request that stays open holds the next send until it has reached the server, not until it ends", async () => {
-  jest.useFakeTimers()
+  vi.useFakeTimers()
   const prepared = Promise.withResolvers<void>()
   const paths: string[] = []
   const setup = fixture((request) => {
@@ -182,7 +183,7 @@ test("a sequenced request that stays open holds the next send until it has reach
     )
     const prompt = setup.data.session.prompt({ sessionID: item.sessionID, id: "msg_after", text: "After" })
     // What the shell command waits for before it leaves does not let the prompt overtake it, however long it takes.
-    jest.advanceTimersByTime(60_000)
+    vi.advanceTimersByTime(60_000)
     await flush()
     expect(paths).toEqual([])
 
@@ -190,7 +191,7 @@ test("a sequenced request that stays open holds the next send until it has reach
     await flush()
     expect(paths).toEqual(["shell"])
     // The command still runs. The prompt leaves once the command's request has had its moment to arrive.
-    jest.advanceTimersToNextTimer()
+    vi.advanceTimersToNextTimer()
     await prompt
     expect(paths).toEqual(["shell", "prompt"])
 

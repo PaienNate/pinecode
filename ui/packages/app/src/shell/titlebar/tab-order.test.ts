@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { adjacentTabKey, mergeVisibleTabOrder } from "./tab-order"
 
 test("finds the nearest accepted tab in either direction, wrapping around", () => {

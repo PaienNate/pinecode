@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { Schema } from "effect"
 import { Store } from "@opencode/plugin/gui"
 import type { Entry } from "@opencode/plugin/gui/host"

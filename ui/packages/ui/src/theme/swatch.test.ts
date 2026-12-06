@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test"
+import { readFile } from "node:fs/promises"
+import { describe, expect, test } from "vitest"
 import { readdirSync } from "node:fs"
 import { join } from "node:path"
 import { contrastRatio } from "./color"
@@ -7,7 +8,7 @@ import type { DesktopTheme, HexColor } from "./types"
 
 const HEX_RE = /^#[0-9a-f]{6}$/
 
-const THEMES_DIR = join(import.meta.dir, "themes")
+const THEMES_DIR = join(import.meta.dirname, "themes")
 
 function assertValidSwatch(swatch: ThemeSwatchColors) {
   expect(swatch.sidebar).toMatch(HEX_RE)
@@ -30,7 +31,7 @@ describe("BUNDLED_THEME_SWATCHES", () => {
     for (const file of files) {
       const id = file.slice(0, -".json".length)
       // SAFETY: bundled theme JSON files conform to desktop-theme.schema.json.
-      const theme = (await Bun.file(join(THEMES_DIR, file)).json()) as DesktopTheme
+      const theme = (await readFile(join(THEMES_DIR, file), "utf8").then((text) => JSON.parse(text))) as DesktopTheme
 
       for (const mode of ["dark", "light"] as const) {
         const swatch = getBundledThemeSwatch(id, mode)

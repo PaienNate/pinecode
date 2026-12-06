@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { SessionMessage } from "@opencode/schema/session-message"
 import type { ComposerSession } from "./adapter"
 import {

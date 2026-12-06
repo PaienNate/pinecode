@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, jest, test } from "bun:test"
+import { setTimeout as sleep } from "node:timers/promises"
+import { afterEach, describe, expect, vi, test } from "vitest"
 import type { SessionRef } from "@opencode/plugin/gui"
 import type { ModelSelection } from "@/providers/models/selection"
 import { PROMPT_GATE_TIMEOUT_MS, settlePromptGates } from "@/runtime/plugin/prompt-gate"
@@ -527,12 +528,12 @@ describe("Composer submission", () => {
   // must receive them in that order, whatever each waited for: here the prompt waits on the gate, the server command
   // on the gate and on the prompt, and the shell command, which has no gate, on both.
   describe("order", () => {
-    afterEach(() => void jest.useRealTimers())
+    afterEach(() => void vi.useRealTimers())
 
     test.each(["is ready", "times out"] as const)(
       "a prompt, a server command and a shell command reach the server in that order when the gate %s",
       async (how) => {
-        if (how === "times out") jest.useFakeTimers()
+        if (how === "times out") vi.useFakeTimers()
         const calls: string[] = []
         const gate = Promise.withResolvers<void>()
 
@@ -560,7 +561,7 @@ describe("Composer submission", () => {
         // The shell command has nothing to wait for of its own, and still does not go first.
         expect(calls.filter((call) => call === "prompt" || call === "command" || call === "shell")).toEqual([])
 
-        if (how === "times out") jest.advanceTimersByTime(PROMPT_GATE_TIMEOUT_MS)
+        if (how === "times out") vi.advanceTimersByTime(PROMPT_GATE_TIMEOUT_MS)
         gate.resolve()
         await Promise.all(sends)
         await flush()
@@ -794,12 +795,12 @@ describe("Composer submission", () => {
       failed: () => failed.resolve(),
     })
 
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     state.quoteComment.set("quote:c=selected")
     state.quoteComment.send("note", submission.submitComment)
     // A silent server holds a prompt for a minute per attempt; the send has not failed until the composer says so.
-    jest.advanceTimersByTime(5 * 60_000)
-    jest.useRealTimers()
+    vi.advanceTimersByTime(5 * 60_000)
+    vi.useRealTimers()
     expect(state.quoteComment.state()).toMatchObject({ status: "sending", draft: "note" })
     expect(composerSubmitView(submission.state()).canSubmit).toBe(false)
 
@@ -1728,13 +1729,13 @@ describe("Composer submission", () => {
     try {
       await composer.stop()
       await sending
-      await Bun.sleep(0)
+      await sleep(0)
       expect(signal?.aborted).toBe(true)
       expect(draft.current()).toEqual(prompt)
     } finally {
       upload.resolve("file:///uploads/image.png")
     }
-    await Bun.sleep(0)
+    await sleep(0)
     expect(calls).toEqual([])
   })
 

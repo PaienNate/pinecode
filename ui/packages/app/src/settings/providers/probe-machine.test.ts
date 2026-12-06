@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { test } from "node:test"
+import { test } from "vitest"
 import type { ProbeState } from "./probe-machine"
 
 // Node runs this pure test directly; the app's TypeScript project uses bundler resolution.

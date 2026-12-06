@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { parseVoiceDelegation } from "./voice-delegation"
 
 // Prompts as the OpenCode iOS app has sent them (`VoiceHandoff.format`), oldest first.

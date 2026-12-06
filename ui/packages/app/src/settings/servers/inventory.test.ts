@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { ServerConnection, serverName } from "@/runtime/server/registry"
 import type { PluginServer } from "@/runtime/plugin/servers"
 import { settingsServers } from "./inventory"

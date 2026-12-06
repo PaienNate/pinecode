@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   createSessionReviewState,
   DISPOSED_SESSION_REVIEW_EVENT,

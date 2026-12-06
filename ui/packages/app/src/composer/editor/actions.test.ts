@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { createStore, unwrap } from "solid-js/store"
 import { Skill } from "@opencode/schema/skill"
 import type { ComposerPersistedState } from "../types"

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   canEvict,
   INITIAL_LOCAL_STORAGE_STATE,

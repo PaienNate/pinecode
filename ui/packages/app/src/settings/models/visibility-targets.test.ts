@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { test } from "node:test"
+import { test } from "vitest"
 
 const source = "./visibility-targets.ts"
 const { visibilityTargets }: typeof import("./visibility-targets") = await import(source)

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { composerModelLabelKey, composerModelLabels, composerProviderName } from "./model-label"
 
 function provider(

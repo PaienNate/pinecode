@@ -1,5 +1,5 @@
 import { ContractError } from "@opencode/client/heyapi-adapter"
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import type { FileNotFoundError, SessionNotFoundError } from "@opencode/client/promise"
 import type { ConfigInvalidError, ProviderModelNotFoundError } from "./errors"
 import { formatServerError, isSessionNotFoundError, parseReadableConfigInvalidError } from "./errors"

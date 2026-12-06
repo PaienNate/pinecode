@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test"
+import { createHash } from "node:crypto"
+import { describe, expect, test } from "vitest"
 import {
   blobDataUrl,
   createDraftStore,
@@ -41,7 +42,7 @@ function memoryDriver() {
       remove: async (key: string) => void documents.delete(key),
       putBlob: async (blob: Blob) => {
         puts++
-        const id = `blob-${await blob.text().then((text) => Bun.hash(text).toString(16))}`
+        const id = `blob-${await blob.text().then((text) => createHash("sha256").update(text).digest("hex"))}`
         blobs.set(id, blob)
 
         return id

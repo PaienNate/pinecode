@@ -1,4 +1,5 @@
-import { expect, test } from "bun:test"
+import { setTimeout as sleep } from "node:timers/promises"
+import { expect, test } from "vitest"
 import { Ipc } from "@opencode/plugin/gui"
 import { Schema } from "effect"
 import type { Bridge, BridgeMessage } from "@opencode/plugin/gui/host"
@@ -34,7 +35,7 @@ test.each<[string, BridgeMessage, Reply, { available: boolean; state: unknown }]
   expect(ipcs.client(token)).toBeUndefined()
   bridge.emit(event)
   bridge.reply(reply)
-  await Bun.sleep(0)
+  await sleep(0)
   const client = ipcs.client(token)
   expect({ available: !!client, state: client?.state() }).toEqual(expected)
   ipcs.dispose()
@@ -77,11 +78,11 @@ test("a subscribe main rejects fails the Ipc until main provides it again", asyn
   const ipcs = createIpcClients(bridge.value)
   ipcs.client(token)
   bridge.fail(new Error("main is busy"))
-  await Bun.sleep(0)
+  await sleep(0)
   const failed = { failed: ipcs.failed(token), client: ipcs.client(token), subscribes: bridge.subscribes() }
   bridge.emit({ type: "available", ipc: "fixture", available: true })
   bridge.reply({ available: true, state: { count: 1 } })
-  await Bun.sleep(0)
+  await sleep(0)
 
   expect(failed).toEqual({ failed: true, client: undefined, subscribes: 1 })
   expect({ failed: ipcs.failed(token), state: ipcs.client(token)?.state(), subscribes: bridge.subscribes() }).toEqual({
@@ -100,7 +101,7 @@ test("a payload its codec rejects reaches no reader and does not stop the bridge
   ipcs.typed(Counter)
   bridge.value.on((message) => void seen.push(message.type))
   bridge.reply({ available: true, state: { count: 1 } })
-  await Bun.sleep(0)
+  await sleep(0)
   bridge.emit({ type: "state", ipc: "fixture", state: { count: "many" } })
 
   expect({ seen, state: ipcs.typed(Counter)?.state() }).toEqual({ seen: ["state"], state: { count: 1 } })
@@ -113,7 +114,7 @@ test("a subscribe reply that lands after dispose changes nothing", async () => {
   ipcs.client(token)
   ipcs.dispose()
   bridge.reply({ available: true })
-  await Bun.sleep(0)
+  await sleep(0)
 
   expect({ client: ipcs.client(token), generation: ipcs.generation(token) }).toEqual({
     client: undefined,

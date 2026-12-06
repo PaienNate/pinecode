@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { Schema } from "effect"
 import { Credential } from "../src/credential.js"
 import { CredentialLegacy } from "../src/credential-legacy.js"

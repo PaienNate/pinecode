@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { groupItems } from "./use-filtered-list"
 
 test("groups under one empty category without a groupBy", () => {

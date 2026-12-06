@@ -1,12 +1,13 @@
-import { describe, expect, test } from "bun:test"
+import { build } from "esbuild"
+import { describe, expect, test } from "vitest"
 import { realpathSync } from "node:fs"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { join, resolve, sep } from "node:path"
 
-const directory = resolve(import.meta.dir, "..")
-const effect = realpathSync(resolve(import.meta.dir, "../node_modules/effect"))
-const schema = resolve(import.meta.dir, "../../schema")
-const protocol = resolve(import.meta.dir, "../../protocol")
+const directory = resolve(import.meta.dirname, "..")
+const effect = realpathSync(resolve(import.meta.dirname, "../node_modules/effect"))
+const schema = resolve(import.meta.dirname, "../../schema")
+const protocol = resolve(import.meta.dirname, "../../protocol")
 
 describe("public import boundaries", () => {
   test("isolates each public entrypoint", async () => {
@@ -16,7 +17,7 @@ describe("public import boundaries", () => {
     expect(within(root.all, schema)).toEqual([])
     expect(within(root.all, protocol)).toEqual([])
 
-    const promiseService = await bundleInputs("@opencode/client/service", "bun")
+    const promiseService = await bundleInputs("@opencode/client/service", "node")
 
     expect(within(promiseService.all, effect)).toEqual([])
     expect(within(promiseService.all, schema)).toEqual([])
@@ -24,34 +25,21 @@ describe("public import boundaries", () => {
   })
 })
 
-async function bundleInputs(specifier: string, target: "browser" | "bun") {
-  const temporary = await mkdtemp(join(import.meta.dir, ".import-boundary-"))
+async function bundleInputs(specifier: string, target: "browser" | "node") {
+  const temporary = await mkdtemp(join(import.meta.dirname, ".import-boundary-"))
   const entrypoint = join(temporary, "index.ts")
-  const metafile = join(temporary, "meta.json")
   try {
-    await Bun.write(entrypoint, `export * from ${JSON.stringify(specifier)}`)
-    const child = Bun.spawn(
-      [
-        process.execPath,
-        "build",
-        entrypoint,
-        `--target=${target}`,
-        "--format=esm",
-        "--packages=bundle",
-        `--metafile=${metafile}`,
-        `--outdir=${join(temporary, "out")}`,
-      ],
-      { cwd: directory, stdout: "pipe", stderr: "pipe" },
-    )
-    const [exitCode, stdout, stderr] = await Promise.all([
-      child.exited,
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-    ])
-    if (exitCode !== 0) throw new Error(stdout + stderr)
-    const metadata: {
-      inputs: Record<string, { imports: Array<{ path: string; kind: string; external?: boolean }> }>
-    } = await Bun.file(metafile).json()
+    await writeFile(entrypoint, `export * from ${JSON.stringify(specifier)}`)
+    const { metafile: metadata } = await build({
+      absWorkingDir: directory,
+      entryPoints: [entrypoint],
+      platform: target,
+      format: "esm",
+      bundle: true,
+      metafile: true,
+      write: false,
+    })
+    if (!metadata) throw new Error("Expected bundle metadata")
     const inputs = new Map(Object.entries(metadata.inputs).map(([file, input]) => [resolve(directory, file), input]))
     const eager = new Set<string>()
     const visit = (file: string) => {

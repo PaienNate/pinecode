@@ -1,8 +1,8 @@
-import { describe, expect, mock, test } from "bun:test"
+import { describe, expect, vi, test } from "vitest"
 import { createRoot } from "solid-js"
 import type { PromptProjectControls } from "./selector"
 
-mock.module("@/runtime/i18n/language", () => ({ useLanguage: () => ({ t: (key: string) => key }) }))
+vi.mock("@/runtime/i18n/language", () => ({ useLanguage: () => ({ t: (key: string) => key }) }))
 
 const { createPromptProjectController } = await import("./selector")
 

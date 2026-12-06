@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   CLOSE_TAB_GUARD_QUIET_MS,
   SESSION_DIALOG_LOAD_TIMEOUT_MS,

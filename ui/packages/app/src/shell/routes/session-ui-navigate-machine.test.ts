@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import type { SessionInfo } from "@opencode/client/promise"
 import { ServerConnection } from "@/runtime/server/registry"
 import {

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import type { FileNode } from "@/runtime/server/types"
 import {
   canRefreshDirectory,

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { DESKTOP_NATIVE_LOCALES } from "./desktop-native"
 import { localizedListParts, richTemplateParts } from "./language"
 
@@ -18,10 +18,12 @@ describe("rich translations", () => {
 
 describe("dictionaries", () => {
   test("are flat string maps in every locale", async () => {
+    const app = import.meta.glob<{ dict: Record<string, unknown> }>("./{en,zh}.ts")
+    const ui = import.meta.glob<{ dict: Record<string, unknown> }>("../../../../ui/src/i18n/{en,zh}.ts")
     const modules = await Promise.all(
       DESKTOP_NATIVE_LOCALES.flatMap((locale) => [
-        import(`./${locale}`),
-        import(`../../../../ui/src/i18n/${locale}`),
+        app[`./${locale}.ts`](),
+        ui[`../../../../ui/src/i18n/${locale}.ts`](),
       ]),
     )
 

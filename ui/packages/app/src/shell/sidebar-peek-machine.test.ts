@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   DISPOSED_SIDEBAR_PEEK_STATE,
   INITIAL_SIDEBAR_PEEK_STATE,

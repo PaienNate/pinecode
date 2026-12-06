@@ -1,4 +1,4 @@
-import { afterEach, expect, setSystemTime, test } from "bun:test"
+import { afterEach, expect, vi, test } from "vitest"
 import { getRelativeTime } from "./time"
 
 const now = new Date(2026, 8, 22, 12)
@@ -6,7 +6,7 @@ const now = new Date(2026, 8, 22, 12)
 const t = (key: string, params?: Record<string, string | number>) => `${key}:${params?.count ?? ""}`
 
 afterEach(() => {
-  setSystemTime()
+  vi.useRealTimers()
 })
 
 test.each([
@@ -17,7 +17,7 @@ test.each([
   [7 * 86_400_000, "Sep 15"],
   [400 * 86_400_000, "Aug 18, 2025"],
 ])("formats %pms ago", (ago, expected) => {
-  setSystemTime(now)
+  vi.setSystemTime(now)
 
   expect(getRelativeTime(new Date(now.getTime() - ago).toISOString(), t, "en-US")).toBe(expected)
 })

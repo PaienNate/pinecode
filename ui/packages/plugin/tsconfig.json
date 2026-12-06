@@ -1,8 +1,8 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig.json",
-  "extends": "@tsconfig/bun/tsconfig.json",
+  "extends": "../../tsconfig.json",
   "compilerOptions": {
-    "types": ["bun"],
+    "types": ["node"],
     "noUnusedLocals": true,
     "rootDir": "src",
     "outDir": "dist",

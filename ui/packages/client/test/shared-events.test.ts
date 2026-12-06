@@ -1,4 +1,5 @@
-import { expect, test } from "bun:test"
+import { setTimeout as sleep } from "node:timers/promises"
+import { expect, test } from "vitest"
 import { SharedEvents } from "../src/shared-events"
 
 type Event = { readonly type: string; readonly value?: number }
@@ -171,7 +172,7 @@ test("an idle consumer does not stall events for an active consumer", async () =
     const next = active.next()
     events.connections[0].push(event)
     expect(
-      await Promise.race([next, Bun.sleep(1_000).then(() => ({ done: true as const, value: { type: "timeout" } }))]),
+      await Promise.race([next, sleep(1_000).then(() => ({ done: true as const, value: { type: "timeout" } }))]),
     ).toEqual({ done: false, value: event })
   }
 
@@ -202,7 +203,7 @@ test("source completion preserves events already buffered for an idle consumer",
   events.connections[0].push({ type: "session.updated", value: 2 })
   events.connections[0].close()
   await events.connections[0].closed
-  await Bun.sleep(0)
+  await sleep(0)
 
   expect(await idle.next()).toEqual({ done: false, value: { type: "session.updated", value: 1 } })
   expect(await idle.next()).toEqual({ done: false, value: { type: "session.updated", value: 2 } })

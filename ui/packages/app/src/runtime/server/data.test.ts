@@ -1,4 +1,4 @@
-import { afterEach, expect, setSystemTime, test } from "bun:test"
+import { afterEach, expect, vi, test } from "vitest"
 import { createRoot } from "solid-js"
 import { createData, type CreateDataInput } from "@opencode/client/solid"
 import { OpenCode, type OpenCodeEvent, type SessionInfo } from "@opencode/client/promise"
@@ -19,7 +19,7 @@ type EventData = {
   [key: string]: string | number | boolean | null | EventData | readonly EventData[]
 }
 
-afterEach(() => setSystemTime())
+afterEach(() => vi.useRealTimers())
 
 function setupDesktop(fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>) {
   const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
@@ -206,7 +206,7 @@ test("a send after a list showed a time ahead of the live record still bumps unt
   try {
     setup.seed(10)
     setup.data.session.apply([{ ...session, time: { created: 0, updated: 50 } }], { reloads: true })
-    setSystemTime(new Date(1_000))
+    vi.setSystemTime(new Date(1_000))
     setup.data.session.acceptSend(session.id)
 
     const at = (updated: number) =>
@@ -225,7 +225,7 @@ test("a projected send bump merged through an index never becomes a server time"
 
   try {
     setup.seed(10)
-    setSystemTime(new Date(1_000))
+    vi.setSystemTime(new Date(1_000))
     setup.data.session.acceptSend(session.id)
 
     // A list rendered the projected row, then merged it with a fetched copy whose idle did not advance.
@@ -250,7 +250,7 @@ test("an accepted send promotes immediately and survives a stale fetch until the
 
   try {
     setup.seed(100)
-    setSystemTime(new Date(1_000))
+    vi.setSystemTime(new Date(1_000))
     setup.data.session.acceptSend(session.id)
 
     expect(setup.data.session.apply([{ ...session, time: { created: 0, updated: 100 } }])[0].time.updated).toBe(1_000)
@@ -300,7 +300,7 @@ test("remember restores the raw server time after apply projected a send bump", 
 
   try {
     setup.seed(100)
-    setSystemTime(new Date(1_000))
+    vi.setSystemTime(new Date(1_000))
     setup.data.session.acceptSend(session.id)
 
     const bumped = setup.data.session.apply([{ ...session, time: { created: 0, updated: 100 } }])[0]

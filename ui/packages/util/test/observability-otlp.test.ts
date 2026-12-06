@@ -1,4 +1,5 @@
-import { expect, test } from "bun:test"
+import { serveHTTP } from "../../../test/http.ts"
+import { expect, test } from "vitest"
 import { Effect, Tracer } from "effect"
 import { Otlp } from "../src/observability/otlp.js"
 
@@ -6,15 +7,11 @@ test("exports a span through the configured OTLP trace endpoint", async () => {
   const requests: unknown[] = []
   const headers: string[] = []
   const paths: string[] = []
-  const server = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    async fetch(request) {
+  const server = await serveHTTP(async (request) => {
       paths.push(new URL(request.url).pathname)
       headers.push(request.headers.get("x-otel-test") ?? "")
       requests.push(await request.json())
       return Response.json({})
-    },
   })
 
   try {
@@ -44,6 +41,6 @@ test("exports a span through the configured OTLP trace endpoint", async () => {
       ],
     })
   } finally {
-    server.stop(true)
+    await server.close()
   }
 })

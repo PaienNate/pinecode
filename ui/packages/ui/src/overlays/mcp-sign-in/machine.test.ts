@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   MCP_SIGN_IN_POLL_MS,
   MCP_SIGN_IN_SYNC_TIMEOUT_MS,

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { promptPreview } from "./prompt-preview"
 
 const session = (prompt: string | undefined) => ({ type: "new-session", directory: "/repo", prompt }) as const

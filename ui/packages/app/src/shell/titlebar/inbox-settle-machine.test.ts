@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   INBOX_SETTLE_TIMEOUT_MS,
   INITIAL_INBOX_SETTLE_STATE,

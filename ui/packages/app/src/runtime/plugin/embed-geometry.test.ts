@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { embedBounds, overlaps } from "./embed-geometry"
 
 test("rounds physical edges separately in window DIPs after layout has resolved direction", () => {

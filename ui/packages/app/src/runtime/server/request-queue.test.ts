@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { createRequestQueue } from "./request-queue"
 import type { RequestStallSnapshot } from "./request-queue-machine"
 

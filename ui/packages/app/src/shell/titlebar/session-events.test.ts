@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import type { ServerConnection } from "@/runtime/server/registry"
 import { readSessionTabsRemovedDetail, SESSION_TABS_REMOVED_EVENT } from "./session-events"
 

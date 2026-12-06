@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test"
+import { listenTCP } from "../../../../../test-support/tcp"
+import { describe, expect, test } from "vitest"
 import { QueryClient } from "@tanstack/solid-query"
 import { OpenCode, type LocationGetInput } from "@opencode/client/promise"
 import { createStore } from "solid-js/store"
@@ -75,22 +76,18 @@ test("recovers project metadata after the connection to the server is dropped", 
   let dropped = 0
   const requests: string[] = []
 
-  const server = Bun.listen({
-    hostname: "127.0.0.1",
-    port: 0,
-    socket: {
-      open(socket) {
-        if (dropped >= 2) return
-        dropped += 1
-        socket.terminate()
-      },
-      data(socket, chunk) {
-        requests.push(String(chunk).split(" ")[0] ?? "")
-        socket.end(
-          `HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: ${Buffer.byteLength(body)}\r\naccess-control-allow-origin: *\r\nconnection: close\r\n\r\n${body}`,
-        )
-      },
-    },
+  const server = await listenTCP((socket) => {
+    if (dropped < 2) {
+      dropped += 1
+      socket.resetAndDestroy()
+      return
+    }
+    socket.once("data", (chunk) => {
+      requests.push(String(chunk).split(" ")[0] ?? "")
+      socket.end(
+        `HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: ${Buffer.byteLength(body)}\r\naccess-control-allow-origin: *\r\nconnection: close\r\n\r\n${body}`,
+      )
+    })
   })
 
   const transport = createServerTransport({ http: { url: `http://127.0.0.1:${server.port}` } })
@@ -105,7 +102,7 @@ test("recovers project metadata after the connection to the server is dropped", 
     expect(requests.filter((method) => method === "GET")).toHaveLength(1)
     expect(result).toMatchObject([{ id: "project", worktree: "/repo" }])
   } finally {
-    server.stop(true)
+    await server.close()
   }
 })
 

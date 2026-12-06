@@ -1,4 +1,7 @@
-import { describe, expect, test } from "bun:test"
+import { glob } from "node:fs/promises"
+import { join } from "node:path"
+import { readFile } from "node:fs/promises"
+import { describe, expect, test } from "vitest"
 import path from "node:path"
 
 /**
@@ -7,7 +10,7 @@ import path from "node:path"
  * folder's styles cannot match the old timeline's markup.
  */
 
-const packages = path.resolve(import.meta.dir, "../../..")
+const packages = path.resolve(import.meta.dirname, "../../..")
 
 const folder = path.join(packages, "session-ui/src/timeline-next")
 
@@ -45,11 +48,11 @@ describe("New timeline boundary", () => {
   })
 
   test("every style in the folder is scoped to the New timeline", async () => {
-    const files = await Array.fromAsync(new Bun.Glob("**/*.css").scan({ cwd: folder, absolute: true }))
+    const files = await Array.fromAsync(glob("**/*.css", { cwd: folder })).then((files) => files.map((file) => join(folder, file)))
 
     const unscoped = await Promise.all(
       files.map(async (file) =>
-        topLevelSelectors(await Bun.file(file).text())
+        topLevelSelectors(await readFile(file, "utf8"))
           .filter((selector) => !scoped(selector))
           .map((selector) => `${path.relative(folder, file)}: ${selector}`),
       ),
@@ -68,7 +71,7 @@ async function sources() {
   ]
 
   const paths = (
-    await Promise.all(globs.map((glob) => Array.fromAsync(new Bun.Glob(glob).scan({ cwd: packages, absolute: true }))))
+    await Promise.all(globs.map((pattern) => Array.fromAsync(glob(pattern, { cwd: packages })).then((files) => files.map((file) => join(packages, file)))))
   ).flat()
 
   return Promise.all(
@@ -76,7 +79,7 @@ async function sources() {
     paths.map(async (file) => ({
       path: file,
       name: path.relative(packages, file).split(path.sep).join("/"),
-      text: await Bun.file(file).text(),
+      text: await readFile(file, "utf8"),
     })),
   )
 }

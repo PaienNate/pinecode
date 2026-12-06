@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import type { FileContent } from "@opencode/plugin/gui"
 import {
   createArtifactViewerState,

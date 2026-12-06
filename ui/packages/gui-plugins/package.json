@@ -9,9 +9,8 @@
     "./renderer": "./src/renderer.ts"
   },
   "scripts": {
-    "typecheck": "bun check --no-script -b",
-    "typecheck:tsc": "tsc -b",
-    "test": "bun test"
+    "typecheck": "tsc -b",
+    "test": "pnpm -w exec vitest run --project gui-plugins"
   },
   "dependencies": {
     "@effect/platform-node": "catalog:",
@@ -33,9 +32,7 @@
     "solid-js": "catalog:"
   },
   "devDependencies": {
-    "@happy-dom/global-registrator": "20.0.11",
     "@tsconfig/node22": "catalog:",
-    "@types/bun": "catalog:",
     "@types/node": "catalog:",
     "@typescript/native": "catalog:",
     "vite": "catalog:"

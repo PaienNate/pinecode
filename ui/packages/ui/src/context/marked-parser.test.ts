@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { createMarkdownParser } from "./marked-parser"
 import { parseSmallMarkdown } from "./marked-base"
 
@@ -95,7 +95,7 @@ test("lexes dollar-heavy paragraphs in near-linear time", () => {
 test("highlights fenced code with the app theme variables", async () => {
   const html = await parser.parse("```ts\nconst value = 1\n```\n")
 
-  expect(html).toStartWith('<pre class="highlights" style="background-color:var(--color-background-stronger)')
+  expect(html).toMatch(new RegExp("^" + RegExp.escape('<pre class="highlights" style="background-color:var(--color-background-stronger)')))
   expect(html).toContain('<code class="language-ts">')
   expect(html).toContain('<span style="color:var(--syntax-keyword)">const </span>')
 })
@@ -105,7 +105,7 @@ test.each(["latex", "math", "LaTeX", "latex title=\"Score\""])("renders a %s fen
     `\`\`\`${lang}\nS_{\\text{adj}} = \\min\\!\\left(10,\\; S \\cdot \\left(\\frac{T_0}{T}\\right)^{\\alpha}\\right)\n\`\`\`\n`,
   )
 
-  expect(html).toStartWith('<span class="katex-display">')
+  expect(html).toMatch(new RegExp("^" + RegExp.escape('<span class="katex-display">')))
   expect(html).not.toContain("<pre")
 })
 

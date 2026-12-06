@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   DISPOSED_PANE_DRAG_STATE,
   INITIAL_PANE_DRAG_STATE,

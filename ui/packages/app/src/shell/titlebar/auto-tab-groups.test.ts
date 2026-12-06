@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { ServerConnection } from "@/runtime/server/registry"
 import { tabKey, type Tab } from "@/shell/tabs/tabs"
 import { autoTabGroups, groupedTabOrder, type AutoTabGroupItem } from "./auto-tab-groups"

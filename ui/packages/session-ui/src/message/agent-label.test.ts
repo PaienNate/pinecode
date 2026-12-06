@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { agentLabel } from "./agent-label"
 
 test("capitalizes the agent when agents are visible", () => {

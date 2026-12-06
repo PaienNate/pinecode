@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import type { RowAction } from "./model"
 import { toggleRowAction } from "./row-actions"
 

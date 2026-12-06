@@ -1,13 +1,10 @@
-import { GlobalRegistrator } from "@happy-dom/global-registrator"
-import { afterAll, beforeAll, expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import type { SelectedLineRange } from "@pierre/diffs"
 import { createRoot } from "solid-js"
 import type { HoverCommentLine } from "../pierre/comment-hover"
 import { createLineCommentGutterRenderer } from "./line-comment-annotations"
 
-beforeAll(() => GlobalRegistrator.register())
 
-afterAll(() => GlobalRegistrator.unregister())
 
 /** What a Pierre instance reports as hovered, and how often the button asked. */
 type Viewer = { hovered: HoverCommentLine | undefined; reads: number }

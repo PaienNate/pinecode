@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { iconsInSource } from "../../../script/generate-icon-usage"
 
 test("collects catalog artwork from direct and indirect icon values", () => {

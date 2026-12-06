@@ -1,4 +1,4 @@
-import { expect, it } from "bun:test"
+import { expect, it } from "vitest"
 import { panelOpacity, panelSpring } from "./panel-motion"
 
 it("scales the shared spring's time by the square root of the distance against a 480px panel", () => {

@@ -1,10 +1,7 @@
-import { GlobalRegistrator } from "@happy-dom/global-registrator"
-import { afterAll, beforeAll, expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { markdownClipboardHtml } from "./markdown-clipboard"
 
-beforeAll(() => GlobalRegistrator.register())
 
-afterAll(() => GlobalRegistrator.unregister())
 
 function markdownRoot(html: string) {
   const root = document.createElement("div")

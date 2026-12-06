@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { TokenUsage } from "../src/token-usage.js"
 
 test("totals every token category", () => {

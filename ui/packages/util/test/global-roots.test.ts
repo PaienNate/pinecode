@@ -1,9 +1,10 @@
-import { describe, expect, test } from "bun:test"
+import { spawnSync } from "node:child_process"
+import { describe, expect, test } from "vitest"
 import os from "os"
 import path from "path"
 import { pathToFileURL } from "url"
 
-const module = pathToFileURL(path.join(import.meta.dir, "../src/global-roots.ts")).href
+const module = pathToFileURL(path.join(import.meta.dirname, "../src/global-roots.ts")).href
 
 describe("global roots", () => {
   test("uses XDG overrides", () => {
@@ -46,17 +47,14 @@ describe("global roots", () => {
 })
 
 function run(env: Record<string, string>) {
-  const result = Bun.spawnSync({
-    cmd: [
-      process.execPath,
-      "-e",
+  const result = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e",
       `const { roots } = await import(${JSON.stringify(module)}); console.log(JSON.stringify(roots("opencode")))`,
-    ],
+    ], {
     env: { ...process.env, ...env },
-    stdout: "pipe",
-    stderr: "pipe",
+
+
   })
 
-  expect(result.exitCode, result.stderr.toString()).toBe(0)
+  expect(result.status, result.stderr.toString()).toBe(0)
   return JSON.parse(result.stdout.toString())
 }

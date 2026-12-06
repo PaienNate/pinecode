@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   createShellRunState,
   INITIAL_SUBAGENT_RUN_STATE,

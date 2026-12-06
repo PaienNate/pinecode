@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   createTextShimmerState,
   DISPOSED_TEXT_SHIMMER_EVENT,

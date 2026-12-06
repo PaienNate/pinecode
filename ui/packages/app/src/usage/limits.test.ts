@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import type { UsageLimitsBudget, UsageLimitsInfo } from "@opencode/client/promise"
 import { goMeter, goRows, modelBadge, modelUsage, usageLevel, usageView } from "./limits"
 

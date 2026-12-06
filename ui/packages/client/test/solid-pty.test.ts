@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { OpenCode } from "../src/promise"
 import { createPersistentPtyClient } from "../src/solid"
 

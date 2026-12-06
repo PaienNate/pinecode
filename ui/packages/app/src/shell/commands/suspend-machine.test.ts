@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import {
   INITIAL_KEYBIND_SUSPEND_STATE,
   selectKeybindsSuspended,

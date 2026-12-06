@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, jest, test } from "bun:test"
+import { afterEach, beforeEach, expect, vi, test } from "vitest"
 import { Registry, type SessionRef } from "@opencode/plugin/gui"
 import { BuiltinPromptGate } from "@opencode/plugin/gui/builtin"
 import { PROMPT_GATE_TIMEOUT_MS, settlePromptGates } from "./prompt-gate"
@@ -11,9 +11,9 @@ const builtins = (...gates: BuiltinPromptGate[]) => gates.map((value) => ({ plug
 
 const shipped = (plugin: string) => plugin === "browser"
 
-beforeEach(() => void jest.useFakeTimers())
+beforeEach(() => void vi.useFakeTimers())
 
-afterEach(() => void jest.useRealTimers())
+afterEach(() => void vi.useRealTimers())
 
 // Runs the promise jobs queued so far, which the fake clock does not.
 const settle = async (promise: Promise<void>) => {
@@ -69,10 +69,10 @@ test("a gate that never settles holds the send for one second and no longer", as
   )
 
   expect(PROMPT_GATE_TIMEOUT_MS).toBe(1_000)
-  jest.advanceTimersByTime(PROMPT_GATE_TIMEOUT_MS - 1)
+  vi.advanceTimersByTime(PROMPT_GATE_TIMEOUT_MS - 1)
   expect(await settle(waiting)).toBe(false)
   expect(signals[0]?.aborted).toBe(false)
-  jest.advanceTimersByTime(1)
+  vi.advanceTimersByTime(1)
   expect(await settle(waiting)).toBe(true)
   expect(signals[0]?.aborted).toBe(true)
 })

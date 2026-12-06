@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { ServerConnection } from "@/runtime/server/registry"
 import { EMPTY_PINS, type PinsState } from "@/shell/tabs/pins"
 import { tabKey, type Tab } from "@/shell/tabs/tabs"

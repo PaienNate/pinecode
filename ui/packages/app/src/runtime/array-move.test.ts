@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { arrayMove } from "./array-move"
 
 test("moves an item forward and backward", () => {

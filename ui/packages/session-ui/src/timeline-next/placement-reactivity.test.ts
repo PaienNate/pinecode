@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { isServer } from "solid-js/web"
 import { timelinePresets } from "../timeline/detail"
 import { projectionRuns } from "../timeline/placement-reactivity"
@@ -6,7 +6,7 @@ import { createNextTimelineProjection } from "./projection"
 
 const detail = timelinePresets.find((item) => item.id === "detailed")!.value
 
-// Solid's server build does not track, so this runs with `bun test --conditions=browser`.
+// Solid's server build does not track, so this runs with the browser export condition configured in Vitest.
 describe.skipIf(isServer)("New timeline placement reactivity", () => {
   test("does not rebuild its rows while calls stream or report progress", () => {
     const runs = (scriptDiffs: boolean, flattenCodeMode = false) =>

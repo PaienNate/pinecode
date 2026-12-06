@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, jest, test } from "bun:test"
+import { afterEach, beforeEach, expect, vi, test } from "vitest"
 import {
   createMarkdownWorkerClient,
   MarkdownWorkerDisposedError,
@@ -32,9 +32,9 @@ class FakeWorker implements MarkdownWorkerPort {
   }
 }
 
-beforeEach(() => jest.useFakeTimers())
+beforeEach(() => vi.useFakeTimers())
 
-afterEach(() => jest.useRealTimers())
+afterEach(() => vi.useRealTimers())
 
 function start(spawn?: () => FakeWorker) {
   const workers: FakeWorker[] = []
@@ -78,7 +78,7 @@ test("a crashed worker rejects its requests, cools down, then a new worker serve
   // A reply the dead worker had already queued reaches nothing.
   onmessage?.(new MessageEvent("message", { data: highlight(1, "code") }))
 
-  jest.advanceTimersByTime(WORKER_RETRY_DELAY_MS)
+  vi.advanceTimersByTime(WORKER_RETRY_DELAY_MS)
   const retried = client.highlightStreamingCode("code", "const x", "ts")
   expect(workers).toHaveLength(2)
   workers[1]!.reply(highlight(3, "code"))
@@ -86,7 +86,7 @@ test("a crashed worker rejects its requests, cools down, then a new worker serve
 })
 
 test("a worker that cannot be constructed rejects as unavailable and is retried after the cooldown", async () => {
-  const spawn = jest.fn((): FakeWorker => {
+  const spawn = vi.fn((): FakeWorker => {
     throw new Error("blocked")
   })
 
@@ -96,7 +96,7 @@ test("a worker that cannot be constructed rejects as unavailable and is retried 
   await expect(client.projectMarkdown("p", "text", true)).rejects.toBeInstanceOf(MarkdownWorkerUnavailableError)
   expect(spawn).toHaveBeenCalledTimes(1)
 
-  jest.advanceTimersByTime(WORKER_RETRY_DELAY_MS)
+  vi.advanceTimersByTime(WORKER_RETRY_DELAY_MS)
   spawn.mockImplementation(() => new FakeWorker())
   void client.projectMarkdown("p", "text", true)
   expect(spawn).toHaveBeenCalledTimes(2)
@@ -106,15 +106,15 @@ test("a slow cold start is not a hang, and a later stall fails after the hang wi
   const { client, workers } = start()
   const first = client.parseMarkdown("# hi", new AbortController().signal)
 
-  jest.advanceTimersByTime(WORKER_HANG_TIMEOUT_MS * 2)
+  vi.advanceTimersByTime(WORKER_HANG_TIMEOUT_MS * 2)
   expect(workers[0]!.terminated).toBe(false)
   workers[0]!.reply({ type: "parse", id: 1, html: "<h1>hi</h1>" })
   expect(await first).toBe("<h1>hi</h1>")
 
   const stalled = client.parseMarkdown("text", new AbortController().signal)
   // The boot window's timer is still pending; it re-arms with the hang window, which then runs out.
-  jest.advanceTimersByTime(WORKER_BOOT_TIMEOUT_MS)
-  jest.advanceTimersByTime(WORKER_HANG_TIMEOUT_MS)
+  vi.advanceTimersByTime(WORKER_BOOT_TIMEOUT_MS)
+  vi.advanceTimersByTime(WORKER_HANG_TIMEOUT_MS)
   await expect(stalled).rejects.toThrow("Markdown worker timed out")
   expect(workers[0]!.terminated).toBe(true)
 })
@@ -123,7 +123,7 @@ test("a worker that never replies fails when the boot window ends", async () => 
   const { client, workers } = start()
   const pending = client.parseMarkdown("# hi", new AbortController().signal)
 
-  jest.advanceTimersByTime(WORKER_BOOT_TIMEOUT_MS)
+  vi.advanceTimersByTime(WORKER_BOOT_TIMEOUT_MS)
   await expect(pending).rejects.toThrow("Markdown worker timed out")
   expect(workers[0]!.terminated).toBe(true)
 })
@@ -143,7 +143,7 @@ test("an aborted parse rejects as disposed and drops the worker's later reply", 
 })
 
 test("an effect that throws does not stall later requests", async () => {
-  const error = jest.spyOn(console, "error").mockImplementation(() => {})
+  const error = vi.spyOn(console, "error").mockImplementation(() => {})
 
   const { client, workers } = start(() => {
     const worker = new FakeWorker()

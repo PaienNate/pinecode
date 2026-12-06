@@ -1,4 +1,5 @@
-import { afterEach, expect, test } from "bun:test"
+import { setTimeout as sleep } from "node:timers/promises"
+import { afterEach, expect, test } from "vitest"
 import {
   contenderFinished,
   contenderPool,
@@ -82,10 +83,10 @@ test("clean exits back off up to the maximum spawn delay", async () => {
 
   // The base delay (200 ms) has passed, but the backed-off delay (300 ms) has not, unless a
   // loaded machine overslept past it.
-  await Bun.sleep(Math.max(0, 250 - (Date.now() - start)))
+  await sleep(Math.max(0, 250 - (Date.now() - start)))
   if (Date.now() - start < 290) expect(pool.shouldRecruit(false)).toBe(false)
   // Doubling would give 400 ms; the cap allows an attempt at 300 ms.
-  await Bun.sleep(Math.max(0, 320 - (Date.now() - start)))
+  await sleep(Math.max(0, 320 - (Date.now() - start)))
   expect(pool.shouldRecruit(false)).toBe(true)
 })
 
@@ -99,7 +100,7 @@ test("an answering service resets the backoff to the base spawn delay", async ()
 
   pool.serviceAnswered()
   // Backed off, the next attempt would wait 400 ms; after the reset it waits the base 200 ms.
-  await Bun.sleep(Math.max(0, 250 - (Date.now() - start)))
+  await sleep(Math.max(0, 250 - (Date.now() - start)))
   expect(pool.shouldRecruit(false)).toBe(true)
 })
 
@@ -122,5 +123,5 @@ function clean() {
 }
 
 async function finished(contender: ServiceContender) {
-  while (!contenderFinished(contender)) await Bun.sleep(5)
+  while (!contenderFinished(contender)) await sleep(5)
 }

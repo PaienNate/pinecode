@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { ServerKey } from "@/runtime/server/persistence"
 import { createMemoryComposerState } from "@/composer/state"
 import { createNewSessionStartState, viewNewSessionStart } from "@/new-session/machine"

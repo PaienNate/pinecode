@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, jest, test } from "bun:test"
+import { afterEach, describe, expect, vi, test } from "vitest"
 import type { FileDiffInfo } from "@opencode/client/promise"
 import { createRoot } from "solid-js"
 import {
@@ -105,7 +105,7 @@ describe("turn diff machine", () => {
 
 describe("turn diff cache", () => {
   afterEach(() => {
-    jest.useRealTimers()
+    vi.useRealTimers()
   })
 
   test("a fetch that throws synchronously fails the turn instead of leaving it loading", async () => {
@@ -143,24 +143,24 @@ describe("turn diff cache", () => {
   })
 
   test("a response that never finishes times out, aborts, and lets a retry through", async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     const cache = createRoot(() => createTurnDiffCache())
     const signals: AbortSignal[] = []
 
     cache.load(turn, (signal) => (signals.push(signal), new Promise<never>(() => {})))
-    jest.advanceTimersByTime(TURN_DIFF_LOAD_TIMEOUT_MS)
+    vi.advanceTimersByTime(TURN_DIFF_LOAD_TIMEOUT_MS)
     expect(cache.state(turn)).toEqual({ status: "failed" })
     expect(signals[0]?.aborted).toBe(true)
 
     cache.load(turn, (signal) => (signals.push(signal), Promise.resolve([diff])))
-    jest.useRealTimers()
+    vi.useRealTimers()
     await settle()
     expect(cache.state(turn)).toEqual({ status: "ready", diffs: [diff] })
     expect(signals).toHaveLength(2)
   })
 
   test("closing the tab aborts a load still running, and its result is dropped", async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     const pending = Promise.withResolvers<readonly FileDiffInfo[]>()
     const signals: AbortSignal[] = []
 
@@ -169,8 +169,8 @@ describe("turn diff cache", () => {
     dispose()
 
     expect(signals[0]?.aborted).toBe(true)
-    jest.advanceTimersByTime(TURN_DIFF_LOAD_TIMEOUT_MS)
-    jest.useRealTimers()
+    vi.advanceTimersByTime(TURN_DIFF_LOAD_TIMEOUT_MS)
+    vi.useRealTimers()
     pending.resolve([diff])
     await settle()
     expect(cache.state(turn).status).not.toBe("ready")

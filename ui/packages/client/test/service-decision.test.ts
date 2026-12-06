@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { decide, type LocalService } from "../src/service-probe"
 
 const protocolError =

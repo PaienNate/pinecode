@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, jest, test } from "bun:test"
+import { afterEach, describe, expect, vi, test } from "vitest"
 import { uploads } from "./uploads"
 import {
   INITIAL_UPLOAD_MACHINE_STATE,
@@ -26,7 +26,7 @@ function replay(events: UploadMachineEvent[], state: UploadMachineState = INITIA
 }
 
 afterEach(() => {
-  jest.useRealTimers()
+  vi.useRealTimers()
 })
 
 describe("transitionUploads", () => {
@@ -106,7 +106,7 @@ describe("uploads", () => {
   })
 
   test("an upload whose body stops advancing fails after the stall timeout instead of blocking sends", async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
 
     const pending = uploads.track(
       { id: "hung", scope: scopeB, filename: "big.zip", mime: "application/zip", size: 1024 },
@@ -119,7 +119,7 @@ describe("uploads", () => {
 
     expect(uploads.forScope(scopeB).map((item) => item.id)).toEqual(["hung"])
     expect(uploads.forScope(scopeA)).toEqual([])
-    jest.advanceTimersByTime(UPLOAD_STALL_TIMEOUT_MS)
+    vi.advanceTimersByTime(UPLOAD_STALL_TIMEOUT_MS)
 
     await expect(pending).rejects.toBe(UPLOAD_TIMED_OUT)
     expect(uploads.forScope(scopeB)).toEqual([])

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   DISPOSED_FILE_MEDIA_EVENT,
   FILE_MEDIA_READ_TIMEOUT_MS,

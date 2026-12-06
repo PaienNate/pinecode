@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { createComposerWriteState, transitionComposerWrite, type ComposerWriteEvent } from "./composer-write-machine"
 
 type Draft = { readonly name: string; readonly log: string[] }

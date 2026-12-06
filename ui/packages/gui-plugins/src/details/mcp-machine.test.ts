@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   MCP_TOGGLE_TIMEOUT_MS,
   initialMcpState,

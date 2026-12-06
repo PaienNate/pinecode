@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   DISPOSED_STEER_ARRIVAL_EVENT,
   DISPOSED_STEER_ARRIVAL_STATE,

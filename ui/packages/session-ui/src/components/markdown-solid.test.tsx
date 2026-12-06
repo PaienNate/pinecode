@@ -1,10 +1,7 @@
-import { GlobalRegistrator } from "@happy-dom/global-registrator"
-import { afterAll, beforeAll, expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { parseMarkdownNodes } from "./markdown-solid"
 
-beforeAll(() => GlobalRegistrator.register())
 
-afterAll(() => GlobalRegistrator.unregister())
 
 function parse(html: string, words: boolean, animate?: boolean) {
   const template = document.createElement("template")

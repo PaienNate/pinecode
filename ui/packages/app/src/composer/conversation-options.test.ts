@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { conversationOptions } from "./conversation-options"
 
 const provider = { id: "p", name: "Provider" }

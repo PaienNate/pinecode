@@ -1,5 +1,5 @@
 import type { SessionInfo } from "@opencode/client/promise"
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   createSessionReferenceLookupState,
   transitionSessionReferenceLookup,

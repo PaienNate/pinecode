@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { Schema } from "effect"
 import { WorkspaceOnboardingSchema } from "@/new-session/view"
 import { ProviderTipSchema } from "@/providers/connect/tip"

@@ -1,13 +1,15 @@
-import { describe, expect, test } from "bun:test"
+import { globSync } from "node:fs"
+import { readFile } from "node:fs/promises"
+import { describe, expect, test } from "vitest"
 import { contrastRatio } from "../color"
 import type { DesktopTheme, HexColor, ResolvedV2Theme } from "../types"
 import { resolveThemeV2, resolveThemeVariantV2, themeV2ToCss } from "./resolve"
 
-const theme: DesktopTheme = await Bun.file(new URL("../themes/oc-2.json", import.meta.url)).json()
+const theme: DesktopTheme = await readFile(new URL("../themes/oc-2.json", import.meta.url), "utf8").then((text) => JSON.parse(text))
 
 const themesDir = new URL("../themes/", import.meta.url)
 
-const bundledThemeFiles = Array.from(new Bun.Glob("*.json").scanSync({ cwd: Bun.fileURLToPath(themesDir) }))
+const bundledThemeFiles = globSync("*.json", { cwd: themesDir })
   .filter((name) => name !== "oc-2.json")
   .sort()
 
@@ -133,7 +135,7 @@ describe("bundled non-default themes accessibility and hierarchy", () => {
   })
 
   test.each(bundledThemeFiles)("%s meets WCAG 2.2 contrast, code surface, and emphasis contracts", async (file) => {
-    const bundled: DesktopTheme = await Bun.file(new URL(file, themesDir)).json()
+    const bundled: DesktopTheme = await readFile(new URL(file, themesDir), "utf8").then((text) => JSON.parse(text))
     const resolved = resolveThemeV2(bundled)
 
     for (const mode of ["light", "dark"] as const) {

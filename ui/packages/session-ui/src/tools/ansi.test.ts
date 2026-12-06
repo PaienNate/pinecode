@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { stripAnsi } from "./ansi"
 
 test("strips colors, cursor moves and erase sequences", () => {

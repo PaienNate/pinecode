@@ -1,5 +1,6 @@
 {
   "name": "@opencode/ui",
+  "private": true,
   "version": "2.4.4",
   "type": "module",
   "license": "MIT",
@@ -8,29 +9,8 @@
     "url": "git+https://github.com/anomalyco/opencode.git",
     "directory": "packages/ui"
   },
-  "publishConfig": {
-    "access": "public"
-  },
   "sideEffects": [
     "**/*.css"
-  ],
-  "files": [
-    "dist/**/*.d.ts",
-    "src/**/*.ts",
-    "src/**/*.tsx",
-    "!src/**/*.test.ts",
-    "!src/**/*.test.tsx",
-    "!src/**/*.lab.tsx",
-    "src/**/*.css",
-    "src/data-display/line-comment/*.svg",
-    "src/theme/themes/*.json",
-    "src/components/app-icons/sprite.svg",
-    "src/components/provider-icons/sprite.svg",
-    "src/assets/icons/app/*",
-    "src/assets/icons/file-types/*",
-    "src/assets/fonts/*",
-    "src/assets/audio/*",
-    "LICENSE"
   ],
   "exports": {
     "./package.json": "./package.json",
@@ -106,23 +86,21 @@
     "./audio/*": "./src/assets/audio/*"
   },
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json",
-    "pack": "bun run script/pack.ts",
-    "typecheck": "bun check --no-script",
-    "typecheck:tsc": "tsc --noEmit",
-    "test": "bun test src --only-failures",
+    "typecheck": "tsc --noEmit",
+    "test": "pnpm -w exec vitest run --project ui",
     "dev": "vite",
-    "generate:tailwind": "bun run script/tailwind.ts",
-    "generate:icon-usage": "bun run script/generate-icon-usage.ts",
-    "generate:spinner": "bun run script/generate-spinner.ts",
-    "generate:v2-oc2": "bun run script/build-oc2-v2-overrides.ts"
+    "generate:tailwind": "tsx script/tailwind.ts",
+    "generate:icon-usage": "tsx script/generate-icon-usage.ts",
+    "generate:spinner": "tsx script/generate-spinner.ts",
+    "generate:v2-oc2": "tsx script/build-oc2-v2-overrides.ts"
   },
   "devDependencies": {
     "@hona/strobe": "catalog:",
     "@solidjs/meta": "catalog:",
     "@tsconfig/node22": "catalog:",
-    "@types/bun": "catalog:",
+    "@types/node": "catalog:",
     "@typescript/native": "catalog:",
+    "prettier": "3.8.1",
     "solid-js": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",

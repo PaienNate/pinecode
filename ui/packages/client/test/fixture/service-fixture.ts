@@ -1,5 +1,7 @@
-import { expect } from "bun:test"
-import { mkdtemp, rename, rm } from "node:fs/promises"
+import { spawn } from "node:child_process"
+import { setTimeout as sleep } from "node:timers/promises"
+import { expect } from "vitest"
+import { access, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { waitForExit } from "./service-timing"
@@ -13,12 +15,11 @@ export const stoppedExitCode = catchesSigterm ? 0 : 1
 export async function serviceFixture() {
   const directory = await mkdtemp(join(tmpdir(), "opencode-client-service-"))
   const registration = join(directory, "service.json")
-  const processes: Bun.Subprocess[] = []
+  const processes: ReturnType<typeof start>[] = []
   const pids = new Set<number>()
   const starts = async () =>
     (
-      await Bun.file(registration + ".starts")
-        .text()
+      await readFile(registration + ".starts", "utf8")
         .catch(() => "")
     )
       .trim()
@@ -27,7 +28,7 @@ export async function serviceFixture() {
       .map(Number)
   const command = (mode: string, ...args: string[]) => [
     process.execPath,
-    join(import.meta.dir, "service.ts"),
+    join(import.meta.dirname, "service.ts"),
     registration,
     mode,
     ...args,
@@ -42,28 +43,25 @@ export async function serviceFixture() {
       for (let attempt = 0; attempt < 600; attempt++) {
         const result = await starts()
         if (result.length >= count) return result
-        await Bun.sleep(5)
+        await sleep(5)
       }
       throw new Error(`Timed out waiting for ${count} contenders`)
     },
     async release(pid: number, action: "fail" | "hang" | "ready") {
       const file = registration + `.release-${pid}`
-      await Bun.write(file + ".tmp", action)
+      await writeFile(file + ".tmp", action)
       await rename(file + ".tmp", file)
       if (action === "fail") await waitForExit(pid)
     },
     spawn(mode: string, ...args: string[]) {
-      const subprocess = Bun.spawn(command(mode, ...args), { stdout: "ignore", stderr: "inherit" })
+      const subprocess = start(command(mode, ...args))
       processes.push(subprocess)
       return subprocess
     },
     // The service's parent execs `sleep`, which never reaps it, so SIGKILL leaves a zombie that
     // still answers `kill(pid, 0)`. Terminating the returned parent lets init reap the service.
     spawnUnreaped(mode: string, ...args: string[]) {
-      const subprocess = Bun.spawn(["sh", "-c", '"$@" & exec sleep 60', "sh", ...command(mode, ...args)], {
-        stdout: "ignore",
-        stderr: "inherit",
-      })
+      const subprocess = start(["sh", "-c", '"$@" & exec sleep 60', "sh", ...command(mode, ...args)])
       processes.push(subprocess)
       return subprocess
     },
@@ -73,14 +71,13 @@ export async function serviceFixture() {
     },
     // The signal the service recorded while shutting down, if its handler ran.
     signal() {
-      return Bun.file(registration + ".signal")
-        .text()
+      return readFile(registration + ".signal", "utf8")
         .catch(() => undefined)
     },
     async waitForFile(file = registration) {
       for (let attempt = 0; attempt < 600; attempt++) {
-        if (await Bun.file(file).exists()) return
-        await Bun.sleep(5)
+        if (await access(file).then(() => true, () => false)) return
+        await sleep(5)
       }
       throw new Error(`Timed out waiting for ${file}`)
     },
@@ -93,8 +90,9 @@ export async function serviceFixture() {
           await subprocess.exited
         }),
         ...[...pids].map(async (pid) => {
+          // A controlled contender can deliberately ignore graceful shutdown.
           try {
-            process.kill(pid, "SIGTERM")
+            process.kill(pid, "SIGKILL")
           } catch (error) {
             if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error
           }
@@ -114,4 +112,13 @@ export async function expectNotListening(url: string) {
     () => "no response",
   )
   expect(outcome).toBe("no response")
+}
+
+function start([command, ...args]: string[]) {
+  const child = spawn(command, args, { stdio: ["ignore", "ignore", "inherit"] })
+  const exited = new Promise<number | null>((resolve, reject) => {
+    child.once("error", reject)
+    child.once("close", resolve)
+  })
+  return Object.assign(child, { exited })
 }

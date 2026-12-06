@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { inboxSuccessor } from "./inbox-successor"
 
 const all = () => true

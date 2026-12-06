@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { Schema } from "effect"
 import { timelinePresets } from "@opencode/session-ui/timeline/detail"
 import { Persistence } from "@/runtime/persistence/schema"
@@ -254,7 +254,7 @@ test.each([
   { name: "mono", family: monoFontFamily, font: "Custom Mono", prefix: '"Custom Mono", "OpenMono", ' },
   { name: "terminal", family: terminalFontFamily, font: undefined, prefix: '"OpenMono", ' },
 ])("$name font family for $font starts with $prefix", ({ family, font, prefix }) => {
-  expect(family(font)).toStartWith(prefix)
+  expect(family(font)).toMatch(new RegExp("^" + RegExp.escape(prefix)))
 })
 
 describe("New navigation settings", () => {

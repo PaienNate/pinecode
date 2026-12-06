@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   initialServiceLoadState,
   SERVICE_LOAD_TIMEOUT_MS,

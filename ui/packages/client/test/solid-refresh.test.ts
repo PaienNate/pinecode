@@ -1,4 +1,5 @@
-import { expect, test } from "bun:test"
+import { setTimeout as sleep } from "node:timers/promises"
+import { expect, test } from "vitest"
 import { createRoot } from "solid-js"
 import { createData, settleMs, type CreateDataInput } from "../src/solid"
 import { OpenCode, type OpenCodeEvent, type SessionInfo } from "../src/promise"
@@ -299,7 +300,7 @@ test("event-driven session reads evict missing sessions without reporting an err
     const deadline = Date.now() + 2_000
     while (!setup.data.session.missing(session.id)) {
       if (Date.now() > deadline) throw new Error("Timed out waiting for missing-session eviction")
-      await Bun.sleep(5)
+      await sleep(5)
     }
     expect(errors).toEqual([])
     expect(setup.data.session.get(session.id)).toBeUndefined()

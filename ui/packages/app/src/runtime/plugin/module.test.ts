@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { Command, type Registry } from "@opencode/plugin/gui"
 import { pluginDefinition } from "./module"
 
@@ -45,7 +45,7 @@ describe("plugin GUIs in a window", () => {
     expect(added[0]?.registry).toBe(Command)
     expect(added[0]?.item).toMatchObject({ id: "open", title: "Notes1" })
     // The setup's returned cleanup reaches the host.
-    expect(cleanup).toBeFunction()
+    expect(cleanup).toEqual(expect.any(Function))
   })
 
   test("fail only their own entry when they require a module the app does not share", async () => {

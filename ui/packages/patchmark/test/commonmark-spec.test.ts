@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { tests as examples } from "commonmark-spec"
 import { createMarkdownStream, renderBlocksToHtml, type BlockPatch, type MarkdownBlock } from "../src/index"
 import { rng } from "./fuzz"
@@ -14,7 +14,7 @@ interface SpecExample {
   section: string
 }
 
-const gfmExamples: SpecExample[] = JSON.parse(readFileSync(resolve(import.meta.dir, "gfm-spec.json"), "utf8"))
+const gfmExamples: SpecExample[] = JSON.parse(readFileSync(resolve(import.meta.dirname, "gfm-spec.json"), "utf8"))
 
 const CORPUS_TRANSCRIPTS = [
   "# Architecture Review\n\nHere is the summary with **bold**, *italic*, `src/stream.ts`, and [CommonMark][cm].\n\n1. First item:\n\n   ```ts\n   export const answer = 42\n   ```\n\n   Follow-up paragraph inside item 1.\n\n2. Second item with a nested blockquote:\n   > Quoted line one\n   lazy continuation line two\n\n| Phase | Cost | Share |\n| :--- | ---: | :---: |\n| Split | 6 us | 5% |\n| Render | 185 us | 10% |\n\n$$\n\\int_0^1 x^2\\,dx = \\frac{1}{3}\n$$\n\n[cm]: https://spec.commonmark.org/\n",

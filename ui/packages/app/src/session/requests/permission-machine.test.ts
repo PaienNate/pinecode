@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   INITIAL_PERMISSION_REPLY_STATE,
   isPermissionReplied,

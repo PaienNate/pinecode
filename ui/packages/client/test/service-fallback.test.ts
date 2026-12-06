@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test"
+import { afterEach, expect, test } from "vitest"
 import { homedir } from "node:os"
 import { join } from "node:path"
 import { fallback } from "../src/service-probe"

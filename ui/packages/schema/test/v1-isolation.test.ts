@@ -1,4 +1,6 @@
-import { expect, test } from "bun:test"
+import { globSync } from "node:fs"
+import { readFile } from "node:fs/promises"
+import { expect, test } from "vitest"
 import path from "node:path"
 import { LegacyEventV1 } from "../src/legacy-event.js"
 import { PermissionV1 } from "../src/permission-v1.js"
@@ -15,11 +17,11 @@ test("compatibility entrypoints preserve isolated V1 schema identity", () => {
 
 test("current source does not import the V1 subtree directly", async () => {
   const allowed = new Set(["filesystem-v1.ts", "legacy-event.ts", "permission-v1.ts", "session-v1.ts"])
-  const files = [...new Bun.Glob("*.ts").scanSync(path.join(import.meta.dir, "../src"))].filter(
+  const files = globSync("*.ts", { cwd: path.join(import.meta.dirname, "../src") }).filter(
     (file) => !allowed.has(file),
   )
   const directImports = await Promise.all(
-    files.map(async (file) => ({ file, source: await Bun.file(new URL(`../src/${file}`, import.meta.url)).text() })),
+    files.map(async (file) => ({ file, source: await readFile(new URL(`../src/${file}`, import.meta.url), "utf8") })),
   ).then((values) => values.filter((value) => value.source.includes('from "./v1/')))
 
   expect(directImports).toEqual([])

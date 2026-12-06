@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert"
-import { test } from "node:test"
+import { test } from "vitest"
 import { reduceUpload, type UploadState } from "./upload-machine.ts"
 
 test("upload batch snapshots destination and ignores results after cancel", () => {

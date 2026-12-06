@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   DISPOSED_TYPEWRITER_EVENT,
   DISPOSED_TYPEWRITER_STATE,

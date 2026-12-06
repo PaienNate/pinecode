@@ -1,4 +1,5 @@
-import { expect, test } from "bun:test"
+import { setTimeout as sleep } from "node:timers/promises"
+import { expect, test } from "vitest"
 import { getEventListeners } from "node:events"
 import { createRoot, createSignal } from "solid-js"
 import { createData, type CreateDataInput } from "../src/solid"
@@ -666,7 +667,7 @@ test("revalidates after an event overtakes an active session read", async () => 
       data: { sessionID: "ses_refresh", idle: 2 },
     }
     listeners.forEach((listener) => listener({ name: viewed.type, details: viewed }))
-    await Bun.sleep(20)
+    await sleep(20)
     release()
     await initial
 
@@ -723,7 +724,7 @@ test("preserves a live session rename across concurrent session and family reads
     await wait(() => setup.data.session.get(stale.id) !== undefined)
     family.resolve()
     await initial
-    await Bun.sleep(0)
+    await sleep(0)
 
     expect(setup.data.session.get(stale.id)?.title).toBe("Generated title")
   } finally {
@@ -1158,7 +1159,7 @@ test("ignores catalog updates for unloaded locations while refreshing loaded loc
         emit({ id: `evt_${type}_${location.directory}`, created: 1, type, location, data: {} })
       }
     }
-    await Bun.sleep(20)
+    await sleep(20)
     expect(requests).toEqual([])
 
     for (const type of ["provider.updated", "model.updated", "command.updated", "agent.updated"] as const) {
@@ -2102,7 +2103,7 @@ test("ignores activity snapshots from an older connection", async () => {
     reads[1]?.resolve(Response.json({ data: { ses_new: { type: "running" } } }))
     await wait(() => setup.data.session.status("ses_new") === "running")
     reads[0]?.resolve(Response.json({ data: { ses_old: { type: "running" } } }))
-    await Bun.sleep(20)
+    await sleep(20)
     expect(setup.data.session.status("ses_new")).toBe("running")
     expect(setup.data.session.status("ses_old")).toBe("idle")
   } finally {
@@ -2251,7 +2252,7 @@ async function wait(check: () => boolean) {
   const started = Date.now()
   while (!check()) {
     if (Date.now() - started > 2_000) throw new Error("Timed out waiting for condition")
-    await Bun.sleep(10)
+    await sleep(10)
   }
 }
 

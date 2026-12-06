@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import type { SessionInfo, SessionMessageInfo } from "@opencode/client/promise"
 import type { ServerApi, ServerRequestOptions } from "@/runtime/server/api"
 import type { Platform } from "@/runtime/platform/platform"

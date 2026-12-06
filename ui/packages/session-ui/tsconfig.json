@@ -19,7 +19,7 @@
     ],
     "strict": true,
     "types": [
-      "bun",
+      "node",
       "vite/client"
     ]
   },

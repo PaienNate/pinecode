@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, spyOn, test } from "bun:test"
+import { afterEach, beforeEach, expect, vi, test } from "vitest"
 import { mountGoUpsellHero } from "./go-upsell-hero-art"
 
 const original = {
@@ -59,7 +59,7 @@ function hero() {
   ctx.putImageData = () => count.frames++
   ctx.drawImage = () => count.draws++
   ctx.fillRect = () => count.cells++
-  spyOn(canvas, "getContext").mockReturnValue(ctx)
+  vi.spyOn(canvas, "getContext").mockReturnValue(ctx)
   Object.defineProperties(canvas, { clientWidth: { value: 480 }, clientHeight: { value: 176 } })
   document.body.append(canvas)
 

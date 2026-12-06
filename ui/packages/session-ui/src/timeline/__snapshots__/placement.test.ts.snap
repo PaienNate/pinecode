@@ -1,6 +1,6 @@
-// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`current timeline placement everything 1`] = `
+exports[`current timeline placement > everything 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:part:part:msg_a1:msg_a1:reasoning:0 [part] msg_a1:reasoning:0*",
@@ -105,7 +105,7 @@ exports[`current timeline placement everything 1`] = `
 ]
 `;
 
-exports[`current timeline placement detailed 1`] = `
+exports[`current timeline placement > detailed 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:context:context:msg_a1:msg_a1:reasoning:0 [context] msg_a1:reasoning:0-",
@@ -202,7 +202,7 @@ exports[`current timeline placement detailed 1`] = `
 ]
 `;
 
-exports[`current timeline placement compact 1`] = `
+exports[`current timeline placement > compact 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:context:context:msg_a1:msg_a1:reasoning:0 [context] msg_a1:reasoning:0-",
@@ -280,7 +280,7 @@ exports[`current timeline placement compact 1`] = `
 ]
 `;
 
-exports[`current timeline placement quiet 1`] = `
+exports[`current timeline placement > quiet 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:part:part:msg_a1:msg_a1:text:0 [part] msg_a1:text:0",
@@ -349,7 +349,7 @@ exports[`current timeline placement quiet 1`] = `
 ]
 `;
 
-exports[`current timeline placement text-only 1`] = `
+exports[`current timeline placement > text-only 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:part:part:msg_a1:msg_a1:text:0 [part] msg_a1:text:0",
@@ -410,7 +410,7 @@ exports[`current timeline placement text-only 1`] = `
 ]
 `;
 
-exports[`current timeline placement edits grouped and collapsed 1`] = `
+exports[`current timeline placement > edits grouped and collapsed 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:context:context:msg_a1:msg_a1:reasoning:0 [context] msg_a1:reasoning:0-",
@@ -504,7 +504,7 @@ exports[`current timeline placement edits grouped and collapsed 1`] = `
 ]
 `;
 
-exports[`current timeline placement edits collapsed 1`] = `
+exports[`current timeline placement > edits collapsed 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:part:part:msg_a1:msg_a1:reasoning:0 [part] msg_a1:reasoning:0*",
@@ -609,7 +609,7 @@ exports[`current timeline placement edits collapsed 1`] = `
 ]
 `;
 
-exports[`current timeline placement commentary grouped 1`] = `
+exports[`current timeline placement > commentary grouped 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:context:context:msg_a1:msg_a1:reasoning:0 [context] msg_a1:reasoning:0-, msg_a1:text:0, read_1, read_2, read_img, grep_1, glob_1, fetch_1, search_1, skill_1, msg_a1:text:1",
@@ -703,7 +703,7 @@ exports[`current timeline placement commentary grouped 1`] = `
 ]
 `;
 
-exports[`current timeline placement commentary hidden 1`] = `
+exports[`current timeline placement > commentary hidden 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:context:context:msg_a1:msg_a1:reasoning:0 [context] msg_a1:reasoning:0-, read_1, read_2, read_img, grep_1, glob_1, fetch_1, search_1, skill_1, edit_1-, write_1-, patch_1-, edit_err-",
@@ -777,7 +777,7 @@ exports[`current timeline placement commentary hidden 1`] = `
 ]
 `;
 
-exports[`current timeline placement thinking grouped and expanded 1`] = `
+exports[`current timeline placement > thinking grouped and expanded 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:context:context:msg_a1:msg_a1:reasoning:0 [context] msg_a1:reasoning:0*",
@@ -874,7 +874,7 @@ exports[`current timeline placement thinking grouped and expanded 1`] = `
 ]
 `;
 
-exports[`current timeline placement notices and subagents hidden 1`] = `
+exports[`current timeline placement > notices and subagents hidden 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:context:context:msg_a1:msg_a1:reasoning:0 [context] msg_a1:reasoning:0-",
@@ -959,7 +959,7 @@ exports[`current timeline placement notices and subagents hidden 1`] = `
 ]
 `;
 
-exports[`current timeline placement shell and tools hidden 1`] = `
+exports[`current timeline placement > shell and tools hidden 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:context:context:msg_a1:msg_a1:reasoning:0 [context] msg_a1:reasoning:0-",

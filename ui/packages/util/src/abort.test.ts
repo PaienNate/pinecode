@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { abort } from "./abort.js"
 
 test("aborts with an AbortError that does not record the caller's stack", () => {

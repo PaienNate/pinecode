@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { sidebarView, type SidebarRow, type SidebarViewState } from "./sidebar-view"
 
 function row(overrides: Partial<SidebarRow> & { key: string }): SidebarRow {

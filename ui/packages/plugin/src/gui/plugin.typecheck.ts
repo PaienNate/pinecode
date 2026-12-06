@@ -1,4 +1,4 @@
-// Type-level contract of `Plugin.define`, checked by `bun typecheck`. Nothing imports this file. Each `@ts-expect-error`
+// Type-level contract of `Plugin.define`, checked by `pnpm typecheck`. Nothing imports this file. Each `@ts-expect-error`
 // fails the typecheck if its line stops being an error.
 
 import { Schema } from "effect"

@@ -1,4 +1,5 @@
-import { expect, test } from "bun:test"
+import { readFile } from "node:fs/promises"
+import { expect, test } from "vitest"
 import { spinnerCss } from "../../script/generate-spinner"
 import { radarDots, radarOpacity } from "./spinner-radar"
 
@@ -53,9 +54,9 @@ test("the radar's brightest dot is never more than half a dot from its head", ()
   })
 })
 
-// The committed frames must be the radar's: run `bun run generate:spinner` after changing spinner-radar.ts.
+// The committed frames must be the radar's: run `pnpm generate:spinner` after changing spinner-radar.ts.
 test("spinner-frames.css is what generate-spinner.ts writes", async () => {
-  const committed = await Bun.file(new URL("./spinner-frames.css", import.meta.url)).text()
+  const committed = await readFile(new URL("./spinner-frames.css", import.meta.url), "utf8")
 
   expect(committed.replaceAll("\r\n", "\n")).toBe(spinnerCss())
 })

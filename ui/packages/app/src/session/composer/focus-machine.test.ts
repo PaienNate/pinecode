@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import {
   createComposerFocusState,
   FOCUS_HANDOFF_TIMEOUT_MS,

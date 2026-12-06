@@ -1,10 +1,7 @@
-import { GlobalRegistrator } from "@happy-dom/global-registrator"
-import { afterAll, beforeAll, expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { fragmentTarget, headingSlug } from "./markdown-fragment-links"
 
-beforeAll(() => GlobalRegistrator.register())
 
-afterAll(() => GlobalRegistrator.unregister())
 
 test("slugs headings the way GitHub anchors them", () => {
   expect(headingSlug("Host services")).toBe("host-services")

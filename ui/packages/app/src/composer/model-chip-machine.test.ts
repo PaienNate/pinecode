@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   MODEL_CHIP_DEFER_TIMEOUT_MS,
   createModelChipState,

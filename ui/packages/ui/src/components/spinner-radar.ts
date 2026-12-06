@@ -2,7 +2,7 @@
 // fading trail, with the centre dot steady.
 //
 // The browser never runs this file. `script/generate-spinner.ts` bakes it into the APNG frames in `spinner-frames.css`,
-// and `Spinner` only paints those frames. After changing anything here, run `bun run generate:spinner` in packages/ui
+// and `Spinner` only paints those frames. After changing anything here, run `pnpm generate:spinner` in packages/ui
 // and commit the regenerated `spinner-frames.css`: `spinner-radar.test.ts` fails until the frames match these dots.
 
 const span = 5

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   INITIAL_REVIEW_RENDER_STATE,
   reviewMobileReady,

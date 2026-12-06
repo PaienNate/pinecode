@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { createSteerBackground } from "./steer-background"
 
 function setup(input: { fail?: boolean } = {}) {

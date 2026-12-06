@@ -25,7 +25,7 @@ bash 下 node 是 v18，`rolldown` 需要 `node:util styleText`，会直接失�
 zsh -lic 'cd ui/packages/app && pnpm build'
 ```
 
-pnpm 10.27.0 可用，**bun 不可用**（`package.json` 里残留的 `bun run ...` 脚本只能当参考）。
+使用 Node 24 和 pnpm 10.27.0；Web 工作区不需要安装 Bun。前端全量测试：`zsh -lic 'cd ui && pnpm test'`。
 
 ## 跑起来
 

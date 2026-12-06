@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { boundToastDescription, toastDescriptionLimit } from "./description"
 
 describe("toast description bound", () => {

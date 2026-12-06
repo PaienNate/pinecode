@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { DEFAULT_RECENT_VIEW, recentGroups, type RecentView, type RecentViewRow } from "./recent-view"
 
 const now = new Date(2026, 10, 18, 15).getTime()

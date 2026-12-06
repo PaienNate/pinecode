@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { Schema } from "effect"
 import { SessionEvent } from "../src/session-event.js"
 import { SessionMessage } from "../src/session-message.js"

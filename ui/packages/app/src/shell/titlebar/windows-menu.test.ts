@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { windowsMenuAccelerator } from "./windows-menu"
 
 test("resolves the new window accelerator only with its modifiers", () => {

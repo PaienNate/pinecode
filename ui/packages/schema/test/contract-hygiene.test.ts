@@ -1,4 +1,6 @@
-import { describe, expect, test } from "bun:test"
+import { globSync } from "node:fs"
+import { readFile } from "node:fs/promises"
+import { describe, expect, test } from "vitest"
 import path from "node:path"
 import { DateTime, Schema } from "effect"
 import { Agent } from "../src/agent.js"
@@ -160,8 +162,8 @@ describe("contract hygiene", () => {
   })
 
   test("current ID constructors expose create", () => {
-    expect(Form.ID.create()).toStartWith("frm_")
-    expect(Pty.ID.create()).toStartWith("pty_")
+    expect(Form.ID.create()).toMatch(new RegExp("^" + RegExp.escape("frm_")))
+    expect(Pty.ID.create()).toMatch(new RegExp("^" + RegExp.escape("pty_")))
   })
 
   test("VCS info omits unavailable branch names", () => {
@@ -242,11 +244,11 @@ describe("contract hygiene", () => {
   })
 
   test("current source limits Any to reviewed boundaries and avoids mutable contract wrappers", async () => {
-    const files = [...new Bun.Glob("*.ts").scanSync(path.join(import.meta.dir, "../src"))].filter(
+    const files = globSync("*.ts", { cwd: path.join(import.meta.dirname, "../src") }).filter(
       (file) => !file.endsWith("-v1.ts"),
     )
     const sources = await Promise.all(
-      files.map(async (file) => ({ file, source: await Bun.file(new URL(`../src/${file}`, import.meta.url)).text() })),
+      files.map(async (file) => ({ file, source: await readFile(new URL(`../src/${file}`, import.meta.url), "utf8") })),
     )
     const source = sources.map((item) => item.source).join("\n")
 

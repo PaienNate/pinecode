@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import type { SessionInboxInfo } from "@opencode/client/promise"
 import { extractPromptFromMessage } from "@/composer/prompt"
 import { blobDataUrl, setMediaBlobLoader } from "@/runtime/persistence/drafts"
@@ -303,7 +303,7 @@ describe("queuedPromptAttachments", () => {
       expect(imagePart?.type).toBe("image")
 
       if (imagePart?.type !== "image") return
-      expect(imagePart.blob.id).not.toStartWith("media:")
+      expect(imagePart.blob.id).not.toMatch(new RegExp("^" + RegExp.escape("media:")))
       expect(await blobDataUrl(imagePart.blob, imagePart.mime)).toBe(`data:image/png;base64,${pngBase64}`)
 
       // Media nothing serves anymore fails the pin, so the item is never cancelled.

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import type { TeamInfo } from "@opencode/client/promise"
 import { pillLabel, readTeams, switchInput, teamOptions } from "./team-pill-machine"
 

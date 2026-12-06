@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { Glob } from "../src/glob.js"
 
 test("a compiled matcher agrees with match", () => {

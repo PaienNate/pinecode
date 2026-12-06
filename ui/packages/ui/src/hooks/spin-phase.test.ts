@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { pinSpinPhase } from "./spin-phase"
 
 test("pins only running infinite loops to the timeline origin without touching already-pinned or paused ones", () => {

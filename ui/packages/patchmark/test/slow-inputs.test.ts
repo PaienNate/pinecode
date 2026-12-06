@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { createMarkdownStream, renderBlocksToHtml } from "../src/index"
 
 describe("slow-input linear-time bounds", () => {

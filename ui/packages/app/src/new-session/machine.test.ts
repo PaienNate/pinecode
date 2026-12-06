@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { Session } from "@opencode/schema/session"
 import {
   NEW_SESSION_CREATE_TIMEOUT_MS,

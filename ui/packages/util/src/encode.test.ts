@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { base64Decode, base64Encode, checksum, sampledChecksum } from "./encode.js"
 
 describe("frontend encoding", () => {

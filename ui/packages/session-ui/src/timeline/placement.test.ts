@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { Predicate } from "effect"
 import type { SessionMessageAssistant } from "@opencode/client/promise"
 import type { TimelineDetail } from "./detail"

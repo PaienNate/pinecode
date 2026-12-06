@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import type { PinBoardHandle } from "./pin-board"
 import type { LodgerBall } from "./wordmark"
 import {

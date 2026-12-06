@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { PROJECT_ICON_STYLES } from "./procedural"
 
 describe("procedural project icon styles", () => {

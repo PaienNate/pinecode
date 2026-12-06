@@ -1,6 +1,6 @@
-// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`group labels the New timeline names a group by what it did 1`] = `
+exports[`group labels > the New timeline names a group by what it did 1`] = `
 {
   "background outcomes only": "Finished 2 shells",
   "edits": "Edited 3 files · 1 read",
@@ -18,7 +18,7 @@ exports[`group labels the New timeline names a group by what it did 1`] = `
 }
 `;
 
-exports[`group labels background shells count once, as how they ended 1`] = `
+exports[`group labels > background shells count once, as how they ended 1`] = `
 {
   "failed": 0,
   "verbs": [

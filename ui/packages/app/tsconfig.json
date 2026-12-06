@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig",
   "compilerOptions": {
-    "types": ["bun", "node"],
+    "types": ["node"],
     "composite": true,
     "target": "ESNext",
     "module": "ESNext",
@@ -26,6 +26,7 @@
   },
   "include": [
     "src",
+    "../test-support/tcp.ts",
     "package.json"
   ],
   "exclude": ["dist", "ts-dist"]

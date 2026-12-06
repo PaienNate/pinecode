@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { consoleProviderGroup, consoleProviderName } from "./console"
 
 test("groups only providers managed by the active Console workspace", () => {

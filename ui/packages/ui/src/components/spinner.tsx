@@ -14,7 +14,7 @@ import { splitProps, type ComponentProps, type JSX } from "solid-js"
  * 1 FPS with 20 subagents (#65634). This is the third time the cost has been removed: a baked APNG (#42952) was
  * replaced by per-dot CSS when a new design shipped (#58010, #58578, #61562), then by one mask strip (#65634).
  *
- * To change the look, change the dots in `spinner-radar.ts` and run `bun run generate:spinner` in packages/ui. The
+ * To change the look, change the dots in `spinner-radar.ts` and run `pnpm generate:spinner` in packages/ui. The
  * frames come from those dots, and `spinner-radar.test.ts` fails if the committed frames no longer match them.
  */
 export function Spinner(

@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "bun:test"
+import { describe, expect, test, vi } from "vitest"
 import type { ShellOutputInput, ShellOutputOutput } from "@opencode/client/promise"
 import { createShellFollower, followShellOutput } from "./shell-output"
 import { SHELL_OUTPUT_TAIL_BYTES, SHELL_READ_TIMEOUT_MS } from "./shell-output-machine"

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   ERROR_ACTION_TIMEOUT_MS,
   FATAL_RECORD_TIMEOUT_MS,

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { webHref } from "./web-href"
 
 test("network-path and explicit web links enter the same session link policy", () => {

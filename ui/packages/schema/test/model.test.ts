@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { Schema } from "effect"
 import { Model } from "../src/model.js"
 import { Provider } from "../src/provider.js"

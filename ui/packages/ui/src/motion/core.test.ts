@@ -1,4 +1,4 @@
-import { describe, expect, it, mock, spyOn } from "bun:test"
+import { describe, expect, it, vi } from "vitest"
 import { Spring } from "./spring"
 import { createFrameLoop } from "./loop"
 import { VelocityTracker } from "./velocity"
@@ -265,7 +265,7 @@ describe("frame loop", () => {
   it("removes a throwing job and lets other jobs complete next frame", () => {
     const clock = scheduler(),
       loop = createFrameLoop(clock),
-      done = mock(() => false)
+      done = vi.fn(() => false)
 
     loop.add(() => {
       throw new Error("broken job")
@@ -281,7 +281,7 @@ describe("frame loop", () => {
 describe("velocity tracker", () => {
   it("uses recent samples in px/s and becomes stale after a pause", () => {
     const tracker = new VelocityTracker()
-    const clock = spyOn(performance, "now").mockReturnValue(180)
+    const clock = vi.spyOn(performance, "now").mockReturnValue(180)
     tracker.push(0, 0, 0)
     tracker.push(90, 45, 90)
     tracker.push(180, 90, 180)
@@ -294,7 +294,7 @@ describe("velocity tracker", () => {
   })
   it("handles duplicate timestamps, reversed clocks, and the ring wrapping", () => {
     const tracker = new VelocityTracker()
-    const clock = spyOn(performance, "now").mockReturnValue(50)
+    const clock = vi.spyOn(performance, "now").mockReturnValue(50)
     tracker.push(10, 0, 20)
     tracker.push(15, 0, 20)
     expect(tracker.velocity().x).toBe(0)

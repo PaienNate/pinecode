@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test"
+import { spawnSync } from "node:child_process"
+import { describe, expect, test } from "vitest"
 import fs from "fs"
 import os from "os"
 import path from "path"
@@ -10,9 +11,8 @@ describe("global", () => {
   test("importing the module does not create directories", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "opencode-global-import-"))
     const directories = ["data", "cache", "config", "state", "tmp"].map((directory) => path.join(root, directory))
-    const module = pathToFileURL(path.join(import.meta.dir, "../src/global.ts")).href
-    const result = Bun.spawnSync({
-      cmd: [process.execPath, "-e", `const { Global } = await import(${JSON.stringify(module)}); void Global.Path.tmp`],
+    const module = pathToFileURL(path.join(import.meta.dirname, "../src/global.ts")).href
+    const result = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `const { Global } = await import(${JSON.stringify(module)}); void Global.Path.tmp`], {
       env: {
         ...process.env,
         XDG_DATA_HOME: directories[0],
@@ -23,10 +23,10 @@ describe("global", () => {
         TMPDIR: directories[4],
         TEMP: directories[4],
       },
-      stderr: "pipe",
+
     })
 
-    expect(result.exitCode, result.stderr.toString()).toBe(0)
+    expect(result.status, result.stderr.toString()).toBe(0)
     directories.forEach((directory) => expect(fs.existsSync(path.join(directory, "opencode"))).toBe(false))
     fs.rmSync(root, { recursive: true, force: true })
   })
@@ -53,19 +53,16 @@ describe("global", () => {
   test("building a layer with default tmp creates and canonicalizes it", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "opencode-global-layer-"))
     const directories = ["data", "cache", "config", "state", "tmp"].map((directory) => path.join(root, directory))
-    const module = pathToFileURL(path.join(import.meta.dir, "../src/global.ts")).href
-    const result = Bun.spawnSync({
-      cmd: [
-        process.execPath,
-        "-e",
+    const module = pathToFileURL(path.join(import.meta.dirname, "../src/global.ts")).href
+    const result = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e",
         `
           import { Context, Effect, Layer } from "effect"
           const { Global } = await import(${JSON.stringify(module)})
           const context = await Effect.runPromise(Effect.scoped(Layer.build(Global.layerWith({}))))
           process.stdout.write(Context.get(context, Global.Service).tmp)
         `,
-      ],
-      cwd: path.join(import.meta.dir, ".."),
+      ], {
+      cwd: path.join(import.meta.dirname, ".."),
       env: {
         ...process.env,
         XDG_DATA_HOME: directories[0],
@@ -76,11 +73,11 @@ describe("global", () => {
         TMPDIR: directories[4],
         TEMP: directories[4],
       },
-      stdout: "pipe",
-      stderr: "pipe",
+
+
     })
 
-    expect(result.exitCode, result.stderr.toString()).toBe(0)
+    expect(result.status, result.stderr.toString()).toBe(0)
     // The layer canonicalizes through the native realpath, which on Windows also expands 8.3 short
     // names such as RUNNER~1 that the JavaScript realpathSync leaves in place.
     expect(result.stdout.toString()).toBe(fs.realpathSync.native(path.join(directories[4], "opencode")))

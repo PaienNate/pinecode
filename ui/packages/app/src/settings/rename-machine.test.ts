@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   INITIAL_INLINE_RENAME_STATE,
   INLINE_RENAME_TIMEOUT_MS,

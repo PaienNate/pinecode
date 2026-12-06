@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import type { SessionMessageInfo } from "../src/promise"
 import { lastAssistantWithUsage } from "../src/solid/usage"
 

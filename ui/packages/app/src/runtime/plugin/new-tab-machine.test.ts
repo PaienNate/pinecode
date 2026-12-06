@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import type { SessionPane } from "@/shell/state/session-tabs"
 import {
   createNewTabsState,

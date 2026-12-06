@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { Virtualizer } from "@pierre/diffs"
 import type { WorkerPoolManager } from "@pierre/diffs/worker"
 import { normalize } from "../components/session-diff"

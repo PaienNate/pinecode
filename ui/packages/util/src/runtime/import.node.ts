@@ -28,7 +28,17 @@ export function resolveModule(specifier: string, directory: string) {
   })
   try {
     const resolve = (target: string) => {
-      const resolved = import.meta.resolve(path.isAbsolute(target) ? pathToFileURL(target).href : target)
+      const local = path.isAbsolute(target) ? pathToFileURL(target) : undefined
+      let resolved: string
+      try {
+        resolved = import.meta.resolve(local?.href ?? target)
+      } catch (error) {
+        // Discovering a conventional local entrypoint does not evaluate it or require a valid manifest.
+        if (!local || !(error instanceof Error) || !("code" in error) || error.code !== "ERR_INVALID_PACKAGE_CONFIG")
+          throw error
+        if (!statSync(local).isFile()) throw error
+        return local.href
+      }
       if (resolved.startsWith("file:")) statSync(new URL(resolved))
       return resolved
     }

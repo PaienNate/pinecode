@@ -1,5 +1,5 @@
 import type { SessionMessageAssistant, SessionMessageAssistantTool, SessionMessageInfo } from "@opencode/client/promise"
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { turnMessages, turnSources } from "./sources"
 
 const model = { id: "claude-sonnet-4", providerID: "anthropic" }

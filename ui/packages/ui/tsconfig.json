@@ -17,7 +17,7 @@
     "lib": ["es2023", "dom", "dom.iterable"],
     // Type Checking & Safety
     "strict": true,
-    "types": ["vite/client", "bun"]
+    "types": ["vite/client", "node"]
   },
   "exclude": ["**/*.mdx"]
 }

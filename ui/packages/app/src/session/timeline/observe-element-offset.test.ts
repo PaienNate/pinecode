@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { Virtualizer } from "@tanstack/solid-virtual"
 import { observeElementOffsetReconnectAware } from "./observe-element-offset"
 

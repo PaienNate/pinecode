@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { sameLoopbackServer } from "./loopback"
 
 // The window's "local server" and main's "pages share the browser profile" both read this, so they cannot disagree.

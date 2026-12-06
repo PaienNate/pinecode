@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   INITIAL_MOBILE_TABS_STATE,
   MOBILE_TABS_CLOSE_TIMEOUT_MS,

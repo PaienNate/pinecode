@@ -149,7 +149,4 @@ configuration factories. `PersistentPty.layer` remains the default raw Layer.
 
 ## Verification
 
-Run `bun run typecheck:dist` in `packages/util` to build the package and check the
-same positive and negative contract tests against its emitted declarations.
-This ensures package consumers receive the same inference and replacement checks
-as callers importing the source.
+Run `pnpm typecheck` and `pnpm test` in `packages/util`. The Web UI workspace consumes the source directly; it does not emit or publish standalone package declarations.

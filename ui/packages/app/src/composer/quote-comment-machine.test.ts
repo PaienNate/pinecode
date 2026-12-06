@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, jest, test } from "bun:test"
+import { setImmediate as nextTurn } from "node:timers/promises"
+import { afterEach, describe, expect, vi, test } from "vitest"
 import { createRoot } from "solid-js"
 import { createMemoryComposerState } from "./state"
 import {
@@ -25,7 +26,7 @@ function replay(events: QuoteCommentEvent[], state: QuoteCommentState = INITIAL_
 }
 
 afterEach(() => {
-  jest.useRealTimers()
+  vi.useRealTimers()
 })
 
 describe("transitionQuoteComment", () => {
@@ -112,25 +113,23 @@ describe("transitionQuoteComment", () => {
 
 describe("createQuoteCommentController", () => {
   test("a rejected send fails, and a slow one keeps sending until it goes through", async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     const controller = createQuoteCommentController()
 
     controller.set(key)
     controller.send("note", () => Promise.reject(new Error("offline")))
     expect(controller.state().status).toBe("sending")
-    await Promise.resolve()
-    await Promise.resolve()
+    await nextTurn()
     expect(controller.state()).toMatchObject({ status: "failed", draft: "note" })
 
     // The request layer gives up on a silent server after a minute and the prompt send retries once, so a send that
     // the composer still runs must not show as failed: the user would retry it while the first one may still land.
     const slow = Promise.withResolvers<boolean>()
     controller.send("note", () => slow.promise)
-    jest.advanceTimersByTime(5 * 60_000)
+    vi.advanceTimersByTime(5 * 60_000)
     expect(controller.state()).toMatchObject({ status: "sending", draft: "note" })
     slow.resolve(true)
-    await Promise.resolve()
-    await Promise.resolve()
+    await nextTurn()
     expect(controller.state()).toEqual({ status: "closed", issued: 2 })
   })
 

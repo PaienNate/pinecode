@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   LINK_EXISTS_MAX_ENTRIES,
   LINK_EXISTS_NEGATIVE_TTL_MS,

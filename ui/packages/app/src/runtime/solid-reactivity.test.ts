@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { createMemo, createRoot, createSignal } from "solid-js"
 
 test("unit conditions resolve the reactive client build of solid-js", () => {

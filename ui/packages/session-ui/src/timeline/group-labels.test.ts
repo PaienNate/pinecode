@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { useI18n } from "@opencode/ui/context/i18n"
 import { labTool } from "../lab/current-session-scenarios"
 import { contextGroupLabel } from "../tools/context-group-label"

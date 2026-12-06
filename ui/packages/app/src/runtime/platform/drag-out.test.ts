@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { dragOutText, draggingOut, startDragOut } from "./drag-out"
 
 const path = "C:\\repo\\src\\index.ts"

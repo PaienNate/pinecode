@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { Schema } from "effect"
 import { Durable } from "../src/durable-event-manifest.js"
 import { SessionLegacy } from "../src/session-legacy.js"

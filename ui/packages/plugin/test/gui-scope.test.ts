@@ -1,11 +1,12 @@
-import { afterEach, beforeEach, expect, jest, test } from "bun:test"
+import { setImmediate } from "node:timers"
+import { afterEach, beforeEach, expect, vi, test } from "vitest"
 import { Scope } from "../src/gui/scope"
 
 const TIMEOUT = 1_000
 
-beforeEach(() => jest.useFakeTimers())
+beforeEach(() => vi.useFakeTimers())
 
-afterEach(() => jest.useRealTimers())
+afterEach(() => vi.useRealTimers())
 
 // Fake timers leave setImmediate real: one turn drains every pending microtask.
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
@@ -95,11 +96,11 @@ test("the deadline gives up on a hung finalizer, logs it, and runs the rest", as
   world.scope.addFinalizer(world.record("last"))
   const closing = settled(world.scope.close())
   await flush()
-  jest.advanceTimersByTime(TIMEOUT - 1)
+  vi.advanceTimersByTime(TIMEOUT - 1)
   await flush()
   expect(world.events).toEqual(["last", "hung"])
   expect(closing.settled).toBe(false)
-  jest.advanceTimersByTime(1)
+  vi.advanceTimersByTime(1)
   await flush()
   expect(world.events).toEqual(["last", "hung", "first"])
   expect(closing.settled).toBe(true)

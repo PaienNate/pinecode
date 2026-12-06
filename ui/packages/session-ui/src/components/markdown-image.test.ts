@@ -1,5 +1,5 @@
-import { GlobalRegistrator } from "@happy-dom/global-registrator"
-import { afterAll, afterEach, beforeAll, describe, expect, jest, test } from "bun:test"
+import { nativeFetch } from "../../../../test/native-fetch"
+import { afterEach, describe, expect, vi, test } from "vitest"
 import { createMarkdownImages, localImagePath, localLinkPath } from "./markdown-image"
 
 test.each([
@@ -62,20 +62,17 @@ test.each([
 
 describe("createMarkdownImages", () => {
   // Happy DOM's fetch cannot read `blob:` URLs; Bun's can, and fails once the URL is revoked.
-  const nativeFetch = fetch
 
   // Lets the read's promise chain settle; fake timers do not drive microtasks.
   const settle = (ticks = 10): Promise<void> =>
     ticks === 0 ? Promise.resolve() : Promise.resolve().then(() => settle(ticks - 1))
 
-  beforeAll(() => GlobalRegistrator.register())
 
-  afterAll(() => GlobalRegistrator.unregister())
 
-  afterEach(() => jest.useRealTimers())
+  afterEach(() => vi.useRealTimers())
 
   test("retries a failed read and shows the image without another update", async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     const reads: string[] = []
 
     const images = createMarkdownImages(async (path) => {
@@ -95,11 +92,11 @@ describe("createMarkdownImages", () => {
     await settle()
     expect(image.getAttribute("src")).toBeNull()
 
-    jest.advanceTimersToNextTimer()
+    vi.advanceTimersToNextTimer()
     await settle()
     const url = image.getAttribute("src")
     expect(reads).toEqual(["./out/chart.png", "./out/chart.png"])
-    expect(url).toStartWith("blob:")
+    expect(url).toMatch(new RegExp("^" + RegExp.escape("blob:")))
     expect(await nativeFetch(url!).then((response) => response.text())).toBe("png")
 
     images.dispose()

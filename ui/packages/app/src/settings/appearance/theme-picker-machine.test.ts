@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   HOVER_SETTLE_MS,
   HOVER_WARMUP_MS,

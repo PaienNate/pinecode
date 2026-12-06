@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   CONFIG_ACTION_TIMEOUT_MS,
   CONFIG_COPIED_MS,

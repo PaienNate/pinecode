@@ -1,4 +1,4 @@
-export * as Host from "./host.js"
+export * as Host from "./host.ts"
 
 import { existsSync, readFileSync } from "node:fs"
 import path from "node:path"

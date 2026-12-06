@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { syncPromptModel } from "./session-model-helpers"
 
 const sonnet = { providerID: "anthropic", modelID: "claude-sonnet-4", variant: "high" }

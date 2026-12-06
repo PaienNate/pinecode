@@ -2,9 +2,9 @@ import assert from "node:assert/strict"
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import { describe, it } from "node:test"
+import { describe, it } from "vitest"
 import { pathToFileURL } from "node:url"
-import { Host } from "../src/host.js"
+import { Host } from "../src/host.ts"
 
 // Every entrypoint throws if evaluated: resolution must never execute plugins.
 const source = 'throw new Error("Plugin code must not run during resolution")'

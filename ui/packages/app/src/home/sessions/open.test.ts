@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { shouldOpenSessionInBackground } from "./open"
 
 const click = { button: 0, mac: true, meta: false, ctrl: false, shift: false, alt: false }

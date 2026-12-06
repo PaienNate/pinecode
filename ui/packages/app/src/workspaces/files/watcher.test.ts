@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import type { OpenCodeEvent } from "@opencode/client/promise"
 import { invalidateFromWatcher } from "./watcher"
 

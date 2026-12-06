@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { SessionTitleFallback } from "../src/session-title-fallback.js"
 
 const root = { title: undefined, time: { created: 0 } }
@@ -24,26 +24,26 @@ describe("SessionTitleFallback", () => {
   })
 
   test("recognizes historical fallback titles", () => {
-    expect(SessionTitleFallback.isFallbackTitle(undefined)).toBeTrue()
-    expect(SessionTitleFallback.isFallbackTitle("New session - 2026-07-30T18:45:03.662Z")).toBeTrue()
-    expect(SessionTitleFallback.isFallbackTitle("Child session - 2026-07-30T18:45:03.662Z")).toBeTrue()
-    expect(SessionTitleFallback.isFallbackTitle("")).toBeFalse()
-    expect(SessionTitleFallback.isFallbackTitle("New session - custom")).toBeFalse()
+    expect(SessionTitleFallback.isFallbackTitle(undefined)).toBe(true)
+    expect(SessionTitleFallback.isFallbackTitle("New session - 2026-07-30T18:45:03.662Z")).toBe(true)
+    expect(SessionTitleFallback.isFallbackTitle("Child session - 2026-07-30T18:45:03.662Z")).toBe(true)
+    expect(SessionTitleFallback.isFallbackTitle("")).toBe(false)
+    expect(SessionTitleFallback.isFallbackTitle("New session - custom")).toBe(false)
   })
 
   test("recognizes only the fallback associated with a session", () => {
-    expect(SessionTitleFallback.isExactRootFallback(root)).toBeTrue()
+    expect(SessionTitleFallback.isExactRootFallback(root)).toBe(true)
     expect(
       SessionTitleFallback.isExactRootFallback({ ...root, title: "New session - 1970-01-01T00:00:00.000Z" }),
-    ).toBeTrue()
+    ).toBe(true)
     expect(
       SessionTitleFallback.isExactRootFallback({ ...root, title: "New session - 2099-01-01T00:00:00.000Z" }),
-    ).toBeFalse()
+    ).toBe(false)
     expect(
       SessionTitleFallback.isExactRootFallback({
         ...child,
         title: "Child session - 1970-01-01T00:00:00.000Z",
       }),
-    ).toBeFalse()
+    ).toBe(false)
   })
 })

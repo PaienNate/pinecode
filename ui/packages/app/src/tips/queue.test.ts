@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { selectTip, type Tip } from "./queue"
 
 const hours = 60 * 60 * 1000

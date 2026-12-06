@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import {
   DISPOSED_HOVER_COMMENT_STATE,
   INITIAL_HOVER_COMMENT_STATE,

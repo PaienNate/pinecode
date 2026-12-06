@@ -1,5 +1,5 @@
 import { createHash } from "crypto"
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { getProjectAvatarSource } from "./project-avatar"
 
 describe("getProjectAvatarSource", () => {

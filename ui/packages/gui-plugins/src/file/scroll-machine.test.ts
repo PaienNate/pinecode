@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   FILE_SCROLL_INTERACTED,
   FILE_SCROLL_RESTORE_REQUESTED,

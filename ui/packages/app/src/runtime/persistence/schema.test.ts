@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { Effect, Option, Predicate, Schema, SchemaGetter } from "effect"
 import { Persistence } from "./schema"
 

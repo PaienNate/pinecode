@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   createToolStatusTitleState,
   DISPOSED_TOOL_STATUS_TITLE_EVENT,

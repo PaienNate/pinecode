@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { OpenCode } from "@opencode/client/promise"
 import { createData } from "@opencode/client/solid"
 import { createRoot } from "solid-js"

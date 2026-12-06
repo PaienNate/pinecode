@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import type { FlightFrame } from "./image-flight"
 import {
   INITIAL_PREVIEW_FLIGHT_STATE,

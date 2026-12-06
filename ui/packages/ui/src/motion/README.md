@@ -108,6 +108,5 @@ Call Solid helpers inside an owner; they release jobs and observers on cleanup. 
 
 ## Verify
 
-- `bun test src/motion` from `packages/ui`
-- `bun test --conditions=browser --isolate --preload ./happydom.ts ./test-browser/motion-dom.test.ts` from `packages/app`
+- `pnpm exec vitest run --project ui src/motion` from `ui/`
 - `strobe bench packages/ui/perf/motion.bench.ts --base origin/dev --head .`: retargets and steps 1,000 springs for 60 frames, and compares the CPU it costs with an interval

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import type { BuiltinCommand } from "@opencode/plugin/gui/builtin"
 import { pluginCommandItems } from "./commands"
 import type { Item } from "./host"

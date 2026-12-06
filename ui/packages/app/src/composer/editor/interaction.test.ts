@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { shouldHandlePasteAsAttachment } from "./interaction"
 
 test("handles clipboard files, and native images only when the clipboard has no text", () => {

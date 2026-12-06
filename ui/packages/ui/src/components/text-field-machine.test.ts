@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   INITIAL_TEXT_FIELD_COPY_STATE,
   selectTextFieldCopied,

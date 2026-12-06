@@ -1,4 +1,4 @@
-import { describe, expect, jest, test } from "bun:test"
+import { describe, expect, vi, test } from "vitest"
 import { ClientError } from "@opencode/client"
 import { isRetryableCatalogError, retryCatalog } from "./retry"
 
@@ -24,7 +24,7 @@ describe("catalog retry", () => {
   })
 
   test("loads again after a timed-out read", async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
 
     let reads = 0
 
@@ -41,23 +41,23 @@ describe("catalog retry", () => {
     })
 
     try {
-      await flush(() => jest.getTimerCount() === 1)
+      await flush(() => vi.getTimerCount() === 1)
 
       expect(reads).toBe(1)
       expect(loaded).toBe(false)
 
-      jest.advanceTimersByTime(500)
+      vi.advanceTimersByTime(500)
       await flush(() => loaded)
 
       expect(reads).toBe(2)
     } finally {
       stop()
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 
   test("stops retrying after its owner cleans it up", async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
 
     let reads = 0
 
@@ -70,15 +70,15 @@ describe("catalog retry", () => {
     })
 
     try {
-      await flush(() => jest.getTimerCount() === 1)
+      await flush(() => vi.getTimerCount() === 1)
 
       stop()
-      jest.advanceTimersByTime(5_000)
+      vi.advanceTimersByTime(5_000)
       await flush(() => true)
 
       expect(reads).toBe(1)
     } finally {
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 })

@@ -20,7 +20,7 @@ OpenCode 的 Web 前端（`packages/app` 及其依赖闭包）从
 | Vite | 8.2.4 |
 | TailwindCSS | 4.3.3 |
 | TypeScript | 6.0.2 |
-| Node.js | **≥ 20**（实测 v24.14.0） |
+| Node.js | **24**（实测 v24.14.0） |
 | pnpm | 10.27.0 |
 | 渲染 | 纯客户端，无 SSR |
 
@@ -28,27 +28,25 @@ OpenCode 的 Web 前端（`packages/app` 及其依赖闭包）从
 
 ## 快速开始
 
-**不需要 bun。** 只需要 Node ≥ 20（rolldown 用到 `node:util.styleText`，Node 18 会崩）。
+安装 Node 24 和 pnpm 10.27.0；不需要 Bun。工作区包是 Web UI 的内部模块，不单独发布到 npm。
 
 ```bash
 # 1. 安装依赖
-pnpm install
+pnpm install --frozen-lockfile
 
 # 2. 开发模式（默认连 http://localhost:4096）
 pnpm dev
 
 # 3. 生产构建 → packages/app/dist
 pnpm build
+
+# 4. 测试、类型检查与契约生成（生成需要 Go）
+pnpm test
+pnpm typecheck
+pnpm generate
 ```
 
-> **Node 版本必须 ≥ 20。** 本机默认是 node 18，需要先切到 24：
-> ```bash
-> export PATH="$HOME/.nvm/versions/node/v24.14.0/bin:$PATH"
-> ```
-> 或者用 `nvm use 24`。
->
-> 如果坚持用 bun：`bun install` + `bun --bun run build` 同样可行
-> （bun 1.4.4 实测通过）。但 pnpm 路径已验证，二者产物一致。
+> 本机默认 Node 较旧时，先运行 `nvm use 24`。
 
 ---
 
@@ -72,7 +70,7 @@ pnpm build
 
 ```bash
 cd packages/app
-VITE_OPENCODE_SERVER_HOST=127.0.0.1 VITE_OPENCODE_SERVER_PORT=8080 bun --bun run build
+VITE_OPENCODE_SERVER_HOST=127.0.0.1 VITE_OPENCODE_SERVER_PORT=8080 pnpm build
 ```
 
 ### 方式三：运行时手动填地址
@@ -157,7 +155,6 @@ Office 预览的 wasm，以及字体。这些都能继续裁，见 `PRUNING.md`�
 
 - **`pnpm install`** → 967 个包，32.5 秒
 - **`pnpm build`（node v24.14.0）** → 退出码 0，29.5 秒，2783 个文件
-- `bun install` + `bun --bun run build`（bun 1.4.4）→ 同样成功，产物一致
 - `openapi.json` → JSON 合法，**0 个悬空 `$ref`**，15 个关键接口齐全
 
 ### 端到端（真浏览器 + 真后端）

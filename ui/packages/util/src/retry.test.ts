@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test"
+import { listenTCP } from "../../test-support/tcp"
+import { describe, expect, test } from "vitest"
 import { retry } from "./retry.js"
 
 describe("client retry", () => {
@@ -18,17 +19,9 @@ describe("client retry", () => {
   })
 
   test("retries a real network failure wrapped as the cause of a transport error", async () => {
-    const server = Bun.listen({
-      hostname: "127.0.0.1",
-      port: 0,
-      socket: {
-        // Reset only once the request has arrived. Resetting on accept races the client's request
-        // write, and on Windows a lost race surfaces as a write or connect failure instead of a
-        // connection reset.
-        data(socket) {
-          socket.terminate()
-        },
-      },
+    const server = await listenTCP((socket) => {
+      // Wait for the request so the client sees a connection reset, not a failed write.
+      socket.once("data", () => socket.resetAndDestroy())
     })
     const failures: unknown[] = []
     try {
@@ -43,7 +36,7 @@ describe("client retry", () => {
         ),
       ).rejects.toThrow("Transport")
     } finally {
-      server.stop(true)
+      await server.close()
     }
     expect(failures).toHaveLength(3)
     expect(failures.every((cause) => cause instanceof TypeError)).toBe(true)

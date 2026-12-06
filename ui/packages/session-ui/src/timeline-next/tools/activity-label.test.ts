@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { useI18n } from "@opencode/ui/context/i18n"
 import { summarize } from "../../timeline/facts"
 import { labelGroups } from "../../timeline/group-label-fixtures"

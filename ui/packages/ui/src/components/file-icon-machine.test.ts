@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import {
   FILE_ICON_REQUESTED,
   INITIAL_FILE_ICON_SYMBOL_STATE,

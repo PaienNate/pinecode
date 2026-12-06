@@ -1,4 +1,4 @@
-import { describe, expect, jest, test } from "bun:test"
+import { describe, expect, vi, test } from "vitest"
 import { createRoot } from "solid-js"
 import { COMMENT_FOCUS_TIMEOUT_MS } from "./comment-focus-machine"
 import { createCommentSessionForTest, type LineComment } from "./comments"
@@ -65,23 +65,23 @@ describe("comments session indexing", () => {
   })
 
   test("an unanswered focus request expires", () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
 
     try {
       createRoot((dispose) => {
         const comments = createCommentSessionForTest({ "a.ts": [line("a.ts", "a1", 10)] })
 
         comments.open({ file: "a.ts", id: "a1" })
-        jest.advanceTimersByTime(COMMENT_FOCUS_TIMEOUT_MS - 1)
+        vi.advanceTimersByTime(COMMENT_FOCUS_TIMEOUT_MS - 1)
         expect(comments.focus()).toEqual({ file: "a.ts", id: "a1" })
-        jest.advanceTimersByTime(1)
+        vi.advanceTimersByTime(1)
         expect(comments.focus()).toBeNull()
         expect(comments.active()).toEqual({ file: "a.ts", id: "a1" })
 
         dispose()
       })
     } finally {
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 

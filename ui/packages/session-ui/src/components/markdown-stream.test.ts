@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { canReusePendingBlock } from "./markdown-projection"
 import { project, stream } from "./markdown-stream"
 
@@ -24,7 +24,7 @@ describe("markdown stream", () => {
     const text = open + "\n```\n\nAfter"
     const closed = project(undefined, text, true)
     expect(closed.blocks.map((block) => [block.raw, block.mode])).toContainEqual(["```latex\nx^2\n```\n\n", "full"])
-    expect(closed.blocks.find((block) => block.raw.startsWith("```latex"))?.src).toStartWith("```latex\nx^2\n```")
+    expect(closed.blocks.find((block) => block.raw.startsWith("```latex"))?.src).toMatch(new RegExp("^" + RegExp.escape("```latex\nx^2\n```")))
 
     const done = project(closed, text, false)
     expect(done.blocks.some((block) => block.mode === "code")).toBe(false)

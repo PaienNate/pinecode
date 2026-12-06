@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { hasCustomAgent, resolveAgent } from "./agent"
 
 test("hasCustomAgent detects only explicitly custom agents", () => {

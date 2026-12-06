@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import type { ComposerSuggestion } from "../types"
 import {
   INITIAL_MENTION_SEARCH_STATE,

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { dict as en } from "../../runtime/i18n/en"
 import zh from "../../runtime/i18n/zh"
 
@@ -21,7 +21,7 @@ describe("MCP editor copy", () => {
     test(`${locale} names the server through the double-brace placeholder`, () => {
       for (const key of keys) {
         const value = tree[key]
-        expect(value).toBeString()
+        expect(value).toEqual(expect.any(String))
         expect(value).toContain("{{name}}")
         // Removing every good placeholder must leave no bare one behind.
         expect(value.split("{{name}}").join("")).not.toContain("{name}")

@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "bun:test"
+import { describe, expect, test, vi } from "vitest"
 import { createRoot } from "solid-js"
 import { createShellOptions, createSoundPreviewController } from "./behavior"
 
@@ -43,8 +43,7 @@ describe("settings controllers", () => {
       expect(played).toEqual([])
 
       owned.preview.play("second")
-      vi.advanceTimersByTime(100)
-      await Promise.resolve()
+      await vi.advanceTimersByTimeAsync(100)
       expect(played).toEqual(["second"])
 
       owned.dispose()

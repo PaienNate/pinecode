@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import {
   createPickerComboboxState,
   ownsPickerEscape,
@@ -55,7 +55,7 @@ test("Enter while the next query searches submits the typed path, not the previo
 
   expect(typed.state.status).toBe("loading")
   expect(pickerComboboxView(typed.state).items).toEqual([])
-  expect(entered.preventDefault).toBeTrue()
+  expect(entered.preventDefault).toBe(true)
   expect(entered.effects).toEqual([{ type: "search.cancel" }, { type: "choose.directory", path: "/projects/new" }])
   expect(entered.state).toEqual({ status: "closed", attempt: attempt(typed.state), input: "/projects/new/" })
 })
@@ -67,7 +67,7 @@ test("Tab while the next query searches completes nothing", () => {
 
   expect(tabbed.state).toBe(typed.state)
   expect(tabbed.effects).toEqual([])
-  expect(tabbed.preventDefault).toBeFalse()
+  expect(tabbed.preventDefault).toBe(false)
 })
 
 test("results of an earlier search never open the list for later input", () => {
@@ -108,7 +108,7 @@ test("arrow keys wrap through the list and reopen a closed list after a search",
   const reopening = run([key("ArrowDown")], closed.state)
 
   expect(pickerComboboxView(up.state).active).toBe(1)
-  expect(up.preventDefault).toBeTrue()
+  expect(up.preventDefault).toBe(true)
   expect(reopening.state).toMatchObject({ status: "loading", step: 1 })
   expect(reopening.effects).toEqual([
     { type: "search.start", attempt: attempt(state) + 1, query: "~/op", timeoutMs: 10_000 },
@@ -166,7 +166,7 @@ test("Tab completes a folder and searches inside it, and chooses a file", () => 
   const typed = run([{ type: "input.changed", value: "src/in" }], createPickerComboboxState(), files)
   const listed = run([{ type: "search.resolved", attempt: attempt(typed.state), items: [file] }], typed.state, files)
 
-  expect(folder.preventDefault).toBeTrue()
+  expect(folder.preventDefault).toBe(true)
   expect(folder.state).toMatchObject({ status: "loading", input: "~/opencode/" })
   expect(folder.effects).toEqual([
     { type: "search.start", attempt: attempt(state) + 1, query: "~/opencode/", timeoutMs: 10_000 },
@@ -207,7 +207,7 @@ test.each(["search.failed", "search.timed-out"] as const)("%s opens an empty lis
   const settled = run([{ type, attempt: attempt(typed.state) }], typed.state)
 
   expect(settled.state).toMatchObject({ status: "open", items: [], active: null })
-  expect(pickerComboboxView(settled.state).listboxOpen).toBeFalse()
+  expect(pickerComboboxView(settled.state).listboxOpen).toBe(false)
   expect(settled.effects).toEqual(type === "search.timed-out" ? [{ type: "search.cancel" }] : [])
 })
 
@@ -254,9 +254,9 @@ test("a draft never clears the selection, survives a selection that settles whil
   expect(run([{ type: "synced" }], edited.state, moved).state).toBe(edited.state)
   expect(run([{ type: "synced" }], cleared.state, moved).state).toMatchObject({ input: "/projects/billing/" })
 
-  expect(ownsPickerEscape(edited.state, selected.committed)).toBeTrue()
-  expect(ownsPickerEscape(cleared.state, selected.committed)).toBeTrue()
-  expect(ownsPickerEscape(synced.state, selected.committed)).toBeFalse()
+  expect(ownsPickerEscape(edited.state, selected.committed)).toBe(true)
+  expect(ownsPickerEscape(cleared.state, selected.committed)).toBe(true)
+  expect(ownsPickerEscape(synced.state, selected.committed)).toBe(false)
 
   const escaped = run([key("Escape")], synced.state, selected)
 

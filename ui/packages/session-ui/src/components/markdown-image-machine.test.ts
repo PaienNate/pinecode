@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import {
   DISPOSED_MARKDOWN_IMAGES_STATE,
   IMAGE_READ_TIMEOUT_MS,

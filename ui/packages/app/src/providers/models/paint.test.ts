@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test"
+import { afterEach, describe, expect, test } from "vitest"
 import { createRoot } from "solid-js"
 import { createModelPaint, modelPaintKey, type ModelPaintKey } from "./paint"
 

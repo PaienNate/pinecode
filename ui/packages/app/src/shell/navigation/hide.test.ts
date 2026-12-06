@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, setSystemTime, test } from "bun:test"
+import { afterEach, describe, expect, vi, test } from "vitest"
 import { createRoot, createSignal } from "solid-js"
 import { ServerConnection } from "@/runtime/server/registry"
 import { navigationKey, type HiddenUntilReply, type NavSession, type RowKey } from "./model"
@@ -158,12 +158,12 @@ describe("trackHideUntilReply", () => {
 
 describe("hiding from the row action", () => {
   afterEach(() => {
-    setSystemTime()
+    vi.useRealTimers()
   })
 
   // The server's clock runs five minutes ahead of the client's, so the session's last activity is after Date.now().
   const hideWithSkew = () => {
-    setSystemTime(NOW)
+    vi.setSystemTime(NOW)
 
     const quiet = session("a", { activity: NOW + 5 * minute })
 

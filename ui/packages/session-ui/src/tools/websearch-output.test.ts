@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { test } from "node:test"
+import { test } from "vitest"
 import { parseWebSearchOutput } from "./websearch-output.ts"
 
 test("PineCode search output exposes diagnostics and only safe links", () => {

@@ -1,21 +1,24 @@
 packages:
   - packages/*
 
+# The Web app only imports the core, universal addons, and HTML entrypoints.
+# The terminal adapters are unused and pull in Bun FFI and native binaries.
+overrides:
+  "@opentui/keymap@0.9.13>@opentui/core": "-"
+  "@opentui/keymap@0.9.13>@opentui/solid": "-"
+  "@opentui/keymap@0.9.13>@opentui/react": "-"
+
 catalog:
   "@anomaly/tear": "0.1.0"
   "@anomaly/tear-browser": "0.1.0"
   "@effect/platform-node": "4.1.0"
   "@effect/platform-node-shared": "4.1.0"
-  "@effect/sql-sqlite-bun": "4.1.0"
   "@effect/sql-sqlite-node": "4.1.0"
   "@npmcli/arborist": "9.4.0"
-  "@types/bun": "1.4.3"
   "@hona/strobe": "0.44.1"
   "@types/cross-spawn": "6.0.6"
   "@octokit/rest": "22.0.0"
-  "@opentui/core": "0.9.13"
   "@opentui/keymap": "0.9.13"
-  "@opentui/solid": "0.9.13"
   "@tanstack/solid-virtual": "3.13.37"
   "@standard-schema/spec": "1.1.0"
   "@kobalte/core": "0.13.13"
@@ -24,7 +27,6 @@ catalog:
   "@types/node": "24.12.2"
   "@types/semver": "7.7.1"
   "@tsconfig/node22": "22.0.2"
-  "@tsconfig/bun": "1.0.9"
   "@cloudflare/workers-types": "4.20251008.0"
   "@pierre/diffs": "1.6.1"
   "@pierre/highlights": "0.2.0"

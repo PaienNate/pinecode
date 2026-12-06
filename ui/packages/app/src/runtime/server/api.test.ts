@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { authFromToken, authTokenFromCredentials, createApiForServer, fileStreamUrl } from "./api"
 
 test.each([

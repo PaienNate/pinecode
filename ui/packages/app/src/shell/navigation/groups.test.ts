@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { EMPTY_NAVIGATION_GROUPS, navigationKey, type NavigationGroups } from "./model"
 import { assignGroup, createGroup, moveSession, pruneGroups, recolorGroup, renameGroup, ungroup } from "./groups"
 

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   AUTO_APPROVE_REPLY_TIMEOUT_MS,
   AUTO_APPROVE_SWEEP_TIMEOUT_MS,

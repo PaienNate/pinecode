@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises"
 import { type EnsureTiming, withEnsureTiming } from "../../src/service-timing"
 
 const timing: Partial<EnsureTiming> = {
@@ -21,7 +22,7 @@ export async function waitForExit(pid: number) {
     } catch {
       return
     }
-    await Bun.sleep(5)
+    await sleep(5)
   }
   throw new Error(`Timed out waiting for process ${pid}`)
 }

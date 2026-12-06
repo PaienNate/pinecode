@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { mergeJobList } from "./background"
 
 const job = (id: string, status: string) => ({ id, status })

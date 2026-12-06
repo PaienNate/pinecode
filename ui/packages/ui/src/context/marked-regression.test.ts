@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { Marked } from "marked"
 
 test("preserves code spans adjacent to tildes", async () => {

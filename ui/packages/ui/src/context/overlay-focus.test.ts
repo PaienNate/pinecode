@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test"
+import { afterEach, expect, test } from "vitest"
 import { openGesture, releaseOpenGesture, retainOpenGesture } from "./overlay-focus"
 
 const setWindow = (value: Pick<Window, "addEventListener" | "removeEventListener"> | undefined) =>

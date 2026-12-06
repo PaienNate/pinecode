@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   BRANCH_LOAD_TIMEOUT_MS,
   INITIAL_INBOX_BRANCH_STATE,

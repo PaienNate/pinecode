@@ -1,4 +1,4 @@
-// Type-level contract of the registries, checked by `bun typecheck`. Nothing imports this file. Each `@ts-expect-error`
+// Type-level contract of the registries, checked by `pnpm typecheck`. Nothing imports this file. Each `@ts-expect-error`
 // fails the typecheck if its line stops being an error.
 import { Plugin } from "./index.js"
 import { CodeBlock, CodeBlockAction, MenuItem, Theme, TitlebarItem } from "./index.js"

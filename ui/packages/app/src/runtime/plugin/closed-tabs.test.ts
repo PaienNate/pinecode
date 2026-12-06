@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import type { MountedSession, Panel, PanelProps, PanelTab, SessionRef, SessionScreen } from "@opencode/plugin/gui"
 import { CLOSED_TABS_LIMIT, closedEntry, createClosedTabs } from "./closed-tabs"
 

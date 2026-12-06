@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { compareWorking, workingSince } from "./inbox-working"
 
 test("uses the current run's start", () => {

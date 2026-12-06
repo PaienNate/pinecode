@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { resolveObjectURL } from "node:buffer"
 import { resolveBlobUrl, setMediaBlobLoader } from "../persistence/drafts"
 import { createApiForServer } from "./api"
@@ -177,7 +177,7 @@ describe("readLocalImage", () => {
         cache.load(`media:${hashA}`, "image/png"),
       ])
 
-      expect(first).toStartWith("blob:")
+      expect(first).toMatch(new RegExp("^" + RegExp.escape("blob:")))
       expect(second).toBe(first)
       expect(cache.peek(`media:${hashA}`, "image/png")).toBe(first)
       expect(requests).toHaveLength(1)
@@ -185,7 +185,7 @@ describe("readLocalImage", () => {
       expect(new Headers(requests[0].init?.headers).get("authorization")).toBe(`Basic ${btoa("opencode:secret")}`)
 
       const urlB = await cache.load(`media:${hashB}`, "image/png")
-      expect(urlB).toStartWith("blob:")
+      expect(urlB).toMatch(new RegExp("^" + RegExp.escape("blob:")))
       expect(cache.peek(`media:${hashB}`, "image/png")).toBe(urlB)
       expect(cache.peek(`media:${hashA}`, "image/png")).toBe(first)
     } finally {

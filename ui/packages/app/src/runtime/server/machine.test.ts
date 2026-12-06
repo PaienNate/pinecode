@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { ServerKey } from "./persistence"
 import type { ServerConnection } from "./registry"
 import {

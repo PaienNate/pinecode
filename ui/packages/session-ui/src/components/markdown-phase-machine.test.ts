@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   createMarkdownPhaseState,
   DISPOSED_MARKDOWN_PHASE_EVENT,

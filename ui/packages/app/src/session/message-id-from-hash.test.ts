@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { messageIdFromHash } from "./message-id-from-hash"
 
 test.each([

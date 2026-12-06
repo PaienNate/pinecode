@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import type { SelectedLineRange } from "@pierre/diffs"
 import {
   EMPTY_REVIEW_COMMENT_MODES,

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { TextBoundary } from "./text-boundary.js"
 
 const samples = ["", "ascii", "ab😀cd", "😀é€\uFFFD😀"]

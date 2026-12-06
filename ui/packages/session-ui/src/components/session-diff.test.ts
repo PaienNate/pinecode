@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test"
+import { spawnSync } from "node:child_process"
+import { describe, expect, test } from "vitest"
 import { parseDiffFromFile } from "@pierre/diffs"
 import { createTwoFilesPatch } from "diff"
 import { completePatchContents, normalize, resolveFileDiff, text } from "./session-diff"
@@ -26,20 +27,17 @@ describe("session diff", () => {
         `diff -r abc -r def ${padding}${name}\n--- a.ts\t\n+++ b.ts\t\n`,
       ].map((header) => `${header}@@ -1 +1 @@\n-old\n+new\n`)
 
-      const result = Bun.spawnSync({
-        cmd: [
-          process.execPath,
-          "--eval",
+      const result = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "--eval",
           `import { completePatchContents } from "./session-diff.ts"
-         console.log(JSON.stringify((await Bun.stdin.json()).map(completePatchContents)))`,
-        ],
-        cwd: import.meta.dir,
-        stdin: Buffer.from(JSON.stringify(patches)),
+         console.log(JSON.stringify((JSON.parse((await import("node:fs")).readFileSync(0, "utf8"))).map(completePatchContents)))`,
+        ], {
+        cwd: import.meta.dirname,
+        input: Buffer.from(JSON.stringify(patches)),
         timeout: 5_000,
         killSignal: "SIGKILL",
       })
 
-      expect(result.exitCode, result.stderr.toString()).toBe(0)
+      expect(result.status, result.stderr.toString()).toBe(0)
       expect(JSON.parse(result.stdout.toString())).toEqual(patches.map(() => ({ before: "old\n", after: "new\n" })))
     },
     10_000,
@@ -202,7 +200,7 @@ describe("session diff", () => {
     "reuses a highlight identity for the same cached patch: %s",
     (patch) => {
       const first = resolveFileDiff({ file: "a.ts", patch })
-      expect(first.cacheKey).toBeString()
+      expect(first.cacheKey).toEqual(expect.any(String))
       expect(resolveFileDiff({ file: "a.ts", patch }).cacheKey).toBe(first.cacheKey)
       expect(resolveFileDiff({ file: "b.ts", patch }).cacheKey).not.toBe(first.cacheKey)
       expect(resolveFileDiff({ file: "a.ts", patch: patch.replace("+new", "+next") }).cacheKey).not.toBe(first.cacheKey)
@@ -212,7 +210,7 @@ describe("session diff", () => {
   test("keys preloaded content diffs by file name and content", () => {
     const diff = { file: "a.ts", before: "one\n", after: "two\n", additions: 1, deletions: 1 }
     const first = normalize(diff).fileDiff
-    expect(first.cacheKey).toBeString()
+    expect(first.cacheKey).toEqual(expect.any(String))
     expect(normalize(diff).fileDiff.cacheKey).toBe(first.cacheKey)
     expect(normalize({ ...diff, file: "a.py" }).fileDiff.cacheKey).not.toBe(first.cacheKey)
     expect(normalize({ ...diff, after: "three\n" }).fileDiff.cacheKey).not.toBe(first.cacheKey)
@@ -254,7 +252,7 @@ describe("session diff", () => {
     expect(keys).not.toContain(first.cacheKey)
     const restored = resolveFileDiff({ file: "evicted.ts", patch })
     expect(restored.additionLines).toEqual(first.additionLines)
-    expect(restored.cacheKey).toBeString()
+    expect(restored.cacheKey).toEqual(expect.any(String))
   })
 
   test("keeps capped header-only patches partial", () => {

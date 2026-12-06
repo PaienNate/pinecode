@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { createRoot, getOwner } from "solid-js"
 import { createStore } from "solid-js/store"
 import { createChildStoreManager } from "./child-store"

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { createFileContentCache } from "./content-cache"
 
 const chunk = 8 * 1024 * 1024

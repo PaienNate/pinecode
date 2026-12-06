@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { appLinkRoute } from "./app-links"
 
 // A mail address is the system mail app's with or without a reviewer; only an attachment parameter keeps it out.

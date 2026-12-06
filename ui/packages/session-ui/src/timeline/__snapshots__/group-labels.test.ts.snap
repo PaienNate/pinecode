@@ -1,6 +1,6 @@
-// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`group labels the current timeline names a group by the tools it used 1`] = `
+exports[`group labels > the current timeline names a group by the tools it used 1`] = `
 {
   "background outcomes only": {
     "after": "",

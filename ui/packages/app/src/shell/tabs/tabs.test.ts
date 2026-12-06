@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, setSystemTime, test } from "bun:test"
+import { afterEach, describe, expect, vi, test } from "vitest"
 import { createRoot, getOwner, onCleanup } from "solid-js"
 import { createTabMemory } from "./memory"
 import {
@@ -181,10 +181,10 @@ describe("tab memory", () => {
 })
 
 describe("closed tab stack", () => {
-  afterEach(() => setSystemTime())
+  afterEach(() => vi.useRealTimers())
 
   test("records session tabs with their index and close time", () => {
-    setSystemTime(1_000)
+    vi.setSystemTime(1_000)
 
     const stack = pushClosedTab([], sessionTab("a"), 2, {
       title: "Alpha",
@@ -203,7 +203,7 @@ describe("closed tab stack", () => {
   })
 
   test("reports when the tab a reopen would take closed, counting untimed closes as oldest", () => {
-    setSystemTime(2_000)
+    vi.setSystemTime(2_000)
 
     const stack = pushClosedTab([{ tab: sessionTab("a"), index: 0 }], sessionTab("b"), 1)
 
@@ -230,7 +230,7 @@ describe("closed tab stack", () => {
   })
 
   test("keeps only the newest close record for a session", () => {
-    setSystemTime(3_000)
+    vi.setSystemTime(3_000)
 
     const stack = pushClosedTab(
       pushClosedTab([], sessionTab("a"), 1, { title: "Old", directory: "/old", prompted: true }),

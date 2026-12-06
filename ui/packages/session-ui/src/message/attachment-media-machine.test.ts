@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import type { PromptAttachment } from "@opencode/client/promise"
 import {
   ATTACHMENT_MEDIA_TIMEOUT_MS,

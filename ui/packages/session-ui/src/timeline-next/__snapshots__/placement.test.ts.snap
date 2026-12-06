@@ -1,6 +1,6 @@
-// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`New timeline placement, full_codemode off everything 1`] = `
+exports[`New timeline placement, full_codemode off > everything 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:part:part:msg_a1:msg_a1:reasoning:0 [part] msg_a1:reasoning:0-",
@@ -99,7 +99,7 @@ exports[`New timeline placement, full_codemode off everything 1`] = `
 ]
 `;
 
-exports[`New timeline placement, full_codemode off detailed 1`] = `
+exports[`New timeline placement, full_codemode off > detailed 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:context:context:msg_a1:msg_a1:reasoning:0 [context] msg_a1:reasoning:0-",
@@ -189,7 +189,7 @@ exports[`New timeline placement, full_codemode off detailed 1`] = `
 ]
 `;
 
-exports[`New timeline placement, full_codemode off compact 1`] = `
+exports[`New timeline placement, full_codemode off > compact 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:context:context:msg_a1:msg_a1:reasoning:0 [context] msg_a1:reasoning:0-",
@@ -264,7 +264,7 @@ exports[`New timeline placement, full_codemode off compact 1`] = `
 ]
 `;
 
-exports[`New timeline placement, full_codemode off quiet 1`] = `
+exports[`New timeline placement, full_codemode off > quiet 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:part:part:msg_a1:msg_a1:text:0 [part] msg_a1:text:0-",
@@ -327,7 +327,7 @@ exports[`New timeline placement, full_codemode off quiet 1`] = `
 ]
 `;
 
-exports[`New timeline placement, full_codemode off text-only 1`] = `
+exports[`New timeline placement, full_codemode off > text-only 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:part:part:msg_a1:msg_a1:text:0 [part] msg_a1:text:0-",
@@ -378,7 +378,7 @@ exports[`New timeline placement, full_codemode off text-only 1`] = `
 ]
 `;
 
-exports[`New timeline placement, full_codemode off edits grouped and collapsed 1`] = `
+exports[`New timeline placement, full_codemode off > edits grouped and collapsed 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:context:context:msg_a1:msg_a1:reasoning:0 [context] msg_a1:reasoning:0-",
@@ -466,7 +466,7 @@ exports[`New timeline placement, full_codemode off edits grouped and collapsed 1
 ]
 `;
 
-exports[`New timeline placement, full_codemode off edits collapsed 1`] = `
+exports[`New timeline placement, full_codemode off > edits collapsed 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:part:part:msg_a1:msg_a1:reasoning:0 [part] msg_a1:reasoning:0-",
@@ -565,7 +565,7 @@ exports[`New timeline placement, full_codemode off edits collapsed 1`] = `
 ]
 `;
 
-exports[`New timeline placement, full_codemode off commentary grouped 1`] = `
+exports[`New timeline placement, full_codemode off > commentary grouped 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:context:context:msg_a1:msg_a1:reasoning:0 [context] msg_a1:reasoning:0-, msg_a1:text:0-, read_1-, read_2-, read_img-, grep_1-, glob_1-, fetch_1-, search_1-, skill_1-, msg_a1:text:1-",
@@ -652,7 +652,7 @@ exports[`New timeline placement, full_codemode off commentary grouped 1`] = `
 ]
 `;
 
-exports[`New timeline placement, full_codemode off commentary hidden 1`] = `
+exports[`New timeline placement, full_codemode off > commentary hidden 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:context:context:msg_a1:msg_a1:reasoning:0 [context] msg_a1:reasoning:0-, read_1-, read_2-, read_img-, grep_1-, glob_1-, fetch_1-, search_1-, skill_1-, edit_1-, write_1-, patch_1-, edit_err-",
@@ -723,7 +723,7 @@ exports[`New timeline placement, full_codemode off commentary hidden 1`] = `
 ]
 `;
 
-exports[`New timeline placement, full_codemode off thinking grouped and expanded 1`] = `
+exports[`New timeline placement, full_codemode off > thinking grouped and expanded 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:context:context:msg_a1:msg_a1:reasoning:0 [context] msg_a1:reasoning:0-",
@@ -813,7 +813,7 @@ exports[`New timeline placement, full_codemode off thinking grouped and expanded
 ]
 `;
 
-exports[`New timeline placement, full_codemode off notices and subagents hidden 1`] = `
+exports[`New timeline placement, full_codemode off > notices and subagents hidden 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:context:context:msg_a1:msg_a1:reasoning:0 [context] msg_a1:reasoning:0-",
@@ -897,7 +897,7 @@ exports[`New timeline placement, full_codemode off notices and subagents hidden 
 ]
 `;
 
-exports[`New timeline placement, full_codemode off shell and tools hidden 1`] = `
+exports[`New timeline placement, full_codemode off > shell and tools hidden 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:context:context:msg_a1:msg_a1:reasoning:0 [context] msg_a1:reasoning:0-",
@@ -965,7 +965,7 @@ exports[`New timeline placement, full_codemode off shell and tools hidden 1`] = 
 ]
 `;
 
-exports[`New timeline placement, full_codemode on everything 1`] = `
+exports[`New timeline placement, full_codemode on > everything 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:part:part:msg_a1:msg_a1:reasoning:0 [part] msg_a1:reasoning:0-",
@@ -1065,7 +1065,7 @@ exports[`New timeline placement, full_codemode on everything 1`] = `
 ]
 `;
 
-exports[`New timeline placement, full_codemode on detailed 1`] = `
+exports[`New timeline placement, full_codemode on > detailed 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:context:context:msg_a1:msg_a1:reasoning:0 [context] msg_a1:reasoning:0-",
@@ -1157,7 +1157,7 @@ exports[`New timeline placement, full_codemode on detailed 1`] = `
 ]
 `;
 
-exports[`New timeline placement, full_codemode on compact 1`] = `
+exports[`New timeline placement, full_codemode on > compact 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:context:context:msg_a1:msg_a1:reasoning:0 [context] msg_a1:reasoning:0-",
@@ -1232,7 +1232,7 @@ exports[`New timeline placement, full_codemode on compact 1`] = `
 ]
 `;
 
-exports[`New timeline placement, full_codemode on quiet 1`] = `
+exports[`New timeline placement, full_codemode on > quiet 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:part:part:msg_a1:msg_a1:text:0 [part] msg_a1:text:0-",
@@ -1295,7 +1295,7 @@ exports[`New timeline placement, full_codemode on quiet 1`] = `
 ]
 `;
 
-exports[`New timeline placement, full_codemode on text-only 1`] = `
+exports[`New timeline placement, full_codemode on > text-only 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:part:part:msg_a1:msg_a1:text:0 [part] msg_a1:text:0-",
@@ -1346,7 +1346,7 @@ exports[`New timeline placement, full_codemode on text-only 1`] = `
 ]
 `;
 
-exports[`New timeline placement, full_codemode on edits grouped and collapsed 1`] = `
+exports[`New timeline placement, full_codemode on > edits grouped and collapsed 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:context:context:msg_a1:msg_a1:reasoning:0 [context] msg_a1:reasoning:0-",
@@ -1436,7 +1436,7 @@ exports[`New timeline placement, full_codemode on edits grouped and collapsed 1`
 ]
 `;
 
-exports[`New timeline placement, full_codemode on edits collapsed 1`] = `
+exports[`New timeline placement, full_codemode on > edits collapsed 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:part:part:msg_a1:msg_a1:reasoning:0 [part] msg_a1:reasoning:0-",
@@ -1536,7 +1536,7 @@ exports[`New timeline placement, full_codemode on edits collapsed 1`] = `
 ]
 `;
 
-exports[`New timeline placement, full_codemode on commentary grouped 1`] = `
+exports[`New timeline placement, full_codemode on > commentary grouped 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:context:context:msg_a1:msg_a1:reasoning:0 [context] msg_a1:reasoning:0-, msg_a1:text:0-, read_1-, read_2-, read_img-, grep_1-, glob_1-, fetch_1-, search_1-, skill_1-, msg_a1:text:1-",
@@ -1625,7 +1625,7 @@ exports[`New timeline placement, full_codemode on commentary grouped 1`] = `
 ]
 `;
 
-exports[`New timeline placement, full_codemode on commentary hidden 1`] = `
+exports[`New timeline placement, full_codemode on > commentary hidden 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:context:context:msg_a1:msg_a1:reasoning:0 [context] msg_a1:reasoning:0-, read_1-, read_2-, read_img-, grep_1-, glob_1-, fetch_1-, search_1-, skill_1-, edit_1-, write_1-, patch_1-, edit_err-",
@@ -1696,7 +1696,7 @@ exports[`New timeline placement, full_codemode on commentary hidden 1`] = `
 ]
 `;
 
-exports[`New timeline placement, full_codemode on thinking grouped and expanded 1`] = `
+exports[`New timeline placement, full_codemode on > thinking grouped and expanded 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:context:context:msg_a1:msg_a1:reasoning:0 [context] msg_a1:reasoning:0-",
@@ -1788,7 +1788,7 @@ exports[`New timeline placement, full_codemode on thinking grouped and expanded 
 ]
 `;
 
-exports[`New timeline placement, full_codemode on notices and subagents hidden 1`] = `
+exports[`New timeline placement, full_codemode on > notices and subagents hidden 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:context:context:msg_a1:msg_a1:reasoning:0 [context] msg_a1:reasoning:0-",
@@ -1874,7 +1874,7 @@ exports[`New timeline placement, full_codemode on notices and subagents hidden 1
 ]
 `;
 
-exports[`New timeline placement, full_codemode on shell and tools hidden 1`] = `
+exports[`New timeline placement, full_codemode on > shell and tools hidden 1`] = `
 [
   "user-message:msg_u1",
   "assistant-part:context:context:msg_a1:msg_a1:reasoning:0 [context] msg_a1:reasoning:0-",

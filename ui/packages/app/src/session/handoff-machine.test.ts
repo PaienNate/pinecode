@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   createSessionHandoffState,
   HANDOFF_ECHO_TIMEOUT_MS,

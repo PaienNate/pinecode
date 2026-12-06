@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test"
+import { afterEach, expect, test } from "vitest"
 import type { CommandOption } from "./command"
 import { createAppKeymap, registerCommandLayers } from "./keymap"
 

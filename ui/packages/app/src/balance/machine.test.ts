@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { initialBalanceState, transition } from "./machine"
 import type { ProviderBalance } from "@opencode/client/heyapi"
 const row: ProviderBalance = { providerID: "one", name: "GLM", adapter: "glm-coding", state: "unqueried", entries: [], warnings: [] }

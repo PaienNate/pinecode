@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import type { ComposerHistoryEntry, ComposerPersistedState, ComposerSuggestion } from "../types"
 import {
   composerHistoryPreviewHeight,

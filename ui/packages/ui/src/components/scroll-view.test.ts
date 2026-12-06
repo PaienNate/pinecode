@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test"
+// @vitest-environment happy-dom
+import { describe, expect, test } from "vitest"
 import { canScrollKey, scrollKey, scrollOffsetFromThumbPointer, scrollTopFromThumbPointer } from "./scroll-view"
 
 describe("scrollKey", () => {

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test"
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { createNamespaceStorage, type NamespaceDriver, type NamespaceStorage } from "./namespace"
 
 type Call = { kind: string; name: string; insert?: Record<string, string>; remove?: string[] }

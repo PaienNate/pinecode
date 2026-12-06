@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   WORKSPACE_CREATE_TIMEOUT_MS,
   WORKSPACE_LIST_TIMEOUT_MS,

@@ -1,5 +1,5 @@
 import type { JsonValue } from "@opencode/client/promise"
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { labTool } from "../lab/current-session-scenarios"
 import { factsOf, placeFactOf, sameFileFact, summarize, type FileFact } from "./facts"
 import { categoryOf } from "./place"

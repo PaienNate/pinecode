@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { balancePayload, balanceDraft } from "./balance-form"
 
 test("model refresh never submits unfinished balance draft", () => {

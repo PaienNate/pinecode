@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { ScopedKey, ServerScope, SessionRouteKey, SessionStateKey } from "./scope"
 
 type ServerKey = Parameters<typeof ServerScope.fromServerKey>[0]

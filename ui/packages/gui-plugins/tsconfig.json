@@ -20,7 +20,7 @@
     "strict": true,
     "types": [
       "vite/client",
-      "bun"
+      "node"
     ]
   },
   "include": [

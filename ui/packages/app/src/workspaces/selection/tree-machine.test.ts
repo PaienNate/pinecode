@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { pickerMode } from "./domain"
 import {
   createPickerTreeState,
@@ -81,7 +81,7 @@ test("a root that fails shows the read error and cannot be confirmed, whatever s
   expect(late.state).toBe(failed.state)
   expect(
     pickerTreeView(run([navigate(HOME), { type: "dir.timed-out", dir: "", attempt: 1 }]).state, policy).error,
-  ).toBeTrue()
+  ).toBe(true)
 })
 
 test("a newer choice wins over a reveal still waiting on its ancestors", () => {
@@ -193,7 +193,7 @@ test("without a dialog location the picker resolves one, and a failure or timeou
   const requested = run([{ type: "location.requested" }])
 
   expect(requested.effects).toEqual([{ type: "resolve-location", attempt: 1, timeoutMs: 30_000 }])
-  expect(pickerTreeView(requested.state, policy).loading).toBeTrue()
+  expect(pickerTreeView(requested.state, policy).loading).toBe(true)
   expect(run([{ type: "location.requested" }], requested.state).state).toBe(requested.state)
   expect(run([{ type: "location.failed", attempt: 9 }], requested.state).state).toBe(requested.state)
 
@@ -221,7 +221,7 @@ test("without a dialog location the picker resolves one, and a failure or timeou
   const located = run([{ type: "location.resolved", attempt: 1, directory: "/srv/app" }], requested.state)
 
   expect(located.state).toEqual({ status: "booting", issued: 1, locationDirectory: "/srv/app" })
-  expect(pickerTreeView(located.state, policy).loading).toBeFalse()
+  expect(pickerTreeView(located.state, policy).loading).toBe(false)
 })
 
 test("expanding a folder that is still preloading moves it ahead of the queue", () => {
@@ -237,8 +237,8 @@ test("a listing that contains .git badges its folder once", () => {
   const listed = run([{ type: "dir.loaded", dir: "repo", attempt: 2, nodes: [folder(".git"), folder("src")] }], state)
 
   expect(listed.effects).toEqual([{ type: "tree.add", paths: ["repo/src/"] }, { type: "tree.refresh-decorations" }])
-  expect(hasPickerGitRepo(listed.state, "repo/")).toBeTrue()
-  expect(hasPickerGitRepo(listed.state, "other/")).toBeFalse()
+  expect(hasPickerGitRepo(listed.state, "repo/")).toBe(true)
+  expect(hasPickerGitRepo(listed.state, "other/")).toBe(false)
 })
 
 test("a file picker ignores roots outside its base", () => {

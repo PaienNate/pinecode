@@ -1,4 +1,4 @@
-// Type-level contract of the setup contexts, checked by `bun typecheck`. Nothing imports this file. Each
+// Type-level contract of the setup contexts, checked by `pnpm typecheck`. Nothing imports this file. Each
 // `@ts-expect-error` fails the typecheck if its line stops being an error.
 import type { Accessor } from "solid-js"
 import { Schema } from "effect"

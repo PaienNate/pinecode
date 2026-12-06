@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { clampSessionPanelWidth, fitsSidePane } from "./session-panel-width"
 
 test("an automatic side pane needs room in the row, excluding the sidebar", () => {

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import {
   absoluteTreePath,
   nextSuggestionIndex,
@@ -57,7 +57,7 @@ test("centralizes file and directory selection policy", () => {
   expect(pickerMode("directory").entries("src/", nodes)).toEqual(["src/components/"])
 
   const file = pickerMode("file", "/repo")
-  expect(file.includeFiles).toBeTrue()
+  expect(file.includeFiles).toBe(true)
   expect(file.selection("/repo/src", "index.ts")).toBe("src/index.ts")
   expect(file.selection("/repo", "src/")).toBeUndefined()
   expect(file.result("/repo", "src/index.ts")).toBe("src/index.ts")
@@ -66,7 +66,7 @@ test("centralizes file and directory selection policy", () => {
   expect(file.navigation("/tmp")).toBeUndefined()
 
   const directory = pickerMode("directory")
-  expect(directory.includeFiles).toBeFalse()
+  expect(directory.includeFiles).toBe(false)
   expect(directory.selection("/repo", "src/")).toBe("/repo/src")
   expect(directory.selection("C:/Users/luke", "repos/")).toBe("C:\\Users\\luke\\repos")
   expect(directory.selection("//Server/Share", "repo/")).toBe("\\\\Server\\Share\\repo")
@@ -83,12 +83,12 @@ test("centralizes file and directory selection policy", () => {
 })
 
 test("preserves POSIX case while matching Windows drives case-insensitively", () => {
-  expect(treePathWithin("/repo", "/Repo")).toBeFalse()
-  expect(treePathWithin("C:/Repo", "c:/repo/src")).toBeTrue()
-  expect(treePathWithin("//Server/Share/Repo", "//server/share/repo/src")).toBeTrue()
+  expect(treePathWithin("/repo", "/Repo")).toBe(false)
+  expect(treePathWithin("C:/Repo", "c:/repo/src")).toBe(true)
+  expect(treePathWithin("//Server/Share/Repo", "//server/share/repo/src")).toBe(true)
   expect(pickerMode("file", "//Server/Share/Repo").selection("//server/share/repo/src", "file.ts")).toBe("src/file.ts")
-  expect(treePathWithin("/repo", "/repo/../tmp")).toBeFalse()
-  expect(treePathWithin("/", "/src")).toBeTrue()
+  expect(treePathWithin("/repo", "/repo/../tmp")).toBe(false)
+  expect(treePathWithin("/", "/src")).toBe(true)
   expect(pickerMode("file", "C:/Repo").selection("c:/repo/src", "file.ts")).toBe("src/file.ts")
   expect(pickerMode("file", "C:/").selection("C:/", "file.ts")).toBe("file.ts")
 })
@@ -323,9 +323,16 @@ test("discards aborted typed results without changing the request location", asy
   const aborted = new AbortController()
   const stale = search("old", { signal: aborted.signal })
   aborted.abort()
-  expect(await search("new")).toEqual(["/repo/new"])
-  pending.resolve({ location, data: [{ path: "old/", type: "directory" }] })
-  expect(await stale).toEqual([])
+  await Promise.all([
+    expect(stale).resolves.toEqual([]),
+    (async () => {
+      try {
+        expect(await search("new")).toEqual(["/repo/new"])
+      } finally {
+        pending.resolve({ location, data: [{ path: "old/", type: "directory" }] })
+      }
+    })(),
+  ])
   expect(calls).toEqual([
     { location, query: "old", type: "directory", limit: 50 },
     { location, query: "new", type: "directory", limit: 50 },
@@ -571,7 +578,12 @@ test("a search passes its signal to the server search, and closing the picker ab
   const search = createDirectorySearch({ sdk: api, home: () => "", base: () => "/repo", location: () => location })
   const controller = new AbortController()
   const pending = search("comp", { signal: controller.signal })
-  const read = await listing.promise
+  const read = await Promise.race([
+    listing.promise,
+    pending.then(() => {
+      throw new Error("Search completed before reading the folder")
+    }),
+  ])
   expect(signals).toEqual([controller.signal])
 
   search.dispose()

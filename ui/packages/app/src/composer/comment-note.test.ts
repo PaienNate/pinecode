@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { commentContextItem, readPromptPresentation } from "./comment-note"
 import { createMemoryComposerState } from "./state"
 

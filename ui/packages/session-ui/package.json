@@ -53,16 +53,14 @@
     "./v2/*": "./src/v2/components/*.tsx"
   },
   "scripts": {
-    "typecheck": "bun check --no-script -b",
-    "typecheck:tsc": "tsc -b",
-    "test": "bun test src --only-failures"
+    "typecheck": "tsc -b",
+    "test": "pnpm -w exec vitest run --project session-ui"
   },
   "devDependencies": {
-    "@happy-dom/global-registrator": "20.0.11",
     "@tsconfig/node22": "catalog:",
-    "@types/bun": "catalog:",
     "@typescript/native": "catalog:",
-    "vite": "catalog:"
+    "vite": "catalog:",
+    "@types/node": "catalog:"
   },
   "dependencies": {
     "@kitlangton/solid-motion": "0.2.2",

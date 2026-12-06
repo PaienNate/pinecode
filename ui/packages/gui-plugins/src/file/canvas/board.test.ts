@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert"
-import { test } from "node:test"
+import { test } from "vitest"
 import { parseBoard } from "./board.ts"
 
 test("JSON Canvas preserves supported cards and drops dangling edges", () => {

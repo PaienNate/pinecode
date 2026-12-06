@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { transition, type Editor } from "./machine"
 const a = { key: "agent", source: "default", default: "default", custom: false }
 const b = { ...a, key: "staff" }

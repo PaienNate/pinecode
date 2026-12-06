@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { base64ToBytes, bytesToBase64 } from "./base64.js"
 
 describe("base64", () => {

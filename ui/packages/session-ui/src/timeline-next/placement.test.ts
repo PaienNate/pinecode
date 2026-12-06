@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { Predicate } from "effect"
 import { createRoot } from "solid-js"
 import type { TimelineDetail } from "../timeline/detail"

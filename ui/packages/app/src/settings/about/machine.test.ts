@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   ABOUT_COPY_CLOSE_MS,
   ABOUT_COPY_OPEN_MS,

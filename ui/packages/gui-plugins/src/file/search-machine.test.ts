@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   FILE_SEARCH_TIMEOUT_MS,
   INITIAL_FILE_SEARCH_STATE,

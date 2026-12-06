@@ -1,4 +1,7 @@
-import { describe, expect, test } from "bun:test"
+import { glob } from "node:fs/promises"
+import { join } from "node:path"
+import { readFile } from "node:fs/promises"
+import { describe, expect, test } from "vitest"
 import { Effect } from "effect"
 
 const forbidden = /["']@opencode\/(?:core|sdk|server)(?:\/[^"']*)?["']/
@@ -11,7 +14,7 @@ describe("Session UI package boundaries", () => {
   })
 
   test("does not declare server runtime dependencies", async () => {
-    const pkg = await Bun.file(new URL("../package.json", import.meta.url)).json()
+    const pkg = await readFile(new URL("../package.json", import.meta.url), "utf8").then((text) => JSON.parse(text))
     const dependencies = pkg.dependencies as Record<string, string>
 
     expect(dependencies["@opencode/core"]).toBeUndefined()
@@ -24,7 +27,7 @@ describe("Session UI package boundaries", () => {
   })
 
   test("exports the current Session document surface", async () => {
-    const pkg = await Bun.file(new URL("../package.json", import.meta.url)).json()
+    const pkg = await readFile(new URL("../package.json", import.meta.url), "utf8").then((text) => JSON.parse(text))
     const exports = pkg.exports as Record<string, string>
 
     expect(exports["./actions"]).toBe("./src/actions.ts")
@@ -37,14 +40,14 @@ describe("Session UI package boundaries", () => {
 })
 
 async function findViolations(pattern: RegExp) {
-  const files = await Array.fromAsync(new Bun.Glob("**/*.{ts,tsx}").scan({ cwd: import.meta.dir, absolute: true }))
+  const files = await Array.fromAsync(glob("**/*.{ts,tsx}", { cwd: import.meta.dirname })).then((files) => files.map((file) => join(import.meta.dirname, file)))
 
   const matches = await Effect.runPromise(
     Effect.forEach(
-      files.filter((path) => path !== import.meta.path),
+      files.filter((path) => path !== import.meta.filename),
       (path) =>
         Effect.promise(async () =>
-          pattern.test(await Bun.file(path).text()) ? path.slice(import.meta.dir.length + 1) : undefined,
+          pattern.test(await readFile(path, "utf8")) ? path.slice(import.meta.dirname.length + 1) : undefined,
         ),
       { concurrency: 8 },
     ),

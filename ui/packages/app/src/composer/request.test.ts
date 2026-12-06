@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { Skill } from "@opencode/schema/skill"
 import { Session } from "@opencode/schema/session"
 import type { ImageAttachmentPart, Prompt } from "@/composer/state"

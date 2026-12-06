@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { INITIAL_SESSION_VIEWED_STATE, transitionSessionViewed } from "./viewed-machine"
 
 test("a visit is viewed once, after focus and storage are ready", () => {

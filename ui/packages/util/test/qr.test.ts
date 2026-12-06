@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { randomBytes } from "node:crypto"
 import jsQR from "jsqr"
 import { encode, renderSVG, renderUnicodeCompact } from "../src/qr.js"
@@ -48,9 +48,7 @@ describe("qr", () => {
 
   test("renders the SVG as uqr did", () => {
     const svg = renderSVG("hello", { border: 4, blackColor: "currentColor", whiteColor: "transparent" })
-    expect(svg).toStartWith(
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 290 290"><rect fill="transparent" width="290" height="290"/><path fill="currentColor" d="M40,40h10v10h-10zM50,40h10v10h-10z',
-    )
+    expect(svg).toMatch(new RegExp("^" + RegExp.escape('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 290 290"><rect fill="transparent" width="290" height="290"/><path fill="currentColor" d="M40,40h10v10h-10zM50,40h10v10h-10z')))
     expect(fromSVG(svg)).toEqual(withBorder(golden[0].modules, 4))
   })
 

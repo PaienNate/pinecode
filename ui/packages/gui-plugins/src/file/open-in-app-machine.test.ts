@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   OPEN_IN_APP_CHECK_TIMEOUT_MS,
   OPEN_IN_APP_LAUNCH_TIMEOUT_MS,

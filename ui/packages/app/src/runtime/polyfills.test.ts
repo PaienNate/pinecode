@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test"
+import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
 const native = { groupBy: Map.groupBy, withResolvers: Promise.withResolvers, try: Promise.try }
 
@@ -10,7 +10,8 @@ beforeEach(async () => {
   delete maps.groupBy
   delete promises.withResolvers
   delete promises.try
-  await import(`./polyfills?${Math.random()}`)
+  vi.resetModules()
+  await import("./polyfills")
 })
 
 afterEach(() => {

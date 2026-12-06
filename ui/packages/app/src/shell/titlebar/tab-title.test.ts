@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { sessionTabTitle } from "./tab-title"
 
 test.each([

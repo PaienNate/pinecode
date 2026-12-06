@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { getDirectory } from "@opencode/util/path"
 import { relativizeProjectPath } from "./project-path"
 

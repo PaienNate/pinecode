@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   DISPOSED_SNAPSHOT_STATE,
   INITIAL_SNAPSHOT_STATE,

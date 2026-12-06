@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { virtualizeLineThreshold } from "../../pierre/virtualizer"
 import { shouldVirtualizeReviewDiff } from "./session-review-file-preview-v2-virtualize"
 

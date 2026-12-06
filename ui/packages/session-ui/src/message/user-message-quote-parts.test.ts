@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import { commentSegments, selectionLabel } from "./user-message-quote-parts"
 
 describe("commentSegments", () => {

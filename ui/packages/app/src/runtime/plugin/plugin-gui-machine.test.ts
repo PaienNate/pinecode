@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import type { BridgePluginGui, BridgePluginGuis } from "@opencode/plugin/gui/host"
 import {
   createPluginGuiState,

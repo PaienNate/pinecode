@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { createRoot } from "solid-js"
 import { createRefCountMap } from "./refcount"
 import { pathKey } from "@/workspaces/path-key"

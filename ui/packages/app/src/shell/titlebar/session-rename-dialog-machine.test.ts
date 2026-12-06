@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   SESSION_RENAME_SAVE_TIMEOUT_MS,
   createSessionRenameDialogState,

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "vitest"
 import {
   PICKER_FOCUS_TIMEOUT_MS,
   PICKER_MAX_SESSIONS,

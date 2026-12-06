@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, test } from "vitest"
 import { relativeAge, relativeTime } from "./relative-time"
 
 const created = 1_735_689_600_000
