@@ -14,6 +14,7 @@ import (
 
 	"auth/api/contract"
 	"auth/internal/agent"
+	hookspkg "auth/internal/hooks"
 	"auth/internal/llm"
 	"auth/internal/mcp"
 	"auth/internal/permission"
@@ -280,6 +281,35 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	// already approved.
 	policy := permissionSet(db, row.ProjectID)
 
+	// Background context this turn shows the model but never stores. One entry per
+	// kind of live state; the plan comes first because it is what decides whether
+	// the model is still working on the task it was given.
+	turnReminders := []agent.ReminderProvider{
+		agent.TodoReminderProvider{},
+	}
+
+	// The operator's hooks for this turn, compiled once. A turn holds the set it
+	// started with, so a reload changes the next turn rather than the rules a call
+	// already in flight was judged by.
+	turnHookSet := turnHooks()
+
+	// A Stop hook may force one more turn, and exactly one. Without the bound, a
+	// hook whose condition never comes true would keep the session running until
+	// the reader closed the tab; with it, the hook gets to say "not finished" once
+	// and the loop then honours the model.
+	stopHookContinued := false
+
+	// SessionStart is observational: it runs before the first tool call and its
+	// answer is not consulted, which is what a deployment uses it for (recording
+	// that a session began, seeding a branch note).
+	if !turnHookSet.Empty() && turnHookSet.Count(hookspkg.EventSessionStart) > 0 {
+		turnHookSet.Dispatch(ctx, hookspkg.EventSessionStart, hookspkg.Input{
+			SessionID:  sessionID,
+			ProjectDir: row.Directory,
+			Source:     "startup",
+		})
+	}
+
 	agent := piagent.NewAgent(piagent.AgentOptions{
 		SteeringSource: func() ([]piagent.AgentMessage, error) { return d.claimPrompts(db, sessionID, "steer") }, FollowUpSource: func() ([]piagent.AgentMessage, error) { return d.claimPrompts(db, sessionID, "input") },
 		SessionID: sessionID,
@@ -287,9 +317,14 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		// model can read and correct rather than a turn that dies.
 		Validate: tools.Validator{},
 		// Superseded tool results are rewritten for the request only: the stored
-		// transcript keeps every page a reader could ask for again.
+		// transcript keeps every page a reader could ask for again. The plan rides
+		// along the same way, which is why it is appended here and never stored:
+		// the todo tool keeps no server state, so the transcript stays the single
+		// source of truth and a reminder cannot be replayed as if the person had
+		// said it.
 		TransformContext: func(messages []piagent.AgentMessage) ([]piagent.AgentMessage, error) {
-			return agent.EvictResults(messages, evictionOptions()), nil
+			messages = agent.EvictResults(messages, evictionOptions())
+			return agent.InjectReminders(messages, turnReminders), nil
 		},
 		// Between turns is where the context has just grown by a whole response
 		// and its tool results, so that is where the threshold is checked. A fold
@@ -332,6 +367,14 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		// Every call passes the reader once. Allowed actions run, denied ones come
 		// back to the model as a refusal, and the rest wait for an answer.
 		BeforeToolCall: func(ctx context.Context, call piagent.BeforeToolCallContext) (piagent.BeforeToolCallResult, error) {
+			// An operator's hook answers before the reader is asked, and its refusal
+			// is final: a rule written in the deployment's config is exactly the kind
+			// of thing that must not be clickable away.
+			if refused, reason := refusedByHook(ctx, turnHookSet, hookspkg.EventPreToolUse,
+				hookInput(ctx, sessionID, row.Directory, call.ToolCall.Name, call.Args)); refused {
+				return piagent.BeforeToolCallResult{Block: true, Reason: reason}, nil
+			}
+
 			action, resources, save := permissionForTool(call.ToolCall.Name, call.Args, row.Directory)
 			decision := permissions.Ask(ctx, permission.Request{
 				SessionID: sessionID,
@@ -352,6 +395,48 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 			}
 
 			return piagent.BeforeToolCallResult{}, nil
+		},
+		// After a call an operator may add a note beside its result: a hook that
+		// reformatted the file, the branch being worked on, what an audit found. It
+		// rides on the result rather than arriving as its own message, so a hook can
+		// never change the shape of the transcript a provider has to accept.
+		AfterToolCall: func(ctx context.Context, call piagent.AfterToolCallContext) (piagent.AfterToolCallResult, error) {
+			if turnHookSet.Empty() {
+				return piagent.AfterToolCallResult{}, nil
+			}
+
+			decision := turnHookSet.Dispatch(ctx, hookspkg.EventPostToolUse,
+				hookInput(ctx, sessionID, row.Directory, call.ToolCall.Name, call.Args))
+
+			return addHookContext(piagent.AfterToolCallResult{}, decision.AdditionalContext), nil
+		},
+		// Stop runs when the turn is about to end. A hook that refuses forces one
+		// more turn, which is how a deployment says "the tree is dirty, keep going"
+		// without editing the agent. It is allowed to do that once per turn: a hook
+		// whose condition never clears would otherwise keep the session running
+		// until the reader closed the tab.
+		FinishTurn: func(ctx context.Context, turn piagent.AgentTurnContext) (*piagent.AgentTurnDecision, error) {
+			if turnHookSet.Empty() || stopHookContinued ||
+				turnHookSet.Count(hookspkg.EventStop) == 0 {
+				return nil, nil
+			}
+
+			decision := turnHookSet.Dispatch(ctx, hookspkg.EventStop, hookspkg.Input{
+				SessionID:  sessionID,
+				ProjectDir: row.Directory,
+				Reason:     "turn_end",
+			})
+			if decision.Allowed() {
+				return nil, nil
+			}
+
+			stopHookContinued = true
+			contract.PublishTypedEvent("session.hook.stop", map[string]any{
+				"sessionID": sessionID,
+				"reason":    decision.Reason,
+			})
+
+			return &piagent.AgentTurnDecision{End: false}, nil
 		},
 		// The adapter is handed the one provider this turn resolved to. Resolving
 		// per turn is what lets a session switch models without a restart.
