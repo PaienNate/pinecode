@@ -136,11 +136,11 @@ func Changes(ctx context.Context, dir, mode, base string, lines int, patches, fo
 			if !info.Mode().IsRegular() {
 				return nil, nil
 			}
-			real, err := filepath.EvalSymlinks(path)
+			canonical, err := filepath.EvalSymlinks(path)
 			if err != nil {
 				return nil, err
 			}
-			if real != path {
+			if canonical != path {
 				return nil, nil
 			}
 			args = append(args, "--no-index", "--", os.DevNull, file)

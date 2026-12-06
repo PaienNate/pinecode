@@ -31,7 +31,7 @@ func TestSessionGenerateKeepsQuestionOutOfTranscript(t *testing.T) {
 			t.Errorf("provider request: %+v", req)
 		}
 		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"side answer"},"finish_reason":"stop"}],"usage":{"prompt_tokens":9,"completion_tokens":3,"total_tokens":12}}`))
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"side answer"},"finish_reason":"stop"}],"usage":{"prompt_tokens":9,"completion_tokens":3,"total_tokens":12}}`))
 	}))
 	defer srv.Close()
 	if err := db.Create(&model.ProviderModel{ID: "mock", Name: "mock", Type: "openai", DefaultModel: "fixture", BaseURL: srv.URL + "/v1", APIKey: "fixture", Enabled: true}).Error; err != nil {

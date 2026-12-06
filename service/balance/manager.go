@@ -96,7 +96,7 @@ func (m *Manager) Refresh(ctx context.Context, row model.ProviderModel) Snapshot
 	}
 	if e.done == nil {
 		e.done = make(chan struct{})
-		go m.fetch(row, cfg, e)
+		go m.fetch(row, cfg, e) //nolint:gosec // the refresh outlives the request that scheduled it by design
 	}
 	done := e.done
 	m.mu.Unlock()

@@ -67,17 +67,17 @@ func dedupKey(raw string) string {
 }
 
 // clipSnippet trims a description to the cap without cutting a word in half.
-func clipSnippet(s string, max int) string {
+func clipSnippet(s string, limit int) string {
 	s = strings.Join(strings.Fields(s), " ")
-	if max <= 0 {
+	if limit <= 0 {
 		return s
 	}
 	r := []rune(s)
-	if len(r) <= max {
+	if len(r) <= limit {
 		return s
 	}
-	cut := string(r[:max])
-	if i := strings.LastIndex(cut, " "); i > max/2 {
+	cut := string(r[:limit])
+	if i := strings.LastIndex(cut, " "); i > limit/2 {
 		cut = cut[:i]
 	}
 	return strings.TrimRight(cut, " ,.;:-") + "..."

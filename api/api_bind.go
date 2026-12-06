@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/spf13/afero"
 
 	"auth/api/attachment"
 	"auth/api/audit"
@@ -39,9 +38,6 @@ import (
 	"auth/utils"
 )
 
-var appConfig *utils.AppConfig
-var appFs afero.Fs
-
 type publicConfigResponse struct {
 	RegisterOpen   bool   `json:"registerOpen"`
 	OpenAPIEnabled bool   `json:"openapiEnabled"`
@@ -57,10 +53,7 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool) error {
 		addr = noAuthListenAddress(addr)
 		log.Printf("WARNING: workbench authentication is disabled (%s)", addr)
 	}
-	appConfig = config
-	allowCredentials := !(config.CorsAllowOrigins == "*")
-
-	appFs = afero.NewOsFs()
+	allowCredentials := config.CorsAllowOrigins != "*"
 
 	bodyLimit := int(config.ImageSizeLimit * 1024)
 	if bodyLimit < 32*1024*1024 {

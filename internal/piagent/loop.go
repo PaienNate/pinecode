@@ -298,7 +298,6 @@ func runLoop(
 					Context:     *currentContext,
 					NewMessages: *newMessages,
 				}
-				lastCompletedTurn = &turn
 				if err := runFinishTurn(ctx, config, turn); err != nil {
 					return err
 				}
@@ -487,7 +486,7 @@ func declareToolChanges(agentContext AgentContext, pendingMessages []AgentMessag
 	}
 
 	var pending *SystemMessage
-	if systemIndex >= 0 {
+	if systemIndex >= 0 && systemIndex < len(pendingMessages) {
 		if system, ok := pendingMessages[systemIndex].(SystemMessage); ok {
 			pending = &system
 		}
@@ -525,10 +524,11 @@ func declareToolChanges(agentContext AgentContext, pendingMessages []AgentMessag
 
 	update := withToolChanges(SystemMessage{Content: "", Timestamp: time.Now().UnixMilli()}, changes)
 	insertIndex := 0
-	for insertIndex = 0; insertIndex < len(pendingMessages); insertIndex++ {
-		if pendingMessages[insertIndex].Role() != "system" {
+	for _, message := range pendingMessages {
+		if message.Role() != "system" {
 			break
 		}
+		insertIndex++
 	}
 
 	out := make([]AgentMessage, 0, len(pendingMessages)+1)
@@ -997,7 +997,7 @@ func prepareToolCall(
 			Result:   createErrorToolResult("Operation aborted"),
 			IsError:  true,
 		}
-		return nil, &outcome, nil
+		return nil, &outcome, nil //nolint:nilerr // an aborted call is reported to the model as an error result
 	}
 
 	var tool AgentTool
@@ -1056,7 +1056,7 @@ func prepareToolCall(
 				Result:   createErrorToolResult("Operation aborted"),
 				IsError:  true,
 			}
-			return nil, &outcome, nil
+			return nil, &outcome, nil //nolint:nilerr // an aborted call is reported to the model as an error result
 		}
 		if decision.Block {
 			reason := decision.Reason

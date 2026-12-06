@@ -22,7 +22,7 @@ import (
 // Report actual worker usage on the wire, not through a hand-built turn result.
 func goalUsageStream(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "text/event-stream")
-	io.WriteString(w, `data: {"id":"a","choices":[{"index":0,"delta":{"role":"assistant","content":"observed"},"finish_reason":"stop"}]}
+	_, _ = io.WriteString(w, `data: {"id":"a","choices":[{"index":0,"delta":{"role":"assistant","content":"observed"},"finish_reason":"stop"}]}
 
 data: {"id":"a","choices":[],"usage":{"prompt_tokens":12,"completion_tokens":3,"total_tokens":15}}
 
@@ -153,7 +153,7 @@ func TestGoalWrapupTransientFailureStops(t *testing.T) {
 			t.Error("summary received tools")
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
-		io.WriteString(w, `data: {"id":"summary","choices":[{"index":0,"delta":{"role":"assistant","content":"partial summary"}}]}
+		_, _ = io.WriteString(w, `data: {"id":"summary","choices":[{"index":0,"delta":{"role":"assistant","content":"partial summary"}}]}
 
 data: {"error":{"code":503,"message":"503 temporary outage"}}
 

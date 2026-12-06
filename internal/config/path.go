@@ -61,17 +61,16 @@ func ReadConfigPath(paths Paths, path string) (*ConfigPathValue, error) {
 		return &ConfigPathValue{Exists: false}, nil
 	}
 
-	copy := cloneYAMLNode(node)
+	clone := cloneYAMLNode(node)
 	keys := configPathKeys(tokens)
-	redacted := false
-	if configSecretPath(keys) && !publicConfigScalar(copy, keys) {
-		setRedactedNode(copy)
-		redacted = true
+	redacted := configSecretPath(keys) && !publicConfigScalar(clone, keys)
+	if redacted {
+		setRedactedNode(clone)
 	} else {
-		redacted = redactConfigNode(copy, keys)
+		redacted = redactConfigNode(clone, keys)
 	}
 	var value interface{}
-	if err := copy.Decode(&value); err != nil {
+	if err := clone.Decode(&value); err != nil {
 		return nil, fmt.Errorf("decode config value: %w", err)
 	}
 	return &ConfigPathValue{Exists: true, Value: value, Redacted: redacted}, nil
@@ -241,7 +240,7 @@ func configSchemaType(tokens []configPathToken) (reflect.Type, error) {
 }
 
 func yamlStructField(typ reflect.Type, name string) (reflect.StructField, bool) {
-	for i := 0; i < typ.NumField(); i++ {
+	for i := range typ.NumField() {
 		field := typ.Field(i)
 		tag := strings.Split(field.Tag.Get("yaml"), ",")[0]
 		if tag == "" {
@@ -467,12 +466,12 @@ func cloneYAMLNode(node *yaml.Node) *yaml.Node {
 	if node == nil {
 		return nil
 	}
-	copy := *node
-	copy.Content = make([]*yaml.Node, len(node.Content))
+	clone := *node
+	clone.Content = make([]*yaml.Node, len(node.Content))
 	for i, child := range node.Content {
-		copy.Content[i] = cloneYAMLNode(child)
+		clone.Content[i] = cloneYAMLNode(child)
 	}
-	return &copy
+	return &clone
 }
 
 // configPathKeys drops the positions of a path - a list index, the "-" that
@@ -557,6 +556,8 @@ func redactConfigNode(node *yaml.Node, path []string) bool {
 				redacted = true
 			}
 		}
+	default:
+		// Scalar and alias nodes carry no mapping to redact.
 	}
 	return redacted
 }

@@ -81,7 +81,7 @@ func buildResponsesParams(model, effort string, decodeReasoning func(string) []j
 	}
 
 	params := responses.ResponseNewParams{
-		Model: shared.ResponsesModel(model),
+		Model: model,
 		Input: responses.ResponseNewParamsInputUnion{OfInputItemList: items},
 		Store: openai.Bool(false),
 	}

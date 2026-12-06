@@ -78,9 +78,9 @@ func GetAppFs() afero.Fs {
 }
 
 // UploadFiles 上传多个文件
-func UploadFiles(files []*multipart.FileHeader, userID string, modelSolve func(item *CreateParams)) (error, []string, []string) {
+func UploadFiles(files []*multipart.FileHeader, userID string, modelSolve func(item *CreateParams)) ([]string, []string, error) {
 	if appFs == nil || fsConfig == nil {
-		return errors.New("附件文件系统未初始化"), nil, nil
+		return nil, nil, errors.New("附件文件系统未初始化")
 	}
 
 	var ids []string
@@ -93,14 +93,14 @@ func UploadFiles(files []*multipart.FileHeader, userID string, modelSolve func(i
 
 		tempFile, err := appFs.Create(tempFileName)
 		if err != nil {
-			return err, nil, nil
+			return nil, nil, err
 		}
 
 		hashCode, err := SaveMultipartFile(file, tempFile)
 		if err != nil {
 			_ = tempFile.Close()
 			_ = appFs.Remove(tempFileName)
-			return err, nil, nil
+			return nil, nil, err
 		}
 
 		_ = tempFile.Close()
@@ -112,7 +112,7 @@ func UploadFiles(files []*multipart.FileHeader, userID string, modelSolve func(i
 		targetPath = normalizePath(targetPath, false)
 		if err := appFs.Rename(tempFileName, targetPath); err != nil {
 			_ = appFs.Remove(tempFileName)
-			return err, nil, nil
+			return nil, nil, err
 		}
 
 		params := &CreateParams{
@@ -129,14 +129,14 @@ func UploadFiles(files []*multipart.FileHeader, userID string, modelSolve func(i
 
 		if _, err := Create(params); err != nil {
 			_ = appFs.Remove(targetPath)
-			return err, nil, nil
+			return nil, nil, err
 		}
 
 		filenames = append(filenames, fn)
 		ids = append(ids, params.ID)
 	}
 
-	return nil, ids, filenames
+	return ids, filenames, nil
 }
 
 // SaveMultipartFile 保存 multipart 文件并计算哈希
@@ -235,7 +235,6 @@ func GetFileReader(userID, baseFn string) (io.Reader, int64, error) {
 			if err != nil {
 				return nil, 0, fmt.Errorf("预览文件和原始文件都不存在: %w", err)
 			}
-			baseFn = originalFn
 		} else {
 			return nil, 0, err
 		}

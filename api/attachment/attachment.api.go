@@ -208,7 +208,7 @@ func handleAttachmentUpload(ctx context.Context, form *multipart.Form, isTemp bo
 	rootIDType := getFormValue(form, "rootIdType")
 	extra := getFormValue(form, "extra")
 
-	uploadErr, ids, filenames := attachment.UploadFiles(files, user.ID, func(item *attachment.CreateParams) {
+	ids, filenames, uploadErr := attachment.UploadFiles(files, user.ID, func(item *attachment.CreateParams) {
 		item.ParentID = parentID
 		item.ParentIDType = parentIDType
 		item.RootID = rootID

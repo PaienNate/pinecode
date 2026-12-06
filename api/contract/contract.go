@@ -110,7 +110,7 @@ func normalizeValue(rv reflect.Value, depth int) {
 			rv.Set(reflect.MakeSlice(rv.Type(), 0, 0))
 			return
 		}
-		for i := 0; i < rv.Len(); i++ {
+		for i := range rv.Len() {
 			normalizeValue(rv.Index(i), depth+1)
 		}
 	case reflect.Map:
@@ -134,12 +134,14 @@ func normalizeValue(rv reflect.Value, depth int) {
 		if rv.Type().PkgPath() != "" && rv.NumField() == 0 {
 			return
 		}
-		for i := 0; i < rv.NumField(); i++ {
+		for i := range rv.NumField() {
 			field := rv.Field(i)
 			if !field.CanSet() {
 				continue
 			}
 			normalizeValue(field, depth+1)
 		}
+	default:
+		// Other kinds have no nil container to normalize.
 	}
 }

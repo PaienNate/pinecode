@@ -83,13 +83,13 @@ func (t *Tool) describeBinary(toolName string, part part) string {
 	}
 
 	dir := filepath.Join(t.env.SessionDir, "mcp")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // dir is the session's own save directory
 		return fmt.Sprintf("[%s: not saved, %v]", label, err)
 	}
 
 	name := fmt.Sprintf("%s-%08x%s", sanitizeFilePart(toolName), digestOf(part.data), extensionFor(part.mime))
 	path := filepath.Join(dir, name)
-	if err := os.WriteFile(path, part.data, 0o644); err != nil {
+	if err := os.WriteFile(path, part.data, 0o644); err != nil { //nolint:gosec // name is sanitized and built from the session's own dir
 		return fmt.Sprintf("[%s: not saved, %v]", label, err)
 	}
 

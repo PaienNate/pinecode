@@ -149,7 +149,7 @@ func (d Deps) worktreeCreate(ctx context.Context, in *contract.WorktreeCreateReq
 	if !filepath.IsLocal(name) || name == "." || filepath.Base(name) != name || filepath.Dir(dir) != canonical {
 		return nil, humaBadRequest("destination must be a child of the managed worktree folder")
 	}
-	if _, err := os.Lstat(dir); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(dir); !errors.Is(err, os.ErrNotExist) { //nolint:gosec // dir is checked with filepath.IsLocal and against the managed root above
 		return nil, huma.Error409Conflict("worktree destination already exists or is unavailable")
 	}
 	if err := project.AddWorktree(ctx, row.Worktree, loc.Directory, dir, derefString(body.Branch)); err != nil {
@@ -157,7 +157,7 @@ func (d Deps) worktreeCreate(ctx context.Context, in *contract.WorktreeCreateReq
 	}
 	marker, err := project.WorktreeMarker(ctx, row.Worktree, dir)
 	if err == nil {
-		err = os.WriteFile(marker, []byte(token), 0600)
+		err = os.WriteFile(marker, []byte(token), 0600) //nolint:gosec // marker is built from the checked worktree dir
 	}
 	if err == nil {
 		err = db.Create(&model.ManagedWorktree{Directory: dir, ProjectID: row.ID, Token: token}).Error
@@ -206,8 +206,8 @@ func (d Deps) worktreeRemove(ctx context.Context, in *contract.WorktreeRemoveReq
 	}
 	for _, s := range sessions {
 		path := s.Directory
-		if real, e := filepath.EvalSymlinks(path); e == nil {
-			path = real
+		if canonical, e := filepath.EvalSymlinks(path); e == nil {
+			path = canonical
 		}
 		if pathWithin(dir, path) {
 			return nil, huma.Error409Conflict("worktree is used by a session")

@@ -2,8 +2,6 @@ package contractimpl
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -335,16 +333,6 @@ func evictionOptions() agent.EvictOptions {
 	}
 }
 
-// newCompactionID mints the identifier of a compaction entry.
-func newCompactionID() (string, error) {
-	var buf [10]byte
-	if _, err := rand.Read(buf[:]); err != nil {
-		return "", fmt.Errorf("generate compaction id: %w", err)
-	}
-
-	return "cmp_" + hex.EncodeToString(buf[:]), nil
-}
-
 // summarizerFor builds the provider a fold runs on.
 //
 // It resolves the same row a turn runs on, so a session that switched models
@@ -423,7 +411,7 @@ func autoCompact(
 		model:            modelName,
 	})
 	if err != nil {
-		return nil, nil
+		return nil, nil //nolint:nilerr // a fold that cannot run never fails the turn
 	}
 	// No entry means no fold: a PreCompact hook refused it, or there was no whole
 	// turn to remove. Rebuilding the context would then hand the loop the same
@@ -434,7 +422,7 @@ func autoCompact(
 
 	messages, err := replayMessages(db, sessionID)
 	if err != nil {
-		return nil, nil
+		return nil, nil //nolint:nilerr // a fold that cannot run never fails the turn
 	}
 
 	return &piagent.AgentLoopTurnUpdate{

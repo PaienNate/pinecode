@@ -18,6 +18,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -112,31 +113,6 @@ func truncatedTurn(id, name string, args string) fauxTurn {
 	turn[len(turn)-1] = AssistantStreamEvent{Type: "done", Message: &cut}
 
 	return turn
-}
-
-// collectStreaming runs the loop through the faux provider and returns the event
-// types it emitted.
-func collectStreaming(t *testing.T, config AgentLoopConfig, provider *fauxProvider) []string {
-	t.Helper()
-
-	var types []string
-	emit := func(event AgentEvent) error {
-		types = append(types, string(event.Type))
-		return nil
-	}
-
-	if _, err := RunAgentLoop(
-		context.Background(),
-		[]AgentMessage{UserMessage{Content: UserText("go"), Timestamp: 1}},
-		AgentContext{},
-		config,
-		emit,
-		provider.stream,
-	); err != nil {
-		t.Fatalf("run: %v", err)
-	}
-
-	return types
 }
 
 // The delta path is what makes a turn feel live, and it is the part a coarse
@@ -271,7 +247,7 @@ func TestFauxProviderKeepsAfterToolCallContent(t *testing.T) {
 
 	config := baseConfig(provider.stream)
 	config.AfterToolCall = func(_ context.Context, call AfterToolCallContext) (AfterToolCallResult, error) {
-		content := append(call.Result.Content, TextContent{Text: "\n<hook-context>gofmt ran</hook-context>"})
+		content := append(slices.Clone(call.Result.Content), TextContent{Text: "\n<hook-context>gofmt ran</hook-context>"})
 		return AfterToolCallResult{Content: content}, nil
 	}
 

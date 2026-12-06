@@ -154,7 +154,7 @@ func (m *Manager) Verify(ctx context.Context, id, answer string) error {
 		return ErrCaptchaNotFound
 	}
 	if time.Now().After(data.ExpiresAt) {
-		m.store.Delete(ctx, id)
+		_ = m.store.Delete(ctx, id)
 		return ErrCaptchaNotFound
 	}
 	p, ok := m.providers[m.config.Provider]
@@ -162,7 +162,7 @@ func (m *Manager) Verify(ctx context.Context, id, answer string) error {
 		return ErrProviderNotFound
 	}
 	valid := p.Verify(ctx, id, answer)
-	m.store.Delete(ctx, id)
+	_ = m.store.Delete(ctx, id)
 	if !valid {
 		return ErrCaptchaInvalid
 	}
@@ -216,6 +216,6 @@ func (m *Manager) startCleanup() {
 	ticker := time.NewTicker(5 * time.Minute)
 	defer ticker.Stop()
 	for range ticker.C {
-		m.store.Cleanup(context.Background())
+		_ = m.store.Cleanup(context.Background())
 	}
 }

@@ -55,7 +55,7 @@ func TestOverflowClosesOnlySlowSubscription(t *testing.T) {
 		PublishTypedEvent("test", nil)
 		<-healthy
 	}
-	for i := 0; i < cap(events); i++ {
+	for range cap(events) {
 		<-events
 	}
 	select {

@@ -27,7 +27,7 @@ func TestInterruptDoesNotPromoteQueuedNextTurn(t *testing.T) {
 			finish := make(chan struct{})
 			var count atomic.Int32
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				io.Copy(io.Discard, r.Body)
+				_, _ = io.Copy(io.Discard, r.Body)
 				if count.Add(1) == 1 {
 					close(reached)
 					select {

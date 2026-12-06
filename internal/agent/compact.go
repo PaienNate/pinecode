@@ -87,7 +87,7 @@ func writeTranscriptMessage(b *strings.Builder, message piagent.AgentMessage) {
 			if !ok {
 				continue
 			}
-			textSb84.WriteString(fmt.Sprintf("\n(called %s with %s)", call.Name, string(call.Arguments)))
+			fmt.Fprintf(&textSb84, "\n(called %s with %s)", call.Name, string(call.Arguments))
 		}
 		text += textSb84.String()
 		if strings.TrimSpace(text) != "" {

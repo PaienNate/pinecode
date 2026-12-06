@@ -71,11 +71,11 @@ func TruncateLines(out string, maxLines int, hint string) string {
 // safeBytePrefix returns a cut point no larger than max that does not split a
 // valid UTF-8 rune. When a newline is reasonably close to the ceiling, it cuts
 // there instead so ordinary multi-line output does not end in a partial record.
-func safeBytePrefix(out string, max int) int {
-	if max <= 0 || len(out) <= max {
+func safeBytePrefix(out string, limit int) int {
+	if limit <= 0 || len(out) <= limit {
 		return len(out)
 	}
-	cut := max
+	cut := limit
 	if nl := strings.LastIndexByte(out[:cut], '\n'); nl >= cut/2 {
 		cut = nl + 1
 	}

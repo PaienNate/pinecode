@@ -370,7 +370,7 @@ func main() {
 
 	// 启动 HTTP 服务器
 	http.HandleFunc("/callback", callbackHandler)
-	go http.ListenAndServe(":8080", nil)
+	go func() { _ = http.ListenAndServe(":8080", nil) }()
 	fmt.Println("[HTTP] 服务器已启动，监听 localhost:8080")
 
 	// 等待完成

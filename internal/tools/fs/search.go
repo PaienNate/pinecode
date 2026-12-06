@@ -132,7 +132,7 @@ func walkSearchFiles(ctx context.Context, root, pattern, storeRoot string, visit
 		}
 		rel, err := filepath.Rel(root, filePath)
 		if err != nil || !searchGlobMatches(pattern, filepath.ToSlash(rel)) {
-			return nil
+			return nil //nolint:nilerr // an unreadable entry is skipped, not fatal
 		}
 		return visit(filePath)
 	})

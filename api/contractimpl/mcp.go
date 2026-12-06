@@ -197,7 +197,6 @@ func (d Deps) mcpServerGet(ctx context.Context, in any) (any, error) {
 	}
 
 	d.mcpPool().EnsureStarted(ctx, dir, name)
-	detail, _ = d.resolveDetail(dir, name)
 
 	return &contract.McpServerGetResponse{Body: contract.McpServerDetailResponseBody{
 		Data:     detail,

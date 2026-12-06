@@ -13,8 +13,6 @@ import (
 	"log/slog"
 	"net"
 	"net/url"
-	"path/filepath"
-	"runtime"
 	"strings"
 )
 
@@ -41,10 +39,6 @@ type Options struct {
 	Log *slog.Logger
 }
 
-// maxRecentFolders is how many recent workspaces a tray menu offers. A tray
-// menu is read at a glance; more rows are rows nobody reads.
-const maxRecentFolders = 6
-
 // sessionURL is the page of one chat under the web UI root.
 func sessionURL(baseURL, sessionID string) string {
 	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
@@ -58,51 +52,6 @@ func sessionURL(baseURL, sessionID string) string {
 // SessionURL is the page of one chat under the web UI root, for the command
 // the Explorer entry runs.
 func SessionURL(baseURL, sessionID string) string { return sessionURL(baseURL, sessionID) }
-
-// recentFolders filters the rows a tray can offer: absolute paths, each once,
-// cleaned, newest first, bounded to what a menu can carry.
-func recentFolders(folders []string) []string {
-	out := make([]string, 0, maxRecentFolders)
-	seen := make(map[string]bool, len(folders))
-	for _, raw := range folders {
-		folder := strings.TrimSpace(raw)
-		if folder == "" || !filepath.IsAbs(folder) {
-			continue
-		}
-		folder = filepath.Clean(folder)
-		key := folder
-		if runtime.GOOS == "windows" {
-			// Windows paths compare case-insensitively; two spellings of one
-			// folder are one row in the menu.
-			key = strings.ToLower(key)
-		}
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
-		out = append(out, folder)
-		if len(out) == maxRecentFolders {
-			break
-		}
-	}
-	return out
-}
-
-// folderLabel names a row: the folder and the one above it, which is what
-// tells two checkouts of one repository apart. The whole path stays in the
-// click target.
-func folderLabel(folder string) string {
-	folder = filepath.Clean(folder)
-	parent, name := filepath.Split(folder)
-	if name == "" {
-		name = folder
-	}
-	above := filepath.Base(filepath.Clean(parent))
-	if above != "" && above != "." && above != string(filepath.Separator) {
-		name = above + "/" + name
-	}
-	return strings.ReplaceAll(strings.ReplaceAll(name, "\n", " "), "\r", " ")
-}
 
 // Available reports whether this build has a serve tray. The caller checks it
 // before reading the session store for recent workspaces, so a Linux server

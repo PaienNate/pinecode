@@ -54,7 +54,7 @@ var (
 )
 
 func HumaValidatePatch() {
-	huma.ErrorFormatter = func(format string, a ...any) string {
+	huma.ErrorFormatter = func(format string, a ...any) string { //nolint:reassign // huma's error formatter is process-wide by design
 		// 映射所有 validation 包的错误消息到中文
 		switch format {
 		case validation.MsgUnexpectedProperty:

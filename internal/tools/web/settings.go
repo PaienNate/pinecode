@@ -34,6 +34,8 @@ func DefaultEngines() []string { return []string{EngineBrave, EngineBing} }
 // Settings is the resolved tools.websearch section as the engines see it. It
 // travels on the tool environment rather than being captured at registration,
 // so a config reload reaches the next search without rebuilding the registry.
+//
+//nolint:recvcheck // value methods read the resolved section, pointer methods apply updates.
 type Settings struct {
 	// Engines is the backends to ask, in merge order. Empty means DefaultEngines.
 	Engines []string

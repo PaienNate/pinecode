@@ -75,8 +75,8 @@ func copyTimingValue[T any](v *T) *T {
 	if v == nil {
 		return nil
 	}
-	copy := *v
-	return &copy
+	cloned := *v
+	return &cloned
 }
 
 func timingMS(d time.Duration) float64 { return float64(d) / float64(time.Millisecond) }

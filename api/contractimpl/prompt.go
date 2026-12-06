@@ -38,16 +38,6 @@ import (
 // replayLimit bounds how much history a prompt replays into the agent.
 const replayLimit = 2000
 
-// systemPromptFor appends this turn's tool and skill catalogs to the base prompt.
-//
-// The tool catalog is names only. Every tool's description already travels in
-// its schema on the same request, so writing it here as well sent the same text
-// twice; the duplication was worst exactly where it cost most, since the MCP
-// tools carry paragraph-length descriptions.
-func systemPromptFor(loadout []piagent.AgentTool, skillCatalog string) string {
-	return promptWithCatalog(prompts.Default("agent"), loadout, skillCatalog)
-}
-
 func promptWithCatalog(base string, loadout []piagent.AgentTool, skillCatalog string) string {
 	if len(loadout) == 0 && skillCatalog == "" {
 		return base
@@ -91,7 +81,7 @@ func promptWithCatalog(base string, loadout []piagent.AgentTool, skillCatalog st
 func toolDeclaration(tool piagent.AgentTool) string {
 	encoded, err := json.Marshal(map[string]any{
 		"name":       tool.Name(),
-		"parameters": json.RawMessage(tool.Parameters()),
+		"parameters": tool.Parameters(),
 	})
 	if err != nil {
 		return string(tool.Parameters())
@@ -550,7 +540,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 			}
 
 			entryID := ""
-			payload := json.RawMessage(encoded)
+			payload := encoded
 			a, assistant := assistantOf(event.Message)
 			if assistant {
 				turn.finishStream()
@@ -601,6 +591,8 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 				"role":      event.Message.Role(),
 			})
 			return nil
+		default:
+			// Events the turn does not track.
 		}
 		return nil
 	})

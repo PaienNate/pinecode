@@ -37,7 +37,10 @@ type anthropicProvider struct {
 // and an hour. Passing it keeps the client from refusing the request.
 func anthropicBlockingTimeout(maxTokens int64) time.Duration {
 	tokens := time.Duration(min(max(maxTokens, 0), 128000))
-	return max(time.Hour*tokens/128000, 10*time.Minute)
+	// One hour per 128000 tokens, as anthropic-sdk-go estimates it. Multiplying
+	// the two durations directly is what durationcheck warns about; the estimate
+	// is a plain integer ratio.
+	return max(time.Duration(int64(tokens)*int64(time.Hour)/128000), 10*time.Minute)
 }
 
 func newAnthropicProvider(model, apiKey, baseURL string, httpClient *http.Client, maxTokens int, temp float64, reasoningEffort string, userAgent string) *anthropicProvider {
@@ -442,6 +445,8 @@ func (p *anthropicProvider) splitMessages(messages []Message) (string, []anthrop
 				anthropic.NewToolResultBlock(m.ToolCallID, m.Content, false),
 			))
 			skippedTrailingAssistant = false
+		default:
+			// RoleSystem is handled above; no other role carries content here.
 		}
 	}
 
@@ -478,7 +483,7 @@ func anthropicUserBlocks(m Message) []anthropic.ContentBlockParamUnion {
 
 func (p *anthropicProvider) buildParams(system string, messages []anthropic.MessageParam, tools []ToolDefinition) anthropic.MessageNewParams {
 	params := anthropic.MessageNewParams{
-		Model:     anthropic.Model(p.model),
+		Model:     p.model,
 		MaxTokens: int64(p.maxTokens),
 		Messages:  messages,
 	}

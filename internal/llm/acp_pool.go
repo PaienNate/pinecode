@@ -130,6 +130,8 @@ func resolveACPSpec(in ProviderInput, sessionID, workspace string) (acpSpec, err
 		for _, n := range []string{"NO_PROXY", "no_proxy"} {
 			overrides[n] = "localhost,127.0.0.1,::1"
 		}
+	default:
+		// Inherit leaves the inherited environment alone.
 	}
 	keys := make([]string, 0, len(c.Env))
 	for k := range c.Env {

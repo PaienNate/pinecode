@@ -140,7 +140,7 @@ func (p *kimiChatProvider) Complete(ctx context.Context, messages []Message, too
 		return nil, errors.New("kimi chat: empty response")
 	}
 	choice := completion.Choices[0]
-	result := &Response{Content: choice.Message.Content, Reasoning: openAIReasoningText(choice.Message.RawJSON()), StopReason: mapOpenAIStopReason(string(choice.FinishReason)), UsageIncomplete: true}
+	result := &Response{Content: choice.Message.Content, Reasoning: openAIReasoningText(choice.Message.RawJSON()), StopReason: mapOpenAIStopReason(choice.FinishReason), UsageIncomplete: true}
 	for _, tc := range choice.Message.ToolCalls {
 		call := ToolCall{ID: tc.ID, Name: tc.Function.Name, InputJSON: tc.Function.Arguments}
 		if !kimiChatValidToolCall(call) {
@@ -210,7 +210,7 @@ func (p *kimiChatProvider) Stream(ctx context.Context, messages []Message, tools
 		}
 		c := chunk.Choices[0]
 		if c.FinishReason != "" {
-			result.StopReason = mapOpenAIStopReason(string(c.FinishReason))
+			result.StopReason = mapOpenAIStopReason(c.FinishReason)
 			done = true
 		}
 		if c.Delta.Content != "" {

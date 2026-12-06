@@ -26,19 +26,19 @@ const (
 
 const ctxUserKey = "user"
 
-// oauthErrorResponse 符合 RFC 6749 §5.2 的 OAuth2 错误响应
-type oauthErrorResponse struct {
+// oauthResponseError 符合 RFC 6749 §5.2 的 OAuth2 错误响应
+type oauthResponseError struct {
 	status           int
 	ErrCode          string `json:"error"`
 	ErrorDescription string `json:"error_description,omitempty"`
 }
 
-func (e *oauthErrorResponse) GetStatus() int            { return e.status }
-func (e *oauthErrorResponse) Error() string             { return e.ErrCode + ": " + e.ErrorDescription }
-func (e *oauthErrorResponse) ContentType(string) string { return "application/json" }
+func (e *oauthResponseError) GetStatus() int            { return e.status }
+func (e *oauthResponseError) Error() string             { return e.ErrCode + ": " + e.ErrorDescription }
+func (e *oauthResponseError) ContentType(string) string { return "application/json" }
 
 func newOAuthError(status int, code, desc string) error {
-	return &oauthErrorResponse{
+	return &oauthResponseError{
 		status:           status,
 		ErrCode:          code,
 		ErrorDescription: desc,
@@ -644,7 +644,7 @@ func OAuthTokenMiddleware(ctx huma.Context, next func(huma.Context)) {
 		})
 		ctx.SetStatus(http.StatusUnauthorized)
 		ctx.SetHeader("Content-Type", "application/json")
-		ctx.BodyWriter().Write(body)
+		_, _ = ctx.BodyWriter().Write(body)
 	}
 
 	token := GetBearerToken(ctx.Header("Authorization"))

@@ -45,11 +45,11 @@ func openKimiRoot(path string, create bool) (*os.Root, error) {
 	if err = checkKimiLexicalPath(existing); err != nil {
 		return nil, err
 	}
-	real, err := filepath.EvalSymlinks(existing)
+	canonical, err := filepath.EvalSymlinks(existing)
 	if err != nil {
 		return nil, err
 	}
-	if err = checkKimiAncestors(real); err != nil {
+	if err = checkKimiAncestors(canonical); err != nil {
 		return nil, err
 	}
 	created := existing != parent

@@ -122,7 +122,7 @@ func authenticateUser(ctx huma.Context, token string, next func(huma.Context)) {
 	if token == "" {
 		ctx.SetStatus(http.StatusUnauthorized)
 		ctx.SetHeader("Content-Type", "application/json")
-		ctx.BodyWriter().Write([]byte(`{"code":"MISSING_TOKEN","message":"缺少认证凭证"}`))
+		_, _ = ctx.BodyWriter().Write([]byte(`{"code":"MISSING_TOKEN","message":"缺少认证凭证"}`))
 		return
 	}
 
@@ -132,15 +132,15 @@ func authenticateUser(ctx huma.Context, token string, next func(huma.Context)) {
 		case errors.Is(err, userService.ErrTokenExpired):
 			ctx.SetStatus(http.StatusUnauthorized)
 			ctx.SetHeader("Content-Type", "application/json")
-			ctx.BodyWriter().Write([]byte(`{"code":"TOKEN_EXPIRED","message":"认证凭证已过期，请重新登录"}`))
+			_, _ = ctx.BodyWriter().Write([]byte(`{"code":"TOKEN_EXPIRED","message":"认证凭证已过期，请重新登录"}`))
 		case errors.Is(err, userService.ErrAccountDisabled):
 			ctx.SetStatus(http.StatusForbidden)
 			ctx.SetHeader("Content-Type", "application/json")
-			ctx.BodyWriter().Write([]byte(`{"code":"ACCOUNT_DISABLED","message":"账号已被禁用"}`))
+			_, _ = ctx.BodyWriter().Write([]byte(`{"code":"ACCOUNT_DISABLED","message":"账号已被禁用"}`))
 		default:
 			ctx.SetStatus(http.StatusUnauthorized)
 			ctx.SetHeader("Content-Type", "application/json")
-			ctx.BodyWriter().Write([]byte(`{"code":"INVALID_TOKEN","message":"认证凭证无效，请重新登录"}`))
+			_, _ = ctx.BodyWriter().Write([]byte(`{"code":"INVALID_TOKEN","message":"认证凭证无效，请重新登录"}`))
 		}
 		return
 	}
@@ -171,7 +171,7 @@ func HumaRecoverMiddleware(ctx huma.Context, next func(huma.Context)) {
 
 			ctx.SetStatus(http.StatusInternalServerError)
 			ctx.SetHeader("Content-Type", "application/json")
-			ctx.BodyWriter().Write([]byte(`{"code":"INTERNAL_ERROR","message":"服务器内部错误"}`))
+			_, _ = ctx.BodyWriter().Write([]byte(`{"code":"INTERNAL_ERROR","message":"服务器内部错误"}`))
 		}
 	}()
 	next(ctx)
@@ -233,7 +233,7 @@ func AdminTokenMiddleware(adminTokens []string) func(huma.Context, func(huma.Con
 		if token == "" {
 			ctx.SetStatus(http.StatusUnauthorized)
 			ctx.SetHeader("Content-Type", "application/json")
-			ctx.BodyWriter().Write([]byte(`{"code":"MISSING_TOKEN","message":"无权限"}`))
+			_, _ = ctx.BodyWriter().Write([]byte(`{"code":"MISSING_TOKEN","message":"无权限"}`))
 			return
 		}
 
@@ -244,7 +244,7 @@ func AdminTokenMiddleware(adminTokens []string) func(huma.Context, func(huma.Con
 
 		ctx.SetStatus(http.StatusUnauthorized)
 		ctx.SetHeader("Content-Type", "application/json")
-		ctx.BodyWriter().Write([]byte(`{"code":"UNAUTHORIZED","message":"无权限"}`))
+		_, _ = ctx.BodyWriter().Write([]byte(`{"code":"UNAUTHORIZED","message":"无权限"}`))
 	}
 }
 
@@ -260,7 +260,7 @@ func AdminOrUserTokenMiddleware(adminTokens []string) func(huma.Context, func(hu
 		if token == "" {
 			ctx.SetStatus(http.StatusUnauthorized)
 			ctx.SetHeader("Content-Type", "application/json")
-			ctx.BodyWriter().Write([]byte(`{"code":"MISSING_TOKEN","message":"无权限"}`))
+			_, _ = ctx.BodyWriter().Write([]byte(`{"code":"MISSING_TOKEN","message":"无权限"}`))
 			return
 		}
 
@@ -279,7 +279,7 @@ func AdminOrUserTokenMiddleware(adminTokens []string) func(huma.Context, func(hu
 
 		ctx.SetStatus(http.StatusUnauthorized)
 		ctx.SetHeader("Content-Type", "application/json")
-		ctx.BodyWriter().Write([]byte(`{"code":"UNAUTHORIZED","message":"无权限"}`))
+		_, _ = ctx.BodyWriter().Write([]byte(`{"code":"UNAUTHORIZED","message":"无权限"}`))
 	}
 }
 

@@ -503,6 +503,8 @@ func (b *builder) closeBlock() {
 		b.emit(piagent.AssistantStreamEvent{Type: "text_end", ContentIndex: b.index, Content: block.Text})
 	case blockTool:
 		// The complete call already arrived as toolcall_end.
+	default:
+		// A block kind the provider cannot emit.
 	}
 
 	if b.kind != blockNone {

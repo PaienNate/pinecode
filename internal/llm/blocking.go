@@ -59,7 +59,7 @@ func (p *blockingProvider) Stream(ctx context.Context, messages []Message, tools
 		CachedInputTokens:  resp.CachedInputTokens,
 		ReasoningSignature: resp.ReasoningSignature,
 	}
-	any := false
+	sawAny := false
 	for _, step := range replaySteps(resp) {
 		if ctx.Err() != nil {
 			break
@@ -68,10 +68,10 @@ func (p *blockingProvider) Stream(ctx context.Context, messages []Message, tools
 			onChunk(step.chunk)
 		}
 		step.record(delivered)
-		any = true
+		sawAny = true
 	}
 	if err := ctx.Err(); err != nil {
-		if !any {
+		if !sawAny {
 			return nil, err
 		}
 		return delivered, err

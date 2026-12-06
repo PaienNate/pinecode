@@ -110,11 +110,11 @@ func (p *kimiAnthropicProvider) request(ctx context.Context, messages []Message,
 	if p.transport == nil {
 		return nil, errors.New("kimi anthropic: missing transport")
 	}
-	max := p.input.MaxTokens
-	if max <= 0 {
-		max = 8192
+	limit := p.input.MaxTokens
+	if limit <= 0 {
+		limit = 8192
 	}
-	body := map[string]any{"model": p.input.Model, "max_tokens": max, "stream": stream}
+	body := map[string]any{"model": p.input.Model, "max_tokens": limit, "stream": stream}
 	var msgs []map[string]any
 	var system []any
 	for _, m := range messages {

@@ -47,7 +47,7 @@ func availableShells() []contract.ConfigShellOption {
 		if path == "" || seen[path] {
 			return
 		}
-		info, err := os.Stat(path)
+		info, err := os.Stat(path) //nolint:gosec // path comes from the operator's own config
 		if err != nil || info.IsDir() {
 			return
 		}

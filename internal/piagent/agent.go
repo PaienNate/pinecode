@@ -673,6 +673,8 @@ func (a *Agent) processEvents(ctx context.Context, event AgentEvent) error {
 		}
 	case EventAgentEnd:
 		a.streamingMessage = nil
+	default:
+		// Events the projection does not rewrite.
 	}
 	listeners := append([]func(context.Context, AgentEvent) error{}, a.listeners...)
 	a.mu.Unlock()

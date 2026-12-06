@@ -300,11 +300,11 @@ func resolveWriteTarget(path string) (target string, dangling bool, err error) {
 	if info.Mode()&fs.ModeSymlink == 0 {
 		return path, false, nil
 	}
-	real, err := filepath.EvalSymlinks(path)
+	canonical, err := filepath.EvalSymlinks(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return path, true, nil
 	}
-	return real, false, err
+	return canonical, false, err
 }
 
 // maxTempStem bounds how much of the target's name the temporary file keeps, so

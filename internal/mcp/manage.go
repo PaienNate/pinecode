@@ -405,14 +405,6 @@ func checkResolved(incoming, stored map[string]string) error {
 	return nil
 }
 
-// knownKeys are the keys this package owns inside one server entry.
-//
-// A key outside this set is the reader's and is carried across untouched.
-var knownKeys = []string{
-	"type", "command", "args", "env", "environment", "url", "headers",
-	"disabled", "disabledTools",
-}
-
 // mergeEntry rebuilds one server entry from the existing raw object.
 func mergeEntry(existing json.RawMessage, hasExisting bool, declaration Declaration) (json.RawMessage, error) {
 	fields := map[string]json.RawMessage{}

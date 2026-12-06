@@ -77,6 +77,8 @@ func (s *Service) Ask(ctx context.Context, request Request, policy Policy, unatt
 		return Once
 	case Deny:
 		return Reject
+	default:
+		// An unknown answer falls through to the caller's default.
 	}
 	if unattended {
 		return Reject

@@ -149,7 +149,7 @@ func StartControl(
 		}
 		id, err := newSession(folder)
 		if err != nil {
-			slog.WarnContext(r.Context(), "Explorer could not create a session", "error", err)
+			slog.WarnContext(r.Context(), "Explorer could not create a session", "error", err) //nolint:sloglint // the process logger is slog's default
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
@@ -160,7 +160,7 @@ func StartControl(
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 15 * time.Second}
 	go func() {
 		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			slog.DebugContext(ctx, "the Explorer control listener stopped", "error", err)
+			slog.DebugContext(ctx, "the Explorer control listener stopped", "error", err) //nolint:sloglint // the process logger is slog's default
 		}
 	}()
 

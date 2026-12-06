@@ -89,6 +89,8 @@ func (e *ACPError) Error() string {
 		}
 	case ACPErrorCancelled:
 		b.WriteString("the agent cancelled the prompt")
+	default:
+		// The message above already names the kind.
 	}
 	msg := e.Message
 	if msg == "" && e.Err != nil {
@@ -130,6 +132,8 @@ func (e *ACPError) retryable() bool {
 			!errors.Is(e.Err, context.DeadlineExceeded)
 	case ACPErrorExited:
 		return true
+	default:
+		// An unknown kind is not known to be retryable.
 	}
 	return false
 }

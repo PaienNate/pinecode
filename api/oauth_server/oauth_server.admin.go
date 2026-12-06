@@ -7,7 +7,6 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"auth/api/h"
-	"auth/model"
 	"auth/service/audit"
 	oauthServer "auth/service/oauth_server"
 	"auth/utils"
@@ -312,16 +311,4 @@ func regenerateSecretHandler(ctx context.Context, input *regenerateSecretInput) 
 			ClientSecret: resp.ClientSecret,
 		},
 	}, nil
-}
-
-// ========== 辅助函数 ==========
-
-// getUserFromContext 从上下文获取用户
-func getUserFromContext(ctx context.Context) *model.UserModel {
-	if u := ctx.Value(ctxUserKey); u != nil {
-		if user, ok := u.(*model.UserModel); ok {
-			return user
-		}
-	}
-	return nil
 }

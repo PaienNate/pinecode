@@ -187,11 +187,11 @@ func listDirContent(dirPath string, recursive, showHidden bool) (string, error) 
 	if recursive {
 		err = filepath.Walk(dirPath, func(p string, info os.FileInfo, errWalk error) error {
 			if errWalk != nil {
-				return nil
+				return nil //nolint:nilerr // an unreadable entry is skipped, not fatal
 			}
 			rel, relErr := filepath.Rel(dirPath, p)
 			if relErr != nil || rel == "." {
-				return nil
+				return nil //nolint:nilerr // an unreadable entry is skipped, not fatal
 			}
 			if !showHidden && relPathHasHiddenSegment(rel) {
 				if info.IsDir() {

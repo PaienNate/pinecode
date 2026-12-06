@@ -8,15 +8,8 @@ import (
 
 func readTestConfig(t *testing.T, yamlContent string) *AppConfig {
 	t.Helper()
-	origDir, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("getwd: %v", err)
-	}
 	tmpDir := t.TempDir()
-	if err := os.Chdir(tmpDir); err != nil {
-		t.Fatalf("chdir: %v", err)
-	}
-	t.Cleanup(func() { _ = os.Chdir(origDir) })
+	t.Chdir(tmpDir)
 
 	if err := os.MkdirAll(filepath.Join(tmpDir, "data"), 0755); err != nil {
 		t.Fatalf("mkdir data: %v", err)

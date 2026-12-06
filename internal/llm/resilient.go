@@ -648,15 +648,15 @@ func isTransientTransportError(err error) bool {
 // only the windows build of syscall names them; the values are spelled out
 // so every build classifies them, and no Unix errno comes near them.
 const (
-	wsaeConnAborted syscall.Errno = 10053
-	wsaeConnReset   syscall.Errno = 10054
+	errWinsockConnAborted syscall.Errno = 10053
+	errWinsockConnReset   syscall.Errno = 10054
 )
 
 // isWinsockConnectionDrop reports a Windows socket error that means the
 // connection died, not the request (issue #389).
 func isWinsockConnectionDrop(err error) bool {
 	var errno syscall.Errno
-	return errors.As(err, &errno) && (errno == wsaeConnReset || errno == wsaeConnAborted)
+	return errors.As(err, &errno) && (errno == errWinsockConnReset || errno == errWinsockConnAborted)
 }
 
 // isDialFailure reports a connection that was never established: a dial

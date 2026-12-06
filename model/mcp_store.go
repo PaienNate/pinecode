@@ -26,7 +26,7 @@ var stateColumns = []clause.Column{{Name: "workspace_id"}, {Name: "server"}}
 func (MCPStore) ServerState(workspace string) (map[string]mcp.ServerState, error) {
 	handle := GetDB()
 	if handle == nil {
-		return nil, nil
+		return map[string]mcp.ServerState{}, nil
 	}
 
 	var rows []MCPServerStateModel

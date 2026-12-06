@@ -33,11 +33,11 @@ func Stamp(workspace, root string) string {
 	count := 0
 	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
-			return nil
+			return nil //nolint:nilerr // an unreadable entry is skipped, not fatal
 		}
 		rel, rerr := filepath.Rel(dir, p)
 		if rerr != nil {
-			return nil
+			return nil //nolint:nilerr // an unreadable entry is skipped, not fatal
 		}
 		if rel == "." {
 			return nil
@@ -57,7 +57,7 @@ func Stamp(workspace, root string) string {
 		}
 		info, ierr := d.Info()
 		if ierr != nil {
-			return nil
+			return nil //nolint:nilerr // an unreadable entry is skipped, not fatal
 		}
 		count++
 		if count > stampMaxFiles {

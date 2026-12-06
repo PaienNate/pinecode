@@ -79,6 +79,8 @@ func (e *pictureError) Error() string {
 		return fmt.Sprintf("a GIF image of %dx%d, more than the %d megapixels a frame is decoded of", e.w, e.h, gifFrameMaxPixels/1_000_000)
 	case faultFrameTooLarge:
 		return fmt.Sprintf("the first frame of a GIF image is %s as a PNG, more than the %s one picture may take", formatBytes(e.size), formatBytes(readImageMaxBytes))
+	default:
+		// Only the decode faults above are retried.
 	}
 	return fmt.Sprintf("looks like a %s image but cannot be decoded: %v", e.format, e.err)
 }
@@ -210,6 +212,8 @@ func readImageRefusal(argPath, kind string, size int, err error, env *tooling.En
 	case faultFrameTooLarge:
 		return fmt.Errorf("read: the first frame of %s is %s as a PNG, more than the %s one picture may take; save a scaled-down copy and read that",
 			argPath, formatBytes(pe.size), formatBytes(readImageMaxBytes))
+	default:
+		// Only the decode faults above are retried.
 	}
 	return fmt.Errorf("read: %s looks like a %s image but cannot be decoded: %w", argPath, pe.format, pe.err)
 }

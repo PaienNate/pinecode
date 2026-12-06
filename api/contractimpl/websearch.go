@@ -28,6 +28,7 @@ func (d Deps) searchConfig() (web.SearchConfig, error) {
 func (d Deps) searchFace(face tools.Face) tools.Face {
 	cfg, err := d.searchConfig()
 	if err != nil {
+		//nolint:sloglint // the process logger is slog's default, configured once in main
 		slog.Warn("could not read web search settings")
 		return face
 	}

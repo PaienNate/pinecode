@@ -80,7 +80,7 @@ func runSearXNG(ctx context.Context, q Query, s Settings) ([]Result, error) {
 	if err := json.Unmarshal(body, &parsed); err != nil {
 		return nil, blocked("searxng did not answer json (%v)", err)
 	}
-	max := q.MaxResults
+	limit := q.MaxResults
 	out := make([]Result, 0, len(parsed.Results))
 	for _, r := range parsed.Results {
 		u := strings.TrimSpace(r.URL)
@@ -92,7 +92,7 @@ func runSearXNG(ctx context.Context, q Query, s Settings) ([]Result, error) {
 			URL:     u,
 			Snippet: strings.TrimSpace(r.Content),
 		})
-		if max > 0 && len(out) >= max {
+		if limit > 0 && len(out) >= limit {
 			break
 		}
 	}

@@ -596,7 +596,7 @@ func (p *openAIProvider) Stream(ctx context.Context, messages []Message, tools [
 		choice := chunk.Choices[0]
 
 		if choice.FinishReason != "" {
-			stopReason = mapOpenAIStopReason(string(choice.FinishReason))
+			stopReason = mapOpenAIStopReason(choice.FinishReason)
 		}
 
 		delta := choice.Delta

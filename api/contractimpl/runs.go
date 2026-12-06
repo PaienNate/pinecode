@@ -2,7 +2,6 @@ package contractimpl
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -10,10 +9,6 @@ import (
 	"auth/api/contract"
 	"auth/internal/piagent"
 )
-
-// errSessionBusy is the answer to a prompt that raced another one for the same
-// session and lost: the caller should retry once the running turn settles.
-var errSessionBusy = errors.New("session is already running a turn")
 
 // runRegistry owns the live turn of every session.
 //

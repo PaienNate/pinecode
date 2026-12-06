@@ -45,26 +45,6 @@ func toLineFeeds(data []byte) []byte {
 	return bytes.ReplaceAll(out, []byte("\r"), []byte(lineFeed))
 }
 
-// configLineEnding reports the line ending a config file uses, so a save can write the
-// file back the way its operator's editor expects it. A file whose lines mostly end the
-// Windows way is a Windows file; everything else, an empty file included, is a line feed.
-func configLineEnding(data []byte) string {
-	total := bytes.Count(data, []byte(lineFeed))
-	if total > 0 && bytes.Count(data, []byte(crLineEnd))*2 > total {
-		return crLineEnd
-	}
-	return lineFeed
-}
-
-// applyLineEnding rewrites rendered config bytes with the given line ending.
-func applyLineEnding(data []byte, ending string) []byte {
-	data = toLineFeeds(data)
-	if ending == crLineEnd {
-		return bytes.ReplaceAll(data, []byte(lineFeed), []byte(crLineEnd))
-	}
-	return data
-}
-
 // utf16Encoding names the UTF-16 flavour a file was saved in, or the empty string when
 // it is not one. Only the byte order mark is read: a file that starts with one is not
 // UTF-8 whatever follows.

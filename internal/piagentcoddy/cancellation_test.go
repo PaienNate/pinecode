@@ -13,7 +13,7 @@ func TestStreamPreservesCancellationCause(t *testing.T) {
 		t.Run(source, func(t *testing.T) {
 			ctx, cancel := context.WithCancelCause(context.Background())
 			defer cancel(nil)
-			reason := error(context.Canceled)
+			reason := context.Canceled
 			p := &fakeProvider{err: context.Canceled}
 			if source == "caller" {
 				p.block = true

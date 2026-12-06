@@ -163,7 +163,7 @@ func TestAttachmentBytesReachProviderOnlyOnTheirBranch(t *testing.T) {
 		}
 		bodies <- raw
 		w.Header().Set("Content-Type", "application/json")
-		io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`)
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`)
 	}))
 	defer srv.Close()
 	if err := db.Create(&model.ProviderModel{ID: "mock", Name: "mock", Type: "openai", DefaultModel: "gpt-4o", BaseURL: srv.URL + "/v1", APIKey: "fixture", Enabled: true}).Error; err != nil {
@@ -179,11 +179,13 @@ func TestAttachmentBytesReachProviderOnlyOnTheirBranch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	target, err := os.MkdirTemp(base, "fixture-")
+	// The write path must stay under the uploads root, so t.TempDir() cannot
+	// stand in for this fixture directory.
+	target, err := os.MkdirTemp(base, "fixture-") //nolint:usetesting // must live under the uploads root
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer os.RemoveAll(target)
+	defer func() { _ = os.RemoveAll(target) }()
 	path := filepath.Join(target, "测试.png")
 	v, err := d.fileWrite(&contract.ExperimentalFsWriteRequest{Path: path, LocationDirectory: row.Directory, RawBody: b.Bytes()})
 	if err != nil || v == nil {

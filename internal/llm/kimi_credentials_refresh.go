@@ -194,6 +194,8 @@ func (r *KimiCredentialRefresher) accessToken(ctx context.Context, force bool) (
 		return "", ErrKimiCredentialUnauthorized
 	case KimiCredentialUncertain:
 		return "", ErrKimiCredentialUncertain
+	default:
+		// Validity is decided by the cases above.
 	}
 	if !kimiNeedsRefresh(cred, force, r.now()) {
 		if r.hookAfterLoad != nil {
@@ -230,9 +232,9 @@ func (r *KimiCredentialRefresher) lockedRefresh(ctx context.Context, preLock Kim
 		return "", err
 	}
 	defer release()
-	copy := *r
-	copy.store = scoped
-	r = &copy
+	clone := *r
+	clone.store = scoped
+	r = &clone
 
 	// Post-lock re-read: a peer may have rotated, logged out, or logged in
 	// again while we waited.
@@ -248,6 +250,8 @@ func (r *KimiCredentialRefresher) lockedRefresh(ctx context.Context, preLock Kim
 		return "", ErrKimiCredentialUnauthorized
 	case KimiCredentialUncertain:
 		return "", ErrKimiCredentialUncertain
+	default:
+		// Validity is decided by the cases above.
 	}
 	if !kimiNeedsRefresh(cred, force, r.now()) {
 		return cred.AccessToken, nil
@@ -341,6 +345,8 @@ func (r *KimiCredentialRefresher) resolveUnauthorized(current KimiCredential, in
 			return "", ErrKimiCredentialUnauthorized
 		case KimiCredentialMissing:
 			return "", ErrKimiCredentialMissing
+		default:
+			// An unexpected state keeps the credential as-is.
 		}
 	}
 	credPath, _, _, perr := r.store.paths(r.region)

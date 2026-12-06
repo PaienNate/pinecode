@@ -268,7 +268,7 @@ func userPasswordResetRequestHandler(ctx context.Context, input *passwordResetRe
 		audit.LogFailure("", email, audit.ActionUserPasswordResetRequest, "user", "", h.GetClientIP(ctx), h.GetUserAgent(ctx), "email not found or not verified", map[string]string{
 			"email": email,
 		})
-		return h.NewMessageResponse(message), nil
+		return h.NewMessageResponse(message), nil //nolint:nilerr // password reset never reveals whether an address exists
 	}
 
 	ttl := time.Duration(appConfig.Email.PasswordResetTTL) * time.Second

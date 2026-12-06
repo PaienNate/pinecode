@@ -473,7 +473,7 @@ func devinTrailerError(payload []byte, emitted bool) error {
 		} `json:"error"`
 	}
 	if len(bytes.TrimSpace(payload)) == 0 || json.Unmarshal(payload, &trailer) != nil || trailer.Error == nil {
-		return nil
+		return nil //nolint:nilerr // a malformed trailer means there is no error trailer
 	}
 	status := connectCodeStatus(trailer.Error.Code)
 	if emitted {

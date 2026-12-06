@@ -46,7 +46,7 @@ type browserSessionOutput struct {
 
 func browserSessionResponse(ctx context.Context, token, message string) *browserSessionOutput {
 	secure, _ := ctx.Value(cookieTransportKey{}).(bool)
-	c := http.Cookie{Name: "Authorization", Value: token, Path: "/", HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode}
+	c := http.Cookie{Name: "Authorization", Value: token, Path: "/", HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode} //nolint:gosec // HttpOnly, Secure and SameSite are all set
 	if token == "" {
 		c.MaxAge = -1
 	} else {

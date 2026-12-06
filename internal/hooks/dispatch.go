@@ -90,7 +90,7 @@ func (s *Set) Dispatch(ctx context.Context, event Event, input Input) Decision {
 			// A hook that could not run has expressed no decision. Reporting it and
 			// continuing is the only choice that keeps a broken audit script from
 			// stopping the work it was watching.
-			s.warn("%v", result.Err)
+			s.warnf("%v", result.Err)
 			continue
 		}
 
@@ -126,7 +126,7 @@ func (s *Set) Dispatch(ctx context.Context, event Event, input Input) Decision {
 }
 
 // warn reports a hook that could not run.
-func (s *Set) warn(format string, args ...any) {
+func (s *Set) warnf(format string, args ...any) {
 	if s == nil || s.runner == nil || s.runner.Warn == nil {
 		return
 	}

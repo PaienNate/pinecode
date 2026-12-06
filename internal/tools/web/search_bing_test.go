@@ -16,8 +16,8 @@ func bingResultHTML(results ...struct{ title, b64URL, snippet string }) string {
 	var sSb15 strings.Builder
 	for _, r := range results {
 		href := fmt.Sprintf("https://www.bing.com/ck/a?!&&p=abc&u=a1%s&ntb=1", r.b64URL)
-		sSb15.WriteString(fmt.Sprintf(`<li class="b_algo"><h2><a href=%q>%s</a></h2><div class="b_caption"><p>%s</p></div></li>`,
-			href, r.title, r.snippet))
+		fmt.Fprintf(&sSb15, `<li class="b_algo"><h2><a href=%q>%s</a></h2><div class="b_caption"><p>%s</p></div></li>`,
+			href, r.title, r.snippet)
 	}
 	s += sSb15.String()
 	s += "</ol></body></html>"

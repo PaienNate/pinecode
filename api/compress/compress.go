@@ -155,7 +155,6 @@ type responseWriter struct {
 	accept  string
 	encoder io.WriteCloser
 	decided bool
-	started bool
 }
 
 func (w *responseWriter) WriteHeader(code int) {

@@ -81,10 +81,8 @@ func plan(pending []inboxItem, reach string) inboxBoundary {
 	for index := range steers {
 		item := steers[index]
 		if !item.isPrompt() {
-			if control == nil {
-				chosen := item
-				control = &chosen
-			}
+			chosen := item
+			control = &chosen
 			break
 		}
 		prompts = append(prompts, item)

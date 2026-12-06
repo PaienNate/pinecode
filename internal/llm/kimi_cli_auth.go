@@ -45,11 +45,11 @@ func ReadKimiCLIAccessToken(mode, region string, noCLILogin bool) (string, error
 		home = filepath.Join(home, ".kimi-code")
 	}
 	path := filepath.Join(home, "credentials", name)
-	info, err := os.Stat(path)
+	info, err := os.Stat(path) //nolint:gosec // path is the CLI's own credential file
 	if err != nil || !info.Mode().IsRegular() {
 		return "", ErrKimiCLILoginRequired
 	}
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // path is the CLI's own credential file
 	if err != nil {
 		return "", ErrKimiCLILoginRequired
 	}

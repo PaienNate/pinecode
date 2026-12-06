@@ -1,12 +1,13 @@
 package todo
 
 import (
+	"context"
 	"strings"
 	"testing"
 )
 
 func TestWriteToolEchoesTheListIntoASummary(t *testing.T) {
-	out, err := executeWrite(nil, `{"todos":[
+	out, err := executeWrite(context.TODO(), `{"todos":[
 		{"content":"rename tools","status":"completed"},
 		{"content":"add todowrite","status":"in_progress"},
 		{"content":"add webfetch","status":"pending"}
@@ -23,14 +24,14 @@ func TestWriteToolEchoesTheListIntoASummary(t *testing.T) {
 }
 
 func TestWriteToolRejectsAnUnknownStatus(t *testing.T) {
-	_, err := executeWrite(nil, `{"todos":[{"content":"x","status":"doing"}]}`, nil)
+	_, err := executeWrite(context.TODO(), `{"todos":[{"content":"x","status":"doing"}]}`, nil)
 	if err == nil {
 		t.Fatal("expected an error for an unknown status")
 	}
 }
 
 func TestWriteToolRejectsAMissingList(t *testing.T) {
-	if _, err := executeWrite(nil, `{}`, nil); err == nil {
+	if _, err := executeWrite(context.TODO(), `{}`, nil); err == nil {
 		t.Fatal("expected an error when todos is absent")
 	}
 }

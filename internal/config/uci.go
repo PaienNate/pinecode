@@ -392,6 +392,8 @@ func refuseRedactedPlaceholder(node *yaml.Node, path []string) error {
 		if node.Value == RedactedValue && (configSecretPath(path) || configSecretPath(appendPath(path, ""))) {
 			return fmt.Errorf("%s is what config_get shows in place of a secret, not its value: stage the real value, or leave the key out of the command", RedactedValue)
 		}
+	default:
+		// Only mapping and sequence nodes hold children.
 	}
 	return nil
 }

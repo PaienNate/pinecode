@@ -27,8 +27,6 @@ const (
 
 // Exit codes, following the convention Claude Code and pigo share.
 const (
-	// exitAllow lets the event proceed.
-	exitAllow = 0
 	// exitBlock refuses the event; stderr carries the reason.
 	exitBlock = 2
 )

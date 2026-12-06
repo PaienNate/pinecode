@@ -172,7 +172,7 @@ func (p *openAIProvider) buildParams(messages []Message, tools []ToolDefinition,
 	}
 
 	params := openai.ChatCompletionNewParams{
-		Model:    openai.ChatModel(p.model),
+		Model:    p.model,
 		Messages: oaiMessages,
 	}
 	if p.topP != nil {
@@ -474,7 +474,7 @@ func (p *openAIProvider) parseCompletion(resp *openai.ChatCompletion) (*Response
 		UsageIncomplete:   !openAIUsageKnown(resp.RawJSON()),
 		Content:           msg.Content,
 		Reasoning:         openAIReasoningText(msg.RawJSON()),
-		StopReason:        mapOpenAIStopReason(string(choice.FinishReason)),
+		StopReason:        mapOpenAIStopReason(choice.FinishReason),
 		InputTokens:       int(resp.Usage.PromptTokens),
 		OutputTokens:      int(resp.Usage.CompletionTokens),
 		CachedInputTokens: openAICachedInputTokens(resp.RawJSON(), resp.Usage.PromptTokensDetails.CachedTokens),

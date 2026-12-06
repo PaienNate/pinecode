@@ -21,9 +21,9 @@ import (
 
 func TestGoalLongReplay(t *testing.T) {
 	db := newCompactionDB(t)
-	rows := make([]session.Entry, replayLimit)
-	for i := range rows {
-		rows[i] = session.Entry{Type: "idle"}
+	rows := make([]session.Entry, 0, replayLimit+2)
+	for range replayLimit {
+		rows = append(rows, session.Entry{Type: "idle"})
 	}
 	rows = append(rows, session.Entry{Type: "compaction", Data: map[string]string{"summary": "latest fold", "status": "completed"}}, session.Entry{ID: "tail", Type: "message", Data: map[string]any{"role": "user", "content": "tail", "timestamp": 1}})
 	if err := session.Append(db, "ses_test", rows...); err != nil {
@@ -71,7 +71,7 @@ func TestGoalSupervisedTurns(t *testing.T) {
 			}
 			content := fmt.Sprintf(`{"verdict":%q,"reason":"check %d","checklist":[{"text":"read proof","status":"met","evidence":"fixture-result-704"}]}`, verdict, n)
 			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"role": "assistant", "content": content}, "finish_reason": "stop"}}})
+			_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"role": "assistant", "content": content}, "finish_reason": "stop"}}})
 			return
 		}
 		w.Header().Set("Content-Type", "text/event-stream")

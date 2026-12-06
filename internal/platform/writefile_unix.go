@@ -21,7 +21,7 @@ func linkCount(path string) uint64 {
 	if !ok {
 		return 0
 	}
-	return uint64(st.Nlink)
+	return st.Nlink
 }
 
 // syncDir flushes the folder entry a rename just wrote.

@@ -60,10 +60,3 @@ func expandConfigText(s string, p Paths) string {
 	s = strings.ReplaceAll(s, "${CODDY_HOME}", yamlSafePath(p.Home))
 	return expandEnvEscaped(s)
 }
-
-// escapeYAMLDollar doubles every "$" so that expandEnvEscaped restores the exact literal
-// on the next load. Applied to literal credentials before they are
-// serialized to disk, so a value never gets mangled by environment-variable expansion.
-func escapeYAMLDollar(s string) string {
-	return strings.ReplaceAll(s, "$", "$$")
-}

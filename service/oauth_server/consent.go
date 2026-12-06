@@ -103,13 +103,13 @@ func ListUserConsents(userID string) ([]*model.OAuthConsentModel, error) {
 }
 
 // mergeScopes 合并 scope（去重）
-func mergeScopes(existing, new string) string {
+func mergeScopes(existing, incoming string) string {
 	scopeSet := make(map[string]bool)
 
 	for _, scope := range strings.Fields(existing) {
 		scopeSet[scope] = true
 	}
-	for _, scope := range strings.Fields(new) {
+	for _, scope := range strings.Fields(incoming) {
 		scopeSet[scope] = true
 	}
 

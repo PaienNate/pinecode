@@ -1,7 +1,6 @@
 package piagent
 
 import (
-	"context"
 	"errors"
 	"io"
 	"sync"
@@ -64,11 +63,3 @@ func (s *singleResponseStream) Next() (AssistantStreamEvent, error) {
 
 // Close implements AssistantEventStream.
 func (s *singleResponseStream) Close() error { return nil }
-
-// ctxStreamFn adapts a StreamFn to a context-aware call used by the loop.
-func ctxStreamFn(ctx context.Context, fn StreamFn, model ModelRef, messages []Message, opts StreamOptions) (AssistantEventStream, error) {
-	if fn == nil {
-		return nil, ErrNoStreamFn
-	}
-	return fn(ctx, model, messages, opts)
-}

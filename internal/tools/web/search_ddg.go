@@ -31,9 +31,9 @@ func runDDG(ctx context.Context, q Query, s Settings) ([]Result, error) {
 	if ddgSearchFunc != nil {
 		return ddgSearchFunc(ctx, q, s)
 	}
-	max := q.MaxResults
-	if max <= 0 {
-		max = 15
+	limit := q.MaxResults
+	if limit <= 0 {
+		limit = 15
 	}
 	page := q.Page
 	if page < 1 {
@@ -48,7 +48,7 @@ func runDDG(ctx context.Context, q Query, s Settings) ([]Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := parseDDGResults(body, max)
+	rows, err := parseDDGResults(body, limit)
 	if err != nil {
 		return nil, err
 	}

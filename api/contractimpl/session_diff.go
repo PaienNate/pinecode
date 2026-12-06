@@ -37,16 +37,16 @@ func (d Deps) captureTurn(ctx context.Context, dir string) []byte {
 	if err != nil {
 		return nil
 	}
-	if real, err := filepath.EvalSymlinks(instanceData); err == nil {
-		instanceData = real
+	if canonical, err := filepath.EvalSymlinks(instanceData); err == nil {
+		instanceData = canonical
 	}
 	files, err := project.Capture(ctx, root, dir, func(path string) bool {
 		full := filepath.Join(dir, path)
 		if pathWithin(instanceData, full) {
 			return true
 		}
-		real, err := filepath.EvalSymlinks(full)
-		return err == nil && (real != full || pathWithin(instanceData, real))
+		canonical, err := filepath.EvalSymlinks(full)
+		return err == nil && (canonical != full || pathWithin(instanceData, canonical))
 	})
 	if err != nil {
 		log.Printf("turn snapshot unavailable: %v", err)

@@ -18,7 +18,7 @@ func NewConfig(title, version string) huma.Config {
 	// huma 默认把每个切片都标成可空（type: ["array","null"]），而契约里的数组
 	// 字段没有一个是可空的。不关掉它，生成的客户端会把每个列表都当成可能为
 	// null，于是调用方到处要补判空。
-	huma.DefaultArrayNullable = false
+	huma.DefaultArrayNullable = false //nolint:reassign // huma's schema defaults are process-wide by design
 
 	cfg := huma.DefaultConfig(title, version)
 	// huma 默认的 schema-link 钩子会给每个响应体注入 $schema 字段并加 Link 头，

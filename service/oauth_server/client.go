@@ -339,10 +339,10 @@ func ToClientDTO(client *model.OAuthClientModel) *ClientDTO {
 	}
 
 	var redirectURIs []string
-	json.Unmarshal([]byte(client.RedirectURIs), &redirectURIs)
+	_ = json.Unmarshal([]byte(client.RedirectURIs), &redirectURIs)
 
 	var allowedScopes []string
-	json.Unmarshal([]byte(client.AllowedScopes), &allowedScopes)
+	_ = json.Unmarshal([]byte(client.AllowedScopes), &allowedScopes)
 
 	return &ClientDTO{
 		ID:              client.ID,
@@ -369,7 +369,7 @@ func GetClientAllowedScopes(client *model.OAuthClientModel) []string {
 		return nil
 	}
 	var scopes []string
-	json.Unmarshal([]byte(client.AllowedScopes), &scopes)
+	_ = json.Unmarshal([]byte(client.AllowedScopes), &scopes)
 	return scopes
 }
 
@@ -415,7 +415,7 @@ func GetClientRedirectURIs(client *model.OAuthClientModel) []string {
 		return nil
 	}
 	var uris []string
-	json.Unmarshal([]byte(client.RedirectURIs), &uris)
+	_ = json.Unmarshal([]byte(client.RedirectURIs), &uris)
 	return uris
 }
 

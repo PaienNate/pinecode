@@ -262,14 +262,17 @@ func TestStreamReportsAProviderFailure(t *testing.T) {
 	defer s.Close()
 
 	var lastErr error
-	for {
+	for range 1000 {
 		_, err := s.Next()
 		if err != nil {
 			lastErr = err
 			break
 		}
 	}
-	if lastErr == nil || !strings.Contains(lastErr.Error(), "provider is down") {
+	if lastErr == nil {
+		t.Fatal("the iterator never reported the provider's failure")
+	}
+	if !strings.Contains(lastErr.Error(), "provider is down") {
 		t.Fatalf("error = %v, want the provider's failure", lastErr)
 	}
 	if errors.Is(lastErr, context.Canceled) {

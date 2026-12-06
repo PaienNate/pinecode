@@ -179,7 +179,7 @@ func projectEntries(rows []model.SessionEntryModel) []contract.SessionMessageInf
 			role := stringOf(payload["role"])
 			if role == "user" && lastWasAssistant {
 				out = append(out, info(contract.SessionMessageIdle{
-					ID:      contract.SessionMessageID("msg_" + strings.TrimPrefix(string(row.ID), "msg_") + "_idle"),
+					ID:      contract.SessionMessageID("msg_" + strings.TrimPrefix(row.ID, "msg_") + "_idle"),
 					Type:    "idle",
 					Outcome: "succeeded",
 					Time:    contract.SessionMessageIdleTime{Created: float64(row.Created)},

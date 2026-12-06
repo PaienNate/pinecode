@@ -164,13 +164,6 @@ func (s *KimiCredentialStore) paths(region string) (cred, lock, intent string, e
 		filepath.Join(s.dir, base+"-refresh.intent"), nil
 }
 
-// intentPath is the refresh-intent file of one identity, "" for an invalid
-// region.
-func (s *KimiCredentialStore) intentPath(region string) string {
-	_, _, p, _ := s.paths(region)
-	return p
-}
-
 // Load reads the credential of one identity and classifies it. A missing
 // file is KimiCredentialMissing, an empty access token a tombstone
 // (KimiCredentialRevoked), and a refresh intent whose target generation was
@@ -295,36 +288,6 @@ func (s *KimiCredentialStore) currentGeneration(credPath string) (uint64, error)
 	return cred.Generation, nil
 }
 
-// saveUnlocked writes a credential without taking the lock. It exists for
-// tests that simulate a writer outside this process's lock discipline and
-// for nothing else; production paths go through Save or the refresher.
-func (s *KimiCredentialStore) saveUnlocked(region string, cred KimiCredential) error {
-	if s.root == nil {
-		root, err := openKimiRoot(s.dir, true)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = root.Close() }()
-		scoped := *s
-		scoped.root = root
-		return scoped.saveUnlocked(region, cred)
-	}
-	credPath, _, _, err := s.paths(region)
-	if err != nil {
-		return err
-	}
-	generation, err := s.currentGeneration(credPath)
-	if err != nil {
-		return err
-	}
-	cred.Generation = generation + 1
-	data, err := json.Marshal(cred) //nolint:gosec // G117: this writes the credential file itself, private (0600)
-	if err != nil {
-		return err
-	}
-	return s.writeDurable(credPath, data)
-}
-
 // writeIntent commits a refresh intent (temp file, sync, rename, and directory
 // flush where available) before the refresh request it describes is allowed out.
 // Callers hold the identity lock.
@@ -397,15 +360,6 @@ func (s *KimiCredentialStore) writeDurable(path string, data []byte) error {
 // syncDir flushes the opened store directory.
 func (s *KimiCredentialStore) syncDir() error {
 	return platform.SyncRoot(s.root)
-}
-
-// acquireLock serializes a mutation on the identity: first the in-process
-// mutex keyed by the credential path, then the inter-process file lock with
-// a bounded wait. A platform without a file-locking primitive fails closed -
-// proceeding unlocked would race refresh token rotation.
-func (s *KimiCredentialStore) acquireLock(ctx context.Context, lockPath, credPath string) (func(), error) {
-	_, release, err := s.acquireScopedLock(ctx, lockPath, credPath)
-	return release, err
 }
 
 func (s *KimiCredentialStore) acquireScopedLock(ctx context.Context, lockPath, credPath string) (*KimiCredentialStore, func(), error) {

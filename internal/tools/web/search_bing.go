@@ -99,8 +99,8 @@ func extractBingResult(li *html.Node) (Result, bool) {
 		return Result{}, false
 	}
 	snippet := ""
-	if cap := findElementByClass(li, "div", "b_caption"); cap != nil {
-		if p := findElement(cap, "p"); p != nil {
+	if caption := findElementByClass(li, "div", "b_caption"); caption != nil {
+		if p := findElement(caption, "p"); p != nil {
 			snippet = strings.TrimSpace(htmlText(p))
 		}
 	}

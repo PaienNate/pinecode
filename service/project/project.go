@@ -126,7 +126,7 @@ var vcsMarkers = map[string]string{
 // ID derives the project id from its canonical path, the way the reference
 // implementation does, so the same directory is always the same project.
 func ID(canonical string) string {
-	sum := sha1.Sum([]byte("directory:" + canonical))
+	sum := sha1.Sum([]byte("directory:" + canonical)) //nolint:gosec // sha1 names a project, it is not a security primitive
 	return hex.EncodeToString(sum[:])
 }
 

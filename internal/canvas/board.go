@@ -242,7 +242,7 @@ func writeDocument(root *os.Root, file string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	defer parent.Remove(temp)
+	defer func() { _ = parent.Remove(temp) }()
 	_, writeErr := f.Write(data)
 	if err := errors.Join(writeErr, f.Close()); err != nil {
 		return fmt.Errorf("write canvas: %w", err)

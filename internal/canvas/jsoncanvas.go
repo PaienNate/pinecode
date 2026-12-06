@@ -33,6 +33,8 @@ type member struct {
 }
 
 // object is a JSON object with its keys in their order.
+//
+//nolint:recvcheck // a slice: reads use a value receiver, mutations need a pointer.
 type object []member
 
 func (o object) get(key string) (json.RawMessage, bool) {
@@ -81,15 +83,6 @@ func (o *object) set(key string, value any) {
 		}
 	}
 	*o = append(*o, member{Key: key, Value: raw})
-}
-
-func (o *object) del(key string) {
-	for i := range *o {
-		if (*o)[i].Key == key {
-			*o = append((*o)[:i], (*o)[i+1:]...)
-			return
-		}
-	}
 }
 
 func (o object) MarshalJSON() ([]byte, error) {
@@ -316,9 +309,6 @@ type Edge struct {
 	Label    string `json:"label,omitempty"`
 }
 
-// maxItemText bounds the text of a card the board hands the web UI.
-const maxItemText = 20000
-
 func (d *Document) findNode(id string) int {
 	for i, n := range d.nodes {
 		if n.str("id") == id {
@@ -328,60 +318,10 @@ func (d *Document) findNode(id string) int {
 	return -1
 }
 
-// removeNode drops a node and every edge that ends at it.
-func (d *Document) removeNode(id string) bool {
-	i := d.findNode(id)
-	if i < 0 {
-		return false
-	}
-	d.nodes = append(d.nodes[:i], d.nodes[i+1:]...)
-	kept := d.edges[:0]
-	for _, e := range d.edges {
-		if e.str("fromNode") != id && e.str("toNode") != id {
-			kept = append(kept, e)
-		}
-	}
-	d.edges = kept
-	return true
-}
-
-func (d *Document) edgeList() []Edge {
-	var out []Edge
-	for _, e := range d.edges {
-		edge := Edge{
-			ID: e.str("id"), FromNode: e.str("fromNode"), FromSide: e.str("fromSide"), FromEnd: e.str("fromEnd"),
-			ToNode: e.str("toNode"), ToSide: e.str("toSide"), ToEnd: e.str("toEnd"),
-			Color: e.str("color"), Label: cut(e.str("label"), maxReportText),
-		}
-		if edge.ID == "" || edge.FromNode == "" || edge.ToNode == "" {
-			continue
-		}
-		out = append(out, edge)
-	}
-	return out
-}
-
 // coddyExt is the namespaced key the canvas keeps a frame's own settings in
 // on its node: Obsidian keeps an unknown key of a node, and a node without one
 // is read from its standard fields alone.
 const coddyExt = "coddy"
-
-// frameExt holds what JSON Canvas has no field for and is harmless to take
-// from a file: never a root, which would widen what a page reads (the chat
-// keeps those, State.Roots).
-type frameExt struct {
-	Device  string `json:"device,omitempty"`
-	Title   string `json:"title,omitempty"`
-	AddedBy string `json:"added_by,omitempty"`
-}
-
-func (o object) ext() frameExt {
-	var e frameExt
-	if raw, ok := o.get(coddyExt); ok {
-		_ = json.Unmarshal(raw, &e)
-	}
-	return e
-}
 
 // newNodeID returns an id in Obsidian's own shape: 16 hex digits.
 func newNodeID() string {

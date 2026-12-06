@@ -258,6 +258,8 @@ func providerTransport(setting string) (http.RoundTripper, error) {
 		key = config.ProxyNone
 	case config.ProxyModeURL:
 		key = proxyURL.String()
+	default:
+		// Inherit leaves the inherited environment alone.
 	}
 	transportsMu.Lock()
 	defer transportsMu.Unlock()

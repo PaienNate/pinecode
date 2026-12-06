@@ -32,7 +32,7 @@ func TestGoalRaces(t *testing.T) {
 		if req.Stream {
 			turns.Add(1)
 			w.Header().Set("Content-Type", "text/event-stream")
-			io.WriteString(w, "data: {\"id\":\"t\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"claimed\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+			_, _ = io.WriteString(w, "data: {\"id\":\"t\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"claimed\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
 			return
 		}
 		select {
@@ -45,7 +45,7 @@ func TestGoalRaces(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"{\"verdict\":\"not_met\",\"reason\":\"continue now\"}"},"finish_reason":"stop"}]}`)
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"{\"verdict\":\"not_met\",\"reason\":\"continue now\"}"},"finish_reason":"stop"}]}`)
 	}))
 	defer srv.Close()
 	defer func() {

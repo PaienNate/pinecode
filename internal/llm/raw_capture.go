@@ -52,11 +52,11 @@ type RawCaptureRecorder struct {
 }
 
 // NewRawCaptureRecorder returns a recorder holding at most cap entries.
-func NewRawCaptureRecorder(cap int) *RawCaptureRecorder {
-	if cap <= 0 {
-		cap = 100
+func NewRawCaptureRecorder(capacity int) *RawCaptureRecorder {
+	if capacity <= 0 {
+		capacity = 100
 	}
-	return &RawCaptureRecorder{cap: cap}
+	return &RawCaptureRecorder{cap: capacity}
 }
 
 func (r *RawCaptureRecorder) add(e RawCaptureEntry) {

@@ -101,6 +101,8 @@ func (p Policy) EvaluateAll(action string, resources []string) Effect {
 			return Deny
 		case Ask:
 			effect = Ask
+		default:
+			// Unlisted effects fall through to the caller's default.
 		}
 	}
 
@@ -135,6 +137,8 @@ func (set Ruleset) EvaluateAll(action string, resources []string) Effect {
 			return Deny
 		case Ask:
 			effect = Ask
+		default:
+			// Unlisted effects fall through to the caller's default.
 		}
 	}
 

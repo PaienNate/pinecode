@@ -211,7 +211,7 @@ func (d Deps) fileWrite(in *contract.ExperimentalFsWriteRequest) (any, error) {
 	if err != nil {
 		return nil, fsError(path, err)
 	}
-	defer root.Remove(temp)
+	defer func() { _ = root.Remove(temp) }()
 	_, err = file.Write(in.RawBody)
 	closeErr := file.Close()
 	if err == nil {
