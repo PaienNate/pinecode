@@ -533,7 +533,7 @@ function createHost(input: HostInput) {
             const instance = createInstance(effect.definition, dispose, root, effect.messages)
 
             // Setup and every scope under it read the plugin's context, e.g. `createKeyed` with a token.
-            if (root) root.context = { ...root.context, [PluginContext.id]: instance.context }
+            if (root) root.context = { ...root.context, [PluginContext.id]: instance.context as unknown }
 
             dispatch({ type: "created", id: effect.id, attempt: effect.attempt, instance, setup: effect.setup })
           } catch (cause) {

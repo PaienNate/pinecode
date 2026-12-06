@@ -366,9 +366,9 @@ function MenuSubTrigger(props: ParentProps<MenuSubTriggerProps>) {
 
   const assignRef = (element: HTMLElement) => {
     registerTrigger?.(element)
-    const ref = s.ref
+    const ref: unknown = s.ref
 
-    if (ref instanceof Function) ref(element)
+    if (typeof ref === "function") (ref as (element: HTMLElement) => void)(element)
   }
 
   return (

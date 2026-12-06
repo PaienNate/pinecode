@@ -176,5 +176,5 @@ export function mapV2Semantics(isDark: boolean): Record<string, V2ColorValue> {
 }
 
 export function mergeV2Tokens(...layers: Record<string, V2ColorValue>[]): Record<string, V2ColorValue> {
-  return Object.assign({}, ...layers)
+  return Object.assign({}, ...layers) as Record<string, string>
 }

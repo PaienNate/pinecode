@@ -698,7 +698,7 @@ function dispatchPrompt(
 
   const sending = sendPrompt(session, value, input.adapter.controls().model.selection.trackSessionCommit, gate).then(
     () => ({ ok: true as const }),
-    (error) => ({ ok: false as const, error }),
+    (error: unknown) => ({ ok: false as const, error }),
   )
 
   // Settled here rather than when the composer settles, which an aborted promotion never reaches.

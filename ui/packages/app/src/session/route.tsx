@@ -193,7 +193,7 @@ function TargetSessionSettingsCommand() {
 function SessionRouteErrorBoundary(props: ParentProps<{ sessionID?: string; serverKey?: ServerConnection.Key }>) {
   return (
     <ErrorBoundary
-      fallback={(error, reset) => {
+      fallback={(error: unknown, reset: () => void) => {
         createEffect(on([() => props.serverKey, () => props.sessionID], reset, { defer: true }))
 
         return (

@@ -15,6 +15,8 @@ export interface TabsProps extends ComponentProps<typeof Root> {
 export type TabsListProps = ComponentProps<typeof List>
 
 export interface TabsTriggerProps extends ComponentProps<typeof Trigger> {
+  /** Kobalte types this as `any`; the trigger passes a direction through. */
+  dir?: string
   classes?: { button?: string }
   closeButton?: JSX.Element
   hideCloseButton?: boolean

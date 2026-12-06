@@ -125,7 +125,7 @@ export function createKeyed<S extends KeyedSource>(
         scope.dispose()
       })
 
-      if (scope.owner) scope.owner.context = { ...scope.owner.context, [LifetimeContext.id]: lifetime }
+      if (scope.owner) scope.owner.context = { ...scope.owner.context, [LifetimeContext.id]: lifetime as unknown }
       runWithOwner(scope.owner, run)
     }),
   )

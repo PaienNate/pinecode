@@ -9,6 +9,7 @@ import type { ComposerModelLabel } from "./model-label"
 import type { ModelBadge } from "@/usage/limits"
 
 import type { ConversationTarget } from "./conversation-picker"
+import type { ImageAttachmentPart } from "./state"
 
 export type ComposerControls = {
   agents: {
@@ -76,7 +77,7 @@ export type ComposerSession = {
   directory: string
   // The timeline's optimistic prompt: shown on `set` (or `hold` while the send waits for the Location's agents and models),
   // held after `settle` until its admission echo, removed on `clear`.
-  uploadImage: (image: import("./state").ImageAttachmentPart, signal: AbortSignal) => Promise<string>
+  uploadImage: (image: ImageAttachmentPart, signal: AbortSignal) => Promise<string>
   handoff: {
     set: (handoff: SessionMessageHandoff) => void
     hold: (handoff: SessionMessageHandoff) => void

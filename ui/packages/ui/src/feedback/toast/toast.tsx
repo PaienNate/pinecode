@@ -275,6 +275,7 @@ function createToastActions(id: number, actions: ToastAction[] | undefined) {
     <Toast.Actions>
       {/* Static map, not <For>: this JSX is created imperatively outside any Solid
           root, where a <For> computation would never be disposed. */}
+      {/* eslint-disable-next-line solid/prefer-for -- no owner here to dispose a <For> */}
       {actions.map((action, index) => (
         <button
           type="button"

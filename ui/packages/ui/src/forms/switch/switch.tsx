@@ -5,6 +5,8 @@ import "./switch.css"
 
 export interface SwitchProps extends ParentProps<ComponentProps<typeof Root>> {
   // I think we should consolidate - ask designers.
+  /** Kobalte types this as `any`; the control passes a class string through. */
+  class?: string
   appearance?: "standard" | "compact"
   hideLabel?: boolean
   description?: string

@@ -131,8 +131,12 @@ export function TextField(props: TextFieldProps) {
       <div data-slot="input-wrapper">
         <Show
           when={local.multiline}
-          fallback={<Kobalte.Input {...(others as ComponentProps<typeof Kobalte.Input>)} data-slot="input-input" class={local.class} />}
+          fallback={
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- Kobalte types its props as `any`
+            <Kobalte.Input {...(others as ComponentProps<typeof Kobalte.Input>)} data-slot="input-input" class={local.class} />
+          }
         >
+          {/* eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- Kobalte types its props as `any` */}
           <Kobalte.TextArea {...(others as ComponentProps<typeof Kobalte.TextArea>)} autoResize data-slot="input-input" class={local.class} />
         </Show>
         <Show when={local.copyable}>

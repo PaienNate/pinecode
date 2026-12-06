@@ -511,7 +511,7 @@ function compileGraph<A, E>(
 
 function borrow(node: AnyNode, context: Context.Context<never>): Resolved {
   const service = node[GraphTypeId].service
-  const value = service && Context.getOrUndefined(context, service)
+  const value: unknown = service && Context.getOrUndefined(context, service)
   if (service && value === undefined) {
     throw new Error(`Host context is missing ${node.name}; build it on the host before its children`)
   }

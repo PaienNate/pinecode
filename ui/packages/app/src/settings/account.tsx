@@ -72,7 +72,7 @@ export function AccountSettings() {
         <Button type="submit" variant="outline" disabled={result() === "busy"}>{language.t("auth.createUser")}</Button>
       </form>
       <Show when={users.loading}><p role="status">{language.t("auth.checking")}</p></Show>
-      <Show when={users.error}><p role="alert">{language.t("auth.actionFailed")}</p><Button onClick={() => void refetch()}>{language.t("usage.retry")}</Button></Show>
+      <Show when={!!users.error}><p role="alert">{language.t("auth.actionFailed")}</p><Button onClick={() => void refetch()}>{language.t("usage.retry")}</Button></Show>
       <Show when={!users.error && users.latest}>{(list) => <>
         <For each={list().items}>{(user) => <SettingsRow title={user.username} description={user.isAdmin ? language.t("auth.adminRole") : language.t("auth.memberRole")}>
           <div class="flex flex-wrap gap-2">

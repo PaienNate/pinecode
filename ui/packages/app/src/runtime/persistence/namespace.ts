@@ -112,7 +112,7 @@ export function createNamespaceStorage(driver: NamespaceDriver, name: string): N
       return selectNamespaceKeys(state).length
     },
     get length(): Promise<number> {
-      return storage.getLength()
+      return (storage.getLength as () => Promise<number>)()
     },
     flush: () => {
       dispatch({ type: "flush" })

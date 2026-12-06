@@ -242,7 +242,7 @@ export function SettingsNavigation(props: {
       </aside>
       <div class="settings-content">
         <ErrorBoundary
-          fallback={(error, reset) => {
+          fallback={(error: unknown, reset: () => void) => {
             // Keep a failed page inside the content area; choosing another page renders it again.
             createEffect(on(() => props.value, reset, { defer: true }))
 

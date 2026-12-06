@@ -218,7 +218,7 @@ export function Select<T>(props: SelectProps<T>) {
       onChange={(next) => {
         // Kobalte types the value as `any`; it is one option or a list of them.
         const raw: unknown = next
-        const v = raw == null ? null : Array.isArray(raw) ? (raw[0] ?? null) : raw
+        const v: unknown = raw == null ? null : Array.isArray(raw) ? (raw[0] ?? null) : raw
         dispatch({
           type: "option.selected",
           key: v === null ? undefined : keyFor(v as T),

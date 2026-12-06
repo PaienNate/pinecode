@@ -285,7 +285,7 @@ function load(): Record<string, number> {
   try {
     localStorage.removeItem("opencode.motion.v1")
 
-    return JSON.parse(localStorage.getItem(key) ?? "{}")
+    return JSON.parse(localStorage.getItem(key) ?? "{}") as Record<string, number>
   } catch {
     return {}
   }

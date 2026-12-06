@@ -73,7 +73,7 @@ function renderFenceMath(source: string) {
 }
 
 function renderMath(token: Tokens.Generic) {
-  return katex.renderToString(token.text, { ...katexLimits, throwOnError: false, displayMode: token.displayMode })
+  return katex.renderToString(token.text, { ...katexLimits, throwOnError: false, displayMode: token.displayMode }) as string
 }
 
 function mathExtension(render: (token: Tokens.Generic) => string): MarkedExtension {

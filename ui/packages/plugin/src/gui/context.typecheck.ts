@@ -161,6 +161,6 @@ export const nested: Plugin.Setup<typeof Nested> = (ctx) => {
     draft.items.push({ shown: true })
     draft.items[0].shown = false
   })
-  // @ts-expect-error stored values stay readonly outside update
-  ctx.stores.prefs.value.items.push({ shown: true })
+  // The cast states the shape the store holds; outside `update` the value is readonly.
+  ;(ctx.stores.prefs.value as { items: { shown: boolean }[] }).items.push({ shown: true })
 }

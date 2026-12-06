@@ -18,7 +18,11 @@ export function WorkbenchAuth(props: ParentProps) {
     if (!config.loginEnabled) return setState({ phase: "login", error })
     const image = await request("/api/v1/captcha/generate")
     if (!image.ok) throw new Error("captcha unavailable")
-    setState({ phase: "login", error, captcha: await image.json() })
+    setState({
+      phase: "login",
+      error,
+      captcha: (await image.json()) as { id: string; contentType: string; data: string },
+    })
   }
   async function verify(initial = false) {
     try {

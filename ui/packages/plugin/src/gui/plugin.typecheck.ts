@@ -16,7 +16,7 @@ export const plugin = Plugin.define({
     ctx.add(Command, () => ({ id: "open", title: String(ctx.stores.prefs.value.on), run() {} }))
     ctx.add(TitlebarItem, () => ({ id: "sync", label: "Sync", icon: ctx.icons.logo }))
     // @ts-expect-error only a declared icon has a name
-    ctx.add(TitlebarItem, () => ({ id: "sync", label: "Sync", icon: ctx.icons.missing }))
+    ctx.add(TitlebarItem, () => ({ id: "sync", label: "Sync", icon: ctx.icons.missing as unknown as string }))
     void ctx.main(Pinger).ping()
 
     return () => {}

@@ -35,7 +35,7 @@ export function UsageOverview(props: { sdk: ServerSDK }) {
       <Button type="submit" variant="outline" disabled={report.loading}>{language.t("usage.recorded.apply")}</Button>
     </form>
     <Show when={report.loading}><Loader /></Show>
-    <Show when={report.error}><p role="alert">{language.t("usage.recorded.failed")} <Button variant="outline" onClick={() => void refetch()}>{language.t("usage.retry")}</Button></p></Show>
+    <Show when={!!report.error}><p role="alert">{language.t("usage.recorded.failed")} <Button variant="outline" onClick={() => void refetch()}>{language.t("usage.retry")}</Button></p></Show>
     <Show when={(report.state === "ready" || report.state === "refreshing") && report.latest}>{(view) => <>
       <dl class="mt-2 grid grid-cols-2 gap-2 tabular-nums">
         <dt>{language.t("usage.recorded.requests")}</dt><dd>{number(view().totals.requests)}</dd>

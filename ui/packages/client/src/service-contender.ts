@@ -51,7 +51,7 @@ export function spawnServiceContender(
     "unref" in stderrStream &&
     typeof stderrStream.unref === "function"
   )
-    stderrStream.unref()
+    (stderrStream.unref as () => void)()
   once.once("error", (cause) => {
     error = new Error("Failed to start server", { cause })
   })
