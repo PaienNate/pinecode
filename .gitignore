@@ -65,3 +65,11 @@ tmp-*/
 # 本地运行状态：工作树检出、MCP 本机配置、画板演示产物
 .coddy/
 canvas/
+
+# 前端构建产物不入库；占位文件保证 //go:embed all:dist 在未构建时也能编译
+!ui/dist/
+ui/dist/*
+!ui/dist/.gitkeep
+
+# 本地编译产物
+bin/
