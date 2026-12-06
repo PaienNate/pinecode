@@ -1,0 +1,9 @@
+.git
+.coddy
+.superpowers
+bin
+data
+ui/node_modules
+ui/packages/*/node_modules
+ui/packages/app/dist
+ui/dist

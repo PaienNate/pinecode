@@ -1,9 +1,20 @@
-FROM golang:1.24-alpine AS builder
+# The binary carries the Web UI, so the image builds the frontend first and
+# stages its output where //go:embed all:dist reads it.
+
+FROM node:24-alpine AS ui
+
+WORKDIR /src
+RUN corepack enable
+
+COPY ui/package.json ui/pnpm-lock.yaml ui/pnpm-workspace.yaml ./ui/
+COPY ui/packages ./ui/packages
+RUN cd ui && pnpm install --frozen-lockfile && pnpm -C packages/app build
+
+
+FROM golang:1.25-alpine AS builder
 
 ENV GOOS=linux
-# ENV GOPROXY=https://goproxy.cn,direct
-
-WORKDIR /build/zero
+WORKDIR /src
 
 RUN apk update --no-cache && apk add --no-cache upx
 
@@ -12,17 +23,15 @@ ADD go.sum .
 RUN go mod download
 
 COPY . .
+COPY --from=ui /src/ui/packages/app/dist/ ./ui/dist/
 
-RUN go build -ldflags="-s -w" -o /build/binary .
+RUN go build -trimpath -ldflags="-s -w" -o /build/binary .
 RUN upx -1 /build/binary && chmod +x /build/binary
 
 
 FROM alpine:3.21
 
 LABEL name=auth
-
-# 替换Alpine镜像，方便安装构建包。
-# RUN sed -i 's/dl-cdn.alpinelinux.org/mirrors.aliyun.com/g' /etc/apk/repositories
 
 RUN apk update --no-cache && apk add --no-cache ca-certificates tzdata
 ENV TZ=Asia/Shanghai
@@ -32,6 +41,6 @@ ENV TZ=Asia/Shanghai
 
 EXPOSE 4007
 
-COPY --from=0 /build/binary /app/auth
+COPY --from=builder /build/binary /app/auth
 WORKDIR /work
 CMD ["/app/auth"]
