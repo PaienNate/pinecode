@@ -24,6 +24,7 @@ export type PartGroup =
       refs: PartRef[]
     }
 
+// eslint-disable-next-line @typescript-eslint/no-namespace -- a value namespace groups this schema's event definitions under one name
 export namespace TimelineRow {
   export class TurnGap extends Data.TaggedClass("TurnGap")<{
     userMessageID: string

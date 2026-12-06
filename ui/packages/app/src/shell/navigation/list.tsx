@@ -151,8 +151,8 @@ export function NavigationList(props: NavigationListProps) {
   })
 
   createEffect(() => {
-    props.view
-    props.settings.rowDetails
+    void props.view
+    void props.settings.rowDetails
     scheduleTabStops()
   })
 

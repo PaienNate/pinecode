@@ -123,7 +123,7 @@ function FieldRoot(props: ParentProps<FieldProps>) {
   createEffect(() => {
     prefixCount()
     suffixCount()
-    local.invalid
+    void local.invalid
     syncControlA11y()
   })
 

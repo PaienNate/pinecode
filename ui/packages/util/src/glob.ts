@@ -1,6 +1,7 @@
 import { glob, type GlobOptionsWithFileTypesFalse } from "glob"
 import { Minimatch, minimatch } from "minimatch"
 
+// eslint-disable-next-line @typescript-eslint/no-namespace -- a value namespace groups this schema's event definitions under one name
 export namespace Glob {
   export interface Options {
     cwd?: string

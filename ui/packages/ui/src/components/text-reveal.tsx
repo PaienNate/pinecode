@@ -91,7 +91,7 @@ export function TextReveal(props: {
     if (effect.type === "swap.frame") {
       onFrame(() => {
         const widthPx = Math.max(win(), wout())
-        rootRef?.offsetHeight
+        void rootRef?.offsetHeight
         dispatch({ type: "swap.settled", attempt: effect.attempt, widthPx, growOnly: growOnly() })
       })
 

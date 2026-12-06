@@ -8,6 +8,7 @@ export type FlockGlobal = {
   state: string
 }
 
+// eslint-disable-next-line @typescript-eslint/no-namespace -- a value namespace groups this schema's event definitions under one name
 export namespace Flock {
   let global: FlockGlobal | undefined
 

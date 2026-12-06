@@ -1,3 +1,4 @@
+// eslint-disable-next-line @typescript-eslint/no-namespace -- a value namespace groups this schema's event definitions under one name
 export namespace Binary {
   export function search<T>(array: T[], id: string, compare: (item: T) => string) {
     let left = 0

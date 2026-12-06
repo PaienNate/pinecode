@@ -127,6 +127,7 @@ const toPlatformError = (
   command: ChildProcess.Command,
 ): PlatformError.PlatformError => {
   const cmd = flatten(command)
+    // eslint-disable-next-line @typescript-eslint/no-base-to-string -- command arguments and this fixture are text at runtime
     .commands.map((x) => `${x.command} ${x.args.join(" ")}`)
     .join(" | ")
   return PlatformError.systemError({

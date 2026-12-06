@@ -228,6 +228,7 @@ export const InboxDeliveryChanged = Event.durable({
 })
 export type InboxDeliveryChanged = typeof InboxDeliveryChanged.Type
 
+// eslint-disable-next-line @typescript-eslint/no-namespace -- a value namespace groups this schema's event definitions under one name
 export namespace Execution {
   export const Started = Event.durable({ type: "session.execution.started", ...options, schema: Base })
   export type Started = typeof Started.Type
@@ -280,6 +281,7 @@ export const Synthetic = Event.durable({
 })
 export type Synthetic = typeof Synthetic.Type
 
+// eslint-disable-next-line @typescript-eslint/no-namespace -- a value namespace groups this schema's event definitions under one name
 export namespace Skill {
   export const Activated = Event.durable({
     type: "session.skill.activated",
@@ -294,6 +296,7 @@ export namespace Skill {
   export type Activated = typeof Activated.Type
 }
 
+// eslint-disable-next-line @typescript-eslint/no-namespace -- a value namespace groups this schema's event definitions under one name
 export namespace Shell {
   export const Started = Event.durable({
     type: "session.shell.started",
@@ -317,6 +320,7 @@ export namespace Shell {
   export type Ended = typeof Ended.Type
 }
 
+// eslint-disable-next-line @typescript-eslint/no-namespace -- a value namespace groups this schema's event definitions under one name
 export namespace Step {
   export const Started = Event.durable({
     type: "session.step.started",
@@ -391,6 +395,7 @@ export namespace Step {
   export type Failed = typeof Failed.Type
 }
 
+// eslint-disable-next-line @typescript-eslint/no-namespace -- a value namespace groups this schema's event definitions under one name
 export namespace Text {
   export const Started = Event.durable({
     type: "session.text.started",
@@ -429,6 +434,7 @@ export namespace Text {
   export type Ended = typeof Ended.Type
 }
 
+// eslint-disable-next-line @typescript-eslint/no-namespace -- a value namespace groups this schema's event definitions under one name
 export namespace Reasoning {
   export const Started = Event.durable({
     type: "session.reasoning.started",
@@ -468,6 +474,7 @@ export namespace Reasoning {
   export type Ended = typeof Ended.Type
 }
 
+// eslint-disable-next-line @typescript-eslint/no-namespace -- a value namespace groups this schema's event definitions under one name
 export namespace Tool {
   const ToolBase = {
     ...Base,
@@ -475,6 +482,7 @@ export namespace Tool {
     id: Schema.String,
   }
 
+  // eslint-disable-next-line @typescript-eslint/no-namespace -- a value namespace groups this schema's event definitions under one name
   export namespace Input {
     export const Started = Event.durable({
       type: "session.tool.input.started",
@@ -596,6 +604,7 @@ export const RetryScheduled = Event.durable({
 })
 export type RetryScheduled = typeof RetryScheduled.Type
 
+// eslint-disable-next-line @typescript-eslint/no-namespace -- a value namespace groups this schema's event definitions under one name
 export namespace Compaction {
   export const Started = Event.durable({
     type: "session.compaction.started",
@@ -649,6 +658,7 @@ export namespace Compaction {
   export type Failed = typeof Failed.Type
 }
 
+// eslint-disable-next-line @typescript-eslint/no-namespace -- a value namespace groups this schema's event definitions under one name
 export namespace RevertEvent {
   export const Staged = Event.durable({
     type: "session.revert.staged",

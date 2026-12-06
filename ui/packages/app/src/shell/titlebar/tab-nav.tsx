@@ -255,8 +255,8 @@ export function TabNavItem(
 
   createEffect(() => {
     title()
-    props.active
-    props.orientation
+    void props.active
+    void props.orientation
     editing()
     scheduleTitleOverflow()
   })

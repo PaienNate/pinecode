@@ -109,7 +109,7 @@ export function createActiveSessionRegion(input: {
 
   const openAttachment: NonNullable<SessionUserActions["openAttachment"]> = (file) => {
     const source = ("source" in file ? file.source : undefined) as PromptFileSource | undefined
-    const mime = ("mime" in file ? file.mime : undefined) as string | undefined
+    const mime = ("mime" in file ? file.mime : undefined)
     const fileData = "data" in file ? file.data : undefined
     const fileUri = ("uri" in file ? file.uri : undefined) as string | undefined
 

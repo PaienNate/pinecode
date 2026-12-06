@@ -8,13 +8,15 @@ import { makeGlobalNode } from "./effect/app-node.js"
 import { filesystem } from "./effect/app-node-platform.js"
 import { sameDirectory } from "./path.js"
 
+// eslint-disable-next-line @typescript-eslint/no-namespace -- a value namespace groups this schema's event definitions under one name
 export namespace FSUtil {
   export class FileSystemError extends Schema.TaggedError<FileSystemError>()("FileSystemError", {
     method: Schema.String,
     cause: Schema.optional(Schema.Defect()),
   }) {
     override get message() {
-      const detail = this.cause instanceof Error ? this.cause.message : this.cause && String(this.cause)
+    const detail =
+      this.cause instanceof Error ? this.cause.message : typeof this.cause === "string" ? this.cause : ""
       return `Filesystem operation failed: ${this.method}${detail ? `: ${detail}` : ""}`
     }
   }

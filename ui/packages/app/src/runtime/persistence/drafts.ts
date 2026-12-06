@@ -552,7 +552,9 @@ export function createBrowserDraftStore(): DraftStore {
 
           if (!cursor) return
 
-          if (!used.has(String(cursor.key))) store.delete(cursor.key)
+          const key = cursor.key
+          const text = typeof key === "string" ? key : typeof key === "number" ? String(key) : ""
+          if (!used.has(text)) store.delete(key)
           cursor.continue()
         })
       })

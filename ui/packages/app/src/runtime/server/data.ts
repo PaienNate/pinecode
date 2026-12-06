@@ -105,7 +105,7 @@ export function createDesktopData(input: { data: Data; remove: (sessionID: strin
 
   // `reloads` marks a list that reloads its own snapshot at run end, so its roots need no per-session refresh.
   const apply = (sessions: readonly SessionInfo[], options?: { reloads: true }) => {
-    version.value
+    void version.value
 
     const result = recency.apply(mutation.apply(sessions).map(applyArchive), !options?.reloads)
 
@@ -121,7 +121,7 @@ export function createDesktopData(input: { data: Data; remove: (sessionID: strin
     session: {
       ...input.data.session,
       list: () => {
-        version.value
+        void version.value
 
         return mutation.apply(input.data.session.list()).map(applyArchive).map(recency.project)
       },

@@ -13,7 +13,8 @@ export class AppProcessError extends Schema.TaggedError<AppProcessError>()("AppP
 }) {
   override get message() {
     const detail =
-      this.stderr?.trim() || (this.cause instanceof Error ? this.cause.message : this.cause && String(this.cause))
+      this.stderr?.trim() ||
+      (this.cause instanceof Error ? this.cause.message : typeof this.cause === "string" ? this.cause : "")
     const status = this.exitCode === undefined ? "" : ` (exit ${this.exitCode})`
     return `Command failed${status}: ${this.command}${detail ? `: ${detail}` : ""}`
   }

@@ -83,7 +83,9 @@ export function createElicitationDockState(
       number: {
         ...Object.fromEntries(
           fields.flatMap((field) =>
-            (field.type === "number" || field.type === "integer") && field.default !== undefined
+            (field.type === "number" || field.type === "integer") &&
+            field.default !== undefined &&
+            typeof field.default !== "object"
               ? [[field.key, String(field.default)]]
               : [],
           ),

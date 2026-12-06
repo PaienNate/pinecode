@@ -9,6 +9,7 @@ import { Global } from "./global.js"
 import { makeGlobalNode } from "./effect/app-node.js"
 import { Hash } from "./hash.js"
 
+// eslint-disable-next-line @typescript-eslint/no-namespace -- a value namespace groups this schema's event definitions under one name
 export namespace EffectFlock {
   // ---------------------------------------------------------------------------
   // Errors

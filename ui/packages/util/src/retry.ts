@@ -23,8 +23,9 @@ const transientMessages = [
 function isTransientError(error: unknown, depth = 0): boolean {
   if (!error) return false
   const code = error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : ""
-  // oxlint-disable-next-line no-base-to-string -- Error input is intentionally normalized for message matching.
-  const message = `${String(error instanceof Error ? error.message : error)} ${code}`.toLowerCase()
+  // The input is normalized for message matching; a non-primitive carries no text.
+  const detail = error instanceof Error ? error.message : typeof error === "string" ? error : ""
+  const message = `${detail} ${code}`.toLowerCase()
   if (transientMessages.some((item) => message.includes(item))) return true
   if (!(error instanceof Error) || depth >= 5) return false
   return isTransientError(error.cause, depth + 1)

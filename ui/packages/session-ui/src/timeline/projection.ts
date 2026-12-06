@@ -268,6 +268,7 @@ export function createReactiveTimelineProjection(input: {
   }
 }
 
+// eslint-disable-next-line @typescript-eslint/no-namespace -- a value namespace groups this schema's event definitions under one name
 export namespace Timeline {
   export function constructSessionMessageRows(
     messages: SessionMessageInfo[],

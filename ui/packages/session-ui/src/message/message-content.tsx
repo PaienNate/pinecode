@@ -538,13 +538,13 @@ export function CurrentUserMessageDisplay(props: {
             const width = () => {
               const current = file()
 
-              return "width" in current && current.width !== undefined ? String(current.width) : undefined
+              return "width" in current && typeof current.width === "number" ? String(current.width) : undefined
             }
 
             const height = () => {
               const current = file()
 
-              return "height" in current && current.height !== undefined ? String(current.height) : undefined
+              return "height" in current && typeof current.height === "number" ? String(current.height) : undefined
             }
 
             return (

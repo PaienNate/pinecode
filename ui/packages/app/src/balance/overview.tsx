@@ -23,7 +23,12 @@ export function UsageOverview(props: { sdk: ServerSDK }) {
     <form class="flex flex-wrap items-end gap-2" onSubmit={(event) => {
       event.preventDefault()
       const form = new FormData(event.currentTarget)
-      setPeriod({ from: String(form.get("from") || "") || undefined, to: String(form.get("to") || "") || undefined })
+      // A date input always carries text; a File would mean the form was tampered with.
+      const field = (name: string) => {
+        const value = form.get(name)
+        return typeof value === "string" ? value : ""
+      }
+      setPeriod({ from: field("from") || undefined, to: field("to") || undefined })
     }}>
       <label class="flex flex-col">{language.t("usage.recorded.from")}<input name="from" type="date" /></label>
       <label class="flex flex-col">{language.t("usage.recorded.to")}<input name="to" type="date" /></label>

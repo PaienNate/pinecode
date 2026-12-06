@@ -261,6 +261,7 @@ export function createClientConnection(initialApi: OpenCodeClient, options: Clie
 function errorMessage(error: unknown) {
   if (error === undefined) return undefined
   if (error instanceof Error) return error.message
+  if (typeof error === "object") return JSON.stringify(error)
   return String(error)
 }
 
