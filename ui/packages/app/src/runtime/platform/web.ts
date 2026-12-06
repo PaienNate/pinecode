@@ -4,7 +4,7 @@ import type { Platform } from "./platform"
 
 const SETTINGS_WINDOW_NAME = "opencode-settings"
 
-export function createWebPlatform(version: string) {
+export function createWebPlatform(version: string | undefined) {
   const platform: Platform = {
     platform: "web",
     settingsWindow: typeof window !== "undefined" && window.name === SETTINGS_WINDOW_NAME,
