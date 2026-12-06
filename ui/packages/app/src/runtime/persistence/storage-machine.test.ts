@@ -26,7 +26,7 @@ describe("localStorage machine", () => {
       5_000, 10_000, 20_000, 40_000, 60_000, 60_000,
     ])
 
-    const recovered = transitionLocalStorage(retries[5]!, { type: "eviction.succeeded" })
+    const recovered = transitionLocalStorage(retries[5], { type: "eviction.succeeded" })
     expect(recovered.eviction).toEqual({ status: "ready" })
     expect(canEvict(recovered, 0)).toBe(true)
     expect(transitionLocalStorage(recovered, { type: "eviction.failed", now: 0 }).eviction).toEqual({

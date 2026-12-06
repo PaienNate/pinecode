@@ -279,6 +279,8 @@ export function tags<const Config extends { readonly [Name in keyof Config]: rea
   return {
     values,
     make: <Name extends TagNames<Config>>(name: Name): TagMaker<Config, Name> =>
+      // Without the assertion tsc gives up on the generic (TS2589: instantiation excessively deep).
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
       ((input) => makeProvider(input, values[name])) as TagMaker<Config, Name>,
   }
 }

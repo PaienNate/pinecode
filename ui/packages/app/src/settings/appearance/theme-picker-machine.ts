@@ -195,7 +195,7 @@ function queryChanged(
     }
   }
 
-  const nextActiveId = filteredIds.includes(state.activeId) ? state.activeId : filteredIds[0]!
+  const nextActiveId = filteredIds.includes(state.activeId) ? state.activeId : filteredIds[0]
 
   if (state.preview.kind === "idle") {
     if (state.query === query && state.activeId === nextActiveId) return { state, effects: NONE }
@@ -281,17 +281,17 @@ function resolveKeyboardTarget(
 ): string {
   const length = filteredIds.length
 
-  if (direction === "first") return filteredIds[0]!
+  if (direction === "first") return filteredIds[0]
 
-  if (direction === "last") return filteredIds[length - 1]!
+  if (direction === "last") return filteredIds[length - 1]
 
   const index = filteredIds.indexOf(activeId)
 
-  if (index === -1) return direction === "next" ? filteredIds[0]! : filteredIds[length - 1]!
+  if (index === -1) return direction === "next" ? filteredIds[0] : filteredIds[length - 1]
 
   const offset = direction === "next" ? 1 : -1
 
-  return filteredIds[(index + offset + length) % length]!
+  return filteredIds[(index + offset + length) % length]
 }
 
 function pointerMoved(state: OpenThemePickerState, id: string): ThemePickerTransition {

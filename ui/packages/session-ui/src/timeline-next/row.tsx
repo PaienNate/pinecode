@@ -63,7 +63,7 @@ import { unwrapErrorMessage } from "./errors"
 import { TimelineEventItem, TimelineEventRow } from "./event-row"
 import { noticeEvent, toolEvent } from "./events"
 import { trackNestedRails } from "./nested-rail"
-import { contentEntries, createNextTimelineProjection, resolveContent, workedDuration } from "./projection"
+import { contentEntries, type createNextTimelineProjection, resolveContent, workedDuration } from "./projection"
 import { scriptFileFact, type FileFact } from "../timeline/facts"
 import { diffOpens, placeContent } from "../timeline/place"
 import { goal as goalMessage, movedInPlace, thoughtOpens, toolRule } from "./rules"
@@ -447,7 +447,7 @@ export function createNextTimelineRowRenderer(input: {
               const key =
                 parts
                   .map((part) => patchGroupKeys.get(part))
-                  .find((key) => key !== undefined && parts.includes(patchOwners().get(key)!)) ?? parts[0]!
+                  .find((key) => key !== undefined && parts.includes(patchOwners().get(key)!)) ?? parts[0]
 
               parts.forEach((part) => patchGroupKeys.set(part, key))
 
@@ -490,7 +490,7 @@ export function createNextTimelineRowRenderer(input: {
       const key = () => {
         const group = row().group
 
-        return group.type === "thought" ? group.refs[0]!.partID : group.key
+        return group.type === "thought" ? group.refs[0].partID : group.key
       }
 
       return (

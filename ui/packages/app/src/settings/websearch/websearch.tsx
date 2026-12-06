@@ -39,7 +39,7 @@ export function SettingsWebSearch(props: { headerAction?: JSX.Element }) {
     const next = [...(settings()?.engines ?? [])]
     const j = i + step
     if (i < 0 || j < 0 || j >= next.length) return
-    ;[next[i], next[j]] = [next[j]!, next[i]!]
+    ;[next[i], next[j]] = [next[j], next[i]]
     change({ engines: next })
   }
   const save = () => run(async () => {

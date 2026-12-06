@@ -213,7 +213,7 @@ function omitFileData(content: ToolContent[]): ToolContent[] {
   // the payload of what is there beats crashing the whole transcript read.
   const kept = content.filter((item): item is ToolContent => !!item)
   if (kept.length === 0) return content
-  return [omit(kept[0]!), ...kept.slice(1).map(omit)]
+  return [omit(kept[0]), ...kept.slice(1).map(omit)]
 }
 
 const hasFileData = (part: Extract<SessionMessageInfo, { type: "assistant" }>["content"][number]) =>

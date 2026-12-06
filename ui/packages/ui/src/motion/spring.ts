@@ -102,8 +102,8 @@ export class Spring {
     const z = this.zeta
 
     if (w !== matrix[0] || z !== matrix[1] || t !== matrix[2]) coefficients(w, z, t)
-    const d = matrix[3]! * x0 + matrix[4]! * v0
-    const velocity = matrix[5]! * x0 + matrix[6]! * v0
+    const d = matrix[3] * x0 + matrix[4] * v0
+    const velocity = matrix[5] * x0 + matrix[6] * v0
 
     if (Math.abs(d) < 0.005 && Math.abs(velocity) < 0.02) {
       this.value = target

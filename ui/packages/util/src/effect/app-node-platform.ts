@@ -19,7 +19,7 @@ export const fetchLayer = (fetch?: Fetch) =>
     FetchHttpClient.Fetch,
     Effect.gen(function* () {
       // Bun's `typeof fetch` adds `preconnect`, which nothing here calls.
-      return fetch ? (fetch as typeof globalThis.fetch) : yield* FetchHttpClient.Fetch
+      return fetch ? (fetch) : yield* FetchHttpClient.Fetch
     }),
   )
 export const httpFetch = makeGlobalNode({ service: FetchHttpClient.Fetch, layer: fetchLayer(), deps: [] })

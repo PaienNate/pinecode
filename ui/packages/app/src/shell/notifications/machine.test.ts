@@ -154,12 +154,12 @@ describe("transitionLegacyMigration", () => {
       { type: "run.succeeded", attempt: 2 },
     ])
 
-    expect(steps[0]!.effects).toEqual([
+    expect(steps[0].effects).toEqual([
       { type: "persist.started", started: 10 },
       { type: "run", attempt: 1, delayMs: 5000 },
     ])
-    expect(steps[2]!.state).toMatchObject({ status: "migrating", attempt: 2, failures: 1 })
-    expect(steps[2]!.effects).toEqual([{ type: "run", attempt: 2, delayMs: 5000 }])
+    expect(steps[2].state).toMatchObject({ status: "migrating", attempt: 2, failures: 1 })
+    expect(steps[2].effects).toEqual([{ type: "run", attempt: 2, delayMs: 5000 }])
     expect(steps[3]).toEqual({
       state: { status: "done", reported: new Map([["s1", 5]]) },
       effects: [{ type: "persist.remove" }],

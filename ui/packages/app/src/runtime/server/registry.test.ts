@@ -48,7 +48,7 @@ test("startup auth_token credentials override a persisted same-url server; witho
   })
 
   expect(override).toEqual([{ type: "http", authToken: true, http: { url, password: "secret" } }])
-  expect(String(ServerConnection.key(override[0]!))).toBe(url)
+  expect(String(ServerConnection.key(override[0]))).toBe(url)
 
   const kept = resolveServerList({
     stored: decode({ list: [{ url, password: "saved" }] }).list,

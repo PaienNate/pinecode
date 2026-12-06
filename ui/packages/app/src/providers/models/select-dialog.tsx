@@ -1,15 +1,15 @@
 import { useSettingsDialog } from "@/settings/command"
-import { Popover } from "@kobalte/core/popover"
+import { type Popover } from "@kobalte/core/popover"
 import {
   batch,
-  Component,
-  ComponentProps,
+  type Component,
+  type ComponentProps,
   createEffect,
   createMemo,
   createSelector,
   createSignal,
   For,
-  JSX,
+  type JSX,
   Show,
   Suspense,
   lazy,

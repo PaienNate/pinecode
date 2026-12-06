@@ -20,7 +20,7 @@ export function SessionPermissionDock(props: {
   const toolDescription = () => {
     const key = `settings.permissions.tool.${props.request.action}.description`
     // SAFETY: an action without a curated description returns the key itself, which the check below detects.
-    const value = language.t(key as Parameters<typeof language.t>[0])
+    const value = language.t(key)
 
     if (value === key) return ""
 

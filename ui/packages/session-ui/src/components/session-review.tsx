@@ -27,7 +27,7 @@ import {
 import { Predicate } from "effect"
 import type { FileDiffInfo } from "@opencode/client/promise"
 import type { PresentationFileContent, PresentationFileDiff } from "../file-presentation"
-import { PreloadMultiFileDiffResult } from "@pierre/diffs/ssr"
+import { type PreloadMultiFileDiffResult } from "@pierre/diffs/ssr"
 import { type SelectedLineRange } from "@pierre/diffs"
 import { Dynamic } from "solid-js/web"
 import { mediaKindFromPath } from "../pierre/media"

@@ -1,4 +1,4 @@
-import { Component, Show } from "solid-js"
+import { type Component, Show } from "solid-js"
 import { Select } from "@opencode/ui/select"
 import { TextInput } from "@opencode/ui/text-input"
 import { useLanguage } from "@/runtime/i18n/language"

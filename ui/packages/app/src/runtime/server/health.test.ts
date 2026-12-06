@@ -11,7 +11,7 @@ const info = (version = "1.2.3") =>
 
 // SAFETY: `checkServerHealth` only calls `fetch(input, init)`, which these fakes implement; none reads `preconnect`.
 const fakeFetch = (handler: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>) =>
-  handler as typeof globalThis.fetch
+  handler
 
 // Puts back the `AbortSignal.timeout` a test replaced, or removes the stand-in when the runtime had none.
 function restoreTimeout(descriptor: PropertyDescriptor | undefined) {

@@ -186,7 +186,7 @@ export const SessionQuestionDockClassic: Component<{
   let customRef: HTMLButtonElement | undefined
   let customInput: HTMLTextAreaElement | undefined
   let dismissRef: HTMLButtonElement | undefined
-  let optsRef: HTMLDivElement[] = []
+  const optsRef: HTMLDivElement[] = []
   let focusFrame: number | undefined
 
   const question = createMemo(() => questions()[form.tab()])

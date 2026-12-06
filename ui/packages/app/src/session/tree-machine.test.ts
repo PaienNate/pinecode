@@ -42,11 +42,11 @@ describe("transitionSessionTree", () => {
     expect(first?.effects).toEqual([
       { type: "selection.start", attempt: 1, sessionID: "ses_1", target: { type: "before", messageID: "msg_1" }, timeoutMs: TREE_TIMEOUT_MS },
     ])
-    expect(second?.state).toBe(first!.state)
+    expect(second?.state).toBe(first.state)
     expect(second?.effects).toEqual([])
-    expect(other?.state).toBe(first!.state)
+    expect(other?.state).toBe(first.state)
     expect(other?.effects).toEqual([])
-    expect(selectSessionTreeView(first!.state)).toEqual({
+    expect(selectSessionTreeView(first.state)).toEqual({
       disabled: true,
       pending: { type: "before", messageID: "msg_1" },
     })
@@ -64,9 +64,9 @@ describe("transitionSessionTree", () => {
 
     expect(closed?.state).toEqual({ status: "closed", surface: "dialog", attempt: 1 })
     expect(closed?.effects).toEqual([{ type: "selection.cancel", attempt: 1 }])
-    expect(succeeded?.state).toBe(closed!.state)
+    expect(succeeded?.state).toBe(closed.state)
     expect(succeeded?.effects).toEqual([])
-    expect(failed?.state).toBe(closed!.state)
+    expect(failed?.state).toBe(closed.state)
     expect(failed?.effects).toEqual([])
   })
 
@@ -80,8 +80,8 @@ describe("transitionSessionTree", () => {
       { type: "selection.apply", attempt: 1, session: session, draft },
       { type: "dialog.close" },
     ])
-    expect(selectSessionTreeView(opened!.state)).toEqual({ disabled: true, pending: undefined })
-    expect(disposed?.state).toBe(opened!.state)
+    expect(selectSessionTreeView(opened.state)).toEqual({ disabled: true, pending: undefined })
+    expect(disposed?.state).toBe(opened.state)
     expect(disposed?.effects).toEqual([])
   })
 
@@ -97,7 +97,7 @@ describe("transitionSessionTree", () => {
     expect(started?.effects).toEqual([
       { type: "selection.start", attempt: 1, sessionID: "ses_1", target: { type: "node", entryID: "ent_c", expectedLeaf: "ent_d" }, timeoutMs: TREE_TIMEOUT_MS },
     ])
-    expect(selectSessionTreeView(started!.state)).toEqual({ disabled: true, pending: { type: "node", entryID: "ent_c", expectedLeaf: "ent_d" } })
+    expect(selectSessionTreeView(started.state)).toEqual({ disabled: true, pending: { type: "node", entryID: "ent_c", expectedLeaf: "ent_d" } })
     expect(opened?.effects).toEqual([
       { type: "selection.apply", attempt: 1, session: session, draft: undefined },
       { type: "dialog.close" },
@@ -125,7 +125,7 @@ describe("transitionSessionTree", () => {
 
     expect(failed?.state).toEqual({ status: "idle", surface: "dialog", attempt: 1 })
     expect(failed?.effects).toEqual([{ type: "selection.fail", attempt: 1, message: "500" }])
-    expect(selectSessionTreeView(failed!.state).disabled).toBe(false)
+    expect(selectSessionTreeView(failed.state).disabled).toBe(false)
     expect(retried?.state).toMatchObject({ status: "selecting", attempt: 2 })
   })
 
@@ -145,7 +145,7 @@ describe("transitionSessionTree", () => {
       { type: "selection.cancel", attempt: 1 },
       { type: "selection.fail", attempt: 1 },
     ])
-    expect(late?.state).toBe(retried!.state)
+    expect(late?.state).toBe(retried.state)
     expect(late?.effects).toEqual([])
     expect(current?.effects).toEqual([{ type: "selection.apply", attempt: 2, session: session, draft }])
   })

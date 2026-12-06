@@ -116,6 +116,6 @@ describe("queue panel", () => {
     const entries = (value: QueuePanelState) => (value.status === "disposed" ? [] : value.entries)
 
     expect(next.effects).toEqual([])
-    expect(entries(next.state)[0]).toBe(entries(state)[0]!)
+    expect(entries(next.state)[0]).toBe(entries(state)[0])
   })
 })

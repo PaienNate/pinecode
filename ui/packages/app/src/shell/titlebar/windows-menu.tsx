@@ -4,7 +4,7 @@ import { Menu } from "@opencode/ui/menu"
 import { Icon } from "@opencode/ui/icon"
 import { IconButton } from "@opencode/ui/icon-button"
 
-import { matchKeybind, parseKeybind, useCommand } from "@/shell/commands/command"
+import { matchKeybind, parseKeybind, type useCommand } from "@/shell/commands/command"
 import {
   DESKTOP_MENU,
   desktopMenuKey,
@@ -14,7 +14,7 @@ import {
   type DesktopMenuAction,
   type DesktopMenuEntry,
 } from "@/shell/commands/desktop-menu"
-import { usePlatform } from "@/runtime/platform/platform"
+import { type usePlatform } from "@/runtime/platform/platform"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useMenubarItems } from "@/runtime/plugin/menubar-items"
 

@@ -19,7 +19,7 @@ function setup(
       requests.push({ url: new URL(request.url), request })
 
       return respond(request)
-    }) as typeof fetch,
+    }),
   })
 
   return { api, requests }

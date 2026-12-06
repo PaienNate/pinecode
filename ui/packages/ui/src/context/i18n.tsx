@@ -52,6 +52,8 @@ export function pluralCategory(locale: string, count: number): UiPluralCategory 
 
 export function pluralKey(key: UiI18nPluralKey, category: UiPluralCategory) {
   // SAFETY: `PluralKey` names a base whose `.one`/`.other` forms exist, so `${key}.${category}` is a lookup key.
+  // The template expression widens to `string`; the cast is what gives the lookup its key type.
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
   return `${key}.${category}` as UiI18nPluralLookupKey
 }
 

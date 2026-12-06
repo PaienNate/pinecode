@@ -58,7 +58,7 @@ export function parse(patchText: string): Result.Result<ReadonlyArray<Hunk>, Par
   const hunks: Hunk[] = []
   let index = begin + 1
   while (index < end) {
-    const line = lines[index]!
+    const line = lines[index]
     const header = line.trim()
     if (
       index === begin + 1 &&
@@ -106,7 +106,7 @@ export function parse(patchText: string): Result.Result<ReadonlyArray<Hunk>, Par
         if (!movePath) {
           return Result.fail(
             new InvalidHunkError({
-              line: lines[next]!.trim(),
+              line: lines[next].trim(),
               lineNumber: next + 1,
               reason: `Move destination for '${path}' must not be empty`,
             }),
@@ -149,9 +149,9 @@ function parseAdd(
 ): { content: string; next: number } | { error: InvalidHunkError } {
   const content: string[] = []
   let index = start
-  while (index < end && !isBoundary(lines[index]!.trim())) {
-    if (!lines[index]!.startsWith("+")) {
-      const line = lines[index]!.trim()
+  while (index < end && !isBoundary(lines[index].trim())) {
+    if (!lines[index].startsWith("+")) {
+      const line = lines[index].trim()
       return {
         error: new InvalidHunkError({
           line,
@@ -161,7 +161,7 @@ function parseAdd(
       }
     }
     // Every + line is a whole line of the file, as in Codex, so a final empty + line is a blank last line.
-    content.push(`${lines[index]!.slice(1)}\n`)
+    content.push(`${lines[index].slice(1)}\n`)
     index++
   }
   return { content: content.join(""), next: index }
@@ -183,7 +183,7 @@ function parseUpdate(
   let index = start
   let afterEndOfFile = false
   while (index < end) {
-    const line = lines[index]!
+    const line = lines[index]
     const updateLine = line.trimEnd()
     if (afterEndOfFile) {
       if (updateLine === "") {
@@ -278,7 +278,7 @@ function parseUpdate(
   if (chunks.length === 0) {
     return {
       error: new InvalidHunkError({
-        line: lines[hunk]!.trim(),
+        line: lines[hunk].trim(),
         lineNumber: hunk + 1,
         reason: `Update file hunk for path '${path}' is empty`,
       }),
@@ -286,7 +286,7 @@ function parseUpdate(
   }
   const last = chunks.at(-1)!
   if (last.oldLines.length === 0 && last.newLines.length === 0) {
-    const line = lines[index]!.trim()
+    const line = lines[index].trim()
     return {
       error: new InvalidHunkError({
         line,
@@ -367,7 +367,7 @@ function matches(
   offset: number,
   compare: (left: string, right: string) => boolean,
 ) {
-  return pattern.every((line, index) => compare(lines[offset + index]!, line))
+  return pattern.every((line, index) => compare(lines[offset + index], line))
 }
 
 const exact = (left: string, right: string) => left === right

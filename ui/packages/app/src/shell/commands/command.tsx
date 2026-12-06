@@ -299,7 +299,7 @@ export function formatKeybindParts(config: string, t?: (key: KeyLabel) => string
   if (!config || config === "none") return []
   const strokes = chordStrokes(config.split(",")[0] ?? "")
 
-  if (strokes.length === 1) return displayKeybindParts(parseStroke(strokes[0]!), t)
+  if (strokes.length === 1) return displayKeybindParts(parseStroke(strokes[0]), t)
 
   return strokes.map((stroke) => joinParts(displayKeybindParts(parseStroke(stroke), t)))
 }

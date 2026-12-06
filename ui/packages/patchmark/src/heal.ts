@@ -59,7 +59,7 @@ export function computeTailHeal(input: string): TailHeal {
     const m = reLinkTail.exec(text.slice(lastOpen > 0 && text[lastOpen - 1] === "!" ? lastOpen - 1 : lastOpen))
     if (m) {
       const matchLen = m[0].length
-      const replacement = m[1] ? "" : m[2]!
+      const replacement = m[1] ? "" : m[2]
       heal = { strip: matchLen, append: replacement }
       text = text.slice(0, text.length - matchLen) + replacement
     }
@@ -152,11 +152,11 @@ export function computeTailHeal(input: string): TailHeal {
       let remaining = run
       if (canClose) {
         while (remaining > 0 && stack.length > 0) {
-          if (stack[stack.length - 1]!.ch !== c) {
+          if (stack[stack.length - 1].ch !== c) {
             if (!hasOpen(c)) break
-            while (stack[stack.length - 1]!.ch !== c) pop()
+            while (stack[stack.length - 1].ch !== c) pop()
           }
-          const top = stack[stack.length - 1]!
+          const top = stack[stack.length - 1]
           if (top.len <= remaining) {
             remaining -= top.len
             pop()
@@ -203,7 +203,7 @@ export function computeTailHeal(input: string): TailHeal {
     while (nonSpaceEnd > 0 && isSpace(text.charCodeAt(nonSpaceEnd - 1))) nonSpaceEnd--
   }
   for (let s = stack.length - 1; s >= 0; s--) {
-    const open = stack[s]!
+    const open = stack[s]
     if (open.start >= limit) continue
     if (open.after >= nonSpaceEnd) {
       if (append === "") {

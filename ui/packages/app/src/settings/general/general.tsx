@@ -1,4 +1,4 @@
-import { Component, Show, createMemo } from "solid-js"
+import { type Component, Show, createMemo } from "solid-js"
 import { createMediaQuery } from "@solid-primitives/media"
 import { Select } from "@opencode/ui/select"
 import { Switch } from "@opencode/ui/switch"

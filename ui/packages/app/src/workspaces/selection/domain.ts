@@ -257,7 +257,7 @@ function nativePickerPath(path: string) {
 
 import { getFilename } from "@opencode/util/path"
 import fuzzysort from "fuzzysort"
-import { ServerSDK } from "@/runtime/server/client"
+import { type ServerSDK } from "@/runtime/server/client"
 import {
   createDirectoryCacheState,
   directoryCacheEntry,

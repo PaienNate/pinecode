@@ -17,7 +17,6 @@ import type {
   Composer,
   ComposerDelivery,
   Files,
-  LineRange,
   ServerRef,
   MountedSession,
   SessionScreen,
@@ -130,16 +129,13 @@ export function createMountedSession(session: SessionModel) {
     search: (query, options) =>
       options?.kind === "any" ? file.searchFilesAndDirectories(query, options) : file.searchFiles(query, options),
     selection: {
-      // SAFETY: the file model returns the view cache's selection for the path, which its schema types as a line range.
-      get: (path) => file.selectedLines(path) as LineRange | null | undefined,
+      get: (path) => file.selectedLines(path),
       set: (path, range) => void file.setSelectedLines(path, range),
     },
     scroll: {
       get: (path) => ({
-        // SAFETY: the file model returns the view cache's offsets for the path, which its schema types as numbers.
-        top: file.scrollTop(path) as number | undefined,
-        // SAFETY: as above.
-        left: file.scrollLeft(path) as number | undefined,
+        top: file.scrollTop(path),
+        left: file.scrollLeft(path),
       }),
       set(path, value) {
         if (value.top !== undefined) file.setScrollTop(path, value.top)

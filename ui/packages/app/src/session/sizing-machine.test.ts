@@ -54,7 +54,7 @@ describe("transitionSizing", () => {
       { status: "settling", attempt: 2 },
       { status: "idle", attempt: 2 },
     ])
-    expect(steps[1]!.effects).toEqual([{ type: "schedule-settle", attempt: 2, delayMs: SIZING_SETTLE_MS }])
+    expect(steps[1].effects).toEqual([{ type: "schedule-settle", attempt: 2, delayMs: SIZING_SETTLE_MS }])
   })
 
   test("ignores a settle timer from before a drag", () => {
@@ -66,7 +66,7 @@ describe("transitionSizing", () => {
       { type: "settle.due", attempt: 1 },
     ])
 
-    expect(steps[1]!.effects).toEqual([{ type: "cancel-settle" }])
+    expect(steps[1].effects).toEqual([{ type: "cancel-settle" }])
     expect(steps.at(-1)!.state).toEqual({ status: "settling", attempt: 2 })
   })
 

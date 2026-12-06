@@ -11,9 +11,9 @@ describe("toast description bound", () => {
   test("cuts a description that embeds a whole data URL", () => {
     const description = `Attachment exceeds the limit: data:text/plain;base64,${"Q".repeat(50 * 1024 * 1024)}`
     const bounded = boundToastDescription({ title: "Failed to send prompt", description })
-    expect(bounded.description!.length).toBe(toastDescriptionLimit + 1)
-    expect(bounded.description!.endsWith("…")).toBe(true)
-    expect(bounded.description!.startsWith("Attachment exceeds the limit: data:text/plain;base64,")).toBe(true)
+    expect(bounded.description.length).toBe(toastDescriptionLimit + 1)
+    expect(bounded.description.endsWith("…")).toBe(true)
+    expect(bounded.description.startsWith("Attachment exceeds the limit: data:text/plain;base64,")).toBe(true)
     expect(bounded.title).toBe("Failed to send prompt")
   })
 })

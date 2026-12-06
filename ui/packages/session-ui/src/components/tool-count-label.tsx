@@ -34,7 +34,10 @@ export function AnimatedCountLabel(props: { count: number; plural: UiI18nPluralK
   const category = createMemo(() => pluralCategory(i18n.locale(), Math.round(props.count)))
 
   const form = (category: ReturnType<typeof pluralCategory>) =>
-    i18n.pluralForm?.(props.plural, category) ?? (i18n.t as (key: string) => string)(pluralKey(props.plural, category))
+    i18n.pluralForm?.(props.plural, category) ??
+    // The fallback takes a lookup key ("base.category"), which `t` does not type as a plain Key.
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
+    (i18n.t as (key: string) => string)(pluralKey(props.plural, category))
 
   const one = createMemo(() => split(form("one")))
   const other = createMemo(() => split(form("other")))

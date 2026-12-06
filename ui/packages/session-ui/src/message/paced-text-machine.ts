@@ -66,7 +66,7 @@ function nextSliceEnd(text: string, start: number) {
   const max = Math.min(text.length, end + 8)
 
   for (let i = end; i < max; i++) {
-    if (TEXT_RENDER_SNAP.test(text[i]!)) return i + 1
+    if (TEXT_RENDER_SNAP.test(text[i])) return i + 1
   }
 
   return end

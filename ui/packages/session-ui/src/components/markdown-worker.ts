@@ -54,7 +54,7 @@ export function createMarkdownWorkerClient(spawn: () => MarkdownWorkerPort) {
 
     while (queue.length > 0) {
       try {
-        const next = transitionMarkdownWorker(state, queue[0]!)
+        const next = transitionMarkdownWorker(state, queue[0])
         state = next.state
         next.effects.forEach(run)
       } catch (error) {

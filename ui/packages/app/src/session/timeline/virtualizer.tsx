@@ -569,7 +569,7 @@ export function createTimelineVirtualizer(input: Input) {
       )
       input.follow.dispatch({
         type: "anchor",
-        anchor: { key: TimelineRow.key(rows()[found.index]!), partID: found.partID },
+        anchor: { key: TimelineRow.key(rows()[found.index]), partID: found.partID },
       })
     })
     // Until its ResizeObserver delivers, the opened row keeps its collapsed size, so the timeline may not scroll yet

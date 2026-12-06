@@ -1,6 +1,6 @@
 import type { Root } from "@kobalte/core/button"
 import { type ComponentProps, splitProps } from "solid-js"
-import { JSX } from "solid-js"
+import { type JSX } from "solid-js"
 import "./icon-button.css"
 
 export interface IconButtonProps

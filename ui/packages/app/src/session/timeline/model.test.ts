@@ -68,7 +68,7 @@ function enrich(input: {
   const needsParent = (id: string) => leadingTurnNeedsParent(input.messages(), id)
 
   while (effects.length) {
-    const effect = effects[0]!
+    const effect = effects[0]
 
     if (input.interrupt?.(effect)) return { calls, state }
 
@@ -380,7 +380,7 @@ describe("timeline sync", () => {
       loadMore: () => {
         const page = pages.shift()!
         messages.unshift(...page)
-        calls.push(`load:${page[0]!.id}`)
+        calls.push(`load:${page[0].id}`)
 
         return true
       },

@@ -42,7 +42,7 @@ const rows = [
 
 // Changes grouped into a summary row with other edits, as Quiet places them, which the row may draw closed.
 const grouped = [
-  rows[0]!,
+  rows[0],
   new TimelineRow.AssistantPart({
     userMessageID: "msg_u",
     group: {
@@ -115,7 +115,7 @@ const hidden = [
 ]
 
 // A direct patch right after the script joins its changes in one row of cards.
-const withPatch = [rows[0]!, cards(["script:file:0:a.ts", "script:file:1:b.ts", "patch"])]
+const withPatch = [rows[0], cards(["script:file:0:a.ts", "script:file:1:b.ts", "patch"])]
 
 describe("scriptOutputLayout", () => {
   test("moves a script's Output after its last change in the flat layout", () => {
@@ -130,7 +130,7 @@ describe("scriptOutputLayout", () => {
 
     expect(layout.afterChanges.size).toBe(0)
     expect(layout.outputAfter.size).toBe(0)
-    expect(TimelineRow.scriptChanges(grouped[1]!)).toBe(false)
+    expect(TimelineRow.scriptChanges(grouped[1])).toBe(false)
   })
 
   test("moves a script's Output after its last change when they share its group", () => {
@@ -166,19 +166,19 @@ describe("scriptOutputLayout", () => {
 
 describe("changesAfter", () => {
   test("reads a script's changes from the row of cards after its own row", () => {
-    expect(changesAfter(rows[0]!, rows[1]).map((ref) => ref.partID)).toEqual([
+    expect(changesAfter(rows[0], rows[1]).map((ref) => ref.partID)).toEqual([
       "script:file:0:a.ts",
       "script:file:1:b.ts",
     ])
-    expect(changesAfter(withPatch[0]!, withPatch[1]).map((ref) => ref.partID)).toEqual([
+    expect(changesAfter(withPatch[0], withPatch[1]).map((ref) => ref.partID)).toEqual([
       "script:file:0:a.ts",
       "script:file:1:b.ts",
     ])
   })
 
   test("reads none for a script inside a group, or for another row above a hidden script's changes", () => {
-    expect(changesAfter(inGroup[0]!, inGroup[1])).toEqual([])
-    expect(changesAfter(hidden[0]!, hidden[1])).toEqual([])
-    expect(changesAfter(rows[1]!, undefined)).toEqual([])
+    expect(changesAfter(inGroup[0], inGroup[1])).toEqual([])
+    expect(changesAfter(hidden[0], hidden[1])).toEqual([])
+    expect(changesAfter(rows[1], undefined)).toEqual([])
   })
 })

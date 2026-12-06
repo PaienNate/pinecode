@@ -323,7 +323,7 @@ describe("New timeline projection", () => {
     for (const detail of [grouped, detailed]) {
       expect(groups([...launched, report], detail)).toEqual(["subagent:launch", "subagent:report"])
       expect(groups([...launched, said, report], detail)).toEqual(["subagent:launch", "part:said", "subagent:report"])
-      expect(groups([launched[0]!, report], detail)).toEqual(["subagent:report"])
+      expect(groups([launched[0], report], detail)).toEqual(["subagent:report"])
 
       if (report.type !== "synthetic") throw new Error("Expected a subagent report")
       expect(groups([...launched, report, { ...report, id: "untitled", description: undefined }], detail)).toEqual([

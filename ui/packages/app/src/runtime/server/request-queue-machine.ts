@@ -247,7 +247,7 @@ function left(
 
   if (next === -1) return { state: { ...state, inflight }, effects: none }
 
-  const promoted = { ...state.waiting[next]!, at: event.now }
+  const promoted = { ...state.waiting[next], at: event.now }
   const waiting = state.waiting.toSpliced(next, 1)
   const start: RequestQueueEffect = { type: "request.start", id: promoted.id }
 

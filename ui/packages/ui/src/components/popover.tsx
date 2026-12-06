@@ -1,8 +1,8 @@
 import { CloseButton, Content, Description, Portal, Root, Title, Trigger } from "@kobalte/core/popover"
 import {
-  ComponentProps,
-  JSXElement,
-  ParentProps,
+  type ComponentProps,
+  type JSXElement,
+  type ParentProps,
   Show,
   createComputed,
   createContext,
@@ -12,7 +12,7 @@ import {
   splitProps,
   untrack,
   useContext,
-  ValidComponent,
+  type ValidComponent,
 } from "solid-js"
 import { useI18n } from "../context/i18n"
 import { Icon } from "@opencode/ui/icon"

@@ -1541,7 +1541,7 @@ function McpSignInDialog(props: {
         .status(attempt(), { signal })
         .then(
           (response) =>
-            response?.data as unknown as Awaited<ReturnType<Parameters<typeof createMcpSignIn>[0]["status"]>>,
+            response?.data as Awaited<ReturnType<Parameters<typeof createMcpSignIn>[0]["status"]>>,
         ),
     complete: (code, signal) => props.server.client.integration.oauth.complete({ ...attempt(), code }, { signal }),
     cancel: () => props.server.client.integration.oauth.cancel(attempt()),

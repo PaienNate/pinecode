@@ -177,7 +177,7 @@ test("stops the loop and its listeners when unmounted", () => {
   // Reduced motion and pixel ratio
   expect(mediaListeners).toBe(2)
 
-  const [id, tick] = [...frames][0]!
+  const [id, tick] = [...frames][0]
   frames.delete(id)
   tick(performance.now() + 16)
   expect(count.draws).toBeGreaterThan(0)

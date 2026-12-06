@@ -505,7 +505,7 @@ function keyDown(
 
   return changed(
     { ...state, popover: { ...state.popover, activeID: event.ids[next], chosen: true } },
-    state.popover.type === "history" ? [{ type: "history.preview", id: event.ids[next]! }] : NO_COMMANDS,
+    state.popover.type === "history" ? [{ type: "history.preview", id: event.ids[next] }] : NO_COMMANDS,
     true,
   )
 }

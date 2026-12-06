@@ -1176,7 +1176,7 @@ function groupContent(
   )
 
   items.forEach((item, index) => {
-    const group = placed[index]!.group
+    const group = placed[index].group
     const type = group !== "part" ? group : item.content.type === "reasoning" && !item.script ? "thought" : undefined
 
     if (type === "subagent") {

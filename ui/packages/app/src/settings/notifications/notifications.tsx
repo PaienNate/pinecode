@@ -1,4 +1,4 @@
-import { Component } from "solid-js"
+import { type Component } from "solid-js"
 import { Select } from "@opencode/ui/select"
 import { Switch } from "@opencode/ui/switch"
 import { useLanguage } from "@/runtime/i18n/language"

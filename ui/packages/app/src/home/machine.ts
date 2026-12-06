@@ -313,7 +313,7 @@ function sameServers(a: readonly HomeServerSnapshot[], b: readonly HomeServerSna
   return (
     a.length === b.length &&
     a.every((item, index) => {
-      const other = b[index]!
+      const other = b[index]
 
       return (
         item.key === other.key &&
@@ -323,7 +323,7 @@ function sameServers(a: readonly HomeServerSnapshot[], b: readonly HomeServerSna
         item.usedProjects.length === other.usedProjects.length &&
         item.usedProjects.every(
           (project, at) =>
-            project.id === other.usedProjects[at]!.id && project.worktree === other.usedProjects[at]!.worktree,
+            project.id === other.usedProjects[at].id && project.worktree === other.usedProjects[at].worktree,
         )
       )
     })

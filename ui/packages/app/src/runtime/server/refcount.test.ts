@@ -23,8 +23,8 @@ test.each([
     }),
   )
 
-  first!()
+  first()
   expect(calls).toEqual([])
-  second!()
+  second()
   expect(calls).toEqual([removed])
 })

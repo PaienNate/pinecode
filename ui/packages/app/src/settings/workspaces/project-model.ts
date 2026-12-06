@@ -2,7 +2,7 @@ import { createEffect, createMemo, createSignal, on, onCleanup, untrack } from "
 import { useServer } from "@/runtime/server/current"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { LocalProject } from "@/shell/state/layout"
-import { ServerConnection } from "@/runtime/server/registry"
+import { type ServerConnection } from "@/runtime/server/registry"
 import { showToast } from "@/shell/notifications/toast"
 import {
   createProjectSettingsState,

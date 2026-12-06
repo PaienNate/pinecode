@@ -62,7 +62,7 @@ const highlight = (id: number, key: string): MarkdownWorkerResponse => ({
 test("a crashed worker rejects its requests, cools down, then a new worker serves requests", async () => {
   const { client, workers } = start()
   const pending = client.highlightStreamingCode("code", "const x", "ts")
-  const first = workers[0]!
+  const first = workers[0]
   const onmessage = first.onmessage
 
   first.crash("boom")
@@ -81,7 +81,7 @@ test("a crashed worker rejects its requests, cools down, then a new worker serve
   vi.advanceTimersByTime(WORKER_RETRY_DELAY_MS)
   const retried = client.highlightStreamingCode("code", "const x", "ts")
   expect(workers).toHaveLength(2)
-  workers[1]!.reply(highlight(3, "code"))
+  workers[1].reply(highlight(3, "code"))
   expect((await retried).unstable).toEqual([["const x", ""]])
 })
 
@@ -107,8 +107,8 @@ test("a slow cold start is not a hang, and a later stall fails after the hang wi
   const first = client.parseMarkdown("# hi", new AbortController().signal)
 
   vi.advanceTimersByTime(WORKER_HANG_TIMEOUT_MS * 2)
-  expect(workers[0]!.terminated).toBe(false)
-  workers[0]!.reply({ type: "parse", id: 1, html: "<h1>hi</h1>" })
+  expect(workers[0].terminated).toBe(false)
+  workers[0].reply({ type: "parse", id: 1, html: "<h1>hi</h1>" })
   expect(await first).toBe("<h1>hi</h1>")
 
   const stalled = client.parseMarkdown("text", new AbortController().signal)
@@ -116,7 +116,7 @@ test("a slow cold start is not a hang, and a later stall fails after the hang wi
   vi.advanceTimersByTime(WORKER_BOOT_TIMEOUT_MS)
   vi.advanceTimersByTime(WORKER_HANG_TIMEOUT_MS)
   await expect(stalled).rejects.toThrow("Markdown worker timed out")
-  expect(workers[0]!.terminated).toBe(true)
+  expect(workers[0].terminated).toBe(true)
 })
 
 test("a worker that never replies fails when the boot window ends", async () => {
@@ -125,7 +125,7 @@ test("a worker that never replies fails when the boot window ends", async () => 
 
   vi.advanceTimersByTime(WORKER_BOOT_TIMEOUT_MS)
   await expect(pending).rejects.toThrow("Markdown worker timed out")
-  expect(workers[0]!.terminated).toBe(true)
+  expect(workers[0].terminated).toBe(true)
 })
 
 test("an aborted parse rejects as disposed and drops the worker's later reply", async () => {
@@ -135,10 +135,10 @@ test("an aborted parse rejects as disposed and drops the worker's later reply", 
 
   controller.abort()
   await expect(pending).rejects.toBeInstanceOf(MarkdownWorkerDisposedError)
-  workers[0]!.reply({ type: "parse", id: 1, html: "<h1>hi</h1>" })
+  workers[0].reply({ type: "parse", id: 1, html: "<h1>hi</h1>" })
 
   const next = client.parseMarkdown("text", new AbortController().signal)
-  workers[0]!.reply({ type: "parse", id: 2, html: "<p>text</p>" })
+  workers[0].reply({ type: "parse", id: 2, html: "<p>text</p>" })
   expect(await next).toBe("<p>text</p>")
 })
 
@@ -158,7 +158,7 @@ test("an effect that throws does not stall later requests", async () => {
   void client.highlightStreamingCode("a", "x", "ts")
   const second = client.highlightStreamingCode("b", "y", "ts")
 
-  workers[0]!.reply(highlight(2, "b"))
+  workers[0].reply(highlight(2, "b"))
   expect((await second).unstable).toEqual([["const x", ""]])
   error.mockRestore()
 })

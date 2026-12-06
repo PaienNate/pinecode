@@ -86,7 +86,7 @@ export function transitionTitlebarHistory(
   if (event.type === "traverse.timed-out") {
     if (state.status !== "traversing" || event.attempt !== state.attempt) return { state, effects: NO_EFFECTS }
     // A navigation the router blocked or ignored never reports a location; the history stays where the router is.
-    const arrived = sameRoute({ url: event.currentUrl }, state.stack[state.targetIndex]!)
+    const arrived = sameRoute({ url: event.currentUrl }, state.stack[state.targetIndex])
 
     return { state: idle(state, state.stack, arrived ? state.targetIndex : state.index), effects: NO_EFFECTS }
   }
@@ -102,17 +102,17 @@ export function transitionTitlebarHistory(
   }
 
   if (state.status === "traversing") {
-    if (sameRoute(current, state.stack[state.targetIndex]!))
+    if (sameRoute(current, state.stack[state.targetIndex]))
       return { state: idle(state, replace(state.stack, state.targetIndex, current), state.targetIndex), effects }
 
-    if (sameRoute(current, state.stack[state.index]!))
+    if (sameRoute(current, state.stack[state.index]))
       return { state: idle(state, replace(state.stack, state.index, current), state.index), effects }
 
     // A redirect or another navigation overtook the traversal: the location the router arrived at is a new visit.
     return { state: push(state, current, max), effects }
   }
 
-  const active = state.stack[state.index]!
+  const active = state.stack[state.index]
 
   if (current.url === active.url && current.state === active.state) return { state, effects }
 

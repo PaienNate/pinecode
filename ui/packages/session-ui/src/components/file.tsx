@@ -20,7 +20,7 @@ import { type PreloadFileDiffResult, type PreloadMultiFileDiffResult } from "@pi
 import { createMediaQuery } from "@solid-primitives/media"
 import { makeEventListener } from "@solid-primitives/event-listener"
 import {
-  ComponentProps,
+  type ComponentProps,
   createEffect,
   createMemo,
   createSignal,

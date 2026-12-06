@@ -35,15 +35,15 @@ test("Export from the header menu while /export runs, or a second click on a Hom
   ])
 
   expect(first?.effects).toEqual([{ type: "export.fetch", attempt: 1, target }])
-  expect(repeat?.state).toBe(first!.state)
+  expect(repeat?.state).toBe(first.state)
   expect(repeat?.effects).toEqual([])
   // The save dialog may stay open a long time; the export still holds the session until it answers.
-  expect(fetched?.state).toBe(first!.state)
+  expect(fetched?.state).toBe(first.state)
   expect(fetched?.effects).toEqual([{ type: "export.save", attempt: 1, target, data: exported }])
-  expect(selectSessionExporting(fetched!.state, target)).toBe(true)
+  expect(selectSessionExporting(fetched.state, target)).toBe(true)
   expect(again?.effects).toEqual([])
   expect(saved?.effects).toEqual([{ type: "toast.exported", filename: "ses_1.json" }])
-  expect(selectSessionExporting(saved!.state, target)).toBe(false)
+  expect(selectSessionExporting(saved.state, target)).toBe(false)
 })
 
 test("another session, or the same session on another server, exports alongside", () => {
@@ -72,10 +72,10 @@ test("a cancelled save is quiet, a failure toasts, and a stale result is dropped
   ])
 
   expect(cancelled?.effects).toEqual([])
-  expect(selectSessionExporting(cancelled!.state, target)).toBe(false)
+  expect(selectSessionExporting(cancelled.state, target)).toBe(false)
   expect(failed?.effects).toEqual([{ type: "toast.export-failed", message: "timed out" }])
   expect(retried?.effects).toEqual([{ type: "export.fetch", attempt: 2, target }])
-  expect(stale?.state).toBe(retried!.state)
+  expect(stale?.state).toBe(retried.state)
   expect(stale?.effects).toEqual([])
 })
 
@@ -93,7 +93,7 @@ test("leaving the screen aborts the fetches still paging, and no save dialog or 
     { type: "export.abort", attempt: 1 },
     { type: "export.abort", attempt: 2 },
   ])
-  expect(lateFetch?.state).toBe(disposed!.state)
+  expect(lateFetch?.state).toBe(disposed.state)
   expect(lateFetch?.effects).toEqual([])
   expect(lateFailure?.effects).toEqual([])
 })

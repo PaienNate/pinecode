@@ -109,7 +109,7 @@ function completePatch(patch: string) {
   // Full patches collapse into one leading hunk. Separated hunks omit ranges and must stay partial.
   if (parsed.hunks.length !== 1) return
 
-  const hunk = parsed.hunks[0]!
+  const hunk = parsed.hunks[0]
 
   // An empty side's start names the line before the hunk, so `-1,0` begins after line 1.
   if (hunk.deletionStart + (hunk.deletionCount ? 0 : 1) > 1 || hunk.additionStart + (hunk.additionCount ? 0 : 1) > 1)
@@ -255,8 +255,8 @@ function splitHunk(lines: string[], context: number) {
 
   return ranges
     .map((range) => {
-      const start = positions[range.start]!
-      const end = positions[range.end + 1]!
+      const start = positions[range.start]
+      const end = positions[range.end + 1]
       const oldCount = end.old - start.old
       const newCount = end.new - start.new
 

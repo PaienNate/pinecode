@@ -42,7 +42,7 @@ describe("transitionSessionCommands", () => {
     ])
 
     expect(first?.effects).toEqual([{ type: "compact.run", attempt: 1, sessionID: "ses_1" }])
-    expect(repeat?.state).toBe(first!.state)
+    expect(repeat?.state).toBe(first.state)
     expect(repeat?.effects).toEqual([])
     expect(other?.effects).toEqual([{ type: "compact.run", attempt: 2, sessionID: "ses_2" }])
     expect(failed?.effects).toEqual([{ type: "toast.request-failed", cause: "409" }])
@@ -59,7 +59,7 @@ describe("transitionSessionCommands", () => {
 
     expect(succeeded?.effects).toEqual([])
     expect(retried?.effects).toEqual([{ type: "compact.run", attempt: 2, sessionID: "ses_1" }])
-    expect(late?.state).toBe(retried!.state)
+    expect(late?.state).toBe(retried.state)
     expect(late?.effects).toEqual([])
   })
 
@@ -71,7 +71,7 @@ describe("transitionSessionCommands", () => {
     ])
 
     expect(disposed?.state).toEqual({ status: "disposed" })
-    expect(lateCompact?.state).toBe(disposed!.state)
+    expect(lateCompact?.state).toBe(disposed.state)
     expect(lateCompact?.effects).toEqual([])
   })
 
@@ -88,10 +88,10 @@ describe("transitionSessionCommands", () => {
       expect(first?.effects).toEqual([
         { type: "dialog.load", attempt: 1, kind, timeoutMs: SESSION_DIALOG_LOAD_TIMEOUT_MS },
       ])
-      expect(repeat?.state).toBe(first!.state)
+      expect(repeat?.state).toBe(first.state)
       expect(repeat?.effects).toEqual([])
       expect(loaded?.effects).toEqual([{ type: "dialog.cancel" }, { type: "dialog.show", kind }])
-      expect(again?.state).toBe(loaded!.state)
+      expect(again?.state).toBe(loaded.state)
       expect(again?.effects).toEqual([])
     },
   )
@@ -123,7 +123,7 @@ describe("transitionSessionCommands", () => {
     ])
 
     expect(timedOut?.effects).toEqual([{ type: "toast.request-failed", cause: undefined }])
-    expect(late?.state).toBe(timedOut!.state)
+    expect(late?.state).toBe(timedOut.state)
     expect(late?.effects).toEqual([])
   })
 
@@ -139,7 +139,7 @@ describe("transitionSessionCommands", () => {
       { type: "dialog.cancel" },
       { type: "dialog.load", attempt: 2, kind: "mcp", timeoutMs: SESSION_DIALOG_LOAD_TIMEOUT_MS },
     ])
-    expect(stale?.state).toBe(replaced!.state)
+    expect(stale?.state).toBe(replaced.state)
     expect(loaded?.effects).toEqual([{ type: "dialog.cancel" }, { type: "dialog.show", kind: "mcp" }])
   })
 
@@ -154,7 +154,7 @@ describe("transitionSessionCommands", () => {
 
     expect(moved?.state).toMatchObject({ dialog: { status: "closed" } })
     expect(moved?.effects).toEqual([{ type: "dialog.cancel" }])
-    expect(back?.state).toBe(moved!.state)
+    expect(back?.state).toBe(moved.state)
     expect(late?.effects).toEqual([])
   })
 
@@ -167,7 +167,7 @@ describe("transitionSessionCommands", () => {
     ])
 
     expect(disposed?.effects).toEqual([{ type: "dialog.cancel" }])
-    expect(requested?.state).toBe(disposed!.state)
+    expect(requested?.state).toBe(disposed.state)
     expect(requested?.effects).toEqual([])
     expect(loaded?.effects).toEqual([])
   })
@@ -196,11 +196,11 @@ describe("transitionCloseTabGuard", () => {
 
     expect(armed?.state).toEqual({ status: "armed", attempt: 1, tabKey: "alpha", settling: true })
     expect(armed?.effects).toEqual([{ type: "settle.schedule", attempt: 1 }, { type: "quiet.schedule", attempt: 1, timeoutMs: CLOSE_TAB_GUARD_QUIET_MS }])
-    expect(focused?.state).toBe(armed!.state)
-    expect(selectCloseTabSwallowed(focused!.state)).toBe(true)
+    expect(focused?.state).toBe(armed.state)
+    expect(selectCloseTabSwallowed(focused.state)).toBe(true)
     expect(settled?.state).toEqual({ status: "armed", attempt: 1, tabKey: "alpha", settling: false })
     expect(moved?.state).toEqual({ status: "disarmed", issued: 1 })
-    expect(selectCloseTabSwallowed(moved!.state)).toBe(false)
+    expect(selectCloseTabSwallowed(moved.state)).toBe(false)
   })
 
   test("the panel closing, reported after the guard armed, does not disarm it", () => {
@@ -210,7 +210,7 @@ describe("transitionCloseTabGuard", () => {
       { type: "layout.synced", tabKey: "beta", sideOpened: false },
     ])
 
-    expect(synced?.state).toBe(armed!.state)
+    expect(synced?.state).toBe(armed.state)
     expect(otherTab?.state).toEqual({ status: "disarmed", issued: 1 })
     expect(otherTab?.effects).toEqual([{ type: "settle.cancel" }, { type: "quiet.cancel" }])
   })
@@ -242,9 +242,9 @@ describe("transitionCloseTabGuard", () => {
       { type: "key.down", key: "w", matchesClose: true },
     ])
 
-    expect(modifier?.state).toBe(armed!.state)
+    expect(modifier?.state).toBe(armed.state)
     expect(modifier?.effects).toEqual([])
-    expect(close?.state).toBe(armed!.state)
+    expect(close?.state).toBe(armed.state)
     expect(close?.effects).toEqual([{ type: "quiet.schedule", attempt: 1, timeoutMs: CLOSE_TAB_GUARD_QUIET_MS }])
   })
 
@@ -256,9 +256,9 @@ describe("transitionCloseTabGuard", () => {
       { type: "quiet.elapsed", attempt: 1 },
     ])
 
-    expect(selectCloseTabSwallowed(stale!.state)).toBe(true)
+    expect(selectCloseTabSwallowed(stale.state)).toBe(true)
     expect(rested?.state).toEqual({ status: "disarmed", issued: 1 })
-    expect(selectCloseTabSwallowed(rested!.state)).toBe(false)
+    expect(selectCloseTabSwallowed(rested.state)).toBe(false)
   })
 
   test("a close from the palette, or one that leaves the panel open, does not arm", () => {
@@ -276,7 +276,7 @@ describe("transitionCloseTabGuard", () => {
       { type: "settle.schedule", attempt: 2 },
       { type: "quiet.schedule", attempt: 2, timeoutMs: CLOSE_TAB_GUARD_QUIET_MS },
     ])
-    expect(stale?.state).toBe(rearmed!.state)
+    expect(stale?.state).toBe(rearmed.state)
   })
 
   test("a disarmed guard keeps its state for every input", () => {
@@ -299,7 +299,7 @@ describe("transitionCloseTabGuard", () => {
     const [, disposed, late] = replayGuard([closedPanel, { type: "disposed" }, closedPanel])
 
     expect(disposed?.effects).toEqual([{ type: "settle.cancel" }, { type: "quiet.cancel" }])
-    expect(late?.state).toBe(disposed!.state)
+    expect(late?.state).toBe(disposed.state)
     expect(late?.effects).toEqual([])
   })
 })

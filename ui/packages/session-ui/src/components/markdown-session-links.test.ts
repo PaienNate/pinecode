@@ -121,7 +121,7 @@ test("copied text writes each selected reference as its source instead of its ti
   range.selectNodeContents(root.querySelector("button")!)
   expect(sessionReferenceClipboardText(root, [range])).toBe(`@session:${first}`)
   const plain = document.createRange()
-  plain.selectNodeContents(root.querySelectorAll("p")[1]!)
+  plain.selectNodeContents(root.querySelectorAll("p")[1])
   expect(sessionReferenceClipboardText(root, [plain])).toBeUndefined()
   root.remove()
 })

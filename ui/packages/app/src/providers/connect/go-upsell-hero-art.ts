@@ -351,17 +351,17 @@ function draw(ctx: CanvasRenderingContext2D, g: Geometry, pal: HeroPalette, t: n
   const tail = P * 8
 
   for (let i = 0; i < field.length; i++) {
-    const d = g.dist[i]!
+    const d = g.dist[i]
     let level = gather * Math.exp(-d / (P * 4)) * 0.9
 
     for (let ring = 0; ring < rings; ring++) {
-      const delta = d - ringHead[ring]!
+      const delta = d - ringHead[ring]
       const c = Math.abs(delta) < crest ? 0.5 + 0.5 * Math.cos((delta / crest) * Math.PI) : 0
       const tl = delta < 0 && delta > -tail ? (1 + delta / tail) ** 2.3 : 0
-      level += (c * 0.62 + tl * 0.16) * ringAmp[ring]! * g.falloff[i]!
+      level += (c * 0.62 + tl * 0.16) * ringAmp[ring] * g.falloff[i]
     }
 
-    field[i] = level + breath * g.falloff[i]!
+    field[i] = level + breath * g.falloff[i]
   }
 
   // Bloom: one soft radial fill behind GO, the only glow in the scene.
@@ -383,7 +383,7 @@ function draw(ctx: CanvasRenderingContext2D, g: Geometry, pal: HeroPalette, t: n
       const color = pack(pal.accent[0], pal.accent[1], pal.accent[2], 0)
 
       for (let i = 0; i < g.bloomWords.length; i++)
-        g.bloomWords[i] = (color | (Math.round(g.bloomAlpha[i]! * bloomPeak) << 24)) >>> 0
+        g.bloomWords[i] = (color | (Math.round(g.bloomAlpha[i] * bloomPeak) << 24)) >>> 0
 
       g.bloomLevel = level
     }
@@ -450,10 +450,10 @@ function draw(ctx: CanvasRenderingContext2D, g: Geometry, pal: HeroPalette, t: n
 
     for (let c = 0; c < g.cols; c++) {
       const i = r * g.cols + c
-      const fall = g.falloff[i]!
+      const fall = g.falloff[i]
       // Inside GO's box the grid is the letters' counters: it stays dim so GO reads as one solid shape.
       const inLogo = c >= g.lc && c < g.lc + LOGO_COLS && r >= g.lr && r < g.lr + LOGO_ROWS
-      const e = Math.min(1, field[i]!) * (inLogo ? COUNTER : 1)
+      const e = Math.min(1, field[i]) * (inLogo ? COUNTER : 1)
       const base = pal.dotAlpha * fall * dim
 
       if (base < 0.004 && e < 0.01) continue
@@ -482,7 +482,7 @@ function draw(ctx: CanvasRenderingContext2D, g: Geometry, pal: HeroPalette, t: n
         const row = py * width
 
         for (let px = x0; px < x1; px++) {
-          const under = words[row + px]! >>> 24
+          const under = words[row + px] >>> 24
           // Over a transparent pixel the cell is copied; over the bloom it is blended like source-over.
           words[row + px] = under === 0 ? word : over(red, green, blue, alpha, accent, under)
         }

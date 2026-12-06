@@ -66,7 +66,7 @@ import { diffOpens, placeContent } from "./place"
 import { userMessageRuns, userRunSpring } from "./user-runs"
 import { attached } from "../components/message-file"
 import {
-  createReactiveTimelineProjection,
+  type createReactiveTimelineProjection,
   Timeline,
   TimelineRow,
   unwrapErrorMessage,
@@ -445,7 +445,7 @@ export function createSessionTimelineRowRenderer(input: {
               const key =
                 parts
                   .map((part) => patchGroupKeys.get(part))
-                  .find((key) => key !== undefined && parts.includes(patchOwners().get(key)!)) ?? parts[0]!
+                  .find((key) => key !== undefined && parts.includes(patchOwners().get(key)!)) ?? parts[0]
 
               parts.forEach((part) => patchGroupKeys.set(part, key))
 

@@ -1114,7 +1114,7 @@ export function Markdown(
       const previous = lastRender?.base === base ? lastRender : undefined
 
       const queued = src.projection.blocks.map((block, index) =>
-        previous?.blocks[index] === block ? previous.rendered[index]! : render(block, index),
+        previous?.blocks[index] === block ? previous.rendered[index] : render(block, index),
       )
 
       return Promise.all(

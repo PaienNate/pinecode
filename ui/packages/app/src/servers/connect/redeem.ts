@@ -1,6 +1,6 @@
 import { useLanguage } from "@/runtime/i18n/language"
 import { isMixedContent } from "./browser"
-import { legacyPairingLink, pairingLink, redeemPairingLink, type Pairing } from "./pairing"
+import { legacyPairingLink, pairingLink, type redeemPairingLink, type Pairing } from "./pairing"
 
 type Redemption = { readonly pairing: Pairing } | { readonly error: string }
 

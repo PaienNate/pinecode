@@ -114,7 +114,7 @@ export const PEEK_DISABLED_EVENT: SidebarPeekEvent = Object.freeze({ type: "disa
 export const PEEK_DISPOSED_EVENT: SidebarPeekEvent = Object.freeze({ type: "disposed" })
 
 export function samplePointerEvent(canStartEdge: boolean, keepOpen: boolean) {
-  return SAMPLES[(canStartEdge ? 2 : 0) + (keepOpen ? 1 : 0)]!
+  return SAMPLES[(canStartEdge ? 2 : 0) + (keepOpen ? 1 : 0)]
 }
 
 export function toggleEnterEvent(canPeek: boolean) {

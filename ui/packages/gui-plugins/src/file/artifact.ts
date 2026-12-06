@@ -42,7 +42,7 @@ export function parseDelimited(text: string, delimiter: string, limit = 1000) {
   }
 
   for (let index = 0; index < text.length; index++) {
-    const char = text[index]!
+    const char = text[index]
 
     if (quoted) {
       if (char !== '"') {

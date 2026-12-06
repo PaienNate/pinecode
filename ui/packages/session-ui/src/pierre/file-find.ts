@@ -151,7 +151,7 @@ export function createFileFind(opts: CreateFileFindOptions) {
 
     while (queue.length > 0) {
       try {
-        const next = transitionFileFind(current, queue[0]!)
+        const next = transitionFileFind(current, queue[0])
 
         if (next.state !== current) {
           current = next.state

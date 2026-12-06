@@ -1,7 +1,7 @@
-import { BlockParser, BNode, splitTableRow } from "./blocks"
+import { BlockParser, type BNode, splitTableRow } from "./blocks"
 import { applyTailHeal, computeTailHeal, type TailHeal } from "./heal"
 import { renderBlockKindToHtml } from "./html"
-import { parseInlines, type ReferenceDef, type RefMap } from "./inline"
+import { parseInlines, type RefMap } from "./inline"
 import type {
   BlockKind,
   BlockPatch,
@@ -211,7 +211,7 @@ export class PatchmarkStream {
 
   private settledOffset(): number {
     if (this.settledCount === 0) return 0
-    return this.blocks[this.settledCount - 1]!.end
+    return this.blocks[this.settledCount - 1].end
   }
 
   private rebuild(text: string, streaming: boolean): StreamFrame {
@@ -225,21 +225,21 @@ export class PatchmarkStream {
     while (
       keep < previous.length &&
       keep < next.length &&
-      previous[keep]!.status === "settled" &&
-      next[keep]!.status === "settled" &&
-      previous[keep]!.raw === next[keep]!.raw &&
-      previous[keep]!.start === next[keep]!.start &&
-      previous[keep]!.defs === next[keep]!.defs
+      previous[keep].status === "settled" &&
+      next[keep].status === "settled" &&
+      previous[keep].raw === next[keep].raw &&
+      previous[keep].start === next[keep].start &&
+      previous[keep].defs === next[keep].defs
     ) {
       next[keep] = previous[keep]!
       keep++
     }
-    for (let i = keep; i < next.length; i++) next[i] = { ...next[i]!, id: this.nextId++ }
+    for (let i = keep; i < next.length; i++) next[i] = { ...next[i], id: this.nextId++ }
     const patches: BlockPatch[] = []
     if (keep < previous.length) patches.push({ op: "truncate", keepCount: keep })
     for (let i = keep; i < next.length; i++) {
-      patches.push({ op: "append", block: next[i]! })
-      if (next[i]!.status === "settled") patches.push({ op: "finalize", id: next[i]!.id, index: i, block: next[i]! })
+      patches.push({ op: "append", block: next[i] })
+      if (next[i].status === "settled") patches.push({ op: "finalize", id: next[i].id, index: i, block: next[i] })
     }
     return { ...frame, blocks: next, patches }
   }
@@ -252,7 +252,7 @@ export class PatchmarkStream {
     if (!streaming) {
       if (partial.length > 0) {
         this.pushLine(partial.endsWith("\r") ? partial.slice(0, -1) : partial, partial)
-        this.parser.incorporateLine(this.lines[this.lines.length - 1]!)
+        this.parser.incorporateLine(this.lines[this.lines.length - 1])
         this.partial = ""
         partial = ""
       }
@@ -301,7 +301,7 @@ export class PatchmarkStream {
       const grouped = this.groupEnd(children, first)
       if (grouped < 0 && streaming) break
       const last = grouped < 0 ? children.length - 1 : grouped
-      const node = children[first]!
+      const node = children[first]
       const isLast = last === children.length - 1
       const early =
         this.options.settleOnComplete &&
@@ -311,12 +311,12 @@ export class PatchmarkStream {
         streaming &&
         (node.type === "heading" || node.type === "thematic_break")
       let open = false
-      for (let k = first; k <= last; k++) if (children[k]!.open) open = true
+      for (let k = first; k <= last; k++) if (children[k].open) open = true
       if (open && !early) break
       if (!this.options.settleOnComplete && streaming) {
         let hasVisibleAfter = false
         for (let m = last + 1; m < children.length; m++) {
-          if (!children[m]!.open && !children[m]!.defsOnly) {
+          if (!children[m].open && !children[m].defsOnly) {
             hasVisibleAfter = true
             break
           }
@@ -346,16 +346,16 @@ export class PatchmarkStream {
       }
       const kind = this.convertUnit(children, first, last, ctx)
       if (kind) {
-        const end = children[last]!
+        const end = children[last]
         const rawEndLine = !this.options.settleOnComplete
           ? last + 1 < children.length
-            ? children[last + 1]!.startLine - 1
+            ? children[last + 1].startLine - 1
             : this.lines.length
           : end.open
             ? this.lines.length
             : end.endLine
         const raw = this.joinLines(node.startLine, rawEndLine)
-        nextBlocks.push(this.makeBlock(-1, this.lineStarts[node.startLine - 1]!, raw, "settled", kind, ctx.used, this.parser.refmap, null))
+        nextBlocks.push(this.makeBlock(-1, this.lineStarts[node.startLine - 1], raw, "settled", kind, ctx.used, this.parser.refmap, null))
         newSettledMeta.push({ docIndex: first, lastIndex: last, unresolved: ctx.unresolved })
       }
       this.settledNodes = last + 1
@@ -376,7 +376,7 @@ export class PatchmarkStream {
     const patches: BlockPatch[] = []
     for (let j = 0; j < nextBlocks.length; j++) {
       const index = oldSettledCount + j
-      let block = nextBlocks[j]!
+      let block = nextBlocks[j]
       const prev = prevTail[j]
       if (prev) {
         block.id = prev.id
@@ -435,10 +435,10 @@ export class PatchmarkStream {
       if (set) for (const idx of set) touched.add(idx)
     }
     for (let i = this.refsSeen; i < added.length; i++) {
-      const set = this.waiting.get(added[i]!)
+      const set = this.waiting.get(added[i])
       if (!set) continue
       for (const idx of set) touched.add(idx)
-      this.waiting.delete(added[i]!)
+      this.waiting.delete(added[i])
     }
     this.refsSeen = added.length
     for (const label of tailRefsAdded) {
@@ -448,7 +448,7 @@ export class PatchmarkStream {
     }
     const refmap = tailRefmap ?? this.parser.refmap
     for (const idx of [...touched].sort((a, b) => a - b)) {
-      const meta = this.settledMeta[idx]!
+      const meta = this.settledMeta[idx]
       const ctx: ConvertContext = {
         refmap,
         cacheable: false,
@@ -461,7 +461,7 @@ export class PatchmarkStream {
       }
       const kind = this.convertUnit(this.parser.doc.children, meta.docIndex, meta.lastIndex, ctx)
       if (!kind) continue
-      const old = this.blocks[idx]!
+      const old = this.blocks[idx]
       const updated = this.makeBlock(old.id, old.start, old.raw, "settled", kind, ctx.used, refmap, null)
       meta.unresolved = ctx.unresolved
       for (const label of ctx.unresolved) {
@@ -495,9 +495,9 @@ export class PatchmarkStream {
   /** Raw source of complete lines `from`..`to` (1-based, inclusive) */
   private joinLines(from: number, to: number): string {
     if (to < from) return ""
-    if (from === to) return this.lineRaw[from - 1]!
+    if (from === to) return this.lineRaw[from - 1]
     let out = ""
-    for (let i = from - 1; i < to; i++) out += this.lineRaw[i]!
+    for (let i = from - 1; i < to; i++) out += this.lineRaw[i]
     return out
   }
 
@@ -523,7 +523,7 @@ export class PatchmarkStream {
         else if (streaming) break
       }
       this.pushLine(partial.slice(pos, idx), partial.slice(pos, idx + term))
-      this.parser.incorporateLine(this.lines[this.lines.length - 1]!)
+      this.parser.incorporateLine(this.lines[this.lines.length - 1])
       pos = idx + term
       if (this.parser.unclosedMathAt) this.reparse(false)
     }
@@ -536,7 +536,7 @@ export class PatchmarkStream {
       this.disallowMath.add(this.parser.unclosedMathAt)
       const parser = new BlockParser({ gfm: this.options.gfm, math: this.options.math }, this.disallowMath)
       for (let i = 0; i < this.lines.length; i++) {
-        parser.incorporateLine(this.lines[i]!)
+        parser.incorporateLine(this.lines[i])
         if (parser.unclosedMathAt) break
       }
       if (!parser.unclosedMathAt && finish) parser.finish()
@@ -612,9 +612,9 @@ export class PatchmarkStream {
 
     const out: MarkdownBlock[] = []
     for (let u = 0; u < units.length; u++) {
-      const { first: f, last: l, kind, ctx } = units[u]!
-      const node = tailNodes[f]!
-      const end = tailNodes[l]!
+      const { first: f, last: l, kind, ctx } = units[u]
+      const node = tailNodes[f]
+      const end = tailNodes[l]
       const isLastVisUnit = u === units.length - 1
       let raw: string
       let start: number
@@ -626,7 +626,7 @@ export class PatchmarkStream {
         if (isLastVisUnit && (!this.options.settleOnComplete || l === tailNodes.length - 1)) {
           raw = this.joinTail(node.startLine, lineCount) + visible
         } else {
-          const nextStart = !isLastVisUnit ? tailNodes[units[u + 1]!.first]!.startLine - 1 : end.endLine
+          const nextStart = !isLastVisUnit ? tailNodes[units[u + 1].first].startLine - 1 : end.endLine
           const endLine = !this.options.settleOnComplete ? Math.min(nextStart, lineCount) : Math.min(end.endLine, lineCount)
           raw = this.joinLines(node.startLine, endLine) + (end.endLine > lineCount ? visible : "")
         }
@@ -640,20 +640,20 @@ export class PatchmarkStream {
   /** Index of the last node in the display unit starting at `first`, or -1 if an HTML group is still open */
   private groupEnd(nodes: BNode[], first: number): number {
     if (!this.options.groupHtmlBlocks) return first
-    let balance = htmlBalance(nodes[first]!)
+    let balance = htmlBalance(nodes[first])
     if (balance <= 0) return first
     for (let k = first + 1; k < nodes.length; k++) {
-      balance += htmlBalance(nodes[k]!)
+      balance += htmlBalance(nodes[k])
       if (balance <= 0) return k
     }
     return -1
   }
 
   private convertUnit(nodes: BNode[], first: number, last: number, ctx: ConvertContext): BlockKind | null {
-    if (first === last) return this.convert(nodes[first]!, ctx)
+    if (first === last) return this.convert(nodes[first], ctx)
     const blocks: BlockKind[] = []
     for (let k = first; k <= last; k++) {
-      const kind = this.convert(nodes[k]!, ctx)
+      const kind = this.convert(nodes[k], ctx)
       if (kind) blocks.push(kind)
     }
     return { type: "group", blocks }
@@ -691,7 +691,7 @@ export class PatchmarkStream {
         const def = refmap.get(label)
         if (!def?.raw) continue
         const defStart =
-          def.line !== undefined ? (def.line <= this.lineStarts.length ? this.lineStarts[def.line - 1]! : this.fed) : -1
+          def.line !== undefined ? (def.line <= this.lineStarts.length ? this.lineStarts[def.line - 1] : this.fed) : -1
         if (!this.options.settleOnComplete && defStart >= start && defStart < block.end) continue
         defs.push(def.raw)
       }
@@ -725,7 +725,7 @@ export class PatchmarkStream {
     return parseInlines(content, {
       gfm: this.options.gfm,
       math: this.options.math,
-      defs: ctx.refmap as ReadonlyMap<string, ReferenceDef>,
+      defs: ctx.refmap,
       usedRefs: ctx.used,
       unresolvedRefs: ctx.unresolved,
     })
@@ -801,20 +801,20 @@ export class PatchmarkStream {
         }
         const ch = node.children
         let closedPrefix = ch.length
-        while (closedPrefix > 0 && ch[closedPrefix - 1]!.forked) closedPrefix--
+        while (closedPrefix > 0 && ch[closedPrefix - 1].forked) closedPrefix--
         if (memo.count > closedPrefix) {
           memo.items.length = closedPrefix
           memo.count = closedPrefix
         }
         for (let i = memo.count; i < closedPrefix; i++) {
-          memo.items.push(this.convertItemCached(ch[i]!, { ...ctx, used: memo.used, unresolved: memo.unresolved }))
+          memo.items.push(this.convertItemCached(ch[i], { ...ctx, used: memo.used, unresolved: memo.unresolved }))
           memo.count = i + 1
         }
         for (const label of memo.used) ctx.used.add(label)
         for (const label of memo.unresolved) ctx.unresolved.add(label)
         const items = (memo.items as ListItemNode[]).slice()
         for (let i = closedPrefix; i < ch.length; i++) {
-          items.push(this.convertItemCached(ch[i]!, ctx))
+          items.push(this.convertItemCached(ch[i], ctx))
         }
         return {
           type: "list",
@@ -840,7 +840,7 @@ export class PatchmarkStream {
         const parseRow = (split: string[], targetUsed: Set<string>, targetUnresolved: Set<string>): InlineNode[][] => {
           const sub: ConvertContext = { ...ctx, used: targetUsed, unresolved: targetUnresolved }
           const row: InlineNode[][] = []
-          for (let c = 0; c < width; c++) row.push(c < split.length ? this.inlines(unescapePipes(split[c]!), sub) : [])
+          for (let c = 0; c < width; c++) row.push(c < split.length ? this.inlines(unescapePipes(split[c]), sub) : [])
           return row
         }
         if (!memo.headers) {
@@ -855,7 +855,7 @@ export class PatchmarkStream {
           memo.rawRows.length = common
         }
         for (let r = common; r < stableCount; r++) {
-          const rowText = node.rows[r]!
+          const rowText = node.rows[r]
           memo.rawRows.push(rowText)
           memo.rows.push(parseRow(splitTableRow(rowText), memo.used, memo.unresolved))
         }
@@ -863,7 +863,7 @@ export class PatchmarkStream {
         for (const label of memo.unresolved) ctx.unresolved.add(label)
         const rows = (memo.rows as InlineNode[][][]).slice()
         if (stableCount < node.rows.length) {
-          const rowText = applyTailHeal(node.rows[node.rows.length - 1]!, ctx.heal!)
+          const rowText = applyTailHeal(node.rows[node.rows.length - 1], ctx.heal!)
           rows.push(parseRow(splitTableRow(rowText), ctx.used, ctx.unresolved))
         }
         return { type: "table", align: node.align, headers, rows }
@@ -896,7 +896,7 @@ export class PatchmarkStream {
     let checked: boolean | undefined
     const children = item.children
     for (let i = 0; i < children.length; i++) {
-      const child = children[i]!
+      const child = children[i]
       if (i === 0 && this.options.gfm && child.type === "paragraph" && !child.defsOnly) {
         const task = matchTask(child.content)
         if (task) {
@@ -909,8 +909,8 @@ export class PatchmarkStream {
           if (leadingBr) {
             inlines.unshift({ type: "br" })
           } else if (leadingWs && inlines.length > 0) {
-            if (inlines[0]!.type === "text") {
-              inlines[0] = { type: "text", text: leadingWs + inlines[0]!.text }
+            if (inlines[0].type === "text") {
+              inlines[0] = { type: "text", text: leadingWs + inlines[0].text }
             } else {
               inlines.unshift({ type: "text", text: leadingWs })
             }
@@ -937,7 +937,7 @@ function htmlBalance(node: BNode): number {
   const html = (node.open ? node.content : node.literal).replace(/<!--[\s\S]*?(?:-->|$)/g, "")
   let balance = 0
   for (const m of html.matchAll(RE_TAG)) {
-    if (m[3] || VOID_TAGS.has(m[2]!.toLowerCase())) continue
+    if (m[3] || VOID_TAGS.has(m[2].toLowerCase())) continue
     balance += m[1] ? -1 : 1
   }
   return balance
@@ -949,7 +949,7 @@ function unescapePipes(cell: string): string {
 
 function matchTask(content: string): { checked: boolean; rest: string } | null {
   if (content.length < 4 || content.charCodeAt(0) !== 0x5b || content.charCodeAt(2) !== 0x5d) return null
-  const mark = content[1]!
+  const mark = content[1]
   if (mark !== " " && mark !== "x" && mark !== "X") return null
   const after = content.charCodeAt(3)
   if (after !== 0x20 && after !== 0x09 && after !== 0x0a) return null

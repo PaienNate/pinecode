@@ -279,7 +279,7 @@ test("searching history from a recalled entry still cancels back to the draft th
   expect(recalled.commands).toEqual([{ type: "history.apply", entry: entries[0], cursor: 0 }])
 
   // Shift+ArrowUp captures what the composer shows now: the recalled entry, not the draft.
-  const shown: ComposerSavedDraft = { entry: entries[0]!, cursor: 0 }
+  const shown: ComposerSavedDraft = { entry: entries[0], cursor: 0 }
 
   const opened = transitionComposer(
     recalled.state,

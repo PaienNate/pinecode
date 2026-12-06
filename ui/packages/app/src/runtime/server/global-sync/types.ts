@@ -9,7 +9,7 @@ import type {
 } from "@/runtime/server/types"
 import type { ReferenceInfo } from "@opencode/client/promise"
 import type { CommandInfo, McpResource } from "@opencode/client/promise"
-import { ProjectState } from "../persistence"
+import { type ProjectState } from "../persistence"
 
 export type ProjectMeta = NonNullable<typeof ProjectState.Type.value>
 

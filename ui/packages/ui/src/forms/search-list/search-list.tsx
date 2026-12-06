@@ -272,7 +272,7 @@ export function SearchList<T>(props: {
       const next = searchListTarget(sections, index, move)
       const copy = (move === "next" || move === "previous") && active !== undefined && next !== from
 
-      return copy && props.same?.(all[next]!, active) ? step(next) : next
+      return copy && props.same?.(all[next], active) ? step(next) : next
     }
 
     const target = all[step(from)]

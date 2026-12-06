@@ -383,7 +383,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
                 ).state
                 // Every keystroke runs this, so a plain text draft skips the copies a mixed one needs.
                 props.controller.onInput(
-                  prompt.length === 1 ? prompt[0]!.content : prompt.map((part) => part.content).join(""),
+                  prompt.length === 1 ? prompt[0].content : prompt.map((part) => part.content).join(""),
                   parts.some(isAttachment) ? [...prompt, ...parts.filter(isAttachment)] : prompt,
                   cursor,
                 )

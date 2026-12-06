@@ -13,7 +13,7 @@ import {
 } from "./health-machine"
 import { endpointCredentials } from "./machine"
 import { ClientError, isUnauthorizedError, OpenCode } from "@opencode/client"
-import { Accessor, batch, createComputed, createSignal, onCleanup, untrack } from "solid-js"
+import { type Accessor, batch, createComputed, createSignal, onCleanup, untrack } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
 
 interface CheckServerHealthOptions {

@@ -419,7 +419,7 @@ function advanceReveal(state: ReadyTree, effects: readonly PickerTreeEffect[], p
 
   if (index === -1) return finishReveal(state, reveal, expanded, policy)
 
-  return requestDir({ ...state, reveal: { ...reveal, index } }, ancestors[index]!, expanded)
+  return requestDir({ ...state, reveal: { ...reveal, index } }, ancestors[index], expanded)
 }
 
 // A folder the listings did not show opens as the new root instead.

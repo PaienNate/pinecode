@@ -2,8 +2,6 @@ import { createRoot } from "solid-js"
 import { describe, expect, test, vi } from "vitest"
 import { createBalanceController } from "./controller"
 
-type SDK = { url: string; http: { url: string } }
-
 // A fake server: list returns the rows it is told to, refresh returns the row
 // for the id it names. Every request is counted so a runaway loop is visible.
 function fakeServer(rows: () => unknown[], onRefresh?: (id: string) => unknown) {
@@ -20,7 +18,7 @@ function fakeServer(rows: () => unknown[], onRefresh?: (id: string) => unknown) 
   return { fetch: fetch as unknown as typeof globalThis.fetch, calls }
 }
 
-const sdk = { url: "http://localhost:4007", http: { url: "http://localhost:4007" } } as unknown as SDK
+const sdk = { url: "http://localhost:4007", http: { url: "http://localhost:4007" } }
 
 const row = (providerID: string, state: string, nextRefreshAt?: string) => ({
   providerID,

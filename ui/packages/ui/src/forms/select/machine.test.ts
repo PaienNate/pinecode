@@ -34,7 +34,7 @@ describe("select highlight preview", () => {
     // Before: onChange ran the highlighted option's undo after onSelect had committed it.
     const steps = run(createSelectHighlightState(false), OPEN, highlight("b"), select("b"), CLOSE)
 
-    expect(steps[1]!.effects).toEqual([{ type: "preview.apply", key: "b" }])
+    expect(steps[1].effects).toEqual([{ type: "preview.apply", key: "b" }])
     expect(effects(steps).slice(2)).toEqual([[], []])
     expect(steps.at(-1)!.state).toEqual({ status: "closed" })
   })
@@ -59,7 +59,7 @@ describe("select highlight preview", () => {
     expect(transitionSelectHighlight(closed, highlight("c")).state).toBe(closed)
 
     const steps = run(closed, OPEN, highlight("c"), CLOSE)
-    expect(steps[1]!.effects).toEqual([{ type: "preview.apply", key: "c" }])
+    expect(steps[1].effects).toEqual([{ type: "preview.apply", key: "c" }])
     expect(effects(steps)[2]).toEqual(["preview.revert"])
   })
 
@@ -73,8 +73,8 @@ describe("select highlight preview", () => {
   test("moving between options reverts the previous preview first, and the same option does nothing", () => {
     const steps = run(createSelectHighlightState(true), highlight("a"), highlight("a"), highlight("b"))
 
-    expect(steps[1]!.state).toBe(steps[0]!.state)
-    expect(steps[2]!.effects).toEqual([{ type: "preview.revert" }, { type: "preview.apply", key: "b" }])
+    expect(steps[1].state).toBe(steps[0].state)
+    expect(steps[2].effects).toEqual([{ type: "preview.revert" }, { type: "preview.apply", key: "b" }])
   })
 
   test("a select without onHighlight previews nothing and drops a preview it had", () => {
@@ -88,16 +88,16 @@ describe("select highlight preview", () => {
   test("a choice that keeps the menu open keeps previewing", () => {
     const steps = run(createSelectHighlightState(true), highlight("a"), select("a", false), highlight("b"))
 
-    expect(steps[1]!.state).toEqual({ status: "idle" })
-    expect(steps[1]!.effects).toEqual([])
-    expect(steps[2]!.effects).toEqual([{ type: "preview.apply", key: "b" }])
+    expect(steps[1].state).toEqual({ status: "idle" })
+    expect(steps[1].effects).toEqual([])
+    expect(steps[2].effects).toEqual([{ type: "preview.apply", key: "b" }])
   })
 
   test("disposal reverts an active preview and ignores everything after", () => {
     const steps = run(createSelectHighlightState(true), highlight("a"), { type: "disposed" })
 
     expect(effects(steps)[1]).toEqual(["preview.revert"])
-    const disposed = steps[1]!.state
+    const disposed = steps[1].state
     expect(transitionSelectHighlight(disposed, OPEN).state).toBe(disposed)
     expect(transitionSelectHighlight(disposed, highlight("b")).effects).toEqual([])
     expect(transitionSelectHighlight(createSelectHighlightState(false), { type: "disposed" }).effects).toEqual([])

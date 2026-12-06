@@ -60,7 +60,7 @@ function host(initial: Record<string, Record<string, string>> = {}) {
     setGate: (value: Promise<void> | undefined) => (gate = value),
     replied: (index: number) => Promise.allSettled([replies[index]]),
     deliver: (target: NamespaceStorage, index: number) => {
-      const event = events[index]!
+      const event = events[index]
       target.accept(event.insert, event.remove, event.revision)
     },
   }

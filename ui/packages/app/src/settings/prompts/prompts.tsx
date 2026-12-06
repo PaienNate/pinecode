@@ -45,7 +45,7 @@ export function SettingsPrompts(props: { headerAction?: JSX.Element }) {
       const result = await sdk.api.config.prompts.list({}, { signal: controller.signal })
       const items = result.data
       if (!items?.length) throw new Error(language.t("settings.prompts.empty"))
-      set({ status: "editing", items, selected: items[0]!, draft: items[0]!.source })
+      set({ status: "editing", items, selected: items[0], draft: items[0].source })
     } catch (error) {
       if (!controller.signal.aborted) set({ status: "failed", error: formatServerError(error, language.t) })
     }

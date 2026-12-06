@@ -901,7 +901,7 @@ function createHost(input: HostInput) {
         if (template !== undefined) return resolveTemplate(template, params)
 
         // SAFETY: a key the plugin's catalog lacks is one of the app's shared keys, such as `common.*`.
-        return language.t(key as Parameters<typeof language.t>[0], params)
+        return language.t(key, params)
       },
       plural(key: string, count: number, params?: Record<string, string | number | boolean>) {
         const current = messages()

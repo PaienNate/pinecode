@@ -441,7 +441,7 @@ function buildManualGroups(
     ungroupedRun = []
     const allTabs = batch.map((row) => row.tab)
     out.push({
-      key: `ungrouped:${batch[0]!.key}`,
+      key: `ungrouped:${batch[0].key}`,
       kind: "ungrouped",
       defaultName: "",
       name: "",

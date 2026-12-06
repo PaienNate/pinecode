@@ -161,14 +161,14 @@ function abandon(
   state: Extract<TabPromotionState, { status: "active" }>,
   match: (key: string, entry: PromotionEntry) => boolean,
 ): TabPromotionTransition {
-  const keys = Object.keys(state.entries).filter((key) => match(key, state.entries[key]!))
+  const keys = Object.keys(state.entries).filter((key) => match(key, state.entries[key]))
 
   if (keys.length === 0) return unchanged(state)
 
   return {
     state: remove(state, keys),
     effects: keys.flatMap((key) => {
-      const entry = state.entries[key]!
+      const entry = state.entries[key]
 
       return [{ type: "session.cleanup" as const, key, session: entry.session }, draftDispose(entry)]
     }),

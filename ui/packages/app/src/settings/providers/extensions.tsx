@@ -1,6 +1,6 @@
 import type { McpServer } from "@opencode/client/promise"
 import {
-  Component,
+  type Component,
   For,
   Show,
   createEffect,

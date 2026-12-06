@@ -434,7 +434,7 @@ describe("Code Mode flattening in New timeline", () => {
     const flat = flattenExecuteParts(exec)
 
     expect(flat.flattened).toBe(true)
-    const images = currentToolImages(flat.parts[0]!.content)
+    const images = currentToolImages(flat.parts[0].content)
 
     expect(images).toHaveLength(1)
     expect(images[0]?.callID).toBe("exec_img")

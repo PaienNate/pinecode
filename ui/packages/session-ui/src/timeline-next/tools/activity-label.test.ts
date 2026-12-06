@@ -21,6 +21,6 @@ describe("group labels", () => {
   })
 
   test("background shells count once, as how they ended", () => {
-    expect(summarize(activityFacts(labelGroups["shells with background outcomes"]!)).background).toMatchSnapshot()
+    expect(summarize(activityFacts(labelGroups["shells with background outcomes"])).background).toMatchSnapshot()
   })
 })

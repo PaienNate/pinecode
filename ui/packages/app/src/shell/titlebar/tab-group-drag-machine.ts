@@ -675,7 +675,7 @@ function hitTestGroupMove(
   let beforeIndex = blocks.length
 
   for (let i = 0; i < blocks.length; i++) {
-    const block = blocks[i]!
+    const block = blocks[i]
     const height = Math.max(1, block.bottom - block.top)
     const pivot = i < selfIndex ? (block.top + block.bottom) / 2 : block.top + Math.min(height * 0.5, 36)
 
@@ -689,13 +689,13 @@ function hitTestGroupMove(
     return { indicator: undefined, intent: undefined, shifts: EMPTY_SHIFTS, dwellCandidateKey: undefined }
   }
 
-  const selfBlock = blocks[selfIndex]!
+  const selfBlock = blocks[selfIndex]
 
   const groupStride =
     selfIndex < blocks.length - 1
-      ? blocks[selfIndex + 1]!.top - selfBlock.top
+      ? blocks[selfIndex + 1].top - selfBlock.top
       : selfIndex > 0
-        ? selfBlock.bottom - blocks[selfIndex - 1]!.bottom
+        ? selfBlock.bottom - blocks[selfIndex - 1].bottom
         : selfBlock.bottom - selfBlock.top + 5
 
   const groupShiftY: Record<string, number> = {}
@@ -703,7 +703,7 @@ function hitTestGroupMove(
 
   if (beforeIndex < selfIndex) {
     for (let i = beforeIndex; i < selfIndex; i++) {
-      const b = blocks[i]!
+      const b = blocks[i]
 
       if (b.kind === "group") groupShiftY[b.groupKey] = groupStride
 
@@ -713,7 +713,7 @@ function hitTestGroupMove(
 
   if (beforeIndex > selfIndex + 1) {
     for (let i = selfIndex + 1; i < beforeIndex; i++) {
-      const b = blocks[i]!
+      const b = blocks[i]
 
       if (b.kind === "group") groupShiftY[b.groupKey] = -groupStride
 
@@ -723,15 +723,15 @@ function hitTestGroupMove(
 
   const lineY =
     beforeIndex === 0
-      ? Math.max(3, blocks[0]!.top - 2)
+      ? Math.max(3, blocks[0].top - 2)
       : beforeIndex >= blocks.length
-        ? blocks[blocks.length - 1]!.bottom + 3
-        : (blocks[beforeIndex - 1]!.bottom + blocks[beforeIndex]!.top) / 2
+        ? blocks[blocks.length - 1].bottom + 3
+        : (blocks[beforeIndex - 1].bottom + blocks[beforeIndex].top) / 2
 
   const visualY =
     beforeIndex < selfIndex
       ? lineY
-      : Math.max(3, blocks[beforeIndex - 1]!.bottom - groupStride + 2.5)
+      : Math.max(3, blocks[beforeIndex - 1].bottom - groupStride + 2.5)
 
   return {
     indicator: { kind: "line", y: lineY, visualY, indented: false, groupKey: undefined, color: undefined },
@@ -771,7 +771,7 @@ function attachTabSlideShifts(
     return { indicator, intent, shifts: EMPTY_SHIFTS, dwellCandidateKey }
   }
 
-  const sourceRow = rows[selfRowIdx]!
+  const sourceRow = rows[selfRowIdx]
   const prevRow = rows[selfRowIdx - 1]
   const nextRow = rows[selfRowIdx + 1]
 
@@ -950,7 +950,7 @@ function hitTestIntraGroupTabMove(
   let insertIdx = peers.length
 
   for (let i = 0; i < peers.length; i++) {
-    const mid = (peers[i]!.tabTop + peers[i]!.tabBottom) / 2
+    const mid = (peers[i].tabTop + peers[i].tabBottom) / 2
 
     if (y < mid) {
       insertIdx = i
@@ -966,7 +966,7 @@ function hitTestIntraGroupTabMove(
   const indented = !!source.groupKey
 
   if (insertIdx === 0) {
-    const rawY = Math.max(3, peers[0]!.top - 1.5)
+    const rawY = Math.max(3, peers[0].top - 1.5)
 
     return {
       indicator: {
@@ -981,14 +981,14 @@ function hitTestIntraGroupTabMove(
         type: "place-tab",
         tabKey: source.tabKey,
         targetManualId: source.manualId,
-        anchorTabKey: peers[0]!.tabKey,
+        anchorTabKey: peers[0].tabKey,
         position: "before",
       },
     }
   }
 
   if (insertIdx >= peers.length) {
-    const last = peers[peers.length - 1]!
+    const last = peers[peers.length - 1]
     const rawY = last.bottom + 1.5
 
     return {
@@ -1010,8 +1010,8 @@ function hitTestIntraGroupTabMove(
     }
   }
 
-  const prev = peers[insertIdx - 1]!
-  const next = peers[insertIdx]!
+  const prev = peers[insertIdx - 1]
+  const next = peers[insertIdx]
   const rawY = (prev.bottom + next.top) / 2
 
   return {
@@ -1034,15 +1034,15 @@ function hitTestIntraGroupTabMove(
 }
 
 function seamBeforeRow(rows: readonly MeasuredStripRow[], index: number) {
-  if (index <= 0) return Math.max(3, rows[0]!.top - 2)
+  if (index <= 0) return Math.max(3, rows[0].top - 2)
 
-  return (rows[index - 1]!.bottom + rows[index]!.top) / 2
+  return (rows[index - 1].bottom + rows[index].top) / 2
 }
 
 function seamAfterRow(rows: readonly MeasuredStripRow[], index: number) {
-  if (index >= rows.length - 1) return rows[rows.length - 1]!.bottom + 4
+  if (index >= rows.length - 1) return rows[rows.length - 1].bottom + 4
 
-  return (rows[index]!.bottom + rows[index + 1]!.top) / 2
+  return (rows[index].bottom + rows[index + 1].top) / 2
 }
 
 function hitTestFreeformTabMove(
@@ -1119,7 +1119,7 @@ function hitTestFreeformTabMove(
     }
   }
 
-  const first = rows[0]!
+  const first = rows[0]
 
   if (y < first.top) {
     const firstAnchor = first.kind === "tab" ? first.tabKey : first.firstTabKey
@@ -1127,7 +1127,7 @@ function hitTestFreeformTabMove(
     return makePlace(seamBeforeRow(rows, 0), undefined, undefined, undefined, firstAnchor, "before")
   }
 
-  const last = rows[rows.length - 1]!
+  const last = rows[rows.length - 1]
 
   if (y > last.bottom) {
     const lastAnchor = last.kind === "tab" ? last.tabKey : last.lastTabKey
@@ -1136,7 +1136,7 @@ function hitTestFreeformTabMove(
   }
 
   for (let i = 0; i < rows.length; i++) {
-    const row = rows[i]!
+    const row = rows[i]
 
     if (y >= row.top && y <= row.bottom) {
       const height = Math.max(1, row.bottom - row.top)
@@ -1281,7 +1281,7 @@ function hitTestFreeformTabMove(
 
 function findLastTabIndexInGroup(rows: readonly MeasuredStripRow[], manualId: string) {
   for (let i = rows.length - 1; i >= 0; i--) {
-    const row = rows[i]!
+    const row = rows[i]
 
     if (row.kind === "tab" && row.manualId === manualId) return i
   }

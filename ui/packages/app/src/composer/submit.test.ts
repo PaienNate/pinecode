@@ -1378,7 +1378,7 @@ describe("Composer submission", () => {
   test("moves a first prompt and its quote sources to the promoted Session, and recovers it with the follow-up typed there", async () => {
     const draft = createMemoryComposerState({ prompt: "first prompt" }).capture()
     draft.context.add({ type: "quote", commentID: "quote-source", text: "quoted passage" })
-    const key = draft.context.items()[0]!.key
+    const key = draft.context.items()[0].key
     const source = [{ partID: "part-source", revealID: "message-source", start: 4, end: 18, text: "quoted passage" }]
     draft.quoteSource.add(key, source)
     // The Session's composer already holds a follow-up typed while it prepared.
@@ -1827,7 +1827,7 @@ describe("Composer submission", () => {
     await ended.promise
 
     expect(handoff).toHaveLength(2)
-    expect(handoff[1]).toBe(handoff[0]!.replace("set:", `${row.result}:`))
+    expect(handoff[1]).toBe(handoff[0].replace("set:", `${row.result}:`))
   })
 
   test("forwards structured mentions and uploaded paths to custom commands", async () => {

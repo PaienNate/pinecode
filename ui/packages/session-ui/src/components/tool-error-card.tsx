@@ -40,7 +40,7 @@ export function ToolErrorCard(props: ToolErrorCardProps) {
   // Measured in the collapsed layout: a clipped subtitle moves from the one-line header into the open body.
   const measure = () => {
     if (!subtitle) return
-    setState("clipped", subtitle.textContent!.includes("\n") || subtitle.scrollWidth > subtitle.clientWidth)
+    setState("clipped", subtitle.textContent.includes("\n") || subtitle.scrollWidth > subtitle.clientWidth)
   }
 
   onMount(() => {
@@ -165,7 +165,7 @@ export function ToolErrorCard(props: ToolErrorCardProps) {
                         <a
                           data-slot="basic-tool-tool-subtitle"
                           class="clickable subagent-link"
-                          href={split.href!}
+                          href={split.href}
                           onClick={(event) => {
                             event.stopPropagation()
                             split.onSubtitleClick?.(event)

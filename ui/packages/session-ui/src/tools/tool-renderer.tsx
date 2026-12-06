@@ -1,7 +1,7 @@
 // Current Session tool presentation grouped by visual family.
 import {
   type Accessor,
-  Component,
+  type Component,
   batch,
   createComputed,
   createEffect,
@@ -657,7 +657,7 @@ export function CurrentContextToolGroup(props: {
                   }
                 >
                   {(group) => {
-                    const tool = createMemo(() => group()[0]!)
+                    const tool = createMemo(() => group()[0])
                     const trigger = createMemo(() => currentContextToolTrigger(tool(), i18n))
 
                     const skills = createMemo(() =>
@@ -751,7 +751,7 @@ export function CurrentContextToolGroup(props: {
                                           <TextShimmer
                                             as="span"
                                             text={name}
-                                            active={["streaming", "running"].includes(group()[index()]!.state.status)}
+                                            active={["streaming", "running"].includes(group()[index()].state.status)}
                                           />
                                         </>
                                       )}
@@ -1265,7 +1265,7 @@ function ScriptChangeGroup(props: {
     {
       // A progress report reads each change again; the same diffs keep their parsed views.
       equals: (previous, next) =>
-        previous.length === next.length && previous.every((value, index) => samePatchFile(value, next[index]!)),
+        previous.length === next.length && previous.every((value, index) => samePatchFile(value, next[index])),
     },
   )
 
@@ -1275,7 +1275,7 @@ function ScriptChangeGroup(props: {
   return (
     <div
       data-script-change="patch"
-      data-timeline-part-id={scriptChangePartID(props.files[0]!)}
+      data-timeline-part-id={scriptChangePartID(props.files[0])}
       data-timeline-part-ids={props.files.length > 1 ? props.files.map(scriptChangePartID).join(",") : undefined}
     >
       <Dynamic
@@ -1655,7 +1655,7 @@ export function ToolDisplay(
 
               if (props.tool === "question" && cleaned.includes("dismissed this question")) {
                 return (
-                  <div style="width: 100%; display: flex; justify-content: flex-end;">
+                  <div style={{"width":"100%","display":"flex","justify-content":"flex-end"}}>
                     <span class="text-13-regular text-v2-text-text-faint cursor-default">
                       {i18n.t("ui.messagePart.questions.dismissed")}
                     </span>

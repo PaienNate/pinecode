@@ -178,8 +178,8 @@ export function ContextGroup(props: {
           parts={reasoning()}
           streaming={reasoning().some((part) => part.streaming)}
           defaultOpen={props.reasoningDefaultOpen}
-          open={props.reasoningOpen?.(reasoning()[0]!.id)}
-          onOpenChange={(open) => props.onReasoningOpenChange?.(reasoning()[0]!.id, open)}
+          open={props.reasoningOpen?.(reasoning()[0].id)}
+          onOpenChange={(open) => props.onReasoningOpenChange?.(reasoning()[0].id, open)}
           onContentRendered={props.onSizeChange}
         />
       }
@@ -335,7 +335,7 @@ export function ContextGroup(props: {
                             <div data-slot="context-tool-group-item">
                               <AssistantReasoningContent
                                 id={part().id}
-                                content={part().parts[0]!}
+                                content={part().parts[0]}
                                 more={part()
                                   .parts.slice(1)
                                   .map((item) => ({ id: item.id, content: item }))}
@@ -354,7 +354,7 @@ export function ContextGroup(props: {
                         <div data-slot="context-tool-group-item">
                           <GroupItem
                             tools={group()}
-                            patchKey={patchKeys().get(group()[0]!)}
+                            patchKey={patchKeys().get(group()[0])}
                             onSizeChange={props.onSizeChange}
                             toolDefaultOpen={props.toolDefaultOpen}
                             toolOpen={props.toolOpen}
@@ -395,7 +395,7 @@ function GroupItem(props: {
   flattenCodeMode?: boolean
   sourceExecute?: (tool: SessionMessageAssistantTool) => SessionMessageAssistantTool | undefined
 }) {
-  const tool = createMemo(() => props.tools[0]!)
+  const tool = createMemo(() => props.tools[0])
   const name = createMemo(() => toolRule(tool()).name)
   const defaultOpen = createMemo(() => props.toolDefaultOpen?.(tool()))
   const sourceExecute = createMemo(() => props.sourceExecute?.(tool()))
@@ -527,7 +527,7 @@ function SkillsItem(props: { tools: SessionMessageAssistantTool[] }) {
               <TextShimmer
                 as="span"
                 text={name}
-                active={["streaming", "running"].includes(props.tools[index()]!.state.status)}
+                active={["streaming", "running"].includes(props.tools[index()].state.status)}
               />
             </>
           )}

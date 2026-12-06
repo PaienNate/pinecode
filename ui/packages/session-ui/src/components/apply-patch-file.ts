@@ -70,7 +70,7 @@ export function patchFileGroups(value: unknown, context?: number): ApplyPatchFil
   }, new Map<string, ApplyPatchFile[]>())
 
   return [...groups].map(([path, files]) => {
-    const first = files[0]!
+    const first = files[0]
     const last = files.at(-1)!
     const type = last.type === "delete" ? "delete" : first.type === "add" ? "add" : "update"
 

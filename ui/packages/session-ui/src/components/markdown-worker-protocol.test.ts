@@ -102,7 +102,7 @@ test("rebuilds each streamed projection from the blocks that changed", () => {
       sent.push(diff.blocks.length)
 
       expect(main).toEqual(worker.blocks)
-      main.slice(0, diff.from).forEach((block, index) => expect(block).toBe(state.main![index]!))
+      main.slice(0, diff.from).forEach((block, index) => expect(block).toBe(state.main![index]))
 
       return { worker, main }
     },

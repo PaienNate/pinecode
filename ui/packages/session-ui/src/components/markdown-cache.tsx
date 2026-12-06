@@ -460,7 +460,7 @@ function dispatch(event: MarkdownCacheEvent) {
 
   while (queue.length > 0) {
     try {
-      const next = transitionMarkdownCache(state, queue[0]!)
+      const next = transitionMarkdownCache(state, queue[0])
       state = next.state
       next.effects.forEach(run)
     } catch (error) {

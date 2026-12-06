@@ -32,10 +32,10 @@ test("the older history loads on open, then selecting an unloaded prompt pages b
   )
 
   expect(start.effects).toEqual([{ type: "history.load", attempt: 1 }])
-  expect(selectJumpHistory(loaded!.state)).toEqual(history)
+  expect(selectJumpHistory(loaded.state)).toEqual(history)
   expect(selected?.effects).toEqual([{ type: "open.load", attempt: 2, target: "msg_1" }])
-  expect(selectJumpOpening(selected!.state)).toBe(true)
-  expect(selectJumpStatus(selected!.state)).toBe("opening")
+  expect(selectJumpOpening(selected.state)).toBe(true)
+  expect(selectJumpStatus(selected.state)).toBe("opening")
   expect(opened?.state.status).toBe("closed")
   expect(opened?.effects).toEqual([{ type: "jump", id: "msg_1" }])
 })
@@ -58,7 +58,7 @@ test("an unloaded prompt cannot be selected before the history loads, or while a
   expect(early?.effects).toEqual([])
   expect(early?.state.status).toBe("loading")
   expect(first?.effects).toHaveLength(1)
-  expect(second?.state).toBe(first!.state)
+  expect(second?.state).toBe(first.state)
   expect(second?.effects).toEqual([])
   expect(loaded?.state.status).toBe("ready")
 })
@@ -72,12 +72,12 @@ test("a failed history offers a retry that loads again, and drops the failed att
     { type: "history.loaded", attempt: 2, history },
   ])
 
-  expect(selectJumpStatus(failed!.state)).toBe("failed")
+  expect(selectJumpStatus(failed.state)).toBe("failed")
   expect(early?.state).toMatchObject({ status: "loading", attempt: 2 })
   expect(early?.effects).toEqual([{ type: "history.load", attempt: 2 }])
-  expect(retried?.state).toBe(early!.state)
+  expect(retried?.state).toBe(early.state)
   expect(retried?.effects).toEqual([])
-  expect(stale?.state).toBe(early!.state)
+  expect(stale?.state).toBe(early.state)
   expect(loaded?.state.status).toBe("ready")
 })
 
@@ -90,8 +90,8 @@ test("a failed or timed out open returns to the list, and selecting again tries 
     { type: "opened", attempt: 3 },
   ])
 
-  expect(selectJumpStatus(failed!.state)).toBe("openFailed")
-  expect(selectJumpHistory(failed!.state)).toEqual(history)
+  expect(selectJumpStatus(failed.state)).toBe("openFailed")
+  expect(selectJumpHistory(failed.state)).toEqual(history)
   expect(again?.effects).toEqual([{ type: "open.load", attempt: 3, target: "msg_1" }])
   expect(opened?.effects).toEqual([{ type: "jump", id: "msg_1" }])
 })
@@ -103,7 +103,7 @@ test("a result from an earlier attempt is ignored", () => {
     { type: "opened", attempt: 1 },
   ])
 
-  expect(selectJumpOpening(stale!.state)).toBe(true)
+  expect(selectJumpOpening(stale.state)).toBe(true)
   expect(stale?.effects).toEqual([])
 })
 
@@ -117,7 +117,7 @@ test("disposing cancels the work, and nothing after it changes or jumps", () => 
   ])
 
   expect(disposed?.effects).toEqual([{ type: "cancel" }])
-  expect(opened?.state).toBe(disposed!.state)
+  expect(opened?.state).toBe(disposed.state)
   expect(opened?.effects).toEqual([])
   expect(again?.effects).toEqual([])
 })

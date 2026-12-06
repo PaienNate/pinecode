@@ -607,7 +607,7 @@ export function ScrollView(props: ScrollViewProps) {
           handleEvent: (e) => {
             scheduleThumbScroll(false)
             // SAFETY: this listener is on the viewport div, so `currentTarget` is that div and `target` an element in it.
-            forward(events.onWheel, e as WheelEvent & { currentTarget: HTMLDivElement; target: Element })
+            forward(events.onWheel, e)
           },
         }}
         onTouchStart={events.onTouchStart}

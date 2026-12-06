@@ -487,7 +487,7 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
               >
                 <div class="flex items-center gap-2 rounded px-1 py-1 text-13-regular">
                   <Icon name="branch-out" size="small" />
-                  <span class="min-w-0 flex-1 truncate">{modelName(state.draft.leadership.members[0]!.model)}</span>
+                  <span class="min-w-0 flex-1 truncate">{modelName(state.draft.leadership.members[0].model)}</span>
                   <span class="shrink-0 text-11-regular text-v2-text-text-muted">
                     {language.t("settings.teams.lead.short")}
                   </span>

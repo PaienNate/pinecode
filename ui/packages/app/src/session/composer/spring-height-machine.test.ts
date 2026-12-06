@@ -88,7 +88,7 @@ describe("transitionMorph", () => {
     expect(start.height.target).toBe(0)
     expect(result.frames.filter((frame) => frame.shown > 0 && frame.shown < 100).length).toBeGreaterThan(5)
     result.frames.forEach((frame, index) => {
-      if (index > 0) expect(frame.shown).toBeLessThanOrEqual(result.frames[index - 1]!.shown)
+      if (index > 0) expect(frame.shown).toBeLessThanOrEqual(result.frames[index - 1].shown)
     })
     expect(result.state).toMatchObject({ status: "resting", face: { value: docks, height: 0 } })
   })
@@ -107,7 +107,7 @@ describe("transitionMorph", () => {
     const next = transitionMorph(start, changed({ key: "composer", label: "instant" }, { instant: true }))
 
     expect(next).toMatchObject({ status: "resting", face: { value: { label: "instant" } } })
-    expect(morphFaces(next)[0]!.id).not.toBe(1)
+    expect(morphFaces(next)[0].id).not.toBe(1)
   })
 
   test("starts a fresh flight after one settles and ignores the old flight's frames", () => {
@@ -134,8 +134,8 @@ describe("transitionMorph", () => {
       const result = fly(measured)
       result.frames.forEach((frame) => {
         expect(frame.offsets[0]).toBe(0)
-        expect(frame.offsets[1]).toBe(frame.boxes[0]!)
-        expect(frame.boxes[0]! + frame.boxes[1]!).toBeLessThanOrEqual(frame.shown + 1)
+        expect(frame.offsets[1]).toBe(frame.boxes[0])
+        expect(frame.boxes[0] + frame.boxes[1]).toBeLessThanOrEqual(frame.shown + 1)
       })
       expect(result.state).toMatchObject({ status: "resting", face: { value: to, height: 60 } })
     }
@@ -335,7 +335,7 @@ describe("transitionGrow", () => {
     result.heights.forEach((height, index) => {
       expect(height).toBeLessThanOrEqual(120)
 
-      if (index > 0) expect(height).toBeGreaterThanOrEqual(result.heights[index - 1]!)
+      if (index > 0) expect(height).toBeGreaterThanOrEqual(result.heights[index - 1])
     })
     expect(result.state.status).toBe("present")
   })

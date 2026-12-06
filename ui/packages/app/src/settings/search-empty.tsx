@@ -23,9 +23,9 @@ export function SettingsSearchEmpty(props: { query: string }) {
       measure.getBoundingClientRect().width
 
     const fits = (query: string) => {
-      measure!.textContent = text(query)
+      measure.textContent = text(query)
 
-      return measure!.getBoundingClientRect().width <= width
+      return measure.getBoundingClientRect().width <= width
     }
 
     if (fits(props.query)) {

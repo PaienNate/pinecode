@@ -146,7 +146,7 @@ describe("websearch machine bug replays", () => {
       ready(),
     )
 
-    const narrowed = providerForm("frm_narrow", [options[0]!])
+    const narrowed = providerForm("frm_narrow", [options[0]])
     const result = play([settled(chosen.state), { type: "form.created", form: narrowed }], chosen.state)
     expect(result.state).toMatchObject({
       status: "idle",

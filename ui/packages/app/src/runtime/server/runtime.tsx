@@ -1,6 +1,6 @@
 import { createSimpleContext } from "@opencode/ui/context"
 import {
-  Accessor,
+  type Accessor,
   batch,
   createComputed,
   createEffect,
@@ -12,7 +12,7 @@ import {
   onCleanup,
   untrack,
 } from "solid-js"
-import { createServerProjects, ServerConnection, useServers } from "./registry"
+import { type createServerProjects, ServerConnection, useServers } from "./registry"
 import {
   createServerControllersState,
   selectServerCtx,

@@ -20,7 +20,7 @@ import { useLocation, useNavigate } from "@solidjs/router"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useSettings } from "@/settings/model"
 import { uuid } from "@opencode/util/uuid"
-import { SessionTabsRemovedDetail } from "@/shell/titlebar/session-events"
+import { type SessionTabsRemovedDetail } from "@/shell/titlebar/session-events"
 import { sessionHref } from "@/shell/routes/session"
 import { createTabMemory } from "./memory"
 import { createSessionPreview } from "./preview"
@@ -595,7 +595,7 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
 
             const moved = new Set(keys)
             let index = 0
-            const next = tabs.map((tab) => (moved.has(tabKey(tab)) ? ordered[index++]! : tab))
+            const next = tabs.map((tab) => (moved.has(tabKey(tab)) ? ordered[index++] : tab))
             tabs.splice(0, tabs.length, ...next)
           }),
         )

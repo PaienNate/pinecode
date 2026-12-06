@@ -76,10 +76,10 @@ describe("persistStore", () => {
       sync: [(subscriber) => listeners.push(subscriber), (_key, next) => sent.push(String(next))],
     })
 
-    listeners[0]!({ key: "state", newValue: JSON.stringify({ count: 3, label: "remote" }), timeStamp: 0 })
+    listeners[0]({ key: "state", newValue: JSON.stringify({ count: 3, label: "remote" }), timeStamp: 0 })
     expect(value.store).toEqual({ count: 3, label: "remote" })
     value.set("label", "local")
-    listeners[0]!({ key: "state", newValue: JSON.stringify({ count: 4, label: "remote-2" }), timeStamp: 0 })
+    listeners[0]({ key: "state", newValue: JSON.stringify({ count: 4, label: "remote-2" }), timeStamp: 0 })
     expect(value.store).toEqual({ count: 3, label: "local" })
     value.persist.flush()
     expect(sent).toEqual([JSON.stringify({ count: 3, label: "local" })])
@@ -99,7 +99,7 @@ describe("persistStore", () => {
     value.persist.flush()
     // Setting the same value again marks the store dirty without changing it.
     value.set("count", 1)
-    listeners[0]!({ key: "state", newValue: JSON.stringify({ count: 1, label: "remote" }), timeStamp: 0 })
+    listeners[0]({ key: "state", newValue: JSON.stringify({ count: 1, label: "remote" }), timeStamp: 0 })
     expect(value.store.label).toBe("")
     value.persist.flush()
     expect(value.store).toEqual({ count: 1, label: "remote" })
@@ -118,8 +118,8 @@ describe("persistStore", () => {
     value.set("label", "saved")
     value.persist.flush()
     value.set("label", "saved")
-    listeners[0]!({ key: "state", newValue: JSON.stringify({ count: 0, label: "changed" }), timeStamp: 0 })
-    listeners[0]!({ key: "state", newValue: JSON.stringify({ count: 0, label: "saved" }), timeStamp: 0 })
+    listeners[0]({ key: "state", newValue: JSON.stringify({ count: 0, label: "changed" }), timeStamp: 0 })
+    listeners[0]({ key: "state", newValue: JSON.stringify({ count: 0, label: "saved" }), timeStamp: 0 })
     value.persist.flush()
     expect(value.store).toEqual({ count: 0, label: "saved" })
     expect(value.writes).toHaveLength(1)
@@ -130,7 +130,7 @@ describe("persistStore", () => {
     const listeners: PersistenceSyncCallback[] = []
     const value = setup({ delay: 10_000, sync: [(subscriber) => listeners.push(subscriber), () => {}] })
     value.set("count", 1)
-    listeners[0]!({ key: "state", newValue: JSON.stringify({ count: 9, label: "remote" }), timeStamp: 0 })
+    listeners[0]({ key: "state", newValue: JSON.stringify({ count: 9, label: "remote" }), timeStamp: 0 })
     value.persist.flush()
     expect(value.store).toEqual({ count: 1, label: "" })
     expect(value.writes).toEqual([JSON.stringify({ count: 1, label: "" })])
@@ -157,7 +157,7 @@ describe("persistStore", () => {
       return { store, persist, dispose }
     })
 
-    listeners[0]!({ key: "state", newValue: JSON.stringify({ count: 2, label: "remote" }), timeStamp: 0 })
+    listeners[0]({ key: "state", newValue: JSON.stringify({ count: 2, label: "remote" }), timeStamp: 0 })
     expect(isPersistReady(root.persist.state())).toBe(true)
     load.resolve(JSON.stringify({ count: 1, label: "stale" }))
     await load.promise

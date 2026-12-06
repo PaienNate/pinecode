@@ -55,7 +55,7 @@ export function radarDots() {
 
 /** One dot's opacity (0.2–1) at loop phase 0–1. */
 export function radarOpacity(dot: RadarDot, phase: number) {
-  const level = dot.steady ? trail[0]![1] : levelAt(cached.curves[dot.curve]!, frac(phase - dot.at) * 100)
+  const level = dot.steady ? trail[0][1] : levelAt(cached.curves[dot.curve], frac(phase - dot.at) * 100)
 
   return round(dim + (1 - dim) * level)
 }
@@ -84,11 +84,11 @@ function layout() {
   const curves = unique.map((key) => {
     const [behind, ahead] = key.split(" ").map(Number)
 
-    return headStops(behind! * 100, ahead! * 100)
+    return headStops(behind * 100, ahead * 100)
   })
 
   const dots = placed.map((dot, index): RadarDot => {
-    const curve = Math.max(0, unique.indexOf(keys[index]!))
+    const curve = Math.max(0, unique.indexOf(keys[index]))
 
     return {
       x: round(8 + dot.cell.gx * pitch - size / 2),
@@ -130,8 +130,8 @@ function levelAt(stops: readonly (readonly [number, number])[], percent: number)
   const next = stops.findIndex(([at]) => at >= percent)
 
   if (next <= 0) return stops[0]?.[1] ?? 0
-  const [p0, l0] = stops[next - 1]!
-  const [p1, l1] = stops[next]!
+  const [p0, l0] = stops[next - 1]
+  const [p1, l1] = stops[next]
 
   return l0 + ((l1 - l0) * (percent - p0)) / (p1 - p0 || 1)
 }

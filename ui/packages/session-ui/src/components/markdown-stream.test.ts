@@ -55,9 +55,9 @@ describe("markdown stream", () => {
       let current = project(undefined, "", true)
 
       for (let i = 1; i <= text.length; i++) current = project(current, text.slice(0, i), true)
-      expect(current.blocks[0]!.src).toBe("[x][r]\n\n")
+      expect(current.blocks[0].src).toBe("[x][r]\n\n")
       const done = project(current, text, false)
-      expect(done.blocks[0]!.src).toBe("[x][r]\n\n")
+      expect(done.blocks[0].src).toBe("[x][r]\n\n")
     },
   )
 
@@ -247,8 +247,8 @@ describe("markdown stream", () => {
     const live = project(undefined, "# Plan\n\nFinished paragraph.\n\n- final", true)
     const final = project(live, `${live.text} item`, false)
 
-    expect(canReusePendingBlock(live.blocks[0], final.blocks[0]!)).toBe(true)
-    expect(canReusePendingBlock(live.blocks[1], final.blocks[1]!)).toBe(true)
+    expect(canReusePendingBlock(live.blocks[0], final.blocks[0])).toBe(true)
+    expect(canReusePendingBlock(live.blocks[1], final.blocks[1])).toBe(true)
     expect(final.blocks[2]).toEqual({ raw: "- final item", src: "- final item", mode: "full" })
   })
 

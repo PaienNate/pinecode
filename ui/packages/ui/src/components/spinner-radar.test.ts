@@ -33,7 +33,7 @@ test("the radar's brightest dot is never more than half a dot from its head", ()
   Array.from({ length: 360 }, (_, step) => step / 360).forEach((head) => {
     const lit = ring.map((dot) => radarOpacity(dot, head))
     const top = Math.max(...lit)
-    const brightest = ring.filter((_, index) => lit[index]! > top - 1e-9)
+    const brightest = ring.filter((_, index) => lit[index] > top - 1e-9)
 
     expect(top).toBeGreaterThan(radarOpacity(centre, head))
     brightest.forEach((dot) => {

@@ -1,6 +1,6 @@
 export * as SessionV1 from "./session.js"
 
-import { Effect, Schema, Types } from "effect"
+import { Effect, Schema, type Types } from "effect"
 import { durable, ephemeral, inventory } from "../event.js"
 import { Project } from "../project.js"
 import { Provider } from "../provider.js"

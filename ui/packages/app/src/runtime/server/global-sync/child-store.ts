@@ -1,6 +1,6 @@
 import { getOwner, onCleanup, runWithOwner, type Owner } from "solid-js"
 import { createStore, type SetStoreFunction, type Store } from "solid-js/store"
-import { Persist, persisted } from "@/runtime/persistence/storage"
+import { Persist, type persisted } from "@/runtime/persistence/storage"
 import type { Path } from "@/runtime/server/types"
 import type { ProjectMeta, State } from "./types"
 import { createDirectoryCacheState, transitionDirectoryCache, type DirectoryCacheEvent } from "./machine"

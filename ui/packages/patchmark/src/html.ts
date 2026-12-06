@@ -231,7 +231,7 @@ class HtmlWriter {
         let out = "<table>\n<thead>\n<tr>\n"
         for (let c = 0; c < kind.headers.length; c++) {
           const align = kind.align[c]
-          out += `<th${align ? ` align="${align}"` : ""}>${renderInlinesToHtml(kind.headers[c]!, this.options)}</th>\n`
+          out += `<th${align ? ` align="${align}"` : ""}>${renderInlinesToHtml(kind.headers[c], this.options)}</th>\n`
         }
         out += "</tr>\n</thead>\n"
         if (kind.rows.length > 0) {
@@ -279,7 +279,7 @@ class HtmlWriter {
     const checkbox = item.checked === true ? CHECKED : item.checked === false ? UNCHECKED : ""
     this.out("<li>")
     for (let i = 0; i < item.blocks.length; i++) {
-      this.block(item.blocks[i]!, tight, i === 0 ? checkbox : "")
+      this.block(item.blocks[i], tight, i === 0 ? checkbox : "")
     }
     if (item.blocks.length === 0 && checkbox) this.out(checkbox.trimEnd())
     this.out("</li>")

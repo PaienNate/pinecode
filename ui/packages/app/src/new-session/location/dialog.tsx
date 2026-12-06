@@ -447,7 +447,7 @@ function NewSessionLocationDialog(props: {
                             (entry.type === "workspace" &&
                               entry.value !== "main" &&
                               entry.value !== "create" &&
-                              ["main", "create"].includes(entries()[index() - 1]!.id)))
+                              ["main", "create"].includes(entries()[index() - 1].id)))
                         }
                       >
                         <div class="new-session-location-action-divider" role="separator" />

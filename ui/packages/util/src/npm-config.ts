@@ -30,6 +30,8 @@ export const load = (dir: string) =>
       return config.flat as Record<string, unknown>
     },
     catch: (cause) => cause,
+    // The fallback is a bare {}; without the annotation its type is not the config record.
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
   }).pipe(Effect.orElseSucceed(() => ({}) as Record<string, unknown>))
 
 export const registry = (dir: string) =>

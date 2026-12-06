@@ -44,7 +44,7 @@ export function timelineGaps(
 
     // Live status takes its own space above it (laneGap), so the row above it holds none.
     if (previous && !Predicate.isTagged(row, "Activity"))
-      gaps.set(TimelineRow.key(rows[index - 1]!), gap(previous, { block, item }, reportsBack(row)))
+      gaps.set(TimelineRow.key(rows[index - 1]), gap(previous, { block, item }, reportsBack(row)))
 
     return { block, item }
   }, undefined)

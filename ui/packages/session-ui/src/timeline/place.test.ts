@@ -38,7 +38,7 @@ describe("place", () => {
     const text = [{ kind: "text" as const }]
 
     const placement = (detail: TimelineDetail) =>
-      place(text, detail, { timeline: "current", commentary: [true] })[0]!.placement
+      place(text, detail, { timeline: "current", commentary: [true] })[0].placement
 
     expect(placement(custom({ commentary: { placement: "grouped" } }))).toBe("grouped")
     expect(placement(custom({ commentary: { placement: "hidden" } }))).toBe("hidden")
@@ -54,7 +54,7 @@ describe("place", () => {
       group: "context",
       opens: true,
     })
-    expect(place([{ kind: "thought" }], detail, { timeline: "next" })[0]!.opens).toBe(false)
+    expect(place([{ kind: "thought" }], detail, { timeline: "next" })[0].opens).toBe(false)
   })
 
   test("a failure shows where its setting hides it, and opens in the current timeline", () => {
@@ -62,14 +62,14 @@ describe("place", () => {
     const failed = call({ status: "error", failed: true })
 
     expect(place([failed], detail, { timeline: "current" })[0]).toMatchObject({ placement: "separate", opens: true })
-    expect(place([call({})], detail, { timeline: "current" })[0]!.placement).toBe("hidden")
+    expect(place([call({})], detail, { timeline: "current" })[0].placement).toBe("hidden")
   })
 
   test("a call stopped before it was written hides in the New timeline", () => {
     const stopped = call({ status: "error", stopped: true, called: false })
 
-    expect(place([stopped], preset("everything"), { timeline: "next" })[0]!.placement).toBe("hidden")
-    expect(place([{ ...stopped, called: true }], preset("everything"), { timeline: "next" })[0]!.placement).toBe(
+    expect(place([stopped], preset("everything"), { timeline: "next" })[0].placement).toBe("hidden")
+    expect(place([{ ...stopped, called: true }], preset("everything"), { timeline: "next" })[0].placement).toBe(
       "separate",
     )
   })
@@ -77,9 +77,9 @@ describe("place", () => {
   test("background work stands alone in the New timeline unless its setting groups it", () => {
     const shell = call({ name: "shell", tool: "shell", mode: "run", background: true })
 
-    expect(place([shell], preset("everything"), { timeline: "next" })[0]!.group).toBe("events")
-    expect(place([shell], preset("compact"), { timeline: "next" })[0]!.group).toBe("context")
-    expect(place([{ ...shell, failed: true }], preset("compact"), { timeline: "next" })[0]!.group).toBe("events")
+    expect(place([shell], preset("everything"), { timeline: "next" })[0].group).toBe("events")
+    expect(place([shell], preset("compact"), { timeline: "next" })[0].group).toBe("context")
+    expect(place([{ ...shell, failed: true }], preset("compact"), { timeline: "next" })[0].group).toBe("events")
   })
 
   test("the placer places each call once", () => {

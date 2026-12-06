@@ -26,7 +26,7 @@ export function editorMatchesPrompt(editor: HTMLElement, prompt: ComposerPrompt)
   }
 
   for (; matchPart < prompt.length; matchPart++, matchOffset = 0) {
-    const part = prompt[matchPart]!
+    const part = prompt[matchPart]
 
     if (!isAttachment(part) && part.content.length > matchOffset) return false
   }
@@ -58,7 +58,7 @@ export function isEditorDomBlank(node: Node): boolean {
 /** Whether `prompt` has no inline content: attachments only, or empty text. */
 export function isPromptInlineBlank(prompt: ComposerPrompt) {
   for (let index = 0; index < prompt.length; index++) {
-    const part = prompt[index]!
+    const part = prompt[index]
 
     if (!isAttachment(part) && (part.type !== "text" || part.content.length > 0)) return false
   }
@@ -140,7 +140,7 @@ function sameChars(a: string, aStart: number, b: string, bStart: number, length:
 // The part the next character belongs to, past attachments and fully matched text.
 function nextPart(prompt: ComposerPrompt) {
   for (; matchPart < prompt.length; matchPart++, matchOffset = 0) {
-    const part = prompt[matchPart]!
+    const part = prompt[matchPart]
 
     if (isAttachment(part)) continue
 

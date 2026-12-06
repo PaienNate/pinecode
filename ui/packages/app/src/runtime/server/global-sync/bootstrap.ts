@@ -4,7 +4,7 @@ import { retry } from "@opencode/util/retry"
 import type { SetStoreFunction } from "solid-js/store"
 import type { GlobalStore } from "./types"
 import { normalizeProjectInfo } from "./utils"
-import { QueryClient, queryOptions } from "@tanstack/solid-query"
+import { type QueryClient, queryOptions } from "@tanstack/solid-query"
 import type { ServerScope } from "@/runtime/server/scope"
 import { withWorktreeInventory, worktreeInventoryKey } from "@/workspaces/inventory"
 
@@ -79,7 +79,7 @@ export function inferHomeDirectory(path: string) {
 
   if (!match) return ""
 
-  return path.includes("\\") ? match[1]!.replaceAll("/", "\\") : match[1]!
+  return path.includes("\\") ? match[1].replaceAll("/", "\\") : match[1]
 }
 
 export const loadPathQuery = (scope: ServerScope, directory: string | null, api: LocationApi) =>

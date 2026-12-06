@@ -174,7 +174,7 @@ export namespace TimelineRow {
       Predicate.isTagged(other, "Thinking") &&
       sameRef(other.ref, row.ref) &&
       (other.before?.length ?? 0) === (row.before?.length ?? 0) &&
-      (row.before ?? []).every((ref, index) => sameRef(ref, other.before![index]!)),
+      (row.before ?? []).every((ref, index) => sameRef(ref, other.before![index])),
     Error: (row) => (other: TimelineRow) =>
       Predicate.isTagged(other, "Error") &&
       other.text === row.text &&

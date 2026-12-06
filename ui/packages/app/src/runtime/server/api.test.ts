@@ -37,7 +37,7 @@ test("only message and inbox reads ask for media refs, so other cross-origin req
       })
 
       return Response.json({ data: [], cursor: {} })
-    }) as typeof fetch,
+    }),
   })
 
   await api.session.message.list({ sessionID: "ses_1" })

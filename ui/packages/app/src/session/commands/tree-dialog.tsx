@@ -1,4 +1,4 @@
-import { Component, createResource, createMemo, For, Show } from "solid-js"
+import { type Component, createResource, createMemo, For, Show } from "solid-js"
 import { useParams } from "@solidjs/router"
 import { useServerSDK } from "@/runtime/server/client"
 import { showToast } from "@/shell/notifications/toast"

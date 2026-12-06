@@ -137,7 +137,7 @@ function rehold(next: Landing | undefined) {
   flights.forEach((flight) => flight.resume())
 
   const kept = boxes
-    .map((item, index) => ({ ...item, width: widths[index]! }))
+    .map((item, index) => ({ ...item, width: widths[index] }))
     .filter((item) => {
       if (item.width === 0) return false
       item.target.style.setProperty("--panel-hold-width", `${item.width}px`)
@@ -162,7 +162,7 @@ function shiftHeld() {
 
   // Runs every frame of a flight, so it allocates no callback.
   for (let index = 0; index < shifted.length; index++) {
-    const item = shifted[index]!
+    const item = shifted[index]
     item.element.style.translate = `${item.shift * (remaining - item.rest)}px`
   }
 }
@@ -211,7 +211,7 @@ function measureBlocks(box: HTMLElement) {
     }
   }
 
-  for (let index = 0; index < blocks.length && visits < 400; index++) visit(blocks[index]!.element, index)
+  for (let index = 0; index < blocks.length && visits < 400; index++) visit(blocks[index].element, index)
 
   return () => {
     const moved = blocks.map((block) => {
@@ -225,7 +225,7 @@ function measureBlocks(box: HTMLElement) {
 
     return blocks.flatMap((block, index) => {
       if (block.parent < 0) return []
-      const own = moved[index]!
+      const own = moved[index]
       carried[index] = carried[block.parent]!
       const shift = own.left - carried[index]
 

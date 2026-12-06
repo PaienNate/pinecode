@@ -195,8 +195,8 @@ describe("timeline facts", () => {
     const [after] = scriptFiles("running", { toolCalls: [{ tool: "shell", status: "running" }], files: liveFiles })
 
     expect(before).not.toBe(after)
-    expect(sameFileFact(before!, after!)).toBe(true)
-    expect(sameFileFact(before!, scriptFiles("completed", { files: liveFiles })[0]!)).toBe(false)
+    expect(sameFileFact(before, after)).toBe(true)
+    expect(sameFileFact(before, scriptFiles("completed", { files: liveFiles })[0])).toBe(false)
   })
 
   test("a script's changes show and count only with full_codemode, and a direct edit's always do", () => {

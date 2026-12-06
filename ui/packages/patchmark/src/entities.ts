@@ -65,7 +65,7 @@ export function decodeEntity(entity: string): string {
     return entity;
   }
   const name = entity.slice(1, -1);
-  return Object.prototype.hasOwnProperty.call(HTML_ENTITIES, name) ? HTML_ENTITIES[name]! : entity;
+  return Object.prototype.hasOwnProperty.call(HTML_ENTITIES, name) ? HTML_ENTITIES[name] : entity;
 }
 
 export const ESCAPABLE = "[!\"#$%&'()*+,./:;<=>?@[\\\\\\]^_`{|}~-]";
@@ -119,7 +119,7 @@ export function normalizeURI(uri: string): string {
       if (code <= 0xdbff && i + 1 < l) {
         const nextCode = uri.charCodeAt(i + 1);
         if (nextCode >= 0xdc00 && nextCode <= 0xdfff) {
-          result += encodeURIComponent(uri[i]! + uri[i + 1]!);
+          result += encodeURIComponent(uri[i] + uri[i + 1]);
           i++;
           continue;
         }
@@ -127,7 +127,7 @@ export function normalizeURI(uri: string): string {
       result += "%EF%BF%BD";
       continue;
     }
-    result += encodeURIComponent(uri[i]!);
+    result += encodeURIComponent(uri[i]);
   }
   return result;
 }

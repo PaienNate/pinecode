@@ -495,7 +495,7 @@ function sameAnnotationLists(previous: AnnotationListItem[], next: AnnotationLis
   if (previous.length !== next.length) return false
 
   return previous.every((item, index) => {
-    const other = next[index]!
+    const other = next[index]
 
     return (
       item.lineNumber === other.lineNumber &&

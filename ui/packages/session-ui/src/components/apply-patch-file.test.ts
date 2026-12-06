@@ -103,10 +103,10 @@ describe("apply patch files", () => {
 
     expect(groups).toHaveLength(1)
     expect(groups[0]).toMatchObject({ type: "update", additions: 1, deletions: 1 })
-    expect(groups[0]!.views).toHaveLength(1)
-    expect(text(groups[0]!.views[0]!, "deletions")).toBe(before)
-    expect(text(groups[0]!.views[0]!, "additions")).toBe(after)
-    expect(groups[0]!.views).toBe(groups[0]!.views)
+    expect(groups[0].views).toHaveLength(1)
+    expect(text(groups[0].views[0], "deletions")).toBe(before)
+    expect(text(groups[0].views[0], "additions")).toBe(after)
+    expect(groups[0].views).toBe(groups[0].views)
   })
 
   test("uses net counts for complete patches instead of producer counts", () => {
@@ -121,7 +121,7 @@ describe("apply patch files", () => {
     ])
 
     expect(groups[0]).toMatchObject({ additions: 1, deletions: 1 })
-    expect(groups[0]!.views[0]).toMatchObject({ additions: 1, deletions: 1 })
+    expect(groups[0].views[0]).toMatchObject({ additions: 1, deletions: 1 })
   })
 
   test("keeps disconnected complete patches separate and preserves file order", () => {
@@ -132,7 +132,7 @@ describe("apply patch files", () => {
         ["b.ts", "three\n", "four\n"],
       ].map(([file, before, after]) => ({
         file,
-        patch: createTwoFilesPatch(file!, file!, before!, after!, "", "", { context: Infinity }),
+        patch: createTwoFilesPatch(file, file, before, after, "", "", { context: Infinity }),
         status: "modified",
         additions: 1,
         deletions: 1,
@@ -141,7 +141,7 @@ describe("apply patch files", () => {
 
     expect(groups.map((group) => group.path)).toEqual(["b.ts", "a.ts"])
     expect(groups[0]).toMatchObject({ additions: 2, deletions: 2 })
-    expect(groups[0]!.views.map((view) => text(view, "additions"))).toEqual(["two\n", "four\n"])
+    expect(groups[0].views.map((view) => text(view, "additions"))).toEqual(["two\n", "four\n"])
   })
 
   test.each([
@@ -163,8 +163,8 @@ describe("apply patch files", () => {
     )
 
     expect(groups[0]).toMatchObject({ type, additions, deletions })
-    expect(groups[0]!.views).toHaveLength(1)
-    expect(text(groups[0]!.views[0]!, "deletions")).toBe(before)
-    expect(text(groups[0]!.views[0]!, "additions")).toBe(after)
+    expect(groups[0].views).toHaveLength(1)
+    expect(text(groups[0].views[0], "deletions")).toBe(before)
+    expect(text(groups[0].views[0], "additions")).toBe(after)
   })
 })

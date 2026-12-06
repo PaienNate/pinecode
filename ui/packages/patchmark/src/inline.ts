@@ -296,7 +296,7 @@ class InlineParser {
     const candidates = this.tickRuns.get(len)
     if (candidates) {
       for (let i = 0; i < candidates.length; i++) {
-        const endPos = candidates[i]!
+        const endPos = candidates[i]
         if (endPos - len >= afterOpenTicks) {
           this.pos = endPos
           const node = new INode("code")
@@ -322,7 +322,7 @@ class InlineParser {
       reInlineParenMath.lastIndex = this.pos
       const m = reInlineParenMath.exec(subj)
       if (m) {
-        const node = new INode("math", m[1]!.trim())
+        const node = new INode("math", m[1].trim())
         node.delimiter = "paren"
         node.display = false
         block.appendChild(node)
@@ -350,7 +350,7 @@ class InlineParser {
     const m = reInlineDollarMath.exec(this.subject)
     if (!m) return false
     const display = m[1] !== undefined
-    const node = new INode("math", (m[1] ?? m[2])!.trim())
+    const node = new INode("math", (m[1] ?? m[2]).trim())
     node.delimiter = display ? "double-dollar" : "dollar"
     node.display = display
     block.appendChild(node)
@@ -1153,7 +1153,7 @@ function matchUrl(s: string, i: number, prevChar: string): { len: number; scheme
   // `i` points at ':' of "://"
   if (!s.startsWith("://", i)) return null
   let start = i
-  while (start > 0 && /[A-Za-z]/.test(s[start - 1]!)) start--
+  while (start > 0 && /[A-Za-z]/.test(s[start - 1])) start--
   if (start === 0 && prevChar && /[A-Za-z]/.test(prevChar)) return null
   const scheme = s.slice(start, i).toLowerCase()
   const matchedScheme =

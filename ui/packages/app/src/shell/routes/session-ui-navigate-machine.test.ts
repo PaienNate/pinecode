@@ -45,9 +45,9 @@ test("clicking subagent A, then B, lands on B whenever A's sync settles", () => 
   expect(a?.effects).toEqual([{ type: "child.sync", attempt: 1, targetSessionID: "ses_a" }])
   expect(b?.effects).toEqual([{ type: "child.sync", attempt: 2, targetSessionID: "ses_b" }])
   expect(syncedB?.effects).toEqual([{ type: "child.navigate", origin: parent, targetSessionID: "ses_b" }])
-  expect(lateA?.state).toBe(syncedB!.state)
+  expect(lateA?.state).toBe(syncedB.state)
   expect(lateA?.effects).toEqual([])
-  expect(earlyA?.state).toBe(resolvingB!.state)
+  expect(earlyA?.state).toBe(resolvingB.state)
   expect(earlyA?.effects).toEqual([])
   expect(thenB?.effects).toEqual([{ type: "child.navigate", origin: parent, targetSessionID: "ses_b" }])
 })
@@ -69,10 +69,10 @@ test.each<[string, SessionUINavigateEvent]>([
   ])
 
   expect(left?.effects).toEqual([])
-  expect(lateChild?.state).toBe(left!.state)
+  expect(lateChild?.state).toBe(left.state)
   expect(lateChild?.effects).toEqual([])
   expect(abort?.effects).toEqual([{ type: "referenced.abort", attempt: 1 }])
-  expect(lateLink?.state).toBe(abort!.state)
+  expect(lateLink?.state).toBe(abort.state)
   expect(lateLink?.effects).toEqual([])
 })
 
@@ -86,12 +86,12 @@ test("a repeat click joins the request in flight, and the session on screen need
 
   const [self] = replay([{ type: "child.requested", origin: parent, targetSessionID: parent.sessionID }])
 
-  expect(repeat?.state).toBe(first!.state)
+  expect(repeat?.state).toBe(first.state)
   expect(repeat?.effects).toEqual([])
   // A link replaces the child sync; the late sync no longer navigates.
   expect(linkFirst?.effects).toEqual([{ type: "referenced.lookup", attempt: 2, targetSessionID: linked.id }])
-  expect(linkRepeat?.state).toBe(linkFirst!.state)
-  expect(transitionSessionUINavigate(linkFirst!.state, { type: "child.synced", attempt: 1 }).effects).toEqual([])
+  expect(linkRepeat?.state).toBe(linkFirst.state)
+  expect(transitionSessionUINavigate(linkFirst.state, { type: "child.synced", attempt: 1 }).effects).toEqual([])
   expect(self?.state).toBe(INITIAL_SESSION_UI_NAVIGATE_STATE)
 })
 

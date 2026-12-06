@@ -87,7 +87,7 @@ export function createCommandPaletteSearch(props: {
       if (!controller.signal.aborted) dispatch(event)
     }
 
-    void Promise.try(() => props.sources[index]!(effect.query, controller.signal)).then(
+    void Promise.try(() => props.sources[index](effect.query, controller.signal)).then(
       (items) => settle({ type: "source.resolved", index, attempt, items }),
       () => settle({ type: "source.failed", index, attempt }),
     )

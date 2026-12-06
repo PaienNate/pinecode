@@ -282,8 +282,8 @@ export function generateV2Primitives(variant: ThemeVariant, isDark: boolean): Re
   const monochrome = hexToOklch(colors.primary).c < 0.025 && hexToOklch(colors.interactive).c < 0.025
 
   const anchors: HueScaleAnchors = {
-    bgBase: isDark ? grey[11]! : grey[0]!,
-    textContrast: grey[0]!,
+    bgBase: isDark ? grey[11] : grey[0],
+    textContrast: grey[0],
     monochrome,
   }
 

@@ -437,7 +437,7 @@ describe("tab-groups", () => {
     })!
 
     const geometry = layoutStripGeometry(allTabs, groups, DEFAULT_TAB_GROUPS_STATE, false)
-    const tallBlock = geometry.blocks[1]!
+    const tallBlock = geometry.blocks[1]
     expect(tallBlock.bottom - tallBlock.top).toBeGreaterThan(220)
 
     const source: VerticalDragSource = {
@@ -627,9 +627,9 @@ describe("tab-groups", () => {
         { id: "g_closed", name: "Closed", color: "purple" },
       ],
       manualAssignments: {
-        [tabKey(tabs[0]!)]: "g_open",
-        [tabKey(tabs[1]!)]: "g_open",
-        [tabKey(tabs[4]!)]: "g_closed",
+        [tabKey(tabs[0])]: "g_open",
+        [tabKey(tabs[1])]: "g_open",
+        [tabKey(tabs[4])]: "g_closed",
       },
     }
 
@@ -643,11 +643,11 @@ describe("tab-groups", () => {
     })!
 
     const geometry = layoutStripGeometry(tabs, groups, state, true)
-    const maxBottom = geometry.rows[geometry.rows.length - 1]!.bottom
+    const maxBottom = geometry.rows[geometry.rows.length - 1].bottom
 
     const source: VerticalDragSource = {
       kind: "tab",
-      tabKey: tabKey(tabs[2]!),
+      tabKey: tabKey(tabs[2]),
       label: "ses_3",
       groupKey: undefined,
       manualId: undefined,

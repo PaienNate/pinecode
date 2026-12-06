@@ -385,7 +385,7 @@ export class BlockParser {
       data.bulletChar = match[0][0]!
     } else if ((match = rest.match(reOrderedListMarker)) && (container.type !== "paragraph" || match[1] === "1")) {
       data.type = "ordered"
-      data.start = Number.parseInt(match[1]!, 10)
+      data.start = Number.parseInt(match[1], 10)
       data.delimiter = match[2]!
     } else {
       return null
@@ -506,14 +506,14 @@ export class BlockParser {
         const memo = block.listMemo!
         const start = block.listData!.tight ? Math.max(0, memo.tightChecked - 1) : items.length
         outer: for (let i = start; i < items.length; i++) {
-          const item = items[i]!
+          const item = items[i]
           if (i + 1 < items.length && endsWithBlankLine(item, items[i + 1])) {
             block.listData!.tight = false
             break
           }
           const subs = item.children
           for (let j = 0; j < subs.length; j++) {
-            if (j + 1 < subs.length && endsWithBlankLine(subs[j]!, subs[j + 1])) {
+            if (j + 1 < subs.length && endsWithBlankLine(subs[j], subs[j + 1])) {
               block.listData!.tight = false
               break outer
             }
@@ -538,7 +538,7 @@ export class BlockParser {
           block.literal = content.slice(newlinePos + 1)
         } else {
           const lines = block.content.split("\n")
-          while (lines.length > 0 && /^[ \t]*$/.test(lines[lines.length - 1]!)) lines.pop()
+          while (lines.length > 0 && /^[ \t]*$/.test(lines[lines.length - 1])) lines.pop()
           block.literal = lines.join("\n") + "\n"
           block.endLine = block.startLine + lines.length - 1
         }
@@ -652,7 +652,7 @@ export class BlockParser {
           const s = this.currentLine.slice(this.nextNonspace)
           for (let blockType = 1; blockType <= 7; blockType++) {
             if (
-              reHtmlBlockOpen[blockType]!.test(s) &&
+              reHtmlBlockOpen[blockType].test(s) &&
               (blockType < 7 ||
                 (container.type !== "paragraph" && !(!this.allClosed && !this.blank && this.tip.type === "paragraph")))
             ) {
@@ -929,7 +929,7 @@ export class BlockParser {
           t === "html_block" &&
           container.htmlBlockType >= 1 &&
           container.htmlBlockType <= 5 &&
-          reHtmlBlockClose[container.htmlBlockType]!.test(this.currentLine.slice(this.offset))
+          reHtmlBlockClose[container.htmlBlockType].test(this.currentLine.slice(this.offset))
         ) {
           this.finalize(container, this.lineNumber)
         }

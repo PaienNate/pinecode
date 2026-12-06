@@ -212,7 +212,7 @@ function key(
 
   if (event.key === "Tab") {
     if (event.shiftKey || state.status !== "open" || items.length === 0) return unchanged(state)
-    const match = items[state.active ?? 0] ?? items[0]!
+    const match = items[state.active ?? 0] ?? items[0]
 
     if (match.type === "file") return handled(choose(state, match, context))
     const value = displayPickerPath(match.absolute, state.input, context.home)
@@ -244,7 +244,7 @@ function key(
 function commit(state: LiveCombobox, context: PickerComboboxContext, submit: boolean) {
   const active = effectiveActiveIndex(state)
 
-  if (state.status === "open" && active >= 0) return choose(state, state.items[active]!, context, submit)
+  if (state.status === "open" && active >= 0) return choose(state, state.items[active], context, submit)
   const value = state.input ? resolve(state.input, context) : undefined
 
   if (!value) return unchanged(state)

@@ -1,6 +1,6 @@
 export * as Tool from "./tool.js"
 
-import { Effect, Exit, JsonSchema, Schema } from "effect"
+import { Effect, Exit, type JsonSchema, Schema } from "effect"
 import type { StandardSchemaV1 } from "@standard-schema/spec"
 import type { Agent } from "./agent.js"
 import type { Automation } from "./automation.js"

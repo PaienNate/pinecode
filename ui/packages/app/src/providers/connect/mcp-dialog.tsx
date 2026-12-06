@@ -1,4 +1,4 @@
-import { Component, createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js"
+import { type Component, createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js"
 import fuzzysort from "fuzzysort"
 import type { McpServer } from "@opencode/client/promise"
 import { useData } from "@/runtime/server/current"

@@ -314,7 +314,7 @@ export function buildFormAnswer(questions: readonly QuestionSpec[], drafts: read
 
       if (answer.length === 0) return []
 
-      return [[question.field.key, question.multiple ? answer : answer[0]!]]
+      return [[question.field.key, question.multiple ? answer : answer[0]]]
     }),
   )
 }

@@ -604,7 +604,7 @@ export function createComposerEditor(input: {
 
     if (draft.state.prompt.some((part) => "content" in part && part.content.length > 0)) return false
 
-    return dispatch({ type: "history.open", id: history()[0]!.id, saved: captureDraft(), height })
+    return dispatch({ type: "history.open", id: history()[0].id, saved: captureDraft(), height })
   }
 
   const navigateHistory = (direction: "up" | "down") => {

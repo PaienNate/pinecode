@@ -452,7 +452,7 @@ describe("composer submit machine", () => {
       from: "handing-off",
     },
   ] satisfies { name: string; events: ComposerSubmitEvent[]; from: keyof typeof states }[])("ignores $name", (row) => {
-    const settled = transitionComposerSubmit(states[row.from], row.events[0]!)
+    const settled = transitionComposerSubmit(states[row.from], row.events[0])
     const late = replay(row.events.slice(1), settled.state)
 
     expect(late).toEqual({ state: settled.state, effects: [] })

@@ -197,7 +197,7 @@ export function createQuads(canvas: HTMLCanvasElement, restored: () => void) {
       scale: null as WebGLUniformLocation | null,
       attributes: [] as { at: number; size: number; offset: number }[],
       init() {
-        const program = gl.createProgram()!
+        const program = gl.createProgram()
         for (const [type, source] of [
           [gl.VERTEX_SHADER, VERTEX],
           [gl.FRAGMENT_SHADER, FRAGMENT],

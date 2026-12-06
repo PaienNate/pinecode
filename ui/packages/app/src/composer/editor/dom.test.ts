@@ -58,7 +58,7 @@ test.each<{ name: string; nodes: () => Node[]; caret: [number, number | null, nu
   row.caret.forEach(([position, child, offset]) => {
     setCursorPosition(container, position)
     const selection = window.getSelection()
-    expect(selection?.anchorNode).toBe(child === null ? container : container.childNodes[child]!)
+    expect(selection?.anchorNode).toBe(child === null ? container : container.childNodes[child])
     expect(selection?.anchorOffset).toBe(offset)
     expect(getCursorPosition(container)).toBe(position)
   })
@@ -77,7 +77,7 @@ test("reads a caret on or inside a mention as before or after it", () => {
   expect(getCursorPosition(container)).toBe(2)
   selection.collapse(mention.firstChild, 3)
   expect(getCursorPosition(container)).toBe(7)
-  selection.collapse(container.childNodes[2]!, 0)
+  selection.collapse(container.childNodes[2], 0)
   expect(getCursorPosition(container)).toBe(7)
 
   container.remove()

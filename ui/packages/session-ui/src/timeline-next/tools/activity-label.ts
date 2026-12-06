@@ -134,7 +134,7 @@ export function activityLabel(parts: readonly ActivityGroupPart[], i18n: UiI18n,
       files.length <= 2
         ? files.map((path) => getFilename(path)).join(", ")
         : i18n.plural("ui.timeline.activity.files", files.length),
-    run: commands[0]!,
+    run: commands[0],
     tool: used.join(", "),
     explore: explore(true).join(", "),
   }[mode]

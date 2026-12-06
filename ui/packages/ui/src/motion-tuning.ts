@@ -171,7 +171,7 @@ export const motionTuning = {
     })
 
     // SAFETY: the panel only sets one of the knob's options.
-    return () => knob.value as T
+    return () => knob.value
   },
   /**
    * A tuned number. A `time` of "duration" is seconds, stretched by the global speed and slow motion; "rate" is per

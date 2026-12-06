@@ -76,7 +76,7 @@ function samePlans(a: SectionPlan[] | undefined, b: SectionPlan[] | undefined) {
   if (!a || !b || a.length !== b.length) return false
 
   return a.every((plan, index) => {
-    const other = b[index]!
+    const other = b[index]
 
     return (
       plan.key === other.key &&

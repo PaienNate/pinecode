@@ -29,8 +29,8 @@ export function springStyle<K extends string>(
     const snap = reduced || Boolean(options.snap?.())
 
     for (let i = 0; i < keys.length; i++) {
-      const spring = springs[i]!
-      values[keys[i]!] = snap ? spring.snap(spring.target).value : spring.step(dt)
+      const spring = springs[i]
+      values[keys[i]] = snap ? spring.snap(spring.target).value : spring.step(dt)
       moving = moving || spring.value !== spring.target || spring.velocity !== 0
     }
 
@@ -57,7 +57,7 @@ export function springStyle<K extends string>(
     element = el
 
     for (let i = keys.length - 1; i >= 0; i--) {
-      const key = keys[i]!
+      const key = keys[i]
 
       if (!(key in next)) {
         keys.splice(i, 1)
@@ -67,7 +67,7 @@ export function springStyle<K extends string>(
       }
 
       const target = next[key]
-      const spring = springs[i]!
+      const spring = springs[i]
       spring.set(target)
 
       if (snap) spring.snap(target)

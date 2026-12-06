@@ -1,6 +1,6 @@
 export * as EventManifest from "./event-manifest.js"
 
-import { Schema } from "effect"
+import { type Schema } from "effect"
 import { Agent } from "./agent.js"
 import { Artifact } from "./artifact.js"
 import { Command } from "./command.js"

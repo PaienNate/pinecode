@@ -21,7 +21,7 @@ export default function PersonalFilesRoute() {
       <Title>{language.t("personalFiles.title")}</Title>
       <header class="flex flex-wrap items-center justify-between gap-3 border-b border-border-weak-base px-4 py-3">
         <h1 class="text-lg font-medium">{language.t("personalFiles.title")}</h1>
-        <select aria-label={language.t("personalFiles.server")} value={selected() && ServerConnection.key(selected()!)} onChange={(event) => setServerKey(event.currentTarget.value)}>
+        <select aria-label={language.t("personalFiles.server")} value={selected() && ServerConnection.key(selected())} onChange={(event) => setServerKey(event.currentTarget.value)}>
           <For each={servers.list}>{(conn) => <option value={ServerConnection.key(conn)}>{servers.label(conn) || ServerConnection.key(conn)}</option>}</For>
         </select>
       </header>

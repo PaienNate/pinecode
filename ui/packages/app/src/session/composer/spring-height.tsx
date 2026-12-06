@@ -359,7 +359,7 @@ export function Grow<T>(props: {
   let current = createGrowState(!!props.when)
   const [state, setState] = createSignal(current)
   // SAFETY: a truthy `when` is neither null nor undefined.
-  const item = createMemo((prev?: NonNullable<T>) => (props.when ? (props.when as NonNullable<T>) : prev))
+  const item = createMemo((prev?: NonNullable<T>) => (props.when ? (props.when) : prev))
   const frame = { type: "frame" as const, attempt: 0, dt: 0, dpr: 1 }
   let el: HTMLDivElement | undefined
   let stopFrame: (() => void) | undefined
@@ -574,7 +574,7 @@ export function cascade(rows: HTMLElement[], step: number) {
       return false
     }
 
-    rows.forEach((el, index) => paintRow(el, Math.max(0, Math.min(1, springs[index]!.value))))
+    rows.forEach((el, index) => paintRow(el, Math.max(0, Math.min(1, springs[index].value))))
 
     return true
   })

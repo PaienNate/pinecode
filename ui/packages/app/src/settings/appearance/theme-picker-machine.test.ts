@@ -115,16 +115,16 @@ describe("theme picker state machine", () => {
       { type: "keyboard.nav", direction: "prev", filteredIds: ["nord"] },
     )
 
-    expect(steps[1]!.state).toEqual({
+    expect(steps[1].state).toEqual({
       status: "open",
       query: "",
       activeId: "nord",
       navSource: "keyboard",
       preview: { kind: "active", id: "nord" },
     })
-    expect(steps[1]!.effects).toEqual([{ type: "preview.apply", id: "nord" }])
-    expect(steps[2]!.state).toBe(steps[1]!.state)
-    expect(steps[2]!.effects).toEqual([])
+    expect(steps[1].effects).toEqual([{ type: "preview.apply", id: "nord" }])
+    expect(steps[2].state).toBe(steps[1].state)
+    expect(steps[2].effects).toEqual([])
   })
 
   test("keyboard.nav wraps next/prev, supports first/last, and cancels any pending hover timer", () => {
@@ -141,15 +141,15 @@ describe("theme picker state machine", () => {
       { type: "keyboard.nav", direction: "last", filteredIds: ids },
     )
 
-    expect(steps[2]!.effects).toEqual([{ type: "timer.cancel" }, { type: "preview.apply", id: "gruvbox" }])
-    expect(selectActiveThemeId(steps[2]!.state)).toBe("gruvbox")
-    expect(selectNavSource(steps[2]!.state)).toBe("keyboard")
-    expect(selectPreviewThemeId(steps[2]!.state)).toBe("gruvbox")
+    expect(steps[2].effects).toEqual([{ type: "timer.cancel" }, { type: "preview.apply", id: "gruvbox" }])
+    expect(selectActiveThemeId(steps[2].state)).toBe("gruvbox")
+    expect(selectNavSource(steps[2].state)).toBe("keyboard")
+    expect(selectPreviewThemeId(steps[2].state)).toBe("gruvbox")
 
-    expect(selectActiveThemeId(steps[3]!.state)).toBe("oc-2")
-    expect(selectActiveThemeId(steps[4]!.state)).toBe("gruvbox")
-    expect(selectActiveThemeId(steps[5]!.state)).toBe("oc-2")
-    expect(selectActiveThemeId(steps[6]!.state)).toBe("gruvbox")
+    expect(selectActiveThemeId(steps[3].state)).toBe("oc-2")
+    expect(selectActiveThemeId(steps[4].state)).toBe("gruvbox")
+    expect(selectActiveThemeId(steps[5].state)).toBe("oc-2")
+    expect(selectActiveThemeId(steps[6].state)).toBe("gruvbox")
   })
 
   test("pointer.moved on same id does not restart warmup and prevents warmup starvation", () => {
@@ -160,18 +160,18 @@ describe("theme picker state machine", () => {
       { type: "pointer.moved", id: "poimandres" },
     )
 
-    expect(steps[1]!.state).toEqual({
+    expect(steps[1].state).toEqual({
       status: "open",
       query: "",
       activeId: "poimandres",
       navSource: "pointer",
       preview: { kind: "warming", id: "poimandres", attempt: 1 },
     })
-    expect(steps[1]!.effects).toEqual([{ type: "timer.start", attempt: 1, delayMs: HOVER_WARMUP_MS }])
-    expect(selectPreviewThemeId(steps[1]!.state)).toBeUndefined()
+    expect(steps[1].effects).toEqual([{ type: "timer.start", attempt: 1, delayMs: HOVER_WARMUP_MS }])
+    expect(selectPreviewThemeId(steps[1].state)).toBeUndefined()
 
-    expect(steps[2]!.state).toBe(steps[1]!.state)
-    expect(steps[2]!.effects).toEqual([])
+    expect(steps[2].state).toBe(steps[1].state)
+    expect(steps[2].effects).toEqual([])
   })
 
   test("stale warmup.elapsed attempts are ignored while matching attempt activates preview", () => {
@@ -184,22 +184,22 @@ describe("theme picker state machine", () => {
       { type: "warmup.elapsed", attempt: 2 },
     )
 
-    expect(steps[2]!.effects).toEqual([
+    expect(steps[2].effects).toEqual([
       { type: "timer.cancel" },
       { type: "timer.start", attempt: 2, delayMs: HOVER_WARMUP_MS },
     ])
-    expect(steps[3]!.state).toBe(steps[2]!.state)
-    expect(steps[3]!.effects).toEqual([])
+    expect(steps[3].state).toBe(steps[2].state)
+    expect(steps[3].effects).toEqual([])
 
-    expect(steps[4]!.state).toEqual({
+    expect(steps[4].state).toEqual({
       status: "open",
       query: "",
       activeId: "gruvbox",
       navSource: "pointer",
       preview: { kind: "active", id: "gruvbox" },
     })
-    expect(steps[4]!.effects).toEqual([{ type: "preview.apply", id: "gruvbox" }])
-    expect(selectPreviewThemeId(steps[4]!.state)).toBe("gruvbox")
+    expect(steps[4].effects).toEqual([{ type: "preview.apply", id: "gruvbox" }])
+    expect(selectPreviewThemeId(steps[4].state)).toBe("gruvbox")
   })
 
   test("warm pointer sweeps use settle delay, ignore repeated/stale settles, and cancel settle when returning to active id", () => {
@@ -224,29 +224,29 @@ describe("theme picker state machine", () => {
       { type: "warmup.elapsed", attempt: 1 },
     )
 
-    expect(selectNavSource(steps[2]!.state)).toBe("pointer")
-    expect(steps[2]!.effects).toEqual([])
+    expect(selectNavSource(steps[2].state)).toBe("pointer")
+    expect(steps[2].effects).toEqual([])
 
-    expect(steps[3]!.effects).toEqual([{ type: "timer.start", attempt: 1, delayMs: HOVER_SETTLE_MS }])
-    expect(selectPreviewThemeId(steps[3]!.state)).toBe("poimandres")
+    expect(steps[3].effects).toEqual([{ type: "timer.start", attempt: 1, delayMs: HOVER_SETTLE_MS }])
+    expect(selectPreviewThemeId(steps[3].state)).toBe("poimandres")
 
-    expect(steps[4]!.state).toBe(steps[3]!.state)
-    expect(steps[4]!.effects).toEqual([])
+    expect(steps[4].state).toBe(steps[3].state)
+    expect(steps[4].effects).toEqual([])
 
-    expect(steps[5]!.effects).toEqual([
+    expect(steps[5].effects).toEqual([
       { type: "timer.cancel" },
       { type: "timer.start", attempt: 2, delayMs: HOVER_SETTLE_MS },
     ])
 
-    expect(steps[6]!.state).toBe(steps[5]!.state)
-    expect(steps[6]!.effects).toEqual([])
+    expect(steps[6].state).toBe(steps[5].state)
+    expect(steps[6].effects).toEqual([])
 
-    expect(steps[7]!.effects).toEqual([{ type: "timer.cancel" }])
-    expect(selectPreviewThemeId(steps[7]!.state)).toBe("poimandres")
+    expect(steps[7].effects).toEqual([{ type: "timer.cancel" }])
+    expect(selectPreviewThemeId(steps[7].state)).toBe("poimandres")
 
-    expect(steps[8]!.effects).toEqual([{ type: "timer.start", attempt: 1, delayMs: HOVER_SETTLE_MS }])
-    expect(steps[9]!.effects).toEqual([{ type: "preview.apply", id: "nord" }])
-    expect(selectPreviewThemeId(steps[9]!.state)).toBe("nord")
+    expect(steps[8].effects).toEqual([{ type: "timer.start", attempt: 1, delayMs: HOVER_SETTLE_MS }])
+    expect(steps[9].effects).toEqual([{ type: "preview.apply", id: "nord" }])
+    expect(selectPreviewThemeId(steps[9].state)).toBe("nord")
   })
 
   test("query.changed to empty cancels timer and reverts active preview", () => {
@@ -258,17 +258,17 @@ describe("theme picker state machine", () => {
       { type: "query.changed", query: "zzzz", filteredIds: [] },
     )
 
-    expect(steps[3]!.state).toEqual({
+    expect(steps[3].state).toEqual({
       status: "open",
       query: "zzzz",
       activeId: "",
       navSource: "pointer",
       preview: { kind: "idle" },
     })
-    expect(steps[3]!.effects).toEqual([{ type: "timer.cancel" }, { type: "preview.cancel" }])
-    expect(selectQuery(steps[3]!.state)).toBe("zzzz")
-    expect(selectActiveThemeId(steps[3]!.state)).toBe("")
-    expect(selectPreviewThemeId(steps[3]!.state)).toBeUndefined()
+    expect(steps[3].effects).toEqual([{ type: "timer.cancel" }, { type: "preview.cancel" }])
+    expect(selectQuery(steps[3].state)).toBe("zzzz")
+    expect(selectActiveThemeId(steps[3].state)).toBe("")
+    expect(selectPreviewThemeId(steps[3].state)).toBeUndefined()
   })
 
   test("query.changed filtering out active preview switches activeId and preview to top match", () => {
@@ -279,14 +279,14 @@ describe("theme picker state machine", () => {
       { type: "query.changed", query: "no", filteredIds: ["nord", "monokai"] },
     )
 
-    expect(steps[2]!.state).toEqual({
+    expect(steps[2].state).toEqual({
       status: "open",
       query: "no",
       activeId: "nord",
       navSource: "keyboard",
       preview: { kind: "active", id: "nord" },
     })
-    expect(steps[2]!.effects).toEqual([{ type: "preview.apply", id: "nord" }])
+    expect(steps[2].effects).toEqual([{ type: "preview.apply", id: "nord" }])
   })
 
   test("query.changed cancels warming timer when the warming theme is filtered out", () => {
@@ -297,14 +297,14 @@ describe("theme picker state machine", () => {
       { type: "query.changed", query: "no", filteredIds: ["nord"] },
     )
 
-    expect(steps[2]!.state).toEqual({
+    expect(steps[2].state).toEqual({
       status: "open",
       query: "no",
       activeId: "nord",
       navSource: "pointer",
       preview: { kind: "idle" },
     })
-    expect(steps[2]!.effects).toEqual([{ type: "timer.cancel" }])
+    expect(steps[2].effects).toEqual([{ type: "timer.cancel" }])
   })
 
   test("popover.closed cancels timer and active preview and optionally restores trigger focus", () => {
@@ -316,8 +316,8 @@ describe("theme picker state machine", () => {
       { type: "popover.closed", restoreFocus: true },
     )
 
-    expect(withFocus[3]!.state).toEqual({ status: "closed" })
-    expect(withFocus[3]!.effects).toEqual([
+    expect(withFocus[3].state).toEqual({ status: "closed" })
+    expect(withFocus[3].effects).toEqual([
       { type: "timer.cancel" },
       { type: "preview.cancel" },
       { type: "focus.trigger" },
@@ -330,8 +330,8 @@ describe("theme picker state machine", () => {
       { type: "popover.closed" },
     )
 
-    expect(withoutFocus[2]!.state).toEqual({ status: "closed" })
-    expect(withoutFocus[2]!.effects).toEqual([{ type: "preview.cancel" }])
+    expect(withoutFocus[2].state).toEqual({ status: "closed" })
+    expect(withoutFocus[2].effects).toEqual([{ type: "preview.cancel" }])
   })
 
   test("disposed cancels timers and active preview without restoring focus", () => {
@@ -343,8 +343,8 @@ describe("theme picker state machine", () => {
       { type: "disposed" },
     )
 
-    expect(steps[3]!.state).toEqual({ status: "closed" })
-    expect(steps[3]!.effects).toEqual([{ type: "timer.cancel" }, { type: "preview.cancel" }])
+    expect(steps[3].state).toEqual({ status: "closed" })
+    expect(steps[3].effects).toEqual([{ type: "timer.cancel" }, { type: "preview.cancel" }])
   })
 
   test("theme.committed closes popover, cancels timers, selects theme, and restores trigger focus when open", () => {
@@ -355,8 +355,8 @@ describe("theme picker state machine", () => {
       { type: "theme.committed", id: "gruvbox" },
     )
 
-    expect(fromPopover[2]!.state).toEqual({ status: "closed" })
-    expect(fromPopover[2]!.effects).toEqual([
+    expect(fromPopover[2].state).toEqual({ status: "closed" })
+    expect(fromPopover[2].effects).toEqual([
       { type: "timer.cancel" },
       { type: "theme.select", id: "gruvbox" },
       { type: "focus.trigger" },

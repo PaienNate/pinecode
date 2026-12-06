@@ -164,5 +164,5 @@ export function codeModeMetadata(part: CodeModeToolPart): CodeModeMetadata {
 
   // SAFETY: the fixtures are the captured parts, whose metadata is Code Mode's output schema (tool.ts:47-52) or a
   // direct edit or patch part's `files`.
-  return (state.metadata ?? {}) as CodeModeMetadata
+  return (state.metadata ?? {})
 }

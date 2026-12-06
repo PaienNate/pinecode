@@ -36,7 +36,7 @@ import {
   applyFileListKeyDown,
   filterReviewFiles,
   isReviewFolder,
-  reviewDiffKinds,
+  type reviewDiffKinds,
   reviewDiffNeedsLoad,
   sortReviewPaths,
   type RenderDiff,
