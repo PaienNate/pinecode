@@ -112,7 +112,7 @@ export const SubscriptionStatus = Schema.Union([
 ]).annotate({ identifier: "Mcp.SubscriptionStatus" })
 export type SubscriptionStatus = typeof SubscriptionStatus.Type
 
-export interface Server extends Schema.Schema.Type<typeof Server> {}
+export type Server = Schema.Schema.Type<typeof Server>
 export const Server = Schema.Struct({
   name: Schema.String,
   status: Status,
@@ -123,7 +123,7 @@ export const Server = Schema.Struct({
   integrationID: optional(IntegrationID),
 }).annotate({ identifier: "Mcp.Server" })
 
-export interface Resource extends Schema.Schema.Type<typeof Resource> {}
+export type Resource = Schema.Schema.Type<typeof Resource>
 export const Resource = Schema.Struct({
   server: Schema.String,
   name: Schema.String,
@@ -132,7 +132,7 @@ export const Resource = Schema.Struct({
   mimeType: optional(Schema.String),
 }).annotate({ identifier: "Mcp.Resource" })
 
-export interface ResourceTemplate extends Schema.Schema.Type<typeof ResourceTemplate> {}
+export type ResourceTemplate = Schema.Schema.Type<typeof ResourceTemplate>
 export const ResourceTemplate = Schema.Struct({
   server: Schema.String,
   name: Schema.String,
@@ -141,7 +141,7 @@ export const ResourceTemplate = Schema.Struct({
   mimeType: optional(Schema.String),
 }).annotate({ identifier: "Mcp.ResourceTemplate" })
 
-export interface ResourceCatalog extends Schema.Schema.Type<typeof ResourceCatalog> {}
+export type ResourceCatalog = Schema.Schema.Type<typeof ResourceCatalog>
 export const ResourceCatalog = Schema.Struct({
   resources: Schema.Array(Resource),
   templates: Schema.Array(ResourceTemplate),
@@ -163,7 +163,7 @@ export const ResourceContentPart = Schema.Union([
 ]).pipe(Schema.toTaggedUnion("type"), Schema.annotate({ identifier: "Mcp.ResourceContentPart" }))
 export type ResourceContentPart = typeof ResourceContentPart.Type
 
-export interface ResourceContent extends Schema.Schema.Type<typeof ResourceContent> {}
+export type ResourceContent = Schema.Schema.Type<typeof ResourceContent>
 export const ResourceContent = Schema.Struct({
   server: Schema.String,
   uri: Schema.String,

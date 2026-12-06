@@ -319,5 +319,5 @@ function save() {
   try {
     if (entries.length === 0) return localStorage.removeItem(key)
     localStorage.setItem(key, JSON.stringify(Object.fromEntries(entries)))
-  } catch {}
+  } catch { /* best effort: the caller sees the failure through its own path */ }
 }

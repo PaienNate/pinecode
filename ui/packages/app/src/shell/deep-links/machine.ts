@@ -137,6 +137,7 @@ function ask(state: DeepLinkState, attempt: number, links: readonly FolderDeepLi
 // not a share (`\\host\share`, `//host/share`, macOS `/net/<host>`), and without control or bidirectional characters,
 // so the dialog shows the folder as it opens.
 function isLocalDirectory(directory: string) {
+  // eslint-disable-next-line no-control-regex -- matching control characters is the point
   if (/[\u0000-\u001f\u007f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(directory)) return false
 
   if (/^[\\/]{2}/.test(directory)) return false

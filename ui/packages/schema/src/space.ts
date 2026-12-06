@@ -22,11 +22,11 @@ export type Value = typeof Value.Type
 /** A value always goes out as one event, so a write's values are capped at 1 MiB of UTF-8 in total. */
 export const MaxValueBytes = 1024 * 1024
 
-export interface Entry extends Schema.Schema.Type<typeof Entry> {}
+export type Entry = Schema.Schema.Type<typeof Entry>
 export const Entry = Schema.Struct({ key: Key, value: Value }).annotate({ identifier: "Space.Entry" })
 
 /** One change of a write: a value sets the space's key, `null` deletes it. */
-export interface Change extends Schema.Schema.Type<typeof Change> {}
+export type Change = Schema.Schema.Type<typeof Change>
 export const Change = Schema.Struct({ space: Name, key: Key, value: Schema.NullOr(Value) }).annotate({
   identifier: "Space.Change",
 })
@@ -60,13 +60,13 @@ const page = {
  * A page of a snapshot, which replaces everything the client held for the space: its entries apply at once, and keys
  * none of the snapshot's pages held are removed after its last one.
  */
-export interface Snapshot extends Schema.Schema.Type<typeof Snapshot> {}
+export type Snapshot = Schema.Schema.Type<typeof Snapshot>
 export const Snapshot = Schema.Struct({ type: Schema.tag("snapshot"), ...page }).annotate({
   identifier: "Space.Snapshot",
 })
 
 /** A sync page with the final values of the keys changed after the previous page, and the keys deleted since. */
-export interface Delta extends Schema.Schema.Type<typeof Delta> {}
+export type Delta = Schema.Schema.Type<typeof Delta>
 export const Delta = Schema.Struct({ type: Schema.tag("delta"), ...page, deleted: Schema.Array(Key) }).annotate({
   identifier: "Space.Delta",
 })

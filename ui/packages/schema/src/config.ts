@@ -128,7 +128,7 @@ export const Patch = Schema.Struct({
     }).pipe(optional),
   }).pipe(optional),
 }).annotate({ identifier: "Config.Patch" })
-export interface Patch extends Schema.Schema.Type<typeof Patch> {}
+export type Patch = Schema.Schema.Type<typeof Patch>
 
 export class Document extends Schema.Class<Document>("Config.Document")({
   type: Schema.Literal("document"),

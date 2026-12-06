@@ -18,4 +18,4 @@ export const Synced = Schema.Struct({
   description:
     "Marker emitted once when a log read reaches its captured watermark. The reader holds every event committed at or below seq.",
 })
-export interface Synced extends Schema.Schema.Type<typeof Synced> {}
+export type Synced = Schema.Schema.Type<typeof Synced>

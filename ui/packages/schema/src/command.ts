@@ -6,7 +6,7 @@ import { optional } from "./schema.js"
 
 const Updated = ephemeral({ type: "command.updated", schema: {} })
 
-export interface Info extends Schema.Schema.Type<typeof Info> {}
+export type Info = Schema.Schema.Type<typeof Info>
 export const Info = Schema.Struct({
   name: Schema.String,
   description: Schema.String.pipe(optional),

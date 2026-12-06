@@ -11,4 +11,4 @@ export const AssertInput = Schema.Struct({
   metadata: Permission.Request.fields.metadata,
   source: Permission.Request.fields.source,
 })
-export interface AssertInput extends Schema.Schema.Type<typeof AssertInput> {}
+export type AssertInput = Schema.Schema.Type<typeof AssertInput>

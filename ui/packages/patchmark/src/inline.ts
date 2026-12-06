@@ -71,6 +71,7 @@ const reLinkTitle = new RegExp(
     "|\\\\[^\\\\]|[^\\\\()\\x00])*\\))",
   "y",
 )
+// eslint-disable-next-line no-control-regex -- matching control characters is the point
 const reLinkDestinationBraces = /(?:<(?:[^<>\n\\\x00]|\\.)*>)/y
 const reEscapable = new RegExp("^" + ESCAPABLE)
 const reEntityHere = new RegExp(ENTITY_PATTERN, "iy")
@@ -78,8 +79,10 @@ const reTicks = /`+/g
 const reTicksHere = /`+/y
 const reEmailAutolink =
   /<([a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*)>/y
+// eslint-disable-next-line no-control-regex -- matching control characters is the point
 const reAutolink = /<[A-Za-z][A-Za-z0-9.+-]{1,31}:[^<>\x00-\x20]*>/iy
 const reSpnl = / *(?:\n *)?/y
+// eslint-disable-next-line no-control-regex -- matching control characters is the point
 const reWhitespaceChar = /^[ \t\n\x0b\x0c\x0d]/
 const reUnicodeWhitespaceChar = /^\s/
 const reFinalSpace = / *$/

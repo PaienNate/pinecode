@@ -15,7 +15,7 @@ export type ID = typeof ID.Type
 export const MethodID = IntegrationMethodID
 export type MethodID = typeof MethodID.Type
 
-export interface OAuthMethod extends Schema.Schema.Type<typeof OAuthMethod> {}
+export type OAuthMethod = Schema.Schema.Type<typeof OAuthMethod>
 export const OAuthMethod = Schema.Struct({
   id: MethodID,
   type: Schema.Literal("oauth"),
@@ -23,7 +23,7 @@ export const OAuthMethod = Schema.Struct({
   form: optional(Form.Fields),
 }).annotate({ identifier: "Integration.OAuthMethod" })
 
-export interface CommandMethod extends Schema.Schema.Type<typeof CommandMethod> {}
+export type CommandMethod = Schema.Schema.Type<typeof CommandMethod>
 export const CommandMethod = Schema.Struct({
   id: MethodID,
   type: Schema.Literal("command"),
@@ -31,7 +31,7 @@ export const CommandMethod = Schema.Struct({
   command: Schema.Array(Schema.String),
 }).annotate({ identifier: "Integration.CommandMethod" })
 
-export interface KeyMethod extends Schema.Schema.Type<typeof KeyMethod> {}
+export type KeyMethod = Schema.Schema.Type<typeof KeyMethod>
 export const KeyMethod = Schema.Struct({
   type: Schema.Literal("key"),
   label: optional(Schema.String),
@@ -39,7 +39,7 @@ export const KeyMethod = Schema.Struct({
 }).annotate({ identifier: "Integration.KeyMethod" })
 
 /** Saves a reference to credentials managed outside opencode, configured by the form answers. */
-export interface ExternalMethod extends Schema.Schema.Type<typeof ExternalMethod> {}
+export type ExternalMethod = Schema.Schema.Type<typeof ExternalMethod>
 export const ExternalMethod = Schema.Struct({
   id: MethodID,
   type: Schema.Literal("external"),
@@ -47,7 +47,7 @@ export const ExternalMethod = Schema.Struct({
   form: optional(Form.Fields),
 }).annotate({ identifier: "Integration.ExternalMethod" })
 
-export interface EnvMethod extends Schema.Schema.Type<typeof EnvMethod> {}
+export type EnvMethod = Schema.Schema.Type<typeof EnvMethod>
 export const EnvMethod = Schema.Struct({
   type: Schema.Literal("env"),
   names: Schema.Array(Schema.String),
@@ -64,7 +64,7 @@ const Updated = ephemeral({
 })
 export const Event = { Updated, Definitions: inventory(Updated) }
 
-export interface Ref extends Schema.Schema.Type<typeof Ref> {}
+export type Ref = Schema.Schema.Type<typeof Ref>
 export const Ref = Schema.Struct({
   id: ID,
   name: Schema.String,
@@ -78,7 +78,7 @@ export const Info = Schema.Struct({
   methods: Schema.Array(Method),
   connections: Schema.Array(Connection.Info),
 }).annotate({ identifier: "Integration.Info" })
-export interface Info extends Schema.Schema.Type<typeof Info> {}
+export type Info = Schema.Schema.Type<typeof Info>
 
 export const AttemptID = Schema.String.pipe(
   Schema.brand("Integration.AttemptID"),
@@ -112,7 +112,7 @@ export const AttemptStatus = Schema.Union([
   .annotate({ identifier: "Integration.AttemptStatus" })
 export type AttemptStatus = typeof AttemptStatus.Type
 
-export interface CommandAttempt extends Schema.Schema.Type<typeof CommandAttempt> {}
+export type CommandAttempt = Schema.Schema.Type<typeof CommandAttempt>
 export const CommandAttempt = Schema.Struct({
   attemptID: AttemptID,
   time: AttemptTime,

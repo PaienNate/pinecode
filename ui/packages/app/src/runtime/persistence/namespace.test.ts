@@ -134,7 +134,7 @@ describe("namespace storage", () => {
   test("a batch is handed to the driver synchronously, not behind an earlier reply", async () => {
     const h = host()
     const first = Promise.withResolvers<void>()
-    h.setGate(first.promise)
+    void h.setGate(first.promise)
     const storage = createNamespaceStorage(h.driver, "w")
     void storage.setItem("tabs", "[1]")
     void storage.flush()
@@ -173,13 +173,13 @@ describe("namespace storage", () => {
   test("a failed batch does not requeue a value a later batch already replaced", async () => {
     const h = host()
     const first = Promise.withResolvers<void>()
-    h.setGate(first.promise)
+    void h.setGate(first.promise)
     // The first batch (old) is held at the host and will be rejected; the second (new) succeeds.
     h.setFail((insert) => insert.tabs === "old")
     const storage = createNamespaceStorage(h.driver, "w")
     void storage.setItem("tabs", "old")
     void storage.flush()
-    h.setGate(undefined)
+    void h.setGate(undefined)
     void storage.setItem("tabs", "new")
     void storage.flush()
     await h.replied(1)
@@ -214,7 +214,7 @@ describe("namespace storage", () => {
   test("an event held back during an in-flight write wins after the ack if the host applied it later", async () => {
     const h = host()
     const gate = Promise.withResolvers<void>()
-    h.setGate(gate.promise)
+    void h.setGate(gate.promise)
     const storage = createNamespaceStorage(h.driver, "g")
     void storage.setItem("model", "mine")
     void storage.flush()

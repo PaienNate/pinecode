@@ -18,31 +18,31 @@ export const CreateInput = Schema.Struct({
   }),
   name: optional(Schema.String),
 }).annotate({ identifier: "Worktree.CreateInput" })
-export interface CreateInput extends Schema.Schema.Type<typeof CreateInput> {}
+export type CreateInput = Schema.Schema.Type<typeof CreateInput>
 
 export const RemoveInput = Schema.Struct({
   projectID: Project.ID,
   directory: AbsolutePath,
   force: Schema.Boolean,
 }).annotate({ identifier: "Worktree.RemoveInput" })
-export interface RemoveInput extends Schema.Schema.Type<typeof RemoveInput> {}
+export type RemoveInput = Schema.Schema.Type<typeof RemoveInput>
 
 export const Info = Schema.Struct({
   directory: AbsolutePath,
 }).annotate({ identifier: "Worktree.Info" })
-export interface Info extends Schema.Schema.Type<typeof Info> {}
+export type Info = Schema.Schema.Type<typeof Info>
 
 export const Directory = Schema.Struct({
   directory: AbsolutePath,
   strategy: optional(Schema.String),
 }).annotate({ identifier: "Worktree.Directory" })
-export interface Directory extends Schema.Schema.Type<typeof Directory> {}
+export type Directory = Schema.Schema.Type<typeof Directory>
 
 export const ListEntry = Schema.Struct({
   directory: AbsolutePath,
   type: Schema.Literals(["root", "worktree"]),
 }).annotate({ identifier: "Worktree.ListEntry" })
-export interface ListEntry extends Schema.Schema.Type<typeof ListEntry> {}
+export type ListEntry = Schema.Schema.Type<typeof ListEntry>
 
 export class OperationError extends Schema.TaggedError<OperationError>()("Worktree.OperationError", {
   message: Schema.String,

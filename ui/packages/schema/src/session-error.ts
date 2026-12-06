@@ -3,7 +3,7 @@ export * as SessionError from "./session-error.js"
 import { Schema } from "effect"
 import { NonNegativeInt, optional } from "./schema.js"
 
-export interface Error extends Schema.Schema.Type<typeof Error> {}
+export type Error = Schema.Schema.Type<typeof Error>
 export const Error = Schema.Struct({
   type: Schema.String,
   message: Schema.String,

@@ -75,7 +75,7 @@ export namespace Flock {
   function sleep(ms: number, signal?: AbortSignal) {
     return new Promise<void>((resolve, reject) => {
       if (signal?.aborted) {
-        reject(signal.reason ?? new Error("Aborted"))
+        reject(signal.reason ?? new Error("Aborted") instanceof Error ? signal.reason ?? new Error("Aborted") : new Error(String(signal.reason ?? new Error("Aborted"))))
         return
       }
 
@@ -91,7 +91,7 @@ export namespace Flock {
           clearTimeout(timer)
         }
         signal?.removeEventListener("abort", abort)
-        reject(signal?.reason ?? new Error("Aborted"))
+        reject(signal?.reason ?? new Error("Aborted") instanceof Error ? signal?.reason ?? new Error("Aborted") : new Error(String(signal?.reason ?? new Error("Aborted"))))
       }
 
       signal?.addEventListener("abort", abort, { once: true })

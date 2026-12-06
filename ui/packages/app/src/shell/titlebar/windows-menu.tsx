@@ -62,7 +62,7 @@ export function WindowsAppMenu(props: {
 
   const runCommand = (id: string) => {
     if (commandDisabled(id)) return
-    props.command.trigger(id)
+    void props.command.trigger(id)
   }
 
   const runAction = (action: DesktopMenuAction) => {

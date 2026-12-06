@@ -22,7 +22,7 @@ export type MediaInput = typeof MediaInput.Type
 export const CacheFormat = Schema.Literals(["anthropic", "alibaba"]).annotate({ identifier: "Model.CacheFormat" })
 export type CacheFormat = typeof CacheFormat.Type
 
-export interface Compatibility extends Schema.Schema.Type<typeof Compatibility> {}
+export type Compatibility = Schema.Schema.Type<typeof Compatibility>
 export const Compatibility = Schema.Struct({
   /** OpenAI Chat: assistant-message field that carries reasoning. Unset uses the streamed field, else `reasoning_content`. */
   reasoningField: ReasoningField.pipe(optional),
@@ -53,7 +53,7 @@ export const Compatibility = Schema.Struct({
 }).annotate({ identifier: "Model.Compatibility" })
 
 // Provider defaults inherited by its models. Model-version features stay model-only.
-export interface ProviderCompatibility extends Schema.Schema.Type<typeof ProviderCompatibility> {}
+export type ProviderCompatibility = Schema.Schema.Type<typeof ProviderCompatibility>
 export const ProviderCompatibility = Schema.Struct(
   Struct.omit(Compatibility.fields, ["supportsThinkingBlockBinding", "supportsEffortUpdates", "supportsSystemUpdates"]),
 ).annotate({ identifier: "Provider.Compatibility" })

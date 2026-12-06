@@ -32,7 +32,7 @@ export const Info = Schema.Struct({
   pid: NonNegativeInt,
   exitCode: optional(NonNegativeInt),
 }).annotate({ identifier: "Pty" })
-export interface Info extends Schema.Schema.Type<typeof Info> {}
+export type Info = Schema.Schema.Type<typeof Info>
 
 const Created = ephemeral({ type: "pty.created", schema: { info: Info } })
 const Updated = ephemeral({ type: "pty.updated", schema: { info: Info } })
@@ -47,7 +47,7 @@ export const CreateInput = Schema.Struct({
   title: optional(Schema.String),
   env: optional(Schema.Record(Schema.String, Schema.String)),
 })
-export interface CreateInput extends Schema.Schema.Type<typeof CreateInput> {}
+export type CreateInput = Schema.Schema.Type<typeof CreateInput>
 
 export const UpdateInput = Schema.Struct({
   title: optional(Schema.String),
@@ -58,4 +58,4 @@ export const UpdateInput = Schema.Struct({
     }),
   ),
 })
-export interface UpdateInput extends Schema.Schema.Type<typeof UpdateInput> {}
+export type UpdateInput = Schema.Schema.Type<typeof UpdateInput>

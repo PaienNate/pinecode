@@ -19,7 +19,7 @@ export type Name = typeof Name.Type
 export const Color = Schema.String.annotate({ identifier: "Agent.Color" })
 export type Color = typeof Color.Type
 
-export interface Info extends Schema.Schema.Type<typeof Info> {}
+export type Info = Schema.Schema.Type<typeof Info>
 export const Info = Schema.Struct({
   id: ID,
   name: Name,

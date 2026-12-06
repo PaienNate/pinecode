@@ -16,7 +16,7 @@ const base = {
 }
 
 export const Prompt = Schema.Struct(base).annotate({ identifier: "Question.Prompt" })
-export interface Prompt extends Schema.Schema.Type<typeof Prompt> {}
+export type Prompt = Schema.Schema.Type<typeof Prompt>
 
 export const Answer = Schema.Array(Schema.String).annotate({ identifier: "Question.Answer" })
 export type Answer = typeof Answer.Type

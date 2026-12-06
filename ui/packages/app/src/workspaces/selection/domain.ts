@@ -272,6 +272,7 @@ import {
 export function cleanPickerInput(value: string) {
   const first = (value ?? "").split(/\r?\n/)[0] ?? ""
 
+  // eslint-disable-next-line no-control-regex -- matching control characters is the point
   return first.replace(/[\u0000-\u001F\u007F]/g, "").trim()
 }
 

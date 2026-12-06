@@ -8,7 +8,7 @@ export const ConnectionStatus = Schema.Struct({
   workspaceID: WorkspaceID,
   status: Schema.Literals(["connected", "connecting", "disconnected", "error"]),
 }).annotate({ identifier: "WorkspaceEvent.ConnectionStatus" })
-export interface ConnectionStatus extends Schema.Schema.Type<typeof ConnectionStatus> {}
+export type ConnectionStatus = Schema.Schema.Type<typeof ConnectionStatus>
 
 export const Ready = Event.ephemeral({
   type: "workspace.ready",

@@ -4,7 +4,7 @@ import { optional } from "./schema.js"
 import { SessionMessage } from "./session-message.js"
 import { Snapshot } from "./snapshot.js"
 
-export interface Revert extends Schema.Schema.Type<typeof Revert> {}
+export type Revert = Schema.Schema.Type<typeof Revert>
 export const Revert = Schema.Struct({
   messageID: SessionMessage.ID,
   /** Legacy V1 compatibility state. */
@@ -21,7 +21,7 @@ const FileDiffV1 = Schema.Struct({
   patch: Schema.String,
 })
 
-export interface RevertV1 extends Schema.Schema.Type<typeof RevertV1> {}
+export type RevertV1 = Schema.Schema.Type<typeof RevertV1>
 export const RevertV1 = Schema.Struct({
   messageID: SessionMessage.ID,
   partID: Schema.String.pipe(optional),

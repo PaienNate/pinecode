@@ -8,7 +8,7 @@ import { AbsolutePath } from "./schema.js"
 const Updated = ephemeral({ type: "reference.updated", schema: {} })
 export const Event = { Updated, Definitions: inventory(Updated) }
 
-export interface LocalSource extends Schema.Schema.Type<typeof LocalSource> {}
+export type LocalSource = Schema.Schema.Type<typeof LocalSource>
 export const LocalSource = Schema.Struct({
   type: Schema.Literal("local"),
   path: AbsolutePath,
@@ -16,7 +16,7 @@ export const LocalSource = Schema.Struct({
   hidden: Schema.Boolean.pipe(optional),
 }).annotate({ identifier: "Reference.LocalSource" })
 
-export interface GitSource extends Schema.Schema.Type<typeof GitSource> {}
+export type GitSource = Schema.Schema.Type<typeof GitSource>
 export const GitSource = Schema.Struct({
   type: Schema.Literal("git"),
   repository: Schema.String,
@@ -37,4 +37,4 @@ export const Info = Schema.Struct({
   hidden: Schema.Boolean.pipe(optional),
   source: Source,
 }).annotate({ identifier: "Reference.Info" })
-export interface Info extends Schema.Schema.Type<typeof Info> {}
+export type Info = Schema.Schema.Type<typeof Info>

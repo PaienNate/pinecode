@@ -426,8 +426,8 @@ test("coalesces overlapping refreshes for one session and keeps a queued one", a
   )
 
   const first = refresh("ses_a")
-  refresh("ses_a")
-  refresh("ses_a")
+  void refresh("ses_a")
+  void refresh("ses_a")
   expect(calls).toEqual(["ses_a"])
 
   gates.get("ses_a:1")?.()

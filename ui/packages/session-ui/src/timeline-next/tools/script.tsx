@@ -78,7 +78,7 @@ export function ExecuteCodeAction(props: { tool: SessionMessageAssistantTool }) 
 
   const openDetails = (event: MouseEvent) => {
     event.stopPropagation()
-    dialog.show(() => (
+    void dialog.show(() => (
       <ExecuteDetails code={code()} output={output()} error={error()} status={props.tool.state.status} />
     ))
   }

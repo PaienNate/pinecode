@@ -57,13 +57,13 @@ export type IntegrationCommandStatusResponseBody = {
 };
 
 export type IntegrationConnectExternalRequestBody = {
-    answer?: {};
+    answer?: Record<string, unknown>;
     label?: string;
     methodID: string;
 };
 
 export type IntegrationConnectKeyRequestBody = {
-    answer?: {};
+    answer?: Record<string, unknown>;
     key: string;
     label?: string;
 };
@@ -89,7 +89,7 @@ export type IntegrationInfo = {
     connections: Array<ConnectionInfo>;
     id: string;
     metadata?: {
-        [key: string]: null | string | number | boolean | Array<unknown> | {};
+        [key: string]: null | string | number | boolean | Array<unknown> | Record<string, unknown>;
     };
     methods: Array<IntegrationMethod>;
     name: string;
@@ -120,7 +120,7 @@ export type IntegrationOauthCompleteRequestBody = {
 };
 
 export type IntegrationOauthConnectRequestBody = {
-    answer?: {};
+    answer?: Record<string, unknown>;
     label?: string;
     methodID: string;
 };

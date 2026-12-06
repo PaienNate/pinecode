@@ -37,7 +37,7 @@ export const Request = Schema.Struct({
   id: ID,
   ...RequestFields,
 }).annotate({ identifier: "Permission.Request" })
-export interface Request extends Schema.Schema.Type<typeof Request> {}
+export type Request = Schema.Schema.Type<typeof Request>
 
 export const Reply = Schema.Literals(["once", "always", "reject"]).annotate({ identifier: "Permission.Reply" })
 export type Reply = typeof Reply.Type
@@ -56,7 +56,7 @@ export const Event = { Asked, Replied, Definitions: inventory(Asked, Replied) }
 export const Effect = Schema.Literals(["allow", "deny", "ask"]).annotate({ identifier: "Permission.Effect" })
 export type Effect = typeof Effect.Type
 
-export interface Rule extends Schema.Schema.Type<typeof Rule> {}
+export type Rule = Schema.Schema.Type<typeof Rule>
 export const Rule = Schema.Struct({
   action: Schema.String,
   resource: Schema.String,

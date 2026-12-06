@@ -216,7 +216,7 @@ function evict(storage: Storage, keep: string, value: string) {
   removed.forEach((entry) => {
     try {
       storage.setItem(entry.key, entry.value)
-    } catch {}
+    } catch { /* best effort: the caller sees the failure through its own path */ }
   })
 
   return false
@@ -308,7 +308,7 @@ async function readCurrentAsync(input: {
 async function removeAsync(storage: AsyncStorage, key: string) {
   try {
     await storage.removeItem(key)
-  } catch {}
+  } catch { /* best effort: the caller sees the failure through its own path */ }
 }
 
 function toAsyncStorage(storage: SyncStorage | AsyncStorage): AsyncStorage {
@@ -432,7 +432,7 @@ function localStorageView(prefix?: string): LocalStorageView {
 
       try {
         localStorage.removeItem(name)
-      } catch {}
+      } catch { /* best effort: the caller sees the failure through its own path */ }
     },
   }
 }

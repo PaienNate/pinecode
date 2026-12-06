@@ -144,7 +144,7 @@ describe("readLocalImage", () => {
     const { api, requests } = setup(
       (request) =>
         new Promise((_resolve, reject) => {
-          request.signal.addEventListener("abort", () => reject(request.signal.reason), { once: true })
+          request.signal.addEventListener("abort", () => reject(request.signal.reason instanceof Error ? request.signal.reason : new Error(String(request.signal.reason))), { once: true })
         }),
     )
 

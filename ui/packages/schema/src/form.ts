@@ -23,7 +23,7 @@ export const Option = Schema.Struct({
   label: Schema.String,
   description: Schema.String.pipe(optional),
 }).annotate({ identifier: "Form.Option" })
-export interface Option extends Schema.Schema.Type<typeof Option> {}
+export type Option = Schema.Schema.Type<typeof Option>
 
 // One visibility condition on a field. A field's `when` is a list of conditions that must all
 // hold (AND) against the current answers for the field to be active. Semantics:
@@ -37,7 +37,7 @@ export const When = Schema.Struct({
   op: Schema.Literals(["eq", "neq"]),
   value: Schema.Union([Schema.String, Schema.Number, Schema.Boolean]),
 }).annotate({ identifier: "Form.When" })
-export interface When extends Schema.Schema.Type<typeof When> {}
+export type When = Schema.Schema.Type<typeof When>
 
 const FieldBase = {
   key: Schema.String,
@@ -62,7 +62,7 @@ export const StringField = Schema.Struct({
   options: Schema.Array(Option).pipe(optional),
   custom: Schema.Boolean.pipe(optional),
 }).annotate({ identifier: "Form.StringField" })
-export interface StringField extends Schema.Schema.Type<typeof StringField> {}
+export type StringField = Schema.Schema.Type<typeof StringField>
 
 export const NumberField = Schema.Struct({
   ...FieldBase,
@@ -71,7 +71,7 @@ export const NumberField = Schema.Struct({
   maximum: Schema.Number.pipe(optional),
   default: Schema.Number.pipe(optional),
 }).annotate({ identifier: "Form.NumberField" })
-export interface NumberField extends Schema.Schema.Type<typeof NumberField> {}
+export type NumberField = Schema.Schema.Type<typeof NumberField>
 
 export const IntegerField = Schema.Struct({
   ...FieldBase,
@@ -80,14 +80,14 @@ export const IntegerField = Schema.Struct({
   maximum: Schema.Number.pipe(optional),
   default: Schema.Number.pipe(optional),
 }).annotate({ identifier: "Form.IntegerField" })
-export interface IntegerField extends Schema.Schema.Type<typeof IntegerField> {}
+export type IntegerField = Schema.Schema.Type<typeof IntegerField>
 
 export const BooleanField = Schema.Struct({
   ...FieldBase,
   type: Schema.Literal("boolean"),
   default: Schema.Boolean.pipe(optional),
 }).annotate({ identifier: "Form.BooleanField" })
-export interface BooleanField extends Schema.Schema.Type<typeof BooleanField> {}
+export type BooleanField = Schema.Schema.Type<typeof BooleanField>
 
 export const MultiselectField = Schema.Struct({
   ...FieldBase,
@@ -98,7 +98,7 @@ export const MultiselectField = Schema.Struct({
   custom: Schema.Boolean.pipe(optional),
   default: Schema.Array(Schema.String).pipe(optional),
 }).annotate({ identifier: "Form.MultiselectField" })
-export interface MultiselectField extends Schema.Schema.Type<typeof MultiselectField> {}
+export type MultiselectField = Schema.Schema.Type<typeof MultiselectField>
 
 export const ExternalField = Schema.Struct({
   key: Schema.String,
@@ -107,7 +107,7 @@ export const ExternalField = Schema.Struct({
   title: Schema.String.pipe(optional),
   description: Schema.String.pipe(optional),
 }).annotate({ identifier: "Form.ExternalField" })
-export interface ExternalField extends Schema.Schema.Type<typeof ExternalField> {}
+export type ExternalField = Schema.Schema.Type<typeof ExternalField>
 
 export const Field = Schema.Union([
   StringField,
@@ -137,7 +137,7 @@ export const Info = Schema.Struct({
   ...InfoBase,
   fields: Fields,
 }).annotate({ identifier: "Form.Info" })
-export interface Info extends Schema.Schema.Type<typeof Info> {}
+export type Info = Schema.Schema.Type<typeof Info>
 
 export const Value = Schema.Union([Schema.String, Schema.Number, Schema.Boolean, Schema.Array(Schema.String)]).annotate(
   {
@@ -163,12 +163,12 @@ export const Detail = Schema.Struct({
   ...Info.fields,
   state: State,
 }).annotate({ identifier: "Form.Detail" })
-export interface Detail extends Schema.Schema.Type<typeof Detail> {}
+export type Detail = Schema.Schema.Type<typeof Detail>
 
 export const Reply = Schema.Struct({
   answer: Answer,
 }).annotate({ identifier: "Form.Reply" })
-export interface Reply extends Schema.Schema.Type<typeof Reply> {}
+export type Reply = Schema.Schema.Type<typeof Reply>
 
 const Created = ephemeral({ type: "form.created", schema: { form: Info } })
 const Replied = ephemeral({ type: "form.replied", schema: { id: ID, sessionID: Schema.String, answer: Answer } })

@@ -305,7 +305,7 @@ export function createDraftStore(driver: Driver, options: { grace?: number } = {
       const blob = await fetch(item.dataUrl).then((response) => response.blob())
       const { dataUrl: _, ...rest } = item
       const id = await driver.putBlob(blob)
-      sources.set(id, { blob: async () => blob })
+      sources.set(id, { blob: () => Promise.resolve(blob) })
 
       return { ...rest, blob: { id } }
     }
@@ -318,7 +318,7 @@ export function createDraftStore(driver: Driver, options: { grace?: number } = {
       if (typeof blob.id === "string" && blob.id.startsWith("data:")) {
         const data = await fetch(blob.id).then((response) => response.blob())
         const id = await driver.putBlob(data)
-        sources.set(id, { blob: async () => data })
+        sources.set(id, { blob: () => Promise.resolve(data) })
 
         return { ...item, blob: { id } }
       }
@@ -338,7 +338,7 @@ export function createDraftStore(driver: Driver, options: { grace?: number } = {
         pin(id)
         blobUrl(id, data, grace)
         dispatch({ type: "alias.recorded", from: blob.id, to: id })
-        sources.set(id, { blob: async () => data })
+        sources.set(id, { blob: () => Promise.resolve(data) })
 
         return { ...item, blob: { id } }
       }
@@ -350,7 +350,7 @@ export function createDraftStore(driver: Driver, options: { grace?: number } = {
         const kept = retained?.blob
         const url = typeof blob.url === "string" && !mediaHashFromUri(blob.url) ? blob.url : retained?.url
 
-        if (kept) sources.set(id, { blob: async () => kept })
+        if (kept) sources.set(id, { blob: () => Promise.resolve(kept) })
         else if (url) sources.set(id, { blob: () => fetch(url).then((response) => response.blob()) })
 
         return { ...item, blob: { id } }
@@ -406,7 +406,7 @@ export function createDraftStore(driver: Driver, options: { grace?: number } = {
         renamed.set(id, next)
 
         if (source.chunk !== undefined) {
-          remember(chunkIds, source.chunk, Promise.resolve(next))
+          void remember(chunkIds, source.chunk, Promise.resolve(next))
           remember(chunks, next, source.chunk)
 
           return
@@ -559,7 +559,7 @@ export function createBrowserDraftStore(): DraftStore {
       transaction.addEventListener("complete", () => resolve(database))
       transaction.addEventListener("abort", () => resolve(database))
     })
-    request.addEventListener("error", () => reject(request.error))
+    request.addEventListener("error", () => reject(request.error instanceof Error ? request.error : new Error(String(request.error))))
   })
 
   const get = async (store: string, key: string) => {
@@ -567,7 +567,7 @@ export function createBrowserDraftStore(): DraftStore {
 
     return new Promise<unknown>((resolve, reject) => {
       result.addEventListener("success", () => resolve(result.result))
-      result.addEventListener("error", () => reject(result.error))
+      result.addEventListener("error", () => reject(result.error instanceof Error ? result.error : new Error(String(result.error))))
     })
   }
 
@@ -579,7 +579,7 @@ export function createBrowserDraftStore(): DraftStore {
 
     return new Promise<void>((resolve, reject) => {
       transaction.addEventListener("complete", () => resolve())
-      transaction.addEventListener("error", () => reject(transaction.error))
+      transaction.addEventListener("error", () => reject(transaction.error instanceof Error ? transaction.error : new Error(String(transaction.error))))
     })
   }
 
@@ -613,8 +613,8 @@ export function createBrowserDraftStore(): DraftStore {
 
       return new Promise<string[]>((resolve, reject) => {
         transaction.addEventListener("complete", () => resolve(missing))
-        transaction.addEventListener("error", () => reject(transaction.error))
-        transaction.addEventListener("abort", () => reject(transaction.error))
+        transaction.addEventListener("error", () => reject(transaction.error instanceof Error ? transaction.error : new Error(String(transaction.error))))
+        transaction.addEventListener("abort", () => reject(transaction.error instanceof Error ? transaction.error : new Error(String(transaction.error))))
       })
     },
     remove: (key) => write("documents", key),
@@ -655,7 +655,7 @@ export async function blobDataUrl(blob: BlobReference, mime: string) {
 
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
-    reader.addEventListener("error", () => reject(reader.error))
+    reader.addEventListener("error", () => reject(reader.error instanceof Error ? reader.error : new Error(String(reader.error))))
     reader.addEventListener("load", () => {
       const value = typeof reader.result === "string" ? reader.result : ""
       resolve(`data:${mime};base64,${value.slice(value.indexOf(",") + 1)}`)

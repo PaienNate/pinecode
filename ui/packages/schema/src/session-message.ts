@@ -43,7 +43,7 @@ export const Native = Schema.Record(Schema.String, Schema.Unknown).annotate({
 })
 export type Native = typeof Native.Type
 
-export interface AgentSelected extends Schema.Schema.Type<typeof AgentSelected> {}
+export type AgentSelected = Schema.Schema.Type<typeof AgentSelected>
 export const AgentSelected = Schema.Struct({
   ...Base,
   type: Schema.tag("agent-switched"),
@@ -51,7 +51,7 @@ export const AgentSelected = Schema.Struct({
   previous: Agent.ID.pipe(optional),
 }).annotate({ identifier: "Session.Message.AgentSelected" })
 
-export interface ModelSelected extends Schema.Schema.Type<typeof ModelSelected> {}
+export type ModelSelected = Schema.Schema.Type<typeof ModelSelected>
 export const ModelSelected = Schema.Struct({
   ...Base,
   type: Schema.tag("model-switched"),
@@ -59,7 +59,7 @@ export const ModelSelected = Schema.Struct({
   previous: Model.Ref.pipe(optional),
 }).annotate({ identifier: "Session.Message.ModelSelected" })
 
-export interface LocationSwitched extends Schema.Schema.Type<typeof LocationSwitched> {}
+export type LocationSwitched = Schema.Schema.Type<typeof LocationSwitched>
 export const LocationSwitched = Schema.Struct({
   ...Base,
   type: Schema.tag("location-switched"),
@@ -73,7 +73,7 @@ export const LocationSwitched = Schema.Struct({
   }).pipe(optional),
 }).annotate({ identifier: "Session.Message.LocationSwitched" })
 
-export interface User extends Schema.Schema.Type<typeof User> {}
+export type User = Schema.Schema.Type<typeof User>
 export const User = Schema.Struct({
   ...Base,
   /** Read by the session search index's SQL (`packages/core/src/session/search-index.ts`); a rename needs its `Version` bumped. */
@@ -85,13 +85,13 @@ export const User = Schema.Struct({
 }).annotate({ identifier: "Session.Message.User" })
 
 /** A {@link User} whose files may stay on the server, for clients that opt into `experimental-media-uri`. */
-export interface MediaUser extends Schema.Schema.Type<typeof MediaUser> {}
+export type MediaUser = Schema.Schema.Type<typeof MediaUser>
 export const MediaUser = Schema.Struct({
   ...User.fields,
   files: Schema.Array(Attachment).pipe(optional),
 }).annotate({ identifier: "Session.Message.MediaUser" })
 
-export interface Synthetic extends Schema.Schema.Type<typeof Synthetic> {}
+export type Synthetic = Schema.Schema.Type<typeof Synthetic>
 export const Synthetic = Schema.Struct({
   ...Base,
   text: Schema.String,
@@ -99,7 +99,7 @@ export const Synthetic = Schema.Struct({
   type: Schema.tag("synthetic"),
 }).annotate({ identifier: "Session.Message.Synthetic" })
 
-export interface System extends Schema.Schema.Type<typeof System> {}
+export type System = Schema.Schema.Type<typeof System>
 export const System = Schema.Struct({
   ...Base,
   type: Schema.tag("system"),
@@ -109,7 +109,7 @@ export const System = Schema.Struct({
   description: Schema.String.pipe(optional),
 }).annotate({ identifier: "Session.Message.System" })
 
-export interface Skill extends Schema.Schema.Type<typeof Skill> {}
+export type Skill = Schema.Schema.Type<typeof Skill>
 export const Skill = Schema.Struct({
   ...Base,
   type: Schema.tag("skill"),
@@ -118,7 +118,7 @@ export const Skill = Schema.Struct({
   text: Schema.String,
 }).annotate({ identifier: "Session.Message.Skill" })
 
-export interface Shell extends Schema.Schema.Type<typeof Shell> {}
+export type Shell = Schema.Schema.Type<typeof Shell>
 export const Shell = Schema.Struct({
   ...Base,
   type: Schema.tag("shell"),
@@ -133,13 +133,13 @@ export const Shell = Schema.Struct({
   }),
 }).annotate({ identifier: "Session.Message.Shell" })
 
-export interface ToolStateStreaming extends Schema.Schema.Type<typeof ToolStateStreaming> {}
+export type ToolStateStreaming = Schema.Schema.Type<typeof ToolStateStreaming>
 export const ToolStateStreaming = Schema.Struct({
   status: Schema.tag("streaming"),
   input: Schema.String,
 }).annotate({ identifier: "Session.Message.ToolState.Streaming" })
 
-export interface ToolStateRunning extends Schema.Schema.Type<typeof ToolStateRunning> {}
+export type ToolStateRunning = Schema.Schema.Type<typeof ToolStateRunning>
 export const ToolStateRunning = Schema.Struct({
   status: Schema.tag("running"),
   input: Schema.Record(Schema.String, Schema.Unknown),
@@ -148,7 +148,7 @@ export const ToolStateRunning = Schema.Struct({
   data: Schema.Json.pipe(optional),
 }).annotate({ identifier: "Session.Message.ToolState.Running" })
 
-export interface ToolStateCompleted extends Schema.Schema.Type<typeof ToolStateCompleted> {}
+export type ToolStateCompleted = Schema.Schema.Type<typeof ToolStateCompleted>
 export const ToolStateCompleted = Schema.Struct({
   status: Schema.tag("completed"),
   input: Schema.Record(Schema.String, Schema.Unknown),
@@ -156,7 +156,7 @@ export const ToolStateCompleted = Schema.Struct({
   metadata: Schema.Record(Schema.String, Schema.Json).pipe(optional),
 }).annotate({ identifier: "Session.Message.ToolState.Completed" })
 
-export interface ToolStateError extends Schema.Schema.Type<typeof ToolStateError> {}
+export type ToolStateError = Schema.Schema.Type<typeof ToolStateError>
 export const ToolStateError = Schema.Struct({
   status: Schema.tag("error"),
   input: Schema.Record(Schema.String, Schema.Unknown),
@@ -170,7 +170,7 @@ export const ToolState = Schema.Union([ToolStateStreaming, ToolStateRunning, Too
 )
 export type ToolState = ToolStateStreaming | ToolStateRunning | ToolStateCompleted | ToolStateError
 
-export interface AssistantTool extends Schema.Schema.Type<typeof AssistantTool> {}
+export type AssistantTool = Schema.Schema.Type<typeof AssistantTool>
 export const AssistantTool = Schema.Struct({
   type: Schema.tag("tool"),
   id: Schema.String,
@@ -185,7 +185,7 @@ export const AssistantTool = Schema.Struct({
   }),
 }).annotate({ identifier: "Session.Message.Assistant.Tool" })
 
-export interface AssistantText extends Schema.Schema.Type<typeof AssistantText> {}
+export type AssistantText = Schema.Schema.Type<typeof AssistantText>
 export const AssistantText = Schema.Struct({
   type: Schema.tag("text"),
   /** Read by the session search index's SQL (`packages/core/src/session/search-index.ts`); a rename needs its `Version` bumped. */
@@ -193,7 +193,7 @@ export const AssistantText = Schema.Struct({
   native: Native.pipe(optional),
 }).annotate({ identifier: "Session.Message.Assistant.Text" })
 
-export interface AssistantReasoning extends Schema.Schema.Type<typeof AssistantReasoning> {}
+export type AssistantReasoning = Schema.Schema.Type<typeof AssistantReasoning>
 export const AssistantReasoning = Schema.Struct({
   type: Schema.tag("reasoning"),
   text: Schema.String,
@@ -214,14 +214,14 @@ export const AssistantContentEncoded = Schema.toEncoded(AssistantContent).annota
 })
 export type AssistantContentEncoded = typeof AssistantContentEncoded.Type
 
-export interface AssistantRetry extends Schema.Schema.Type<typeof AssistantRetry> {}
+export type AssistantRetry = Schema.Schema.Type<typeof AssistantRetry>
 export const AssistantRetry = Schema.Struct({
   attempt: PositiveInt,
   at: DateTimeUtcFromMillis,
   error: SessionError.Error,
 }).annotate({ identifier: "Session.Message.Assistant.Retry" })
 
-export interface Assistant extends Schema.Schema.Type<typeof Assistant> {}
+export type Assistant = Schema.Schema.Type<typeof Assistant>
 export const Assistant = Schema.Struct({
   ...Base,
   type: Schema.tag("assistant"),
@@ -261,7 +261,7 @@ const CompactionUsage = {
   tokens: TokenUsage.Info.pipe(optional),
 }
 
-export interface CompactionRunning extends Schema.Schema.Type<typeof CompactionRunning> {}
+export type CompactionRunning = Schema.Schema.Type<typeof CompactionRunning>
 export const CompactionRunning = Schema.Struct({
   ...CompactionBase,
   status: Schema.tag("running"),
@@ -269,7 +269,7 @@ export const CompactionRunning = Schema.Struct({
   summary: Schema.String,
 }).annotate({ identifier: "Session.Message.Compaction.Running" })
 
-export interface CompactionCompleted extends Schema.Schema.Type<typeof CompactionCompleted> {}
+export type CompactionCompleted = Schema.Schema.Type<typeof CompactionCompleted>
 export const CompactionCompleted = Schema.Struct({
   ...CompactionBase,
   status: Schema.tag("completed"),
@@ -282,7 +282,7 @@ export const CompactionCompleted = Schema.Struct({
   ...CompactionUsage,
 }).annotate({ identifier: "Session.Message.Compaction.Completed" })
 
-export interface CompactionFailed extends Schema.Schema.Type<typeof CompactionFailed> {}
+export type CompactionFailed = Schema.Schema.Type<typeof CompactionFailed>
 export const CompactionFailed = Schema.Struct({
   ...CompactionBase,
   status: Schema.tag("failed"),
@@ -302,7 +302,7 @@ export type Compaction = CompactionRunning | CompactionCompleted | CompactionFai
  * one turn, including prompts steered in while it was busy. A shutdown does not
  * record one, since the resumed execution continues the same turn.
  */
-export interface Idle extends Schema.Schema.Type<typeof Idle> {}
+export type Idle = Schema.Schema.Type<typeof Idle>
 export const Idle = Schema.Struct({
   ...Base,
   type: Schema.tag("idle"),

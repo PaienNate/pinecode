@@ -12,7 +12,7 @@ export const Info = Schema.Struct({
   /** Marks the entry a folder listing adds for itself when it stopped before showing or checking every entry. */
   more: Schema.Literal(true).pipe(optional),
 }).annotate({ identifier: "FileDiff.Info" })
-export interface Info extends Schema.Schema.Type<typeof Info> {}
+export type Info = Schema.Schema.Type<typeof Info>
 
 /** V1 snapshot and persisted session diff shape. */
 export const LegacyInfo = Schema.Struct({
@@ -22,4 +22,4 @@ export const LegacyInfo = Schema.Struct({
   deletions: Schema.Finite,
   status: Schema.Literals(["added", "deleted", "modified"]).pipe(optional),
 }).annotate({ identifier: "FileDiff.LegacyInfo" })
-export interface LegacyInfo extends Schema.Schema.Type<typeof LegacyInfo> {}
+export type LegacyInfo = Schema.Schema.Type<typeof LegacyInfo>

@@ -41,15 +41,15 @@ export const At = Schema.Struct({
   }),
   ...zone,
 }).annotate({ identifier: "Automation.Trigger.At" })
-export interface At extends Schema.Schema.Type<typeof At> {}
+export type At = Schema.Schema.Type<typeof At>
 export const Every = Schema.Struct({ type: Schema.tag("every"), every: DurationString, ...zone }).annotate({
   identifier: "Automation.Trigger.Every",
 })
-export interface Every extends Schema.Schema.Type<typeof Every> {}
+export type Every = Schema.Schema.Type<typeof Every>
 export const Cron = Schema.Struct({ type: Schema.tag("cron"), cron: Schema.String, ...zone }).annotate({
   identifier: "Automation.Trigger.Cron",
 })
-export interface Cron extends Schema.Schema.Type<typeof Cron> {}
+export type Cron = Schema.Schema.Type<typeof Cron>
 
 export const Event = Schema.Struct({
   type: Schema.tag("event"),
@@ -57,7 +57,7 @@ export const Event = Schema.Struct({
   event: Schema.NonEmptyString,
   args: Schema.Record(Schema.String, Schema.Json).pipe(optional),
 }).annotate({ identifier: "Automation.Trigger.Event" })
-export interface Event extends Schema.Schema.Type<typeof Event> {}
+export type Event = Schema.Schema.Type<typeof Event>
 
 export const Trigger = Schema.Union([At, Every, Cron, Event]).pipe(
   Schema.toTaggedUnion("type"),
@@ -84,7 +84,7 @@ export const isRunSession = (sessionID: SessionID) => sessionID.startsWith("ses_
 export const PromptAction = Schema.Struct({ type: Schema.tag("prompt"), prompt: Schema.String, to: Target }).annotate({
   identifier: "Automation.Action.Prompt",
 })
-export interface PromptAction extends Schema.Schema.Type<typeof PromptAction> {}
+export type PromptAction = Schema.Schema.Type<typeof PromptAction>
 
 /** Code can hand off one prompt, but cannot choose a Session by id. Reject unknown keys rather than dropping a target. */
 export const CodeResult = Schema.Struct({
@@ -95,7 +95,7 @@ export const CodeResult = Schema.Struct({
     to: Schema.Struct({ subagent: Agent.ID.check(Schema.isPattern(/\S/)) }).pipe(optional),
   }).pipe(optional),
 }).annotate({ identifier: "Automation.CodeResult" })
-export interface CodeResult extends Schema.Schema.Type<typeof CodeResult> {}
+export type CodeResult = Schema.Schema.Type<typeof CodeResult>
 // Code Mode represents a program that returns nothing as JSON null.
 export const decodeCodeResult = Schema.decodeUnknownResult(Schema.NullOr(CodeResult), { onExcessProperty: "error" })
 
@@ -109,12 +109,12 @@ export const CodeAction = Schema.Struct({
   code: Schema.String,
   args: Schema.Json.pipe(optional),
 }).annotate({ identifier: "Automation.Action.Code" })
-export interface CodeAction extends Schema.Schema.Type<typeof CodeAction> {}
+export type CodeAction = Schema.Schema.Type<typeof CodeAction>
 
 const shellFields = { type: Schema.tag("shell"), command: Schema.NonEmptyString }
 
 export const ShellAction = Schema.Struct(shellFields).annotate({ identifier: "Automation.Action.Shell" })
-export interface ShellAction extends Schema.Schema.Type<typeof ShellAction> {}
+export type ShellAction = Schema.Schema.Type<typeof ShellAction>
 
 export const Action = Schema.Union([PromptAction, CodeAction, ShellAction]).pipe(
   Schema.toTaggedUnion("type"),
@@ -150,7 +150,7 @@ export const Info = Schema.Struct({
   state: Schema.Json.pipe(optional),
   time: Schema.Struct({ created: DateTimeUtcFromMillis, updated: DateTimeUtcFromMillis }),
 }).annotate({ identifier: "Automation.Info" })
-export interface Info extends Schema.Schema.Type<typeof Info> {}
+export type Info = Schema.Schema.Type<typeof Info>
 
 export const PromptActionInput = Schema.Struct({
   type: Schema.tag("prompt"),
@@ -162,7 +162,7 @@ export const PromptActionInput = Schema.Struct({
       'Where the prompt goes: { session: "ses_..." }, or { subagent: "<agent>" } to start a new child of the creating Session with that agent each run. Defaults to the creating Session.',
   }),
 }).annotate({ identifier: "Automation.PromptActionInput" })
-export interface PromptActionInput extends Schema.Schema.Type<typeof PromptActionInput> {}
+export type PromptActionInput = Schema.Schema.Type<typeof PromptActionInput>
 
 export const CodeActionInput = Schema.Struct({
   type: Schema.tag("code"),
@@ -180,7 +180,7 @@ export const CodeActionInput = Schema.Struct({
   }),
   args: Schema.Json.pipe(optional).annotate({ description: "JSON passed to every run as input.args." }),
 }).annotate({ identifier: "Automation.CodeActionInput" })
-export interface CodeActionInput extends Schema.Schema.Type<typeof CodeActionInput> {}
+export type CodeActionInput = Schema.Schema.Type<typeof CodeActionInput>
 
 export const ShellActionInput = Schema.Struct({
   ...shellFields,
@@ -188,7 +188,7 @@ export const ShellActionInput = Schema.Struct({
     description: "The fixed shell command to run on each trigger without a model.",
   }),
 }).annotate({ identifier: "Automation.ShellActionInput" })
-export interface ShellActionInput extends Schema.Schema.Type<typeof ShellActionInput> {}
+export type ShellActionInput = Schema.Schema.Type<typeof ShellActionInput>
 
 export const ActionInput = Schema.Union([PromptActionInput, CodeActionInput, ShellActionInput]).pipe(
   Schema.toTaggedUnion("type"),
@@ -211,7 +211,7 @@ export const Request = Schema.Struct({
     description: 'When it stops for good: an instant, a wall-clock time in tz, or "in 8 hours".',
   }),
 }).annotate({ identifier: "Automation.Request" })
-export interface Request extends Schema.Schema.Type<typeof Request> {}
+export type Request = Schema.Schema.Type<typeof Request>
 
 export const CreateInput = Schema.Struct({
   // A creating Session supplies the directory, default recipient, and authority for code or child actions.
@@ -221,4 +221,4 @@ export const CreateInput = Schema.Struct({
   }).pipe(optional),
   ...Request.fields,
 }).annotate({ identifier: "Automation.CreateInput" })
-export interface CreateInput extends Schema.Schema.Type<typeof CreateInput> {}
+export type CreateInput = Schema.Schema.Type<typeof CreateInput>

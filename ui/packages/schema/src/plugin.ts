@@ -31,7 +31,7 @@ export const Features = Schema.Struct({
 export type Features = typeof Features.Type
 
 /** A plugin's prebuilt CommonJS `./gui-experimental` bundle. */
-export interface GuiBundle extends Schema.Schema.Type<typeof GuiBundle> {}
+export type GuiBundle = Schema.Schema.Type<typeof GuiBundle>
 export const GuiBundle = Schema.Struct({
   /** The bundle's CommonJS code. */
   code: Schema.String,
@@ -47,7 +47,7 @@ export const State = Schema.Union([
 ]).annotate({ identifier: "Plugin.State" })
 export type State = typeof State.Type
 
-export interface Info extends Schema.Schema.Type<typeof Info> {}
+export type Info = Schema.Schema.Type<typeof Info>
 export const Info = Schema.Struct({
   id: ID.pipe(optional),
   source: Source,

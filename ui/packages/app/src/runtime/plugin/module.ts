@@ -54,10 +54,10 @@ export async function pluginDefinition(id: string, code: string): Promise<Entry>
     (cause: unknown) => ({ ok: false as const, cause }),
   )
 
-  if (!bundle.ok) return { id, windowEntry: () => Promise.reject(bundle.cause) }
+  if (!bundle.ok) return { id, windowEntry: () => Promise.reject(bundle.cause instanceof Error ? bundle.cause : new Error(String(bundle.cause))) }
 
   const setup = bundle.value.setup
 
   // A setup's returned cleanup reaches the host, which runs it when the plugin goes away.
-  return { ...bundle.value.definition, id, windowEntry: async () => ({ default: (ctx: never) => setup?.(ctx) }) }
+  return { ...bundle.value.definition, id, windowEntry: () => Promise.resolve({ default: (ctx: never) => setup?.(ctx) }) }
 }

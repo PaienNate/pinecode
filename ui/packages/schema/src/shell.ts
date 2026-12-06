@@ -31,7 +31,7 @@ export const Time = Schema.Struct({
     description: "Completion time in milliseconds since the Unix epoch",
   }),
 })
-export interface Time extends Schema.Schema.Type<typeof Time> {}
+export type Time = Schema.Schema.Type<typeof Time>
 
 // Opaque caller-supplied tags echoed back on Info and events. The Shell service never interprets
 // these; callers (e.g. ShellTool stores the originating session ID) use them to filter or correlate.
@@ -53,7 +53,7 @@ export const Info = Schema.Struct({
   metadata: Metadata,
   time: Time,
 }).annotate({ identifier: "Shell.Info" })
-export interface Info extends Schema.Schema.Type<typeof Info> {}
+export type Info = Schema.Schema.Type<typeof Info>
 
 const Created = ephemeral({ type: "shell.created", schema: { info: Info } })
 const Exited = ephemeral({ type: "shell.exited", schema: { id: ID, exit: optional(Schema.Finite), status: Status } })
@@ -66,7 +66,7 @@ export const CreateInput = Schema.Struct({
   timeout: optional(NonNegativeInt),
   metadata: optional(Metadata),
 })
-export interface CreateInput extends Schema.Schema.Type<typeof CreateInput> {}
+export type CreateInput = Schema.Schema.Type<typeof CreateInput>
 
 // Descriptions sit on the inner schema because the query string codec drops annotations on `optional` itself.
 export const OutputInput = Schema.Struct({
@@ -77,7 +77,7 @@ export const OutputInput = Schema.Struct({
   ),
   limit: optional(NonNegativeInt.annotateKey({ description: "Maximum number of bytes to return. Defaults to 65536." })),
 })
-export interface OutputInput extends Schema.Schema.Type<typeof OutputInput> {}
+export type OutputInput = Schema.Schema.Type<typeof OutputInput>
 
 export const Output = Schema.Struct({
   output: Schema.String,
@@ -87,4 +87,4 @@ export const Output = Schema.Struct({
   size: NonNegativeInt,
   truncated: Schema.Boolean,
 })
-export interface Output extends Schema.Schema.Type<typeof Output> {}
+export type Output = Schema.Schema.Type<typeof Output>

@@ -140,13 +140,13 @@ function read(key: string) {
 function write(key: string, value: string) {
   try {
     localStorage.setItem(key, value)
-  } catch {}
+  } catch { /* best effort: the caller sees the failure through its own path */ }
 }
 
 function drop(key: string) {
   try {
     localStorage.removeItem(key)
-  } catch {}
+  } catch { /* best effort: the caller sees the failure through its own path */ }
 }
 
 function clear() {

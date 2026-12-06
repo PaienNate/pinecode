@@ -44,7 +44,7 @@ describe("followShellOutput", () => {
       const load = (input: ShellOutputInput): Promise<ShellOutputOutput> => {
         cursors.push(input.cursor ?? 0)
 
-        return Promise.reject(notFound(input.id))
+        return Promise.reject(notFound(input.id) instanceof Error ? notFound(input.id) : new Error(String(notFound(input.id))))
       }
 
       const follow = () =>
@@ -207,7 +207,7 @@ describe("followShellOutput", () => {
         load: (input) => {
           missingReads++
 
-          return Promise.reject(notFound(input.id))
+          return Promise.reject(notFound(input.id) instanceof Error ? notFound(input.id) : new Error(String(notFound(input.id))))
         },
         onOutput() {},
       })

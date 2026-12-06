@@ -11,19 +11,19 @@ export type ID = typeof ID.Type
 export const Name = Schema.String.pipe(Schema.brand("Skill.Name"), Schema.annotate({ identifier: "Skill.Name" }))
 export type Name = typeof Name.Type
 
-export interface DirectorySource extends Schema.Schema.Type<typeof DirectorySource> {}
+export type DirectorySource = Schema.Schema.Type<typeof DirectorySource>
 export const DirectorySource = Schema.Struct({
   type: Schema.tag("directory"),
   path: AbsolutePath,
 }).annotate({ identifier: "Skill.DirectorySource" })
 
-export interface UrlSource extends Schema.Schema.Type<typeof UrlSource> {}
+export type UrlSource = Schema.Schema.Type<typeof UrlSource>
 export const UrlSource = Schema.Struct({
   type: Schema.tag("url"),
   url: Schema.String,
 }).annotate({ identifier: "Skill.UrlSource" })
 
-export interface Info extends Schema.Schema.Type<typeof Info> {}
+export type Info = Schema.Schema.Type<typeof Info>
 export const Info = Schema.Struct({
   id: ID,
   name: Name,
@@ -38,7 +38,7 @@ export const Info = Schema.Struct({
 const Updated = ephemeral({ type: "skill.updated", schema: {} })
 export const Event = { Updated, Definitions: inventory(Updated) }
 
-export interface EmbeddedSource extends Schema.Schema.Type<typeof EmbeddedSource> {}
+export type EmbeddedSource = Schema.Schema.Type<typeof EmbeddedSource>
 export const EmbeddedSource = Schema.Struct({
   type: Schema.tag("embedded"),
   skill: Schema.suspend(() => Info),

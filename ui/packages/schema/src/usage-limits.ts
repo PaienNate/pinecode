@@ -10,7 +10,7 @@ const Percent = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 100 
 const Instant = Schema.Finite.annotate({ description: "Milliseconds since the Unix epoch" })
 
 /** One window of the OpenCode Go allowance. */
-export interface Meter extends Schema.Schema.Type<typeof Meter> {}
+export type Meter = Schema.Schema.Type<typeof Meter>
 export const Meter = Schema.Struct({
   /** How much of the window's allowance is used. */
   percent: Percent,
@@ -20,7 +20,7 @@ export const Meter = Schema.Struct({
 }).annotate({ identifier: "UsageLimits.Meter" })
 
 /** The OpenCode Go allowance of a workspace the member subscribes to Go in. */
-export interface Go extends Schema.Schema.Type<typeof Go> {}
+export type Go = Schema.Schema.Type<typeof Go>
 export const Go = Schema.Struct({
   rolling: Meter,
   weekly: Meter,
@@ -28,7 +28,7 @@ export const Go = Schema.Struct({
 }).annotate({ identifier: "UsageLimits.Go" })
 
 /** A model a budget covers, by the IDs OpenCode knows it by. */
-export interface BudgetModel extends Schema.Schema.Type<typeof BudgetModel> {}
+export type BudgetModel = Schema.Schema.Type<typeof BudgetModel>
 export const BudgetModel = Schema.Struct({
   providerID: Provider.ID,
   modelID: Model.ID,
@@ -38,7 +38,7 @@ export const BudgetModel = Schema.Struct({
 }).annotate({ identifier: "UsageLimits.BudgetModel" })
 
 /** A monthly spend limit the OpenCode Console workspace sets on the member. */
-export interface Budget extends Schema.Schema.Type<typeof Budget> {}
+export type Budget = Schema.Schema.Type<typeof Budget>
 export const Budget = Schema.Struct({
   id: Schema.String,
   limit: Money.USD,
@@ -63,7 +63,7 @@ export const Budget = Schema.Struct({
 }).annotate({ identifier: "UsageLimits.Budget" })
 
 /** The usage limits of the OpenCode Console workspace a location is signed in to. */
-export interface Info extends Schema.Schema.Type<typeof Info> {}
+export type Info = Schema.Schema.Type<typeof Info>
 export const Info = Schema.Struct({
   workspace: Schema.Struct({
     id: Schema.String,

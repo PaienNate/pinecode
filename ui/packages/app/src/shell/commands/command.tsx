@@ -483,7 +483,7 @@ export const { use: useCommand, provider: CommandProvider } = createSimpleContex
     }
 
     const showPalette = () => {
-      run(PALETTE_ID, "palette")
+      void run(PALETTE_ID, "palette")
     }
 
     function register(cb: () => CommandOption[]): void

@@ -267,7 +267,7 @@ function NewSessionLocationDialog(props: {
       if (event.isComposing || !command.matches("project.open", event)) return
       event.preventDefault()
       event.stopPropagation()
-      command.trigger("project.open", "keybind")
+      void command.trigger("project.open", "keybind")
     })
   }
 

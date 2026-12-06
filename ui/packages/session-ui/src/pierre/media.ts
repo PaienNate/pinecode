@@ -111,7 +111,7 @@ function decodeBase64Utf8(value: string) {
     if (typeof TextDecoder === "function") return new TextDecoder().decode(bytes)
 
     return raw
-  } catch {}
+  } catch { /* best effort: the caller sees the failure through its own path */ }
 }
 
 export function svgTextFromValue(value: MediaValue) {

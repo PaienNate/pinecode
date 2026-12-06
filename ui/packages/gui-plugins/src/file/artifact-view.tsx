@@ -581,7 +581,7 @@ function VideoStage(props: MediaProps & { src: string }) {
 
     observer.observe(frame, { childList: true })
     preview = { attempt, id, observer }
-    dialog.show(
+    void dialog.show(
       () => {
         onCleanup(() => dispatch({ type: "preview.returned", attempt }))
 

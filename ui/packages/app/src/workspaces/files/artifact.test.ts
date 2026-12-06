@@ -58,7 +58,7 @@ describe("headStreamedFile", () => {
 
     const fetch = (_url: string, init: RequestInit) =>
       new Promise<Response>((resolve, reject) => {
-        init.signal?.addEventListener("abort", () => reject(init.signal?.reason))
+        init.signal?.addEventListener("abort", () => reject(init.signal?.reason instanceof Error ? init.signal?.reason : new Error(String(init.signal?.reason))))
         calls.push({ signal: init.signal, answer: resolve })
       })
 

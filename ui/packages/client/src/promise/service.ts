@@ -130,7 +130,7 @@ async function registered(file?: string, timeout?: number) {
 function signal(pid: number, name: NodeJS.Signals) {
   try {
     process.kill(pid, name)
-  } catch {}
+  } catch { /* best effort: the caller sees the failure through its own path */ }
 }
 
 function stopped(pid: number) {

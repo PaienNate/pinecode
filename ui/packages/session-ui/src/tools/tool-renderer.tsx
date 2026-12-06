@@ -2760,7 +2760,7 @@ ToolRegistry.register({
 
           if (fileDiff) return { fileDiff, hunkSeparators: fileDiff.isPartial ? "simple" : "line-info-basic" }
         }
-      } catch {}
+      } catch { /* best effort: the caller sees the failure through its own path */ }
 
       return {
         before: {

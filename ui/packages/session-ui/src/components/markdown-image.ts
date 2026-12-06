@@ -13,6 +13,7 @@ export function localImagePath(source: string) {
   // Marked percent-encodes image sources, so `C:\tmp\chart.png` arrives as `C:%5Ctmp%5Cchart.png`.
   const value = source.trim().replace(/\\|%5c/gi, "/")
 
+  // eslint-disable-next-line no-control-regex -- matching control characters is the point
   if (!value || /[\u0000-\u001f\u007f]/.test(value) || value.startsWith("//")) return
 
   if (/^file:/i.test(value)) {
@@ -62,6 +63,7 @@ function decodePath(value: string) {
   try {
     const path = decodeURIComponent(value)
 
+    // eslint-disable-next-line no-control-regex -- matching control characters is the point
     if (/[\u0000-\u001f\u007f]/.test(path) || path.startsWith("//") || path.startsWith("\\\\")) return
 
     return path

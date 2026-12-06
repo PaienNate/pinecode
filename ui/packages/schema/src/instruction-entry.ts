@@ -17,7 +17,7 @@ export const Info = Schema.Struct({
   key: Key,
   value: Schema.Json.annotate({ description: "JSON value attached to the session's instructions" }),
 }).annotate({ identifier: "InstructionEntry.Info" })
-export interface Info extends Schema.Schema.Type<typeof Info> {}
+export type Info = Schema.Schema.Type<typeof Info>
 
 export const Snapshot = Schema.Array(
   Schema.Struct({

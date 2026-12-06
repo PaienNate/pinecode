@@ -29,7 +29,7 @@ export const Event = {
   Definitions: inventory(Updated, Switched),
 }
 
-export interface OAuth extends Schema.Schema.Type<typeof OAuth> {}
+export type OAuth = Schema.Schema.Type<typeof OAuth>
 export const OAuth = Schema.Struct({
   type: Schema.Literal("oauth"),
   methodID: IntegrationMethodID,
@@ -39,7 +39,7 @@ export const OAuth = Schema.Struct({
   metadata: optional(Schema.Record(Schema.String, Schema.Unknown)),
 }).annotate({ identifier: "Credential.OAuth" })
 
-export interface Key extends Schema.Schema.Type<typeof Key> {}
+export type Key = Schema.Schema.Type<typeof Key>
 export const Key = Schema.Struct({
   type: Schema.Literal("key"),
   key: Schema.String,
@@ -47,7 +47,7 @@ export const Key = Schema.Struct({
 }).annotate({ identifier: "Credential.Key" })
 
 /** References a credential source whose secrets and renewal are managed outside the credential store. */
-export interface External extends Schema.Schema.Type<typeof External> {}
+export type External = Schema.Schema.Type<typeof External>
 export const External = Schema.Struct({
   type: Schema.Literal("external"),
   methodID: IntegrationMethodID,
@@ -59,7 +59,7 @@ export const Value = Schema.Union([OAuth, Key, External])
   .annotate({ identifier: "Credential.Value" })
 export type Value = Schema.Schema.Type<typeof Value>
 
-export interface Entry extends Schema.Schema.Type<typeof Entry> {}
+export type Entry = Schema.Schema.Type<typeof Entry>
 export const Entry = Schema.Struct({
   id: ID,
   integrationID: IntegrationID,
@@ -68,7 +68,7 @@ export const Entry = Schema.Struct({
   value: Value,
 }).annotate({ identifier: "Credential.Entry" })
 
-export interface CreateInput extends Schema.Schema.Type<typeof CreateInput> {}
+export type CreateInput = Schema.Schema.Type<typeof CreateInput>
 export const CreateInput = Schema.Struct({
   id: optional(ID),
   integrationID: IntegrationID,

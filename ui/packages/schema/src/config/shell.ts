@@ -7,4 +7,4 @@ export const Option = Schema.Struct({
   name: Schema.String,
   acceptable: Schema.Boolean,
 }).annotate({ identifier: "ConfigShell.Option" })
-export interface Option extends Schema.Schema.Type<typeof Option> {}
+export type Option = Schema.Schema.Type<typeof Option>

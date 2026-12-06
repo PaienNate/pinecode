@@ -456,7 +456,7 @@ const makeCrossSpawnSpawner = Effect.gen(function* () {
     readable.unpipe()
     // Discard descendant output without refilling a capture buffer that is no longer consumed.
     const drain = () => {
-      while (readable.read() !== null) {}
+      while (readable.read() !== null) { /* best effort: the caller sees the failure through its own path */ }
     }
     readable.on("readable", drain)
     readable.once("error", () => {})

@@ -97,7 +97,7 @@ export function useUsageExceededDialogs(input?: {
 
     const reset = formatLimitReset(locale(), evt.created, evt.data.error.retryAfterMs)
 
-    dialog.show(() => (
+    void dialog.show(() => (
       <DialogUsageExceeded
         title={t("dialog.usageExceeded.freeTier.title")}
         description={
@@ -150,7 +150,7 @@ export function useUsageExceededDialogs(input?: {
       void import("@/providers/connect/chatgpt-usage-limit").then((usage) => {
         if (dialog.active) return
         setChatGPTUsageLimit("lastSeenAt", Date.now())
-        dialog.show(() => (
+        void dialog.show(() => (
           <usage.DialogChatGPTUsageLimit workspace={error.type === "provider.chatgpt-workspace-limit"} />
         ))
       })

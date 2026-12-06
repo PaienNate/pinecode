@@ -25,7 +25,7 @@ export const Event = SessionEvent
 
 export { Revert }
 
-export interface Info extends Schema.Schema.Type<typeof Info> {}
+export type Info = Schema.Schema.Type<typeof Info>
 export const Info = Schema.Struct({
   id: ID,
   parentID: ID.pipe(optional),
@@ -60,7 +60,7 @@ export const ListAnchor = Schema.Struct({
   time: Schema.Finite,
   direction: Schema.Literals(["previous", "next"]),
 }).annotate({ identifier: "Session.ListAnchor" })
-export interface ListAnchor extends Schema.Schema.Type<typeof ListAnchor> {}
+export type ListAnchor = Schema.Schema.Type<typeof ListAnchor>
 
 // These fields are also the session.list HTTP query parameters. Raw Schema.optional keeps that
 // endpoint's OpenAPI parameters unchanged.
@@ -100,7 +100,7 @@ export const ListFilter = Schema.Struct({
   project: Project.ID.pipe(Schema.optional),
   subpath: RelativePath.pipe(Schema.optional),
 }).annotate({ identifier: "Session.ListFilter" })
-export interface ListFilter extends Schema.Schema.Type<typeof ListFilter> {}
+export type ListFilter = Schema.Schema.Type<typeof ListFilter>
 
 const ListCursorInput = Schema.Union([
   Schema.Struct({ ...ListFilterFields, directory: AbsolutePath, anchor: ListAnchor }),

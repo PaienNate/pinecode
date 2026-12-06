@@ -114,13 +114,13 @@ export class Error extends Schema.TaggedError<Error>()("Tool.Error", {
   metadata: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
 }) {}
 
-export interface TextContent extends Schema.Schema.Type<typeof TextContent> {}
+export type TextContent = Schema.Schema.Type<typeof TextContent>
 export const TextContent = Schema.Struct({
   type: Schema.Literal("text"),
   text: Schema.String,
 }).annotate({ identifier: "Tool.TextContent" })
 
-export interface FileContent extends Schema.Schema.Type<typeof FileContent> {}
+export type FileContent = Schema.Schema.Type<typeof FileContent>
 export const FileContent = Schema.Struct({
   type: Schema.Literal("file"),
   uri: Schema.String,

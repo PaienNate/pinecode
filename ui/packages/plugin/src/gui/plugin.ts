@@ -23,7 +23,7 @@ export type { Cleanup, Declarations }
  * })
  * ```
  */
-export type Setup<D extends Declarations = Declarations<{}, {}>> = (ctx: SetupContext<D>) => Cleanup | void
+export type Setup<D extends Declarations = Declarations<Record<never, never>, Record<never, never>>> = (ctx: SetupContext<D>) => Cleanup | void
 
 /**
  * A main-process setup: the `main` of `Plugin.define`. It may be async; return nothing, or a cleanup that runs when
@@ -74,7 +74,7 @@ export type Definition<S extends Stores = Stores, I extends Icons = Icons> = Dec
  * })
  * ```
  */
-export function define<const S extends Stores = {}, const I extends Icons = {}>(
+export function define<const S extends Stores = Record<never, never>, const I extends Icons = Record<never, never>>(
   plugin: Definition<S, I> & WithSetup,
 ): Definition<S, I>
 /**
@@ -85,7 +85,7 @@ export function define<const S extends Stores = {}, const I extends Icons = {}>(
  * @param plugin - The declarations.
  * @returns The same object.
  */
-export function define<const S extends Stores = {}, const I extends Icons = {}>(
+export function define<const S extends Stores = Record<never, never>, const I extends Icons = Record<never, never>>(
   plugin: Declarations<S, I>,
 ): Declarations<S, I>
 /**

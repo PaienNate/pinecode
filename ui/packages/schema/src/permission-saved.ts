@@ -22,4 +22,4 @@ export const Info = Schema.Struct({
     updated: DateTimeUtcFromMillis,
   }),
 }).annotate({ identifier: "PermissionSaved.Info" })
-export interface Info extends Schema.Schema.Type<typeof Info> {}
+export type Info = Schema.Schema.Type<typeof Info>

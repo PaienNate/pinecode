@@ -5,7 +5,7 @@ import { AgentAttachment, FileSource, PromptMention } from "./prompt.js"
 import { optional } from "./schema.js"
 import { Skill } from "./skill.js"
 
-export interface FileAttachment extends Schema.Schema.Type<typeof FileAttachment> {}
+export type FileAttachment = Schema.Schema.Type<typeof FileAttachment>
 export const FileAttachment = Schema.Struct({
   uri: Schema.String.annotate({
     description:
@@ -18,8 +18,8 @@ export const FileAttachment = Schema.Struct({
   mention: PromptMention.pipe(optional),
 }).annotate({ identifier: "PromptInput.FileAttachment" })
 
-export interface Prompt extends Schema.Schema.Type<typeof Prompt> {}
-export interface SkillAttachment extends Schema.Schema.Type<typeof SkillAttachment> {}
+export type Prompt = Schema.Schema.Type<typeof Prompt>
+export type SkillAttachment = Schema.Schema.Type<typeof SkillAttachment>
 export const SkillAttachment = Schema.Struct({
   id: Skill.ID,
   mention: PromptMention.pipe(optional),

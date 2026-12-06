@@ -1030,7 +1030,7 @@ async function admitPrompt(
 
   turn.joined()
   // An admission that fails is tried once more. A cancelled one is not: the person stopped it.
-  await sending.catch((error) => (error === CANCELLED ? Promise.reject(error) : session.data.session.prompt(admission)))
+  await sending.catch((error) => (error === CANCELLED ? Promise.reject(error instanceof Error ? error : new Error(String(error))) : session.data.session.prompt(admission)))
   session.data.session.acceptSend(session.id)
 }
 

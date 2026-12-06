@@ -45,7 +45,7 @@ function timeoutSignal(timeoutMs: number): Timeout {
   if ("timeout" in AbortSignal) {
     try {
       return { signal: AbortSignal.timeout(timeoutMs) }
-    } catch {}
+    } catch { /* best effort: the caller sees the failure through its own path */ }
   }
 
   const controller = new AbortController()

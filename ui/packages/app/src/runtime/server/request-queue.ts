@@ -89,7 +89,7 @@ export function createRequestQueue(input: {
       const abort = () => {
         leave()
         dispatch({ type: "request.aborted", id, now: now() })
-        reject(reason(signal))
+        reject(reason(signal) instanceof Error ? reason(signal) : new Error(String(reason(signal))))
       }
 
       signal.addEventListener("abort", abort, { once: true })

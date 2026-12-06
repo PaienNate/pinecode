@@ -7,13 +7,13 @@ export const Branch = Schema.Struct({
   current: optional(Schema.String),
   default: optional(Schema.String),
 }).annotate({ identifier: "Vcs.Branch" })
-export interface Branch extends Schema.Schema.Type<typeof Branch> {}
+export type Branch = Schema.Schema.Type<typeof Branch>
 
 export const Info = Schema.Struct({
   provider: optional(Schema.String),
   branch: Branch,
 }).annotate({ identifier: "Vcs.Info" })
-export interface Info extends Schema.Schema.Type<typeof Info> {}
+export type Info = Schema.Schema.Type<typeof Info>
 
 export const BranchList = Schema.Array(Schema.String).annotate({ identifier: "Vcs.BranchList" })
 export type BranchList = typeof BranchList.Type
@@ -23,7 +23,7 @@ export const Base = Schema.Struct({
   ref: Schema.String,
   source: Schema.Literals(["reflog", "default"]),
 }).annotate({ identifier: "Vcs.Base" })
-export interface Base extends Schema.Schema.Type<typeof Base> {}
+export type Base = Schema.Schema.Type<typeof Base>
 
 export const Mode = Schema.Literals(["working", "branch", "committed"]).annotate({ identifier: "Vcs.Mode" })
 export type Mode = typeof Mode.Type
@@ -38,4 +38,4 @@ export const FileStatus = Schema.Struct({
   deletions: NonNegativeInt,
   status: Schema.Literals(["added", "deleted", "modified"]),
 }).annotate({ identifier: "Vcs.FileStatus" })
-export interface FileStatus extends Schema.Schema.Type<typeof FileStatus> {}
+export type FileStatus = Schema.Schema.Type<typeof FileStatus>

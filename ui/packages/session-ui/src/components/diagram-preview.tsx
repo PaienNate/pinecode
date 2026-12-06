@@ -18,7 +18,7 @@ export function createDiagramPreview() {
 
       if (!(svg instanceof SVGSVGElement)) return
       event.preventDefault()
-      dialog.show(() => <DiagramPreview svg={svg} />)
+      void dialog.show(() => <DiagramPreview svg={svg} />)
     }
 
     root.addEventListener("click", open)

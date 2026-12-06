@@ -57,7 +57,7 @@ export function parseSmallMarkdown(text: string) {
 
   const tokens = parser.lexer(text)
   let worker = false
-  parser.walkTokens(tokens, (token) => {
+  void parser.walkTokens(tokens, (token) => {
     if (token.type === "code" || token.type === "checkbox") worker = true
   })
 

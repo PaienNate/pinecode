@@ -55,7 +55,7 @@ export function useDirectoryPicker() {
     }
 
     // Dialogs render under the caller's owner, so loading the lazy chunk would otherwise suspend the caller's boundary.
-    dialog.show(
+    void dialog.show(
       () => {
         // A server that loses its controller while the picker is open closes it, which cancels the pick.
         createEffect(() => {

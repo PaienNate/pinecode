@@ -19,19 +19,19 @@ export const Time = NonNegativeInt.annotate({
 export const Level = Schema.Literals(["all", "attention", "none"]).annotate({ identifier: "Push.Level" })
 export type Level = typeof Level.Type
 
-export interface Bell extends Schema.Schema.Type<typeof Bell> {}
+export type Bell = Schema.Schema.Type<typeof Bell>
 export const Bell = Schema.Struct({
   level: Level,
   until: Time.pipe(optional),
 }).annotate({ identifier: "Push.Bell" })
 
-export interface Settings extends Schema.Schema.Type<typeof Settings> {}
+export type Settings = Schema.Schema.Type<typeof Settings>
 export const Settings = Schema.Struct({
   paused: Schema.Boolean,
   until: Time.pipe(optional),
 }).annotate({ identifier: "Push.Settings" })
 
-export interface DeviceSettings extends Schema.Schema.Type<typeof DeviceSettings> {}
+export type DeviceSettings = Schema.Schema.Type<typeof DeviceSettings>
 export const DeviceSettings = Schema.Struct({
   default: Level,
 }).annotate({ identifier: "Push.DeviceSettings" })
@@ -39,7 +39,7 @@ export const DeviceSettings = Schema.Struct({
 export const Platform = Schema.Literals(["android", "ios"]).annotate({ identifier: "Push.Platform" })
 export type Platform = typeof Platform.Type
 
-export interface Register extends Schema.Schema.Type<typeof Register> {}
+export type Register = Schema.Schema.Type<typeof Register>
 export const Register = Schema.Struct({
   callbackURL: Schema.String,
   expiresAt: Time,
@@ -49,18 +49,18 @@ export const Register = Schema.Struct({
   settings: DeviceSettings.pipe(optional),
 }).annotate({ identifier: "Push.Register" })
 
-export interface Registered extends Schema.Schema.Type<typeof Registered> {}
+export type Registered = Schema.Schema.Type<typeof Registered>
 export const Registered = Schema.Struct({
   publicKey: Schema.String,
 }).annotate({ identifier: "Push.Registered" })
 
-export interface DevicePatch extends Schema.Schema.Type<typeof DevicePatch> {}
+export type DevicePatch = Schema.Schema.Type<typeof DevicePatch>
 export const DevicePatch = Schema.Struct({
   paused: Schema.Boolean.pipe(optional),
   settings: DeviceSettings.pipe(optional),
 }).annotate({ identifier: "Push.DevicePatch" })
 
-export interface Device extends Schema.Schema.Type<typeof Device> {}
+export type Device = Schema.Schema.Type<typeof Device>
 export const Device = Schema.Struct({
   id: DeviceID,
   name: Schema.String,
@@ -75,7 +75,7 @@ export const Device = Schema.Struct({
   }),
 }).annotate({ identifier: "Push.Device" })
 
-export interface Info extends Schema.Schema.Type<typeof Info> {}
+export type Info = Schema.Schema.Type<typeof Info>
 export const Info = Schema.Struct({
   settings: Settings,
   devices: Schema.Array(Device),

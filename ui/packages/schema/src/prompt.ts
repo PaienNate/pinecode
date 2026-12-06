@@ -3,7 +3,7 @@ import { optional } from "./schema.js"
 import { statics } from "./schema.js"
 import { Skill } from "./skill.js"
 
-export interface PromptMention extends Schema.Schema.Type<typeof PromptMention> {}
+export type PromptMention = Schema.Schema.Type<typeof PromptMention>
 export const PromptMention = Schema.Struct({
   start: Schema.Finite,
   end: Schema.Finite,
@@ -27,7 +27,7 @@ export const Base64 = Schema.String.check(
 ).annotate({ identifier: "Prompt.Base64" })
 export type Base64 = typeof Base64.Type
 
-export interface FileAttachment extends Schema.Schema.Type<typeof FileAttachment> {}
+export type FileAttachment = Schema.Schema.Type<typeof FileAttachment>
 export const FileAttachment = Schema.Struct({
   data: Base64,
   mime: Schema.String,
@@ -63,7 +63,7 @@ const { data: _, ...fileAttachmentFields } = FileAttachment.fields
  * An attachment whose bytes stay on the server, sent to clients that opt in with the experimental `experimental-media-uri`
  * capability. Fetch the bytes from `GET /api/experimental/media/:hash`.
  */
-export interface MediaFileAttachment extends Schema.Schema.Type<typeof MediaFileAttachment> {}
+export type MediaFileAttachment = Schema.Schema.Type<typeof MediaFileAttachment>
 export const MediaFileAttachment = Schema.Struct({
   ...fileAttachmentFields,
   uri: MediaRef,
@@ -77,7 +77,7 @@ export const Attachment = Schema.Union([FileAttachment, MediaFileAttachment]).an
 })
 export type Attachment = typeof Attachment.Type
 
-export interface AgentAttachment extends Schema.Schema.Type<typeof AgentAttachment> {}
+export type AgentAttachment = Schema.Schema.Type<typeof AgentAttachment>
 export const AgentAttachment = Schema.Struct({
   name: Schema.String,
   mention: PromptMention.pipe(optional),
@@ -87,7 +87,7 @@ export const AgentAttachment = Schema.Struct({
     "An agent @-mentioned in the prompt, such as @explore, to suggest the model use it. Only the @name in text reaches the model; this records which agent it names and doesn't change the session's own agent.",
 })
 
-export interface SkillAttachment extends Schema.Schema.Type<typeof SkillAttachment> {}
+export type SkillAttachment = Schema.Schema.Type<typeof SkillAttachment>
 export const SkillAttachment = Schema.Struct({
   id: Skill.ID,
   name: Skill.Name,
@@ -95,7 +95,7 @@ export const SkillAttachment = Schema.Struct({
   mention: PromptMention.pipe(optional),
 }).annotate({ identifier: "Prompt.SkillAttachment" })
 
-export interface Prompt extends Schema.Schema.Type<typeof Prompt> {}
+export type Prompt = Schema.Schema.Type<typeof Prompt>
 export const Prompt = Schema.Struct({
   text: Schema.String,
   files: Schema.Array(FileAttachment).pipe(optional),

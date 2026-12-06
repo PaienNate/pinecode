@@ -564,8 +564,8 @@ export type Mutable<T> = T extends object ? { -readonly [K in keyof T]: Mutable<
 export type DeclaredStores<D> = D extends { readonly stores?: infer M }
   ? M extends Readonly<Record<string, StoreDeclaration>>
     ? M
-    : {}
-  : {}
+    : Record<never, never>
+  : Record<never, never>
 
 declare const pluginIcon: unique symbol
 
@@ -590,8 +590,8 @@ export type PluginIconName = string & {
 export type DeclaredIcons<D> = D extends { readonly icons?: infer M }
   ? M extends Readonly<Record<string, string>>
     ? M
-    : {}
-  : {}
+    : Record<never, never>
+  : Record<never, never>
 
 /**
  * Defines registries.

@@ -15,6 +15,6 @@ export const DestroyResult = Schema.Struct({
   identifier: "WorkspaceDestroyResult",
   description: "Reports whether this request destroyed an existing workspace.",
 })
-export interface DestroyResult extends Schema.Schema.Type<typeof DestroyResult> {}
+export type DestroyResult = Schema.Schema.Type<typeof DestroyResult>
 
 export const Event = WorkspaceEvent

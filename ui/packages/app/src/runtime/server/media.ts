@@ -73,7 +73,7 @@ export function createMediaCache(getApi: () => Pick<OpenCodeClient, "experimenta
             signal.removeEventListener("abort", onAbort)
 
             if (signal.aborted) resolve(undefined)
-            else reject(error)
+            else reject(error instanceof Error ? error : new Error(String(error)))
           },
         )
       })

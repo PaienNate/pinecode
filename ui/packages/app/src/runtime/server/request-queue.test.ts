@@ -27,7 +27,7 @@ function setup(input?: {
       (resource: RequestInfo | URL, init?: RequestInit) =>
         new Promise<Response>((resolve, reject) => {
           const request = new Request(resource, init)
-          request.signal.addEventListener("abort", () => reject(request.signal.reason), { once: true })
+          request.signal.addEventListener("abort", () => reject(request.signal.reason instanceof Error ? request.signal.reason : new Error(String(request.signal.reason))), { once: true })
           pending.push({ url: request.url, signal: request.signal, resolve: () => resolve(new Response("ok")) })
         }),
       { preconnect() {} },

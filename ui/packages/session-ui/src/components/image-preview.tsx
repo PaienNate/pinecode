@@ -16,7 +16,7 @@ export function createImagePreview() {
     const alt = image.alt || i18n.t("ui.imagePreview.alt")
     event.preventDefault()
     event.stopPropagation()
-    dialog.show(() => <ImagePreview src={src} alt={alt} origin={image} />)
+    void dialog.show(() => <ImagePreview src={src} alt={alt} origin={image} />)
   }
 
   return (root: HTMLElement) => {

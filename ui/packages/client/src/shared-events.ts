@@ -140,7 +140,7 @@ export function make<A extends { readonly type: string }>(
               const value = queued.shift()
               if (value) return Promise.resolve({ done: false, value })
               if (completion) {
-                if ("error" in completion) return Promise.reject(completion.error)
+                if ("error" in completion) return Promise.reject(completion.error instanceof Error ? completion.error : new Error(String(completion.error)))
                 return Promise.resolve({ done: true, value: undefined })
               }
               const request = Promise.withResolvers<IteratorResult<Item>>()

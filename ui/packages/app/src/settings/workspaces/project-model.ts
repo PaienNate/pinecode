@@ -90,7 +90,7 @@ export function createEditProjectModel(props: { project: LocalProject; server: S
       // A save that timed out while it waited is not sent: the local path ignores the signal.
       const send = () =>
         controller.signal.aborted
-          ? Promise.reject(controller.signal.reason)
+          ? Promise.reject(controller.signal.reason instanceof Error ? controller.signal.reason : new Error(String(controller.signal.reason)))
           : request(effect.target, effect.patch, controller.signal)
 
       void enqueue(effect.target, send)

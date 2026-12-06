@@ -14,20 +14,20 @@ const description = (text: string) => ({ description: text })
 // Shared
 // ---------------------------------------------------------------------------
 
-export interface File extends Schema.Schema.Type<typeof File> {}
+export type File = Schema.Schema.Type<typeof File>
 export const File = Schema.Struct({
   data: Base64,
   mime: Schema.String,
   name: Schema.String.pipe(optional),
 }).annotate({ identifier: "Generate.File" })
 
-export interface ImageFile extends Schema.Schema.Type<typeof ImageFile> {}
+export type ImageFile = Schema.Schema.Type<typeof ImageFile>
 export const ImageFile = Schema.Struct({
   ...File.fields,
   mime: Schema.String.check(Schema.isPattern(/^image\//iu)),
 }).annotate({ identifier: "Generate.ImageFile" })
 
-export interface Usage extends Schema.Schema.Type<typeof Usage> {}
+export type Usage = Schema.Schema.Type<typeof Usage>
 export const Usage = Schema.Struct({
   input: Schema.Finite.pipe(optional),
   output: Schema.Finite.pipe(optional),
@@ -59,7 +59,7 @@ export const ImageResolution: Schema.Codec<ImageResolution> = Schema.Union([
   description: "Size tier such as 1K, 2K or 4K; 1K is about as many pixels as 1024x1024 at the requested aspect",
 })
 
-export interface ImageRequest extends Schema.Schema.Type<typeof ImageRequest> {}
+export type ImageRequest = Schema.Schema.Type<typeof ImageRequest>
 export const ImageRequest = Schema.Struct({
   model: Model.Ref,
   prompt: Schema.String,
@@ -71,13 +71,13 @@ export const ImageRequest = Schema.Struct({
   resolution: ImageResolution.pipe(optional),
 }).annotate({ identifier: "Generate.ImageRequest" })
 
-export interface ImageOutput extends Schema.Schema.Type<typeof ImageOutput> {}
+export type ImageOutput = Schema.Schema.Type<typeof ImageOutput>
 export const ImageOutput = Schema.Struct({
   type: Schema.Literal("image"),
   ...File.fields,
 }).annotate({ identifier: "Generate.ImageOutput" })
 
-export interface ImageResult extends Schema.Schema.Type<typeof ImageResult> {}
+export type ImageResult = Schema.Schema.Type<typeof ImageResult>
 export const ImageResult = Schema.Struct({
   images: Schema.Array(ImageOutput),
   cost: Money.USD.pipe(optional),
@@ -111,7 +111,7 @@ export const VideoResolution: Schema.Codec<VideoResolution> = Schema.Union([
   Schema.String,
 ]).annotate({ identifier: "Generate.VideoResolution" })
 
-export interface VideoRequest extends Schema.Schema.Type<typeof VideoRequest> {}
+export type VideoRequest = Schema.Schema.Type<typeof VideoRequest>
 export const VideoRequest = Schema.Struct({
   model: Model.Ref,
   prompt: Schema.String,
@@ -135,13 +135,13 @@ export const VideoErrorReason = Schema.Literals(["failed", "cancelled", "expired
 })
 export type VideoErrorReason = typeof VideoErrorReason.Type
 
-export interface VideoRunning extends Schema.Schema.Type<typeof VideoRunning> {}
+export type VideoRunning = Schema.Schema.Type<typeof VideoRunning>
 export const VideoRunning = Schema.Struct({
   id: VideoID,
   status: Schema.Literal("running"),
 }).annotate({ identifier: "Generate.VideoRunning" })
 
-export interface VideoCompleted extends Schema.Schema.Type<typeof VideoCompleted> {}
+export type VideoCompleted = Schema.Schema.Type<typeof VideoCompleted>
 export const VideoCompleted = Schema.Struct({
   id: VideoID,
   status: Schema.Literal("completed"),
@@ -150,7 +150,7 @@ export const VideoCompleted = Schema.Struct({
   ),
 }).annotate({ identifier: "Generate.VideoCompleted" })
 
-export interface VideoError extends Schema.Schema.Type<typeof VideoError> {}
+export type VideoError = Schema.Schema.Type<typeof VideoError>
 export const VideoError = Schema.Struct({
   id: VideoID,
   status: Schema.Literal("error"),
@@ -167,17 +167,17 @@ export const VideoJob = Schema.Union([VideoRunning, VideoCompleted, VideoError])
 // Decisions
 // ---------------------------------------------------------------------------
 
-export interface DecisionTextPart extends Schema.Schema.Type<typeof DecisionTextPart> {}
+export type DecisionTextPart = Schema.Schema.Type<typeof DecisionTextPart>
 export const DecisionTextPart = Schema.Struct({ type: Schema.Literal("text"), text: Schema.String }).annotate({
   identifier: "Generate.DecisionTextPart",
 })
 
-export interface DecisionJsonPart extends Schema.Schema.Type<typeof DecisionJsonPart> {}
+export type DecisionJsonPart = Schema.Schema.Type<typeof DecisionJsonPart>
 export const DecisionJsonPart = Schema.Struct({ type: Schema.Literal("json"), value: Schema.Json }).annotate({
   identifier: "Generate.DecisionJsonPart",
 })
 
-export interface DecisionFilePart extends Schema.Schema.Type<typeof DecisionFilePart> {}
+export type DecisionFilePart = Schema.Schema.Type<typeof DecisionFilePart>
 export const DecisionFilePart = Schema.Struct({
   type: Schema.Literal("file"),
   ...File.fields,
@@ -196,7 +196,7 @@ export type ChoiceValue = typeof ChoiceValue.Type
 
 const QuestionName = Schema.String.annotate(description("Unique within the request; echoed on the matching answer"))
 
-export interface PredicateQuestion extends Schema.Schema.Type<typeof PredicateQuestion> {}
+export type PredicateQuestion = Schema.Schema.Type<typeof PredicateQuestion>
 export const PredicateQuestion = Schema.Struct({
   type: Schema.Literal("predicate"),
   name: QuestionName,
@@ -206,7 +206,7 @@ export const PredicateQuestion = Schema.Struct({
     .annotate(description("What counts as true and as false, for statements the instructions alone leave ambiguous")),
 }).annotate({ identifier: "Generate.PredicateQuestion", description: "The probability that a statement is true" })
 
-export interface ChoiceQuestion extends Schema.Schema.Type<typeof ChoiceQuestion> {}
+export type ChoiceQuestion = Schema.Schema.Type<typeof ChoiceQuestion>
 export const ChoiceQuestion = Schema.Struct({
   type: Schema.Literal("choice"),
   name: QuestionName,
@@ -216,7 +216,7 @@ export const ChoiceQuestion = Schema.Struct({
   ),
 }).annotate({ identifier: "Generate.ChoiceQuestion", description: "Pick one value from a fixed set" })
 
-export interface ScoreQuestion extends Schema.Schema.Type<typeof ScoreQuestion> {}
+export type ScoreQuestion = Schema.Schema.Type<typeof ScoreQuestion>
 export const ScoreQuestion = Schema.Struct({
   type: Schema.Literal("score"),
   name: QuestionName,
@@ -231,7 +231,7 @@ export const DecisionQuestion = Schema.Union([PredicateQuestion, ChoiceQuestion,
   identifier: "Generate.DecisionQuestion",
 })
 
-export interface DecisionRequest extends Schema.Schema.Type<typeof DecisionRequest> {}
+export type DecisionRequest = Schema.Schema.Type<typeof DecisionRequest>
 export const DecisionRequest = Schema.Struct({
   model: Model.Ref,
   input: Schema.Array(DecisionPart).annotate(description("The evidence every question is asked about, in order")),
@@ -242,14 +242,14 @@ export const DecisionRequest = Schema.Struct({
 
 const Probability = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 }))
 
-export interface PredicateAnswer extends Schema.Schema.Type<typeof PredicateAnswer> {}
+export type PredicateAnswer = Schema.Schema.Type<typeof PredicateAnswer>
 export const PredicateAnswer = Schema.Struct({
   type: Schema.Literal("predicate"),
   name: Schema.String,
   probability: Probability,
 }).annotate({ identifier: "Generate.PredicateAnswer" })
 
-export interface ChoiceAnswer extends Schema.Schema.Type<typeof ChoiceAnswer> {}
+export type ChoiceAnswer = Schema.Schema.Type<typeof ChoiceAnswer>
 export const ChoiceAnswer = Schema.Struct({
   type: Schema.Literal("choice"),
   name: Schema.String,
@@ -258,7 +258,7 @@ export const ChoiceAnswer = Schema.Struct({
   confidence: Probability,
 }).annotate({ identifier: "Generate.ChoiceAnswer" })
 
-export interface ScoreAnswer extends Schema.Schema.Type<typeof ScoreAnswer> {}
+export type ScoreAnswer = Schema.Schema.Type<typeof ScoreAnswer>
 export const ScoreAnswer = Schema.Struct({
   type: Schema.Literal("score"),
   name: Schema.String,
@@ -267,7 +267,7 @@ export const ScoreAnswer = Schema.Struct({
   confidence: Probability,
 }).annotate({ identifier: "Generate.ScoreAnswer" })
 
-export interface ErrorAnswer extends Schema.Schema.Type<typeof ErrorAnswer> {}
+export type ErrorAnswer = Schema.Schema.Type<typeof ErrorAnswer>
 export const ErrorAnswer = Schema.Struct({
   type: Schema.Literal("error"),
   name: Schema.String,
@@ -283,7 +283,7 @@ export const DecisionAnswer = Schema.Union([PredicateAnswer, ChoiceAnswer, Score
   identifier: "Generate.DecisionAnswer",
 })
 
-export interface DecisionResult extends Schema.Schema.Type<typeof DecisionResult> {}
+export type DecisionResult = Schema.Schema.Type<typeof DecisionResult>
 export const DecisionResult = Schema.Struct({
   answers: Schema.Array(DecisionAnswer).annotate(description("One answer per question, in question order")),
   cost: Money.USD.pipe(optional),

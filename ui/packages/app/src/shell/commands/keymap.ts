@@ -225,6 +225,7 @@ const PHYSICAL_KEYS = new Map([
 function physicalKey(event: Pick<KeyboardEvent, "key" | "code">) {
   if (event.key === "{" || event.key === "}") return event.key === "{" ? "[" : "]"
 
+  // eslint-disable-next-line no-control-regex -- matching control characters is the point
   if (!/^[^\x00-\x7f]$/u.test(event.key)) return event.key
 
   if (event.code.startsWith("Key") && event.code.length === 4) return event.code.slice(3).toLowerCase()

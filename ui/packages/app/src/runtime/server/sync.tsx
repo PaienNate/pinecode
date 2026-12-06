@@ -182,7 +182,7 @@ function createServerSyncContextInner(serverSDK: ServerSDK, data: Data) {
       throw new Error(`Config updates are unavailable: ${Object.keys(config).length} fields were not saved`)
     },
     onSuccess: () => {
-      bootstrap.refetch()
+      void bootstrap.refetch()
       data.location.provider.invalidate()
       data.location.model.invalidate()
       void Promise.all([data.location.provider.sync(), data.location.model.sync()])

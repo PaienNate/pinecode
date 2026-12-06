@@ -93,7 +93,7 @@ export function createDesktopData(input: { data: Data; remove: (sessionID: strin
         if (event.type === "session.execution.interrupted" && event.data.reason === "shutdown") return
         queueMicrotask(() => {
           if (input.data.session.get(event.data.sessionID) || !recency.wasListedRoot(event.data.sessionID)) return
-          refresh(event.data.sessionID)
+          void refresh(event.data.sessionID)
         })
       }),
     ),

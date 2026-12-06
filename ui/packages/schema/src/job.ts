@@ -15,7 +15,7 @@ export const Status = Schema.Literals(["running", "completed", "error", "cancell
 })
 export type Status = typeof Status.Type
 
-export interface Time extends Schema.Schema.Type<typeof Time> {}
+export type Time = Schema.Schema.Type<typeof Time>
 export const Time = Schema.Struct({
   started: Schema.Finite.annotate({ description: "Start time in milliseconds since the Unix epoch" }),
   completed: optional(Schema.Finite).annotate({
@@ -31,7 +31,7 @@ const Base = {
   time: Time,
 }
 
-export interface Shell extends Schema.Schema.Type<typeof Shell> {}
+export type Shell = Schema.Schema.Type<typeof Shell>
 export const Shell = Schema.Struct({
   kind: Schema.tag("shell"),
   ...Base,
@@ -39,7 +39,7 @@ export const Shell = Schema.Struct({
   command: Schema.String,
 }).annotate({ identifier: "Job.Shell" })
 
-export interface Subagent extends Schema.Schema.Type<typeof Subagent> {}
+export type Subagent = Schema.Schema.Type<typeof Subagent>
 export const Subagent = Schema.Struct({
   kind: Schema.tag("subagent"),
   ...Base,
@@ -48,7 +48,7 @@ export const Subagent = Schema.Struct({
   description: Schema.String,
 }).annotate({ identifier: "Job.Subagent" })
 
-export interface Image extends Schema.Schema.Type<typeof Image> {}
+export type Image = Schema.Schema.Type<typeof Image>
 export const Image = Schema.Struct({
   kind: Schema.tag("image"),
   ...Base,
@@ -56,14 +56,14 @@ export const Image = Schema.Struct({
   model: Schema.String,
 }).annotate({ identifier: "Job.Image" })
 
-export interface Video extends Schema.Schema.Type<typeof Video> {}
+export type Video = Schema.Schema.Type<typeof Video>
 export const Video = Schema.Struct({
   kind: Schema.tag("video"),
   ...Base,
   path: Schema.String,
 }).annotate({ identifier: "Job.Video" })
 
-export interface CodeMode extends Schema.Schema.Type<typeof CodeMode> {}
+export type CodeMode = Schema.Schema.Type<typeof CodeMode>
 export const CodeMode = Schema.Struct({ kind: Schema.tag("codemode"), ...Base }).annotate({
   identifier: "Job.CodeMode",
 })

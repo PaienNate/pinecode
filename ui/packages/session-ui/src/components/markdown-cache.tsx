@@ -208,6 +208,7 @@ if (typeof window !== "undefined" && purifier.isSupported) {
         // address takes the review like every other.
         node.removeAttribute("download")
 
+        // eslint-disable-next-line no-control-regex -- matching control characters is the point
         if (href.length > 2048 || /[<>\x00-\x1f\x7f-\x9f]/.test(href)) return node.removeAttribute("href")
         node.removeAttribute("style")
         node.removeAttribute("class")

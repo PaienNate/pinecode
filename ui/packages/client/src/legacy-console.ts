@@ -6,13 +6,13 @@ import type * as HeyApi from "./legacy-console-types"
 /** What a call site may pass besides the request itself. */
 type CallOptions = { headers?: HeadersInit; signal?: AbortSignal };
 type Data = { path?: unknown; query?: unknown; body?: unknown };
-type Part<T> = [NonNullable<T>] extends [never] ? {} : NonNullable<T>;
+type Part<T> = [NonNullable<T>] extends [never] ? Record<never, never> : NonNullable<T>;
 type WireQuery<T> = { [K in keyof T]: T[K] | (K extends "limit" | "context" ? number : K extends "archived" | "descendants" ? boolean : K extends "parentID" ? null : never) };
-type Query<T> = WireQuery<Omit<T, "location[directory]">> & ("location[directory]" extends keyof T ? { location?: { directory?: string } } : {});
-type FlatInput<D extends Data> = Part<D["path"]> & Query<Part<D["query"]>> & ([NonNullable<D["body"]>] extends [never] ? {} : NonNullable<D["body"]> extends Blob ? { payload: NonNullable<D["body"]> } : Part<D["body"]>);
+type Query<T> = WireQuery<Omit<T, "location[directory]">> & ("location[directory]" extends keyof T ? { location?: { directory?: string } } : Record<never, never>);
+type FlatInput<D extends Data> = Part<D["path"]> & Query<Part<D["query"]>> & ([NonNullable<D["body"]>] extends [never] ? Record<never, never> : NonNullable<D["body"]> extends Blob ? { payload: NonNullable<D["body"]> } : Part<D["body"]>);
 type Operation<D extends Data, R> = keyof FlatInput<D> extends never
   ? (options?: CallOptions, overrides?: CallOptions) => Promise<R>
-  : {} extends FlatInput<D> ? (input?: FlatInput<D>, options?: CallOptions) => Promise<R>
+  : Record<never, never> extends FlatInput<D> ? (input?: FlatInput<D>, options?: CallOptions) => Promise<R>
   : (input: FlatInput<D>, options?: CallOptions) => Promise<R>;
 
 

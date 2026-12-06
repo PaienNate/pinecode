@@ -26,7 +26,7 @@ export const Capability = Schema.Literals(["static", "server-code", "sqlite", "d
 })
 export type Capability = typeof Capability.Type
 
-export interface Provider extends Schema.Schema.Type<typeof Provider> {}
+export type Provider = Schema.Schema.Type<typeof Provider>
 export const Provider = Schema.Struct({
   id: ProviderID,
   name: Schema.String,
@@ -34,13 +34,13 @@ export const Provider = Schema.Struct({
   default: Schema.Boolean,
 }).annotate({ identifier: "Artifact.Provider" })
 
-export interface Time extends Schema.Schema.Type<typeof Time> {}
+export type Time = Schema.Schema.Type<typeof Time>
 export const Time = Schema.Struct({
   created: Schema.Finite,
   updated: Schema.Finite,
 }).annotate({ identifier: "Artifact.Time" })
 
-export interface Info extends Schema.Schema.Type<typeof Info> {}
+export type Info = Schema.Schema.Type<typeof Info>
 export const Info = Schema.Struct({
   id: ID,
   provider: ProviderID,
@@ -51,13 +51,13 @@ export const Info = Schema.Struct({
   time: Time,
 }).annotate({ identifier: "Artifact.Info" })
 
-export interface Content extends Schema.Schema.Type<typeof Content> {}
+export type Content = Schema.Schema.Type<typeof Content>
 export const Content = Schema.Struct({
   info: Info,
   files: Schema.Record(Schema.String, Schema.String),
 }).annotate({ identifier: "Artifact.Content" })
 
-export interface CreateInput extends Schema.Schema.Type<typeof CreateInput> {}
+export type CreateInput = Schema.Schema.Type<typeof CreateInput>
 export const CreateInput = Schema.Struct({
   title: Schema.String,
   files: Schema.Record(Schema.String, Schema.String),
@@ -66,7 +66,7 @@ export const CreateInput = Schema.Struct({
   sessionID: SessionID.pipe(optional),
 }).annotate({ identifier: "Artifact.CreateInput" })
 
-export interface UpdateInput extends Schema.Schema.Type<typeof UpdateInput> {}
+export type UpdateInput = Schema.Schema.Type<typeof UpdateInput>
 export const UpdateInput = Schema.Struct({
   title: Schema.String.pipe(optional),
   files: Schema.Record(Schema.String, Schema.String),

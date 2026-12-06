@@ -42,7 +42,7 @@ export const Ref = Schema.Struct({
       },
     })),
   )
-export interface Ref extends Schema.Schema.Type<typeof Ref> {}
+export type Ref = Schema.Schema.Type<typeof Ref>
 
 export { Compatibility, MaxTokensField, MediaInput, ReasoningField }
 
@@ -78,7 +78,7 @@ export const Overlays = {
   body: Schema.Record(Schema.String, Schema.Any).pipe(optional),
 }
 
-export interface Capabilities extends Schema.Schema.Type<typeof Capabilities> {}
+export type Capabilities = Schema.Schema.Type<typeof Capabilities>
 export const Capabilities = Schema.Struct({
   tools: Schema.Boolean,
   /** Freeform tool input formats advertised by the selected API. Absent or empty means JSON tools only. */
@@ -95,7 +95,7 @@ export const Capabilities = Schema.Struct({
     })),
   )
 
-export interface Cost extends Schema.Schema.Type<typeof Cost> {}
+export type Cost = Schema.Schema.Type<typeof Cost>
 export const Cost = Schema.Struct({
   tier: Schema.Struct({
     type: Schema.tag("context"),
@@ -109,7 +109,7 @@ export const Cost = Schema.Struct({
   }),
 }).annotate({ identifier: "Model.Cost" })
 
-export interface Variant extends Schema.Schema.Type<typeof Variant> {}
+export type Variant = Schema.Schema.Type<typeof Variant>
 export const Variant = Schema.Struct({
   id: VariantID,
   ...Overlays,
@@ -120,7 +120,7 @@ export const Variant = Schema.Struct({
  * Set on a model that is another model served faster or slower, such as "gpt-5.5-fast" for "gpt-5.5". Clients offer
  * it as a speed of that model instead of listing it.
  */
-export interface Speed extends Schema.Schema.Type<typeof Speed> {}
+export type Speed = Schema.Schema.Type<typeof Speed>
 export const Speed = Schema.Struct({
   /** The same provider's model at its standard speed. */
   base: ID,
@@ -130,7 +130,7 @@ export const Speed = Schema.Struct({
   faster: Schema.Boolean,
 }).annotate({ identifier: "Model.Speed" })
 
-export interface Info extends Schema.Schema.Type<typeof Info> {}
+export type Info = Schema.Schema.Type<typeof Info>
 export const Info = Schema.Struct({
   id: ID,
   modelID: ID,

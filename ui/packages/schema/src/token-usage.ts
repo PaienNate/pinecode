@@ -2,7 +2,7 @@ export * as TokenUsage from "./token-usage.js"
 
 import { Schema } from "effect"
 
-export interface Info extends Schema.Schema.Type<typeof Info> {}
+export type Info = Schema.Schema.Type<typeof Info>
 export const Info = Schema.Struct({
   input: Schema.Finite,
   output: Schema.Finite,
