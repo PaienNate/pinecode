@@ -33,11 +33,20 @@ zsh -lic 'cd ui/packages/app && pnpm build'
 
 ```bash
 cd /home/pinenut/GolandProjects/pinecode
-zsh -lic 'PATH=/usr/local/go/bin:$PATH go build -o /tmp/pinecode-run/pinecode .'
+make backend          # → bin/pinecode（未编前端时只带占位，UI 由 make ui 生成）
+# 改了前端要一起发：make build = ui → embed → backend
 # 找到旧 pid 再 kill，不要用 pkill -f 匹配自己（见下）
 PID=$(ss -ltnp | grep ':4007' | grep -oE 'pid=[0-9]+' | cut -d= -f2); kill $PID
-cd /tmp/pinecode-run && setsid nohup ./pinecode >> server.log 2>&1 < /dev/null &
+cd /tmp/pinecode-run && setsid nohup /home/pinenut/GolandProjects/pinecode/bin/pinecode >> server.log 2>&1 < /dev/null &
 ```
+
+`make` 的目标：`ui`（pnpm 构建 dist）、`embed`（dist → `ui/dist`，`UI_EMBED_DIR` 可改道）、
+`backend`、`build`（三步串联）、`clean`。二进制通过 `//go:embed all:dist all:pages` 自带 UI，
+所以部署只需要一个可执行文件；`uiOverwrite` 仍可在运行时指向别的目录覆盖它。
+
+版本只有一个来源：`github.com/earthboundkid/versioninfo/v2` 读 Go 写进二进制的 build info。
+`/api/info.version`、关于页（服务端注入的 `<meta name="pinecode-version">`）、LLM/MCP/ACP 的
+`User-Agent` 全部由 `internal/version` 的 `Short()` / `Token()` 派生，**没有 ldflags 注入**。
 
 前端（**改了前端不用重启**，HMR 会推）：
 

@@ -14,9 +14,12 @@ Web UI (Vite)  :3000  ──HTTP──▶  Go 服务 (fiber + huma)  :4007
 后端（默认 `:4007`，配置在 `data/config.yaml` 的 `serveAt`）：
 
 ```bash
-go build -o /tmp/pinecode-run/pinecode .
-cd /tmp/pinecode-run && setsid nohup ./pinecode >> server.log 2>&1 < /dev/null &
+make build            # 前端 dist → 内嵌 → bin/pinecode；只改 Go 用 make backend
+cd /tmp/pinecode-run && setsid nohup /home/pinenut/GolandProjects/pinecode/bin/pinecode >> server.log 2>&1 < /dev/null &
 ```
+
+二进制内嵌前端（`//go:embed all:dist all:pages`），所以生产部署只需要 `bin/pinecode` 一个文件；
+`make ui` / `make embed` 可以分开跑，`UI_DIST` 与 `UI_EMBED_DIR` 都能改道。
 
 `./data/` 会生成在**当前工作目录**下（`config.yaml`、`auth.db`），所以用独立目录启动可以避免污染仓库。
 
