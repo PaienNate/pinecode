@@ -1,8 +1,9 @@
 import assert from "node:assert/strict"
 import { test } from "vitest"
+import type * as module from "./visibility-targets"
 
 const source = "./visibility-targets.ts"
-const { visibilityTargets }: typeof import("./visibility-targets") = await import(source)
+const { visibilityTargets }: typeof module = await import(source)
 
 test("bulk targets are the full provider or free group, not search matches", () => {
   const all = [

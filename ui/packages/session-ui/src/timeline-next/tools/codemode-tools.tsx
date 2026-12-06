@@ -81,7 +81,7 @@ function inlineValuePreview(entry: ToolArgEntry): InlinePreview {
     return count === 0 ? { text: "{}", truncated: false } : { text: "{…}", truncated: true }
   }
 
-  return { text: String(value), truncated: false }
+  return { text: typeof value === "object" ? JSON.stringify(value) : String(value), truncated: false }
 }
 
 const overflowListeners = new WeakMap<Element, (overflows: boolean) => void>()

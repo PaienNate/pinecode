@@ -196,7 +196,7 @@ function formatErrorChain(cause: unknown, t: Translator, depth = 0, parentMessag
 
     const indent = depth > 0 ? `\n${CHAIN_SEPARATOR}${t("error.chain.causedBy")}\n` : ""
 
-    return indent + `${cause.name}\n${message}`
+    return indent + `${typeof cause.name === "string" ? cause.name : ""}\n${message}`
   }
 
   if (cause instanceof Error) {

@@ -1105,7 +1105,7 @@ function handleEvent(event: OpenCodeEvent) {
         }
         return
       }
-      case "session.instructions.updated":
+      case "session.instructions.updated": {
         // Mirror the projector: the initial baseline and empty-rendering deltas carry no text
         // and produce no transcript message.
         const updateText = event.data.text
@@ -1119,6 +1119,7 @@ function handleEvent(event: OpenCodeEvent) {
           time: { created: event.created },
         })
         return
+      }
       case "session.synthetic":
         message.insert(event.data.sessionID, {
           id: SessionMessage.ID.fromEvent(event.id),

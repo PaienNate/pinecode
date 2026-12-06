@@ -27,6 +27,8 @@ import type {
 } from "../heyapi/types.gen"
 
 import type { IntegrationCommandConnectResponseBody, IntegrationOauthConnectResponseBody } from "../legacy-console-types"
+import type { FlatInput } from "../heyapi-adapter/routes.gen"
+import { make } from "./client.js"
 export * from "../heyapi/types.gen"
 export * from "../legacy-console-types"
 export { OpenCode } from "./client.js"
@@ -81,7 +83,7 @@ export type LocationGetOutput = LocationPublicInfo
 /** The query of `location.get`. */
 export type LocationGetInput = { location?: { directory?: string } }
 /** The query of `session.list`. */
-export type SessionListInput = import("../heyapi-adapter/routes.gen").FlatInput<SessionListData>
+export type SessionListInput = FlatInput<SessionListData>
 export type SessionApi = OpenCodeClient["session"]
 export type { AgentListResponse as AgentListOutput, ModelListResponse as ModelListOutput, ProviderListResponse as ProviderListOutput } from "../heyapi/types.gen"
 /** The body of `session.permission.reply`. */
@@ -102,7 +104,7 @@ export type ToolFileContent = {
 }
 export type ToolContent = ToolTextContent | ToolFileContent
 
-export type OpenCodeClient = ReturnType<(typeof import("./client.js"))["make"]>
+export type OpenCodeClient = ReturnType<typeof make>
 
 // Wire shapes the screens still import by their own names. Restored from the
 // baseline these screens were written against; the generated contract spells

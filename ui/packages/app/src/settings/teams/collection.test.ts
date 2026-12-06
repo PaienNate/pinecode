@@ -1,8 +1,9 @@
 import assert from "node:assert/strict"
 import { test } from "vitest"
+import type * as module from "./collection"
 
 const source = "./collection.ts"
-const { transitionCollection }: typeof import("./collection") = await import(source)
+const { transitionCollection }: typeof module = await import(source)
 
 test("an unsuccessful team load is not an empty collection and is retryable", () => {
   const first = new AbortController()

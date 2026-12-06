@@ -1,10 +1,11 @@
 import assert from "node:assert/strict"
 import { test } from "vitest"
 import type { ProbeState } from "./probe-machine"
+import type * as module from "./probe-machine"
 
 // Node runs this pure test directly; the app's TypeScript project uses bundler resolution.
 const source = "./probe-machine.ts"
-const { transitionProbe }: typeof import("./probe-machine") = await import(source)
+const { transitionProbe }: typeof module = await import(source)
 
 test("only the active draft probe can publish candidates", () => {
   const old = new AbortController()

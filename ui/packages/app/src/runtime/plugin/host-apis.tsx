@@ -20,7 +20,6 @@ import { writeClipboard } from "@opencode/session-ui/copy"
 import { base64Encode } from "@opencode/util/encode"
 import { uuid } from "@opencode/util/uuid"
 import {
-  type App,
   type Layout,
   type MountedSession,
   type NotifyOptions,
@@ -422,7 +421,9 @@ export function createHostApis() {
         const dismiss = () => void toaster.dismiss(id)
 
         // Under the plugin's root owner, so the toast closes with the plugin, not with the component that showed it.
-        return { dismiss: runWithOwner(owner, () => register(dismiss)) ?? dismiss }
+        const registered = runWithOwner(owner, () => register(dismiss))
+
+        return { dismiss: registered ?? dismiss }
       },
     }),
     // The user's notification settings live in the app interface, so a notification waits for it to mount. One that
