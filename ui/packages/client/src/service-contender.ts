@@ -43,7 +43,15 @@ export function spawnServiceContender(
         : Buffer.concat([stderr.subarray(-(stderrLimit - tail.length)), tail])
   }
   child.stderr?.on("data", onStderr)
-  if (child.stderr !== null && "unref" in child.stderr && typeof child.stderr.unref === "function") child.stderr.unref()
+  // A stream that has not opened yet has no `unref`; Node types it loosely.
+  const stderrStream: unknown = child.stderr
+  if (
+    stderrStream !== null &&
+    typeof stderrStream === "object" &&
+    "unref" in stderrStream &&
+    typeof stderrStream.unref === "function"
+  )
+    stderrStream.unref()
   once.once("error", (cause) => {
     error = new Error("Failed to start server", { cause })
   })

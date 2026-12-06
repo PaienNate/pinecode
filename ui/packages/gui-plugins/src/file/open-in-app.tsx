@@ -66,7 +66,7 @@ function fileManagerApp(os: OS) {
 }
 
 // A rejection's reason: usually an Error, else whatever the platform rejected with.
-const showRequestError = (ctx: Context, err: Error | string) => {
+const showRequestError = (ctx: Context, err: unknown) => {
   showToast({
     variant: "error",
     title: ctx.t("common.requestFailed"),

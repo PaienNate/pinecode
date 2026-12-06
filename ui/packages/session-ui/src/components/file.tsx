@@ -941,7 +941,9 @@ function ViewerShell(props: {
 // ---------------------------------------------------------------------------
 
 function TextViewer<T>(props: TextFileProps<T>) {
+  // eslint-disable-next-line prefer-const -- the viewer is built after the memos that read it
   let viewer!: Viewer
+  // eslint-disable-next-line prefer-const -- built after the memos that read it
   let render!: ViewerRender<PierreFile<T> | VirtualizedFile<T>>
 
   const [local, others] = splitProps(props, textKeys)
@@ -1085,7 +1087,9 @@ function TextViewer<T>(props: TextFileProps<T>) {
 // ---------------------------------------------------------------------------
 
 function DiffViewer<T>(props: DiffFileProps<T>) {
+  // eslint-disable-next-line prefer-const -- built after the memos that read it
   let viewer!: Viewer
+  // eslint-disable-next-line prefer-const -- built after the memos that read it
   let render!: ViewerRender<FileDiff<T>>
 
   const [local, others] = splitProps(props, diffKeys)

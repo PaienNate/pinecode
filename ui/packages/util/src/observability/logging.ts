@@ -47,7 +47,7 @@ function flatten(
 
 function plain(input: unknown): input is Record<string, unknown> {
   if (input === null || typeof input !== "object" || Array.isArray(input)) return false
-  const prototype = Object.getPrototypeOf(input)
+  const prototype: unknown = Object.getPrototypeOf(input)
   return prototype === Object.prototype || prototype === null
 }
 
