@@ -217,7 +217,7 @@ export function Popover<T extends ValidComponent = "div">(props: PopoverProps<T>
         data-owns-escape={selectPopoverOpen(popover()) ? "" : undefined}
         // SAFETY: `triggerProps` are `ComponentProps<T>` for `triggerAs`, the component Kobalte renders; Kobalte's
         // polymorphic props cannot follow the generic `T`.
-        {...(local.triggerProps as any)}
+        {...(local.triggerProps as Record<string, unknown>)}
       >
         {local.trigger}
       </Trigger>

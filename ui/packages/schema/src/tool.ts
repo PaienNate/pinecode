@@ -7,7 +7,7 @@ import type { Automation } from "./automation.js"
 import type { Session } from "./session.js"
 import type { SessionMessage } from "./session-message.js"
 
-export type Metadata = Readonly<Record<string, any>>
+export type Metadata = Readonly<Record<string, unknown>>
 
 const field = Schema.optionalKey(Schema.String)
 
@@ -67,8 +67,8 @@ export interface Namespace {
 }
 
 export interface Options<
-  CMInput extends ValueSchema<any> = ValueSchema<any>,
-  CMOutput extends ValueSchema<any> | undefined = ValueSchema<any> | undefined,
+  CMInput extends ValueSchema<unknown> = ValueSchema<unknown>,
+  CMOutput extends ValueSchema<unknown> | undefined = ValueSchema<unknown> | undefined,
 > {
   readonly namespace?: string
   readonly permission?: string
@@ -89,20 +89,20 @@ export interface Options<
   readonly pinned?: boolean
 }
 
-export type ValueSchema<A = unknown> = Schema.Codec<A, any> | StandardSchemaV1<any, A> | JsonSchema.JsonSchema
+export type ValueSchema<A = unknown> = Schema.Codec<A, unknown> | StandardSchemaV1<any, A> | JsonSchema.JsonSchema
 
 type InputValue<S> = 0 extends 1 & S
   ? any
-  : S extends Schema.Codec<infer A, any>
+  : S extends Schema.Codec<infer A, unknown>
     ? A
-    : S extends StandardSchemaV1<any, infer A>
+    : S extends StandardSchemaV1<unknown, infer A>
       ? A
       : unknown
 type OutputValue<S> = 0 extends 1 & S
   ? any
   : S extends undefined
     ? never
-    : S extends Schema.Codec<infer A, any>
+    : S extends Schema.Codec<infer A, unknown>
       ? A
       : S extends StandardSchemaV1<infer A, any>
         ? A
@@ -133,17 +133,17 @@ export const Content = Schema.Union([TextContent, FileContent])
   .annotate({ identifier: "Tool.Content" })
 export type Content = Schema.Schema.Type<typeof Content>
 
-export interface Result<Output extends ValueSchema<any> | undefined = ValueSchema<any> | undefined> {
+export interface Result<Output extends ValueSchema<unknown> | undefined = ValueSchema<unknown> | undefined> {
   readonly output?: OutputValue<Output>
   readonly content?: string | ReadonlyArray<Content>
   readonly metadata?: Metadata
 }
 
 export type Info<
-  Input extends ValueSchema<any> = ValueSchema<any>,
-  Output extends ValueSchema<any> | undefined = ValueSchema<any> | undefined,
-  CMInput extends ValueSchema<any> = Input,
-  CMOutput extends ValueSchema<any> | undefined = Output,
+  Input extends ValueSchema<unknown> = ValueSchema<unknown>,
+  Output extends ValueSchema<unknown> | undefined = ValueSchema<unknown> | undefined,
+  CMInput extends ValueSchema<unknown> = Input,
+  CMOutput extends ValueSchema<unknown> | undefined = Output,
 > = {
   readonly name: string
   readonly input: Input
@@ -156,7 +156,7 @@ export type Info<
 }
 
 /** What a tool runs for a call. */
-export type Execute<Input = any, Output extends ValueSchema<any> | undefined = ValueSchema<any> | undefined> = (
+export type Execute<Input = any, Output extends ValueSchema<unknown> | undefined = ValueSchema<unknown> | undefined> = (
   input: Input,
   context: Context,
 ) => Effect.Effect<Result<Output>, Error>
@@ -167,7 +167,7 @@ const DurableKey: unique symbol = Symbol.for("@opencode/Tool/durable")
 /** An execute safe to interrupt at a Code Mode suspend and run again on resume with the same key. */
 export type Idempotent<
   Input = any,
-  Output extends ValueSchema<any> | undefined = ValueSchema<any> | undefined,
+  Output extends ValueSchema<unknown> | undefined = ValueSchema<unknown> | undefined,
 > = Execute<Input, Output> & { readonly [IdempotentKey]: true }
 
 /**
@@ -176,7 +176,7 @@ export type Idempotent<
  */
 export interface DurableOptions<
   Input = any,
-  Output extends ValueSchema<any> | undefined = ValueSchema<any> | undefined,
+  Output extends ValueSchema<unknown> | undefined = ValueSchema<unknown> | undefined,
   Data extends Schema.Json = Schema.Json,
 > {
   readonly start: (input: Input, context: Context) => Effect.Effect<Data, Error>
@@ -187,12 +187,12 @@ export interface DurableOptions<
 /** An execute whose work survives a Code Mode suspend and reconnects through its JSON data. */
 export type Durable<
   Input = any,
-  Output extends ValueSchema<any> | undefined = ValueSchema<any> | undefined,
+  Output extends ValueSchema<unknown> | undefined = ValueSchema<unknown> | undefined,
   Data extends Schema.Json = Schema.Json,
 > = Execute<Input, Output> & { readonly [DurableKey]: DurableOptions<Input, Output, Data> }
 
 /** Direct calls run `execute`; a Code Mode call may be interrupted at a suspend and run again on resume. */
-export const idempotent = <Input, Output extends ValueSchema<any> | undefined = ValueSchema<any> | undefined>(
+export const idempotent = <Input, Output extends ValueSchema<unknown> | undefined = ValueSchema<unknown> | undefined>(
   execute: Execute<Input, Output> & { readonly [DurableKey]?: never },
 ): Idempotent<Input, Output> => {
   if (durablePhases(execute)) throw new globalThis.Error("A durable execute can't also be idempotent")
@@ -205,7 +205,7 @@ export const idempotent = <Input, Output extends ValueSchema<any> | undefined = 
  */
 export const durable = <
   Input,
-  Output extends ValueSchema<any> | undefined = ValueSchema<any> | undefined,
+  Output extends ValueSchema<unknown> | undefined = ValueSchema<unknown> | undefined,
   Data extends Schema.Json = Schema.Json,
 >(
   options: DurableOptions<Input, Output, Data>,
