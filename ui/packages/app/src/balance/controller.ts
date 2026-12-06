@@ -50,7 +50,10 @@ export function createBalanceController(sdk: Accessor<ServerSDK | undefined>, fe
     if (!target) return
     for (const controller of controllers) controller.abort()
     controllers.clear()
-    void list(target)
+    // untrack keeps the effect dependent on sdk() alone. list() reads and writes
+    // state synchronously, and an effect that both reads and writes the same
+    // signal re-runs forever: dispatch(load) makes a new state object every time.
+    untrack(() => void list(target))
   })
 
   onMount(() => {
