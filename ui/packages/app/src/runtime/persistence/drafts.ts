@@ -431,7 +431,7 @@ export function createDraftStore(driver: Driver, options: { grace?: number } = {
       const ref = item.blob as Record<string, unknown>
 
       if (Array.isArray(ref.ids))
-        return { ...item, blob: { ...ref, ids: ref.ids.map((id) => renamed.get(String(id)) ?? id) } }
+        return { ...item, blob: { ...ref, ids: ref.ids.map((id: unknown) => renamed.get(String(id)) ?? id) } }
 
       if (typeof ref.id === "string") return { ...item, blob: { ...ref, id: renamed.get(ref.id) ?? ref.id } }
     }
@@ -633,11 +633,17 @@ export function createBrowserDraftStore(): DraftStore {
 // Every blob id a serialized document (or array of documents) references.
 function referenced(json: string) {
   const ids = new Set<string>()
-  JSON.parse(json, (_key, item) => {
-    if (item?.blob && typeof item.blob.id === "string") ids.add(item.blob.id)
+  JSON.parse(json, (_key, item: unknown) => {
+    if (item && typeof item === "object" && "blob" in item) {
+      const blob = (item as { blob?: unknown }).blob
 
-    if (item?.blob && Array.isArray(item.blob.ids)) item.blob.ids.forEach((id: unknown) => ids.add(String(id)))
+      if (blob && typeof blob === "object") {
+        const ref = blob as { id?: unknown; ids?: unknown }
 
+        if (typeof ref.id === "string") ids.add(ref.id)
+        if (Array.isArray(ref.ids)) ref.ids.forEach((id: unknown) => ids.add(String(id)))
+      }
+    }
     return item
   })
 

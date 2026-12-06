@@ -116,13 +116,14 @@ function MessageDiffBars(props: { changes: { additions: number; deletions: numbe
     const added = additions()
     const deleted = deletions()
 
-    if (added === 0 && deleted === 0) return Array(5).fill("var(--icon-weak-base)")
+    // `Array(n)` is `any[]`; the element type keeps the returned array typed.
+    if (added === 0 && deleted === 0) return Array<string>(5).fill("var(--icon-weak-base)")
 
     if (added + deleted < 5) {
       return [
-        ...Array(added > 0 ? 1 : 0).fill("var(--icon-diff-add-base)"),
-        ...Array(deleted > 0 ? 1 : 0).fill("var(--icon-diff-delete-base)"),
-        ...Array(5 - (added > 0 ? 1 : 0) - (deleted > 0 ? 1 : 0)).fill("var(--icon-weak-base)"),
+        ...Array<string>(added > 0 ? 1 : 0).fill("var(--icon-diff-add-base)"),
+        ...Array<string>(deleted > 0 ? 1 : 0).fill("var(--icon-diff-delete-base)"),
+        ...Array<string>(5 - (added > 0 ? 1 : 0) - (deleted > 0 ? 1 : 0)).fill("var(--icon-weak-base)"),
       ]
     }
 

@@ -6,9 +6,8 @@ import { Effect } from "effect"
 export const load = (dir: string) =>
   Effect.tryPromise({
     try: async () => {
-      // @ts-expect-error npm does not publish types for this internal config API.
+      // Declared in npm-config.d.ts: npm ships no types for these internals.
       const { default: Config } = await import("@npmcli/config")
-      // @ts-expect-error npm does not publish types for this internal config API.
       const { default: npmDefinitions } = await import("@npmcli/config/lib/definitions/index.js")
       const { definitions, flatten, nerfDarts, shorthands } = npmDefinitions
       const config = new Config({

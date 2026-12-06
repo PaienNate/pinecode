@@ -8,8 +8,17 @@ export type LegacyTransport = {
 
 export const legacyTransports = new WeakMap<object, LegacyTransport>()
 
-/** Compatibility with older external servers, not part of PineCode's HTTP API. */
-export async function legacyPtyRequest(transport: LegacyTransport, path: string, options: RequestInit = {}) {
+/**
+ * Compatibility with older external servers, not part of PineCode's HTTP API.
+ *
+ * `response.json()` answers `any`; `T` is what the caller knows the endpoint
+ * returns, so the narrowing lives at the call site instead of everywhere.
+ */
+export async function legacyPtyRequest<T = unknown>(
+  transport: LegacyTransport,
+  path: string,
+  options: RequestInit = {},
+): Promise<T | undefined> {
   const headers = new Headers(transport.headers)
   new Headers(options.headers).forEach((value, key) => headers.set(key, value))
   const base = apiBaseUrl(transport.baseUrl ?? globalThis.location?.origin ?? "")
@@ -18,5 +27,5 @@ export async function legacyPtyRequest(transport: LegacyTransport, path: string,
   })
   if (!response.ok) throw new Error(`Legacy persistent terminal request failed (${response.status})`)
   if (response.status === 204 || response.headers.get("content-length") === "0") return undefined
-  return await response.json()
+  return (await response.json()) as T
 }

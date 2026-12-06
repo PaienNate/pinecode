@@ -309,7 +309,15 @@ function frameFind(channel: string) {
   // An adopted sheet, since a style element would fall to the page's own Content-Security-Policy.
   const sheet = new CSSStyleSheet()
 
-  window.addEventListener("message", (event) => {
+  // The host posts these shapes; every field is checked before use.
+  type FindMessage = {
+    source?: unknown
+    op?: unknown
+    query?: unknown
+    index?: unknown
+    marks?: { hit?: string; active?: string }
+  }
+  window.addEventListener("message", (event: MessageEvent<FindMessage | null>) => {
     const data = event.data
 
     if (event.source !== parent || data?.source !== channel) return
@@ -323,7 +331,7 @@ function frameFind(channel: string) {
     }
 
     if (data.op !== "search") return
-    const query = String(data.query)
+    const query = typeof data.query === "string" ? data.query : ""
     const needle = query.toLowerCase()
     const ranges: Range[] = []
     const walker = document.createTreeWalker(document.body ?? document.documentElement, NodeFilter.SHOW_TEXT)
@@ -342,7 +350,10 @@ function frameFind(channel: string) {
       }
     }
 
-    const index = ranges.length === 0 ? 0 : Math.min(Math.max(data.index, 0), ranges.length - 1)
+    const index =
+      ranges.length === 0 || typeof data.index !== "number"
+        ? 0
+        : Math.min(Math.max(data.index, 0), ranges.length - 1)
     const active = ranges[index]
     sheet.replaceSync(
       `::highlight(opencode-file-find){background-color:${data.marks?.hit}}::highlight(opencode-file-find-current){background-color:${data.marks?.active}}`,

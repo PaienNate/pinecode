@@ -99,7 +99,8 @@ export namespace FSUtil {
       const readJson = Effect.fn("FileSystem.readJson")(function* (path: string) {
         const text = yield* fs.readFileString(path)
         return yield* Effect.try({
-          try: () => JSON.parse(text),
+          // JSON.parse answers `any`; the caller decides the shape.
+          try: () => JSON.parse(text) as unknown,
           catch: (cause) => new FileSystemError({ method: "readJson", cause }),
         })
       })
@@ -243,8 +244,9 @@ export namespace FSUtil {
     const resolved = path.resolve(windowsPath(p))
     try {
       return normalizePath(realpathSync(resolved))
-    } catch (e: any) {
-      if (["ENOENT", "ENOTDIR", "EPERM", "EACCES"].includes(e?.code)) return normalizePath(resolved)
+    } catch (e) {
+      const code = e && typeof e === "object" && "code" in e ? (e as { code?: unknown }).code : undefined
+      if (["ENOENT", "ENOTDIR", "EPERM", "EACCES"].includes(code as string)) return normalizePath(resolved)
       throw e
     }
   }
@@ -252,10 +254,10 @@ export namespace FSUtil {
   export function windowsPath(p: string): string {
     if (process.platform !== "win32") return p
     return p
-      .replace(/^\/([a-zA-Z]):(?:[\\/]|$)/, (_, drive) => `${drive.toUpperCase()}:/`)
-      .replace(/^\/([a-zA-Z])(?:\/|$)/, (_, drive) => `${drive.toUpperCase()}:/`)
-      .replace(/^\/cygdrive\/([a-zA-Z])(?:\/|$)/, (_, drive) => `${drive.toUpperCase()}:/`)
-      .replace(/^\/mnt\/([a-zA-Z])(?:\/|$)/, (_, drive) => `${drive.toUpperCase()}:/`)
+      .replace(/^\/([a-zA-Z]):(?:[\\/]|$)/, (_, drive: string) => `${drive.toUpperCase()}:/`)
+      .replace(/^\/([a-zA-Z])(?:\/|$)/, (_, drive: string) => `${drive.toUpperCase()}:/`)
+      .replace(/^\/cygdrive\/([a-zA-Z])(?:\/|$)/, (_, drive: string) => `${drive.toUpperCase()}:/`)
+      .replace(/^\/mnt\/([a-zA-Z])(?:\/|$)/, (_, drive: string) => `${drive.toUpperCase()}:/`)
   }
 
   export const ignoredDirectories = ["node_modules", ".git", ".venv", "venv", "__pycache__"]

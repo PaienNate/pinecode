@@ -64,9 +64,11 @@ export function createPersistentPtyClient(api: OpenCodeClient, options: PtyClien
   return {
     async connect(input: PersistentPtyConnectInput) {
       const transport = legacyTransports.get(api) ?? { baseUrl: options.url }
-      const result = await legacyPtyRequest(transport, `${encodeURIComponent(input.ptyID)}/connect-token`, {
-        headers: { "x-opencode-ticket": "1" },
-      })
+      const result = await legacyPtyRequest<{ data?: { ticket?: string } }>(
+        transport,
+        `${encodeURIComponent(input.ptyID)}/connect-token`,
+        { headers: { "x-opencode-ticket": "1" } },
+      )
       const token = result?.data
       if (typeof token?.ticket !== "string" || !token.ticket) throw new Error("Invalid persistent terminal ticket")
       const baseUrl = new URL(options.url)

@@ -75,8 +75,11 @@ export namespace Flock {
 
   function sleep(ms: number, signal?: AbortSignal) {
     return new Promise<void>((resolve, reject) => {
+      // `??` binds looser than `instanceof`, so state the narrowing once.
+      const fail = () => reject(signal?.reason instanceof Error ? signal.reason : new Error("Aborted"))
+
       if (signal?.aborted) {
-        reject(signal.reason ?? new Error("Aborted") instanceof Error ? signal.reason ?? new Error("Aborted") : new Error(String(signal.reason ?? new Error("Aborted"))))
+        fail()
         return
       }
 
@@ -92,7 +95,7 @@ export namespace Flock {
           clearTimeout(timer)
         }
         signal?.removeEventListener("abort", abort)
-        reject(signal?.reason ?? new Error("Aborted") instanceof Error ? signal?.reason ?? new Error("Aborted") : new Error(String(signal?.reason ?? new Error("Aborted"))))
+        fail()
       }
 
       signal?.addEventListener("abort", abort, { once: true })
