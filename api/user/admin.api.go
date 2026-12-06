@@ -21,8 +21,7 @@ const (
 
 // RegisterAdmin 注册管理员相关路由
 func RegisterAdmin(api huma.API, cfg *utils.AppConfig) {
-	adminMiddleware := h.AdminTokenMiddleware(cfg.AdminTokens)
-	adminListMiddleware := h.AdminOrUserTokenMiddleware(cfg.AdminTokens)
+	adminMiddleware := h.AdminOrUserTokenMiddleware(cfg.AdminTokens)
 
 	huma.Register(api, huma.Operation{
 		Method:      http.MethodGet,
@@ -31,7 +30,7 @@ func RegisterAdmin(api huma.API, cfg *utils.AppConfig) {
 		Description: "获取所有用户列表",
 		OperationID: "admin-user-list",
 		Tags:        []string{adminTag},
-		Middlewares: huma.Middlewares{adminListMiddleware},
+		Middlewares: huma.Middlewares{adminMiddleware},
 	}, adminUserListHandler)
 
 	huma.Register(api, huma.Operation{

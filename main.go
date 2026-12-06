@@ -26,10 +26,14 @@ func main() {
 }
 
 func run() error {
+	if len(os.Args) > 1 && os.Args[1] == "user" {
+		return runLocalAccount(os.Args[2:])
+	}
 	if len(os.Args) > 1 && os.Args[1] == "open" {
 		return runTrayOpen(os.Args[2:])
 	}
 	var opts struct {
+		NoAuth      bool `long:"no-auth" description:"仅在回环地址禁用工作台登录（本地测试）"`
 		Install     bool `short:"i" long:"install" description:"安装为系统服务"`
 		Uninstall   bool `long:"uninstall" description:"删除系统服务"`
 		DumpOpenAPI bool `long:"dump-openapi" description:"导出服务端实际服务的 OpenAPI 文档到 ui/openapi.huma.json 后退出"`
@@ -64,6 +68,10 @@ func run() error {
 		return fmt.Errorf("读取配置失败: %w", err)
 	}
 	utils.LoggerInit(config.LogFile, "auth", true)
+	logInstancePaths(config)
+	if config.RegisterOpen {
+		log.Print("WARNING: public account registration is enabled by configuration")
+	}
 	if err := attachment.InitFileSystem(&attachment.FSConfig{
 		TempDir:   "./data/temp",
 		UploadDir: "./data/upload",
@@ -84,5 +92,5 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	return api.Init(ctx, config)
+	return api.Init(ctx, config, opts.NoAuth)
 }

@@ -15,6 +15,11 @@ import (
 
 const streamKeepAlive = 15 * time.Second
 
+type streamAuthorizationKey struct{}
+
+// StreamAuthorizationKey identifies a stream revalidation callback in the request context.
+var StreamAuthorizationKey = streamAuthorizationKey{}
+
 func registerSSE(api huma.API, op huma.Operation) {
 	op.Responses = map[string]*huma.Response{"200": {Description: "Session and server events", Content: map[string]*huma.MediaType{"text/event-stream": {Schema: &huma.Schema{Type: huma.TypeString}}}}}
 	huma.Register(api, op, func(_ context.Context, in *EventSubscribeRequest) (*huma.StreamResponse, error) {
@@ -33,6 +38,9 @@ func registerSSE(api huma.API, op huma.Operation) {
 			defer ticker.Stop()
 			controller := http.NewResponseController(writer)
 			send := func(frame string) error {
+				if valid, ok := ctx.Context().Value(StreamAuthorizationKey).(func() bool); ok && !valid() {
+					return errors.New("workbench session no longer valid")
+				}
 				if err := controller.SetWriteDeadline(time.Now().Add(5 * time.Second)); err != nil && !errors.Is(err, http.ErrNotSupported) {
 					return err
 				}

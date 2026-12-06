@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -15,6 +16,17 @@ import (
 	"auth/model"
 	"auth/service/session"
 )
+
+func noAuthListenAddress(addr string) (string, error) {
+	if addr == ":4007" {
+		return "127.0.0.1:4007", nil
+	}
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil || !net.ParseIP(host).IsLoopback() {
+		return "", fmt.Errorf("--no-auth requires an explicit loopback listen address")
+	}
+	return addr, nil
+}
 
 func serveHTTP(ctx context.Context, addr string, handler http.Handler) error {
 	if addr == "" {

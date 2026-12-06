@@ -79,7 +79,7 @@ export default defineConfig({
   worker: { format: "es" },
   optimizeDeps: { exclude: [...workerDeps] },
   server: {
-    host: "0.0.0.0",
+    host: "127.0.0.1",
     allowedHosts: true,
     port: 3000,
     // The browser only ever talks to the dev server. /api is reverse-proxied to the Go backend, the way the built app
@@ -87,7 +87,7 @@ export default defineConfig({
     proxy: {
       "/api": {
         target: process.env.PINECODE_BACKEND ?? "http://127.0.0.1:4007",
-        changeOrigin: true,
+        changeOrigin: false,
       },
     },
   },

@@ -23,6 +23,7 @@ import (
 	"auth/api/oauth"
 	oauthServerAPI "auth/api/oauth_server"
 	"auth/api/user"
+	"auth/internal/statistics"
 	"auth/internal/tools/web"
 	captchaService "auth/service/captcha"
 	emailService "auth/service/email"
@@ -45,7 +46,16 @@ type publicConfigResponse struct {
 	UITitle        string `json:"uiTitle"`
 }
 
-func Init(ctx context.Context, config *utils.AppConfig) error {
+func Init(ctx context.Context, config *utils.AppConfig, noAuth bool) error {
+	addr := config.ServeAt
+	if noAuth {
+		var err error
+		addr, err = noAuthListenAddress(addr)
+		if err != nil {
+			return err
+		}
+		log.Printf("WARNING: workbench authentication is disabled for local testing (%s)", addr)
+	}
 	appConfig = config
 	allowCredentials := true
 	if config.CorsAllowOrigins == "*" {
@@ -73,7 +83,11 @@ func Init(ctx context.Context, config *utils.AppConfig) error {
 		c.Header("Referrer-Policy", "no-referrer")
 		c.Next()
 	})
-	router.Use(corsMiddleware(config.CorsAllowOrigins, allowCredentials))
+	if noAuth {
+		router.Use(localTestRequestsOnly)
+	} else {
+		router.Use(corsMiddleware(config.CorsAllowOrigins, allowCredentials))
+	}
 	// 输出到 stderr：容器/服务里更容易收集日志。
 	router.Use(accessLogMiddleware())
 	// recover 放在日志后面：panic 不会把日志直接打断（否则只看到 500，没有 trace）。
@@ -172,11 +186,14 @@ func Init(ctx context.Context, config *utils.AppConfig) error {
 	// 已实现的领域返回真实数据，未实现的由 contract 层返回其响应类型的零值，
 	// 保证 UI 拿到的是形状正确的空数据而不是 404。
 	workingDir, _ := os.Getwd()
+	h.ProtectWorkbench(api, noAuth)
 	h.ProtectWebSearch(api, config.AdminTokens)
 	contract.RegisterAll(api, contractimpl.New(contractimpl.Deps{
-		WebSearch: web.NewSearchStore("./data/websearch.json"),
-		Directory: workingDir,
-		Version:   config.APIVersion,
+		Lifetime:   ctx,
+		Statistics: statistics.New("./data"),
+		WebSearch:  web.NewSearchStore("./data/websearch.json"),
+		Directory:  workingDir,
+		Version:    config.APIVersion,
 	}))
 
 	// 配置接口
@@ -209,6 +226,7 @@ func Init(ctx context.Context, config *utils.AppConfig) error {
 			"title":                title,
 			"allowedRedirectHosts": allowedRedirectHosts,
 			"registerOpen":         config.RegisterOpen,
+			"noAuth":               noAuth,
 		})
 	})
 
@@ -216,7 +234,7 @@ func Init(ctx context.Context, config *utils.AppConfig) error {
 	mountStatic(router, config)
 
 	go cleanupExpiredTokens(ctx)
-	return serveHTTP(ctx, config.ServeAt, router)
+	return serveHTTP(ctx, addr, router)
 }
 
 func cleanupExpiredTokens(ctx context.Context) {

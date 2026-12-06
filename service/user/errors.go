@@ -6,6 +6,7 @@ var (
 	ErrUserNotFound       = errors.New("user not found")
 	ErrUsernameTaken      = errors.New("username already exists")
 	ErrEmailTaken         = errors.New("email already exists")
+	ErrLastAdmin          = errors.New("cannot remove the last enabled administrator")
 	ErrInvalidCredentials = errors.New("invalid credentials")
 	ErrInvalidToken       = errors.New("invalid token")
 	ErrTokenExpired       = errors.New("token expired")

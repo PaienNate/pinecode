@@ -23,6 +23,7 @@ import { createShellOptions } from "./behavior"
 import { createOptimisticSetting, type ShellSettingsController } from "./controllers"
 import { NavigationSettingsSection } from "@/shell/navigation/settings-page"
 import { InterfaceModeSetting } from "./interface-mode"
+import { AccountSettings } from "@/settings/account"
 import "@/settings/settings.css"
 
 const AutoApprovePermissionsSetting: Component = () => {
@@ -306,6 +307,7 @@ export const SettingsGeneral: Component = () => {
           <InterfaceModeSetting />
         </Show>
         <LanguageSetting />
+        <AccountSettings />
 
         <WorkspaceDestinationSetting />
         <AutoApprovePermissionsSetting />

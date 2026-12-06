@@ -31,6 +31,7 @@ var appConfig *utils.AppConfig
 func Register(api huma.API, cfg *utils.AppConfig) {
 	appConfig = cfg
 	group := huma.NewGroup(api, userPath)
+	registerBrowserSession(api)
 
 	huma.Register(api, huma.Operation{
 		Method:      http.MethodPost,
@@ -607,6 +608,8 @@ func userInfoUpdateHandler(ctx context.Context, input *updateInfoInput) (*update
 
 func mapError(err error) error {
 	switch {
+	case errors.Is(err, userService.ErrLastAdmin):
+		return huma.NewError(http.StatusConflict, "不能移除最后一个可用管理员")
 	case errors.Is(err, userService.ErrInvalidCredentials):
 		return huma.NewError(http.StatusBadRequest, "用户名或密码错误")
 	case errors.Is(err, userService.ErrUsernameTaken):

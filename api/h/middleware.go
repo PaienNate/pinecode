@@ -111,9 +111,13 @@ func getToken(c *gin.Context) string {
 
 // HumaUserMiddleware Huma 版本的认证中间件。
 func HumaUserMiddleware(ctx huma.Context, next func(huma.Context)) {
-	ginCtx := humagin.Unwrap(ctx)
-	token := getToken(ginCtx)
+	if !protectCookieWrite(ctx) {
+		return
+	}
+	authenticateUser(ctx, getToken(humagin.Unwrap(ctx)), next)
+}
 
+func authenticateUser(ctx huma.Context, token string, next func(huma.Context)) {
 	if token == "" {
 		ctx.SetStatus(http.StatusUnauthorized)
 		ctx.SetHeader("Content-Type", "application/json")
@@ -219,6 +223,9 @@ func matchAdminToken(adminTokens []string, token string) bool {
 // AdminTokenMiddleware 管理员 Token 验证中间件。
 func AdminTokenMiddleware(adminTokens []string) func(huma.Context, func(huma.Context)) {
 	return func(ctx huma.Context, next func(huma.Context)) {
+		if !protectCookieWrite(ctx) {
+			return
+		}
 		ginCtx := humagin.Unwrap(ctx)
 		token := getToken(ginCtx)
 
@@ -243,6 +250,9 @@ func AdminTokenMiddleware(adminTokens []string) func(huma.Context, func(huma.Con
 // AdminOrUserTokenMiddleware 管理员 Token 或管理员用户 Token 验证中间件。
 func AdminOrUserTokenMiddleware(adminTokens []string) func(huma.Context, func(huma.Context)) {
 	return func(ctx huma.Context, next func(huma.Context)) {
+		if !protectCookieWrite(ctx) {
+			return
+		}
 		ginCtx := humagin.Unwrap(ctx)
 		token := getToken(ginCtx)
 

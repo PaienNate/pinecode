@@ -88,6 +88,15 @@ func UserCreate(username, password, nickname string) (*model.UserModel, error) {
 
 // UserCreateWithID 使用指定 ID 创建新用户
 func UserCreateWithID(id, username, password, nickname string) (*model.UserModel, error) {
+	return createUser(id, username, password, nickname, false)
+}
+
+// UserCreateAdmin creates a new administrator without promoting existing accounts.
+func UserCreateAdmin(username, password string) (*model.UserModel, error) {
+	return createUser("", username, password, "", true)
+}
+
+func createUser(id, username, password, nickname string, admin bool) (*model.UserModel, error) {
 	db := model.GetDB()
 
 	username = strings.TrimSpace(username)
@@ -123,7 +132,7 @@ func UserCreateWithID(id, username, password, nickname string) (*model.UserModel
 		Username: username,
 		Password: hashedPassword,
 		Disabled: false,
-		IsAdmin:  false,
+		IsAdmin:  admin,
 	}
 	user.ID = id
 	user.CreatedAt = now
@@ -256,6 +265,10 @@ func UserDelete(userID string) error {
 			return ErrUserNotFound
 		}
 
+		if err := requireOtherActiveAdmin(tx, user); err != nil {
+			return err
+		}
+
 		if err := revokeAllUserTokensTx(tx, userID); err != nil {
 			return err
 		}
@@ -271,6 +284,12 @@ func UserDisable(userID string, disabled bool) (*model.UserModel, error) {
 	if err := db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("id = ?", userID).First(&user).Error; err != nil {
 			return ErrUserNotFound
+		}
+
+		if disabled {
+			if err := requireOtherActiveAdmin(tx, user); err != nil {
+				return err
+			}
 		}
 
 		if err := tx.Model(&user).Updates(map[string]interface{}{
@@ -296,25 +315,37 @@ func UserDisable(userID string, disabled bool) (*model.UserModel, error) {
 
 // UserSetAdmin 设置用户管理员权限
 func UserSetAdmin(userID string, isAdmin bool) (*model.UserModel, error) {
-	db := model.GetDB()
-
 	var user model.UserModel
-	if err := db.Where("id = ?", userID).First(&user).Error; err != nil {
-		return nil, ErrUserNotFound
-	}
-
-	if err := db.Model(&user).Updates(map[string]interface{}{
-		"is_admin":   isAdmin,
-		"updated_at": time.Now(),
-	}).Error; err != nil {
+	err := model.GetDB().Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("id = ?", userID).First(&user).Error; err != nil {
+			return ErrUserNotFound
+		}
+		if !isAdmin {
+			if err := requireOtherActiveAdmin(tx, user); err != nil {
+				return err
+			}
+		}
+		return tx.Model(&user).Updates(map[string]any{"is_admin": isAdmin, "updated_at": time.Now()}).Error
+	})
+	if err != nil {
 		return nil, err
 	}
-
-	if err := db.Where("id = ?", userID).First(&user).Error; err != nil {
-		return nil, err
-	}
-
+	user.IsAdmin = isAdmin
 	return &user, nil
+}
+
+func requireOtherActiveAdmin(tx *gorm.DB, user model.UserModel) error {
+	if !user.IsAdmin || user.Disabled {
+		return nil
+	}
+	var count int64
+	if err := tx.Model(&model.UserModel{}).Where("is_admin = ? AND disabled = ? AND id <> ?", true, false, user.ID).Count(&count).Error; err != nil {
+		return err
+	}
+	if count == 0 {
+		return ErrLastAdmin
+	}
+	return nil
 }
 
 // UserListRequest 用户列表查询参数

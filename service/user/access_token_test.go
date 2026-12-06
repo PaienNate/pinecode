@@ -70,3 +70,20 @@ func initUserTestDB(t *testing.T) {
 	}
 	t.Cleanup(model.DBClose)
 }
+
+func TestCreateLocalAdmin(t *testing.T) {
+	initUserTestDB(t)
+	if _, err := UserCreate("existing", "password123", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := UserCreateAdmin("existing", "password123"); !errors.Is(err, ErrUsernameTaken) {
+		t.Fatalf("existing user: %v", err)
+	}
+	if _, err := UserCreateAdmin("operator", "password123"); err != nil {
+		t.Fatal(err)
+	}
+	u, err := UserAuthenticate("operator", "password123")
+	if err != nil || !u.IsAdmin {
+		t.Fatalf("admin login failed: %v", err)
+	}
+}
