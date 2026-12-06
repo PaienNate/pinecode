@@ -1,81 +1,141 @@
-name: Auto Build
+name: Build
+
+# One job builds the Web UI, then a matrix compiles the single binary for every
+# desktop platform. The binary carries the UI (//go:embed all:dist all:pages), so
+# each platform artifact is self-contained: no Node, no separate frontend deploy.
+
 on:
   push:
-    branches:
-      - master
+    branches: [master]
+    tags: ["v*"]
+  pull_request:
+    branches: [master]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 env:
-  COMMIT_ID: "${{ github.sha }}"
-  NO_BUILD_PROMPT: "no new commits, no need to build."
+  GO_VERSION: "1.25"
+  NODE_VERSION: "24"
+  PNPM_VERSION: "10"
 
 jobs:
-  backend-build:
-    name: Build Core
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # versioninfo reads the commit from the build info, which a shallow
+          # clone cannot stamp.
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test ./...
+
+  ui:
+    name: Build UI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+      - name: Install
+        run: pnpm -C ui install --frozen-lockfile
+      - name: Build
+        run: pnpm -C ui build
+      - name: Stage the UI where go:embed reads it
+        run: |
+          rm -rf ui/dist
+          mkdir -p ui/dist
+          cp -R ui/packages/app/dist/. ui/dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ui-dist
+          path: ui/dist
+          retention-days: 3
+
+  build:
+    name: Build ${{ matrix.goos }}/${{ matrix.goarch }}
+    needs: [test, ui]
     runs-on: ubuntu-latest
     strategy:
+      # Every platform is an independent answer: one failure must not hide the
+      # artifacts the others produced.
+      fail-fast: false
       matrix:
-        # target: linux/amd64, linux/arm64, windows/386, windows/amd64
-        goos: [ linux, windows ]
-        goarch: [ amd64, arm64 ]
-        exclude:
-          - goos: linux
-            goarch: '386'
-          - goos: windows
-            goarch: arm64
-      fail-fast: true
+        include:
+          - { goos: linux, goarch: amd64 }
+          - { goos: linux, goarch: arm64 }
+          - { goos: darwin, goarch: amd64 }
+          - { goos: darwin, goarch: arm64 }
+          - { goos: windows, goarch: amd64 }
+          - { goos: windows, goarch: arm64 }
     steps:
-      - name: Code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
-          submodules: true
-      - name: Install Go
-        uses: actions/setup-go@v5
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
         with:
-          go-version: stable
-      - name: Install Dependencies
-        working-directory: ./
-        run: |
-          go mod tidy
-          go get .
-
-#      - name: Get UI Resources
-#        uses: actions/download-artifact@v3
-#        with:
-#          name: ui
-#          path: ./ui/dist
-
-      - name: Get current time
-        uses: josStorer/get-current-time@v2
-        id: current-time
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+      - uses: actions/download-artifact@v4
         with:
-          format: YYMMDD
-          utcOffset: "+08:00"
-
-      - name: Set Env
+          name: ui-dist
+          path: ui/dist
+      - name: Build
         env:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
-        working-directory: ./
+          # The SQLite driver is pure Go, so every target cross-compiles.
+          CGO_ENABLED: "0"
         run: |
-          echo "PROJECT_VERSION=dev-${COMMIT_ID::7}" >> $GITHUB_ENV;
-          echo "PROJECT_VERSION_S=dev-${COMMIT_ID::4}" >> $GITHUB_ENV;
-          if [ $GOOS = 'windows' ]; then
-            echo "BINARY_NAME=backend.exe" >> $GITHUB_ENV;
-          else
-            echo "BINARY_NAME=backend" >> $GITHUB_ENV;
-          fi
-
-      - name: Build Binary
-        env:
-          GOOS: ${{ matrix.goos }}
-          GOARCH: ${{ matrix.goarch }}
-          CGO_ENABLED: 0
-        working-directory: ./
-        run: go build -o "output/$BINARY_NAME" -trimpath -ldflags "-s -w" .
-
-      - name: Upload Core
-        uses: actions/upload-artifact@v4
+          set -eu
+          mkdir -p output
+          name="pinecode_${GOOS}_${GOARCH}"
+          if [ "$GOOS" = "windows" ]; then name="${name}.exe"; fi
+          go build -trimpath -ldflags "-s -w" -o "output/${name}" .
+          ls -l "output/${name}"
+      - uses: actions/upload-artifact@v4
         with:
-          name: backend_${{ env.PROJECT_VERSION }}_${{ matrix.goos }}_${{ matrix.goarch }}
-          path: ./output
+          name: pinecode_${{ matrix.goos }}_${{ matrix.goarch }}
+          path: output/*
+          if-no-files-found: error
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Package
+        run: |
+          set -eu
+          cd dist
+          for file in *; do
+            case "$file" in
+              *.exe) zip -q "${file%.exe}.zip" "$file" ;;
+              *) tar -czf "${file}.tar.gz" "$file" ;;
+            esac
+          done
+          ls -lh
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
