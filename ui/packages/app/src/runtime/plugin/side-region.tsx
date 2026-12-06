@@ -338,7 +338,7 @@ export function PaneTabs(props: {
                     preview={tabs().preview() === key}
                     dragging={props.drag.dragging() === key}
                     onDragStart={(event) => props.drag.start(event, key, entry().tab.title)}
-                    onClose={props.region.close}
+                    onClose={(key) => props.region.close(key)}
                     onPromote={(value) => void tabs().open(value)}
                   />
                 )}

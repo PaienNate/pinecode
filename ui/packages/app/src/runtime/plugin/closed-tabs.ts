@@ -38,7 +38,7 @@ export type ClosedTabsStore = {
 export function createClosedTabs(store: ClosedTabsStore = memoryStore()) {
   return {
     /** Reactive. */
-    list: store.list,
+    list: (session: SessionRef) => store.list(session),
     push(session: SessionRef, entry: Omit<ClosedSideTab, "closed">) {
       store.write(
         session,

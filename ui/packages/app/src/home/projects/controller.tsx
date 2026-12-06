@@ -1,3 +1,4 @@
+import type { LocalProject } from "@/shell/state/layout"
 import { useDirectoryPicker } from "@/workspaces/selection/picker"
 import { useServerActionsController } from "@/servers/registry/controller"
 import { useSettingsCommand } from "@/settings/command"
@@ -93,10 +94,10 @@ export function createHomeProjectsController(home: HomeController, options?: { a
         home.project.select(conn, directory)
       },
       add: home.project.add,
-      openNewSession: actions.openNewSession,
-      edit: actions.edit,
-      hasUnread: actions.hasUnread,
-      clearNotifications: actions.clearNotifications,
+      openNewSession: (conn: ServerConnection.Any, directory: string) => actions.openNewSession(conn, directory),
+      edit: (conn: ServerConnection.Any, project: LocalProject) => actions.edit(conn, project),
+      hasUnread: (conn: ServerConnection.Any, project: LocalProject) => actions.hasUnread(conn, project),
+      clearNotifications: (conn: ServerConnection.Any, project: LocalProject) => actions.clearNotifications(conn, project),
       choose: (conn: ServerConnection.Any) => {
         if (actions.authenticate(conn, (next) => choose(next))) return
 

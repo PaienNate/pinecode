@@ -1,5 +1,6 @@
 import { useGlobal, useServerCtx } from "@/runtime/server/runtime"
 import { useLayout } from "@/shell/state/layout"
+import type { SessionInfo } from "@opencode/client/promise"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { isServerFailed } from "@/runtime/server/health-machine"
 import { usePluginServers } from "@/runtime/plugin/servers"
@@ -153,8 +154,14 @@ export function createHomeController() {
         if (!conn || !project) return
         sessions.openProjectNewSession(conn, project.worktree)
       },
-      openProjectNewSession: sessions.openProjectNewSession,
-      openProjectSession: sessions.openProjectSession,
+      openProjectNewSession: (conn: ServerConnection.Any, directory: string) =>
+        sessions.openProjectNewSession(conn, directory),
+      openProjectSession: (
+        conn: ServerConnection.Any,
+        directory: string,
+        session: SessionInfo,
+        options?: { preview?: boolean },
+      ) => sessions.openProjectSession(conn, directory, session, options),
     },
   }
 }

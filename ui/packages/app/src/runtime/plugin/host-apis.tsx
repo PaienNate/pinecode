@@ -360,7 +360,7 @@ export function createHostApis() {
     locale: () => ({
       locale: language.intl,
       direction: language.direction,
-      setDirection: language.setDirection,
+      setDirection: (value) => language.setDirection(value),
     }),
     // Before the interface mounts, the default mono font and the system's color scheme.
     appearance: () => ({
@@ -1184,7 +1184,7 @@ export function createPluginAttachment(apis: HostApis) {
     mode: theme.mode,
     screen,
     scope,
-    scoped: layout.sessionState.track,
+    scoped: (name: string) => layout.sessionState.track(name),
     project: (server, title) =>
       dispatchProject({ type: "request", server, title, listed: !!untrack(() => listedServer(server)) }),
     draft: (input) => {
@@ -1196,8 +1196,8 @@ export function createPluginAttachment(apis: HostApis) {
     font: () => terminalFontFamily(settings.appearance.terminalFont()),
     routing: useIsRouting(),
     path: () => `${location.pathname}${location.search}`,
-    keybind: command.keybindParts,
-    matches: command.matches,
+    keybind: (event) => command.keybindParts(event),
+    matches: (id: string, event: KeyboardEvent) => command.matches(id, event),
     servers: () => global.servers.list().map(ServerConnection.key),
     server,
     // SAFETY: a plugin names a page it contributed through `SettingsPage`, which settings lists as a plugin tab.
@@ -1224,7 +1224,7 @@ export function createPluginAttachment(apis: HostApis) {
         toggle: (session) => tabs.setRegion(shellTab(session), "side", !sideOpened(session)),
         menu,
         width: layout.panelWidth.get,
-        resize: layout.panelWidth.set,
+        resize: (panel: string, value: number) => layout.panelWidth.set(panel, value),
       },
       // Open is the stored preference's default, which holds until a session screen shows the preference.
       sidebar: { opened: () => sidebar()?.opened() ?? true },

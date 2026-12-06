@@ -135,7 +135,7 @@ export function createComposerControls(input: { model?: ModelSelection; sessionI
         options: local.agent.list().map((agent) => agent.name),
         current: local.agent.current()?.name ?? "",
         visible: local.agent.visible(),
-        select: local.agent.set,
+        select: (value) => local.agent.set(value),
       },
       model: {
         target,
@@ -233,7 +233,8 @@ export function createComposerModelSelection(input: {
   }
 
   const selection = {
-    trackSessionCommit: local.model.trackSessionCommit,
+    trackSessionCommit: (sessionID: string, next: { agent: string; model: ModelKey; variant?: string }) =>
+      local.model.trackSessionCommit(sessionID, next),
     remembered: (): AgentChoices =>
       Object.fromEntries(
         Object.entries(remembered).flatMap(([name, model]) =>

@@ -32,7 +32,8 @@ export function createSimpleContext<T, Props extends Record<string, unknown>>(
         </Show>
       )
     },
-    use() {
+    // An arrow property, not a method: callers destructure it, which would drop a method's `this`.
+    use: () => {
       const value = useContext(ctx)
 
       if (!value) throw new Error(`${input.name} context must be used within a context provider`)

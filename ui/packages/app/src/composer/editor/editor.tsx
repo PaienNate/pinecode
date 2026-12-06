@@ -233,7 +233,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
       value: state.popover.query,
       label: i18n.t(state.popover.type === "history" ? "ui.promptInput.history" : "ui.promptInput.commands"),
       placeholder: state.popover.type === "history" ? i18n.t("ui.promptInput.history.search") : "/",
-      onValueChange: props.controller.setQuery,
+      onValueChange: (value: string) => props.controller.setQuery(value),
       onKeyDown: props.controller.onKeyDown,
     }
   }
@@ -241,7 +241,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
   return (
     <div class={`relative size-full flex flex-col gap-0 ${props.class ?? ""}`}>
       <input
-        ref={props.controller.setFileInput}
+        ref={(element: HTMLInputElement) => props.controller.setFileInput(element)}
         type="file"
         multiple
         class="hidden"
@@ -285,9 +285,9 @@ export function ComposerEditor(props: ComposerEditorProps) {
 
           if (!props.disabled) props.controller.submit()
         }}
-        onDragEnter={props.controller.onDragEnter}
-        onDragOver={props.controller.onDragOver}
-        onDrop={props.controller.onDrop}
+        onDragEnter={(event) => props.controller.onDragEnter(event)}
+        onDragOver={(event) => props.controller.onDragOver(event)}
+        onDrop={(event) => props.controller.onDrop(event)}
       >
         <div
           ref={content}
@@ -306,8 +306,8 @@ export function ComposerEditor(props: ComposerEditorProps) {
               files={props.controller.files()}
               activeCommentID={state.activeContextID}
               removeLabel={i18n.t("ui.promptInput.removeAttachment")}
-              onAttachmentClick={props.controller.openAttachment}
-              preview={props.controller.previewAttachment}
+              onAttachmentClick={(attachment) => props.controller.openAttachment(attachment)}
+              preview={(attachment) => props.controller.previewAttachment(attachment)}
               onAttachmentRemove={(attachment) => props.controller.removeAttachment(attachment.id)}
               onUploadCancel={(upload) => props.controller.cancelUpload(upload.id)}
               onCommentClick={(comment) => props.controller.toggleContext(comment.key)}
@@ -317,7 +317,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
               onQuoteFocus={props.controller.focusQuotePrompt}
               onQuoteComment={(quote, comment) => props.controller.commentQuote(quote.key, comment)}
               quoteSubmit={view.submit.quote}
-              searchPaths={props.controller.searchPaths}
+              searchPaths={(query) => props.controller.searchPaths(query)}
             />
           </Show>
 
@@ -505,9 +505,9 @@ export function ComposerEditor(props: ComposerEditorProps) {
                 contextLabel={i18n.t("ui.promptInput.context")}
                 shellLabel={i18n.t("ui.promptInput.shell")}
                 onAttach={props.controller.attach}
-                onCommands={props.controller.openCommands}
-                onContext={props.controller.openContext}
-                onShell={props.controller.openShell}
+                onCommands={() => props.controller.openCommands()}
+                onContext={() => props.controller.openContext()}
+                onShell={() => props.controller.openShell()}
               />
             </div>
           </Show>
@@ -604,7 +604,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
                 sendLabel={i18n.t("ui.promptInput.send")}
                 stopLabel={i18n.t("ui.promptInput.stop")}
                 onSubmit={() => props.controller.submit()}
-                onStop={props.controller.stop}
+                onStop={() => props.controller.stop()}
               />
             </div>
           </Show>

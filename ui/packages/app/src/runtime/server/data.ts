@@ -126,7 +126,7 @@ export function createDesktopData(input: { data: Data; remove: (sessionID: strin
         return mutation.apply(input.data.session.list()).map(applyArchive).map(recency.project)
       },
       // Index consumers merge the raw server snapshots before applying pending sends.
-      known: input.data.session.list,
+      known: () => input.data.session.list(),
       apply,
       remember(info: SessionInfo) {
         const raw = syntheticTimes.get(info.time)

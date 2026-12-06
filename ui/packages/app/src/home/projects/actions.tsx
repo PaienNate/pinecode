@@ -58,6 +58,6 @@ export function createProjectActions() {
     hide: (conn: ServerConnection.Any, project: LocalProject) =>
       global.serverCtx(ServerConnection.key(conn))?.projects.hide(project),
     canReveal: revealProject.available,
-    reveal: revealProject.reveal,
+    reveal: (conn: ServerConnection.Any, project: LocalProject) => revealProject.reveal(conn, project),
   }
 }
