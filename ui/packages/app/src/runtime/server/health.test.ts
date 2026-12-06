@@ -35,7 +35,7 @@ describe("checkServerHealth", () => {
 
     const fetch = fakeFetch(async (input, init) => {
       const url = input instanceof URL ? input : new URL(input instanceof Request ? input.url : input)
-      requests.push({ path: url.pathname, authorization: new Headers(init?.headers).get("authorization") })
+      requests.push({ path: url.pathname, authorization: new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).get("authorization") })
 
       return info("2.0.0")
     })

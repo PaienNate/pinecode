@@ -22,12 +22,12 @@ describe("fetchSessionExport", () => {
 
           return { id: "ses_1" }
         },
-      },
-      message: {
-        list: async (input: { cursor?: string }, options: { signal: AbortSignal }) => {
-          signals.push(options.signal)
+        message: {
+          list: async (input: { cursor?: string }, options: { signal: AbortSignal }) => {
+            signals.push(options.signal)
 
-          return input.cursor ? { data: [], cursor: {} } : { data: [], cursor: { next: "page-2" } }
+            return input.cursor ? { data: [], cursor: {} } : { data: [], cursor: { next: "page-2" } }
+          },
         },
       },
     } as unknown as Pick<OpenCodeClient, "session">

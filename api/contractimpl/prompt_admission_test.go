@@ -2,6 +2,7 @@ package contractimpl
 
 import (
 	"auth/api/contract"
+	"auth/internal/statistics"
 	"auth/model"
 	"auth/service/session"
 	"context"
@@ -96,7 +97,8 @@ data: [DONE]
 	events, unsubscribe := contract.SubscribeEvents()
 	defer unsubscribe()
 	r := newRunRegistry()
-	d := New(Deps{Runs: r, DB: db})
+	stats := statistics.New(t.TempDir())
+	d := New(Deps{Runs: r, DB: db, Statistics: stats})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	if err := r.acquire(ctx, "ses_test"); err != nil {
@@ -156,6 +158,17 @@ data: [DONE]
 			t.Fatal("execution did not settle")
 		}
 		time.Sleep(time.Millisecond * 10)
+	}
+	result, err := d(context.Background(), "statistics.report", &contract.StatisticsReportRequest{Provider: "mock"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := result.(*contract.StatisticsReportResponse).Body
+	if report.Totals.Calls != 1 || report.Totals.Requests != 1 || len(report.Models) != 1 || report.Models[0].Name != "fixture" {
+		t.Fatalf("recorded model call missing from report: %+v", report)
+	}
+	if _, err := d(context.Background(), "statistics.report", &contract.StatisticsReportRequest{From: "invalid"}); err == nil {
+		t.Fatal("invalid usage date accepted")
 	}
 	noResume := false
 	retry := *req

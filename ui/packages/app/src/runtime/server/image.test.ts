@@ -7,17 +7,18 @@ import { createMediaCache } from "./media"
 import { createToolFileCache } from "./tool-file"
 
 function setup(
-  respond: (init?: RequestInit) => Response | Promise<Response> = () => new Response(new Uint8Array([0, 127, 255])),
+  respond: (request: Request) => Response | Promise<Response> = () => new Response(new Uint8Array([0, 127, 255])),
 ) {
-  const requests: Array<{ url: URL; init?: RequestInit }> = []
+  const requests: Array<{ url: URL; request: Request }> = []
 
   const api = createApiForServer({
     server: { url: "https://server.example:4096", password: "secret" },
     // SAFETY: the API client only calls fetch with a URL and init, which this stub accepts.
     fetch: (async (input: string | URL | Request, init?: RequestInit) => {
-      requests.push({ url: new URL(input instanceof Request ? input.url : input), init })
+      const request = input instanceof Request && !init ? input : new Request(input, init)
+      requests.push({ url: new URL(request.url), request })
 
-      return respond(init)
+      return respond(request)
     }) as typeof fetch,
   })
 
@@ -44,21 +45,26 @@ describe("readLocalImage", () => {
     expect(new Uint8Array(await blob!.arrayBuffer())).toEqual(new Uint8Array([0, 127, 255]))
     expect(requests).toHaveLength(1)
     expect(requests[0].url.origin).toBe("https://server.example:4096")
-    expect(requests[0].url.pathname).toBe(`/api/fs/read/${encoded}`)
-    expect([...requests[0].url.searchParams]).toEqual([["location[directory]", directory]])
-    expect(requests[0].init?.method).toBe("GET")
-    expect(new Headers(requests[0].init?.headers).get("authorization")).toBe(`Basic ${btoa("opencode:secret")}`)
-    expect(new Headers(requests[0].init?.headers).has("x-opencode-capabilities")).toBe(false)
-    expect(requests[0].init?.signal).toBe(signal)
+    expect(requests[0].url.pathname).toBe("/api/fs/content")
+    expect(Object.fromEntries(requests[0].url.searchParams)).toEqual({
+      "location[directory]": directory,
+      path: decodeURIComponent(encoded),
+    })
+    expect(requests[0].request.method).toBe("GET")
+    expect(new Headers(requests[0].request.headers).get("authorization")).toBe(`Basic ${btoa("opencode:secret")}`)
+    expect(new Headers(requests[0].request.headers).has("x-opencode-capabilities")).toBe(false)
+    expect(requests[0].request.signal.aborted).toBe(false)
   })
 
   test("preserves literal percent escapes and encodes the supplied relative location", async () => {
     const { api, requests } = setup()
     await readLocalImage(api, "C:/project #1 + 50%", "images/literal%20name.png", new AbortController().signal)
 
-    expect(requests[0].url.href).toBe(
-      "https://server.example:4096/api/fs/read/images/literal%2520name.png?location%5Bdirectory%5D=C%3A%2Fproject+%231+%2B+50%25",
-    )
+    expect(requests[0].url.pathname).toBe("/api/fs/content")
+    expect(Object.fromEntries(requests[0].url.searchParams)).toEqual({
+      path: "images/literal%20name.png", "location[directory]": "C:/project #1 + 50%",
+    })
+    expect(requests[0].url.search).toContain("literal%2520name.png")
   })
 
   test.each([
@@ -136,15 +142,16 @@ describe("readLocalImage", () => {
     const controller = new AbortController()
 
     const { api, requests } = setup(
-      (init) =>
+      (request) =>
         new Promise((_resolve, reject) => {
-          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true })
+          request.signal.addEventListener("abort", () => reject(request.signal.reason), { once: true })
         }),
     )
 
     const result = readLocalImage(api, "/repo", "image.png", controller.signal)
-    expect(requests[0].init?.signal).toBe(controller.signal)
+    expect(requests[0].request.signal.aborted).toBe(false)
     controller.abort()
+    expect(requests[0].request.signal.aborted).toBe(true)
     await expect(result).rejects.toMatchObject({ reason: "Transport", cause: controller.signal.reason })
   })
 
@@ -182,7 +189,7 @@ describe("readLocalImage", () => {
       expect(cache.peek(`media:${hashA}`, "image/png")).toBe(first)
       expect(requests).toHaveLength(1)
       expect(requests[0].url.pathname).toBe(`/api/experimental/media/${hashA}`)
-      expect(new Headers(requests[0].init?.headers).get("authorization")).toBe(`Basic ${btoa("opencode:secret")}`)
+      expect(new Headers(requests[0].request.headers).get("authorization")).toBe(`Basic ${btoa("opencode:secret")}`)
 
       const urlB = await cache.load(`media:${hashB}`, "image/png")
       expect(urlB).toMatch(new RegExp("^" + RegExp.escape("blob:")))

@@ -149,5 +149,6 @@ test("used and last projects follow dynamic server scopes, and migration consume
   expect(projects.legacy()).toBeUndefined()
   expect(store.projects).toEqual({ other: [{ worktree: "/b" }] })
   expect(store.lastProjectID).toEqual({ local: "a", [props.server]: "remote-project" })
-  expect(store.usedProjectIDs).toEqual({ local: ["a"], [props.server]: ["remote-project"] })
+  expect(store.usedProjectIDs).toEqual({ local: ["a", "b"], [props.server]: ["remote-project"] })
+  expect(store.hiddenProjectIDs).toEqual({ local: ["b"] })
 })

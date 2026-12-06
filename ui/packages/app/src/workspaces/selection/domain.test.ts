@@ -27,7 +27,7 @@ type FileApi = {
 
 // SAFETY: the picker only reads `api.fs.find` and `api.fs.list`, which every fake here provides.
 // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- a partial fake stands in for the generated SDK client
-const sdk = (file: FileApi) => ({ api: { file } }) as unknown as Sdk
+const sdk = (fs: FileApi) => ({ api: { fs } }) as unknown as Sdk
 
 test("maps server directory entries into Pierre paths", () => {
   expect(

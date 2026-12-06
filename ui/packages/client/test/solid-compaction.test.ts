@@ -280,7 +280,7 @@ test.each(["gate", "prepare"])(
       text: "Follow up",
       prepare: () => {
         prepared.push("following")
-        return fixture.api.session.switchModel({ sessionID, model: { providerID: "demo", id: "second" } })
+        return fixture.api.session.switch.model({ sessionID, model: { providerID: "demo", id: "second" } })
       },
     })
     if (kind === "prepare") await wait(() => prepared.includes("first"))

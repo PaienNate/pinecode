@@ -11,15 +11,15 @@ test("withMediaRefs asks for media refs on message and inbox reads only", async 
       fetch: (async (input: string | URL | Request, init?: RequestInit) => {
         requests.push({
           path: new URL(input instanceof Request ? input.url : input).pathname,
-          headers: new Headers(init?.headers),
+          headers: new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)),
         })
         return Response.json({ data: [], cursor: {} })
       }) as typeof fetch,
     }),
   )
 
-  await api.message.list({ sessionID: "ses_1" })
-  await api.message.list({ sessionID: "ses_1" }, { mediaRefs: false })
+  await api.session.message.list({ sessionID: "ses_1" })
+  await api.session.message.list({ sessionID: "ses_1" }, { mediaRefs: false })
   await api.session.message.get({ sessionID: "ses_1", messageID: "msg_1" })
   await api.session.inbox.list({ sessionID: "ses_1" }, { headers: { "X-Trace": "1" } })
   await api.session.list()

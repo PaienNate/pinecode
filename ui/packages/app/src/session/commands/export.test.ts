@@ -28,17 +28,19 @@ describe("fetchSessionExport", () => {
     const calls: unknown[] = []
 
     const api = {
-      session: { get: async () => info },
-      message: {
-        list: async (input: { cursor?: string }, options: ServerRequestOptions) => {
-          calls.push([input, options])
+      session: {
+        get: async () => info,
+        message: {
+          list: async (input: { cursor?: string }, options: ServerRequestOptions) => {
+            calls.push([input, options])
 
-          if (!input.cursor) return { data: [first], cursor: { next: "page-2" } }
+            if (!input.cursor) return { data: [first], cursor: { next: "page-2" } }
 
-          return { data: [second], cursor: {} }
+            return { data: [second], cursor: {} }
+          },
         },
       },
-    } as unknown as Pick<ServerApi, "session" | "message">
+    } as unknown as Pick<ServerApi, "session">
 
     const result = await fetchSessionExport({ sessionID: "ses_1", api })
 
@@ -67,15 +69,15 @@ describe("fetchSessionExport", () => {
 
           return { id: "ses_1" }
         },
-      },
-      message: {
-        list: async (input: { cursor?: string }, options: ServerRequestOptions & { signal: AbortSignal }) => {
-          signals.push(options.signal)
+        message: {
+          list: async (input: { cursor?: string }, options: ServerRequestOptions & { signal: AbortSignal }) => {
+            signals.push(options.signal)
 
-          return input.cursor ? { data: [], cursor: {} } : { data: [], cursor: { next: "page-2" } }
+            return input.cursor ? { data: [], cursor: {} } : { data: [], cursor: { next: "page-2" } }
+          },
         },
       },
-    } as unknown as Pick<ServerApi, "session" | "message">
+    } as unknown as Pick<ServerApi, "session">
 
     await fetchSessionExport({ sessionID: "ses_1", api, signal: controller.signal })
     controller.abort()

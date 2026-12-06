@@ -5,8 +5,8 @@ test("session.create forwards parentID from the Promise client", async () => {
   let body: unknown
   const client = OpenCode.make({
     baseUrl: "http://localhost:3000",
-    fetch: async (_input, init) => {
-      body = JSON.parse(String(init?.body))
+    fetch: async (input, init) => {
+      body = await new Request(input, init).json()
       return Response.json({ data: { id: "ses_child" } })
     },
   })

@@ -1,100 +1,16 @@
+import { createApi } from "../src/heyapi-adapter"
 import { expect, test } from "vitest"
 import { isSessionNotFoundError, isUnauthorizedError, OpenCode } from "../src/promise/index"
 
-test("exposes every standard HTTP API group", () => {
+test("exposes the PineCode HTTP groups without retired upstream groups", () => {
   const client = OpenCode.make({ baseUrl: "http://localhost:3000" })
-
-  expect(Object.keys(client)).toEqual([
-    "server",
-    "location",
-    "agent",
-    "plugin",
-    "session",
-    "experimental",
-    "message",
-    "model",
-    "provider",
-    "integration",
-    "mcp",
-    "credential",
-    "project",
-    "form",
-    "permission",
-    "file",
-    "command",
-    "skill",
-    "rpc",
-    "event",
-    "pty",
-    "shell",
-    "reference",
-    "worktree",
-    "vcs",
-    "debug",
-    "websearch",
-    "config",
-    "generate",
-    "voice",
-    "migration",
-    "usage",
+  expect(Object.keys(client).sort()).toEqual([
+    "agent", "command", "config", "credential", "event", "experimental", "form", "fs", "integration",
+    "location", "mcp", "model", "permission", "personal", "project", "provider", "reference", "server",
+    "session", "shell", "skill", "statistics", "team", "vcs", "websearch", "worktree",
   ])
-  expect(Object.keys(client.debug)).toEqual(["heapDump", "location"])
-  expect(Object.keys(client.debug.location)).toEqual(["list", "evict"])
-  expect(Object.keys(client.message)).toEqual(["list"])
-  expect(Object.keys(client.integration)).toEqual(["list", "get", "connect", "oauth", "command", "wellknown"])
-  expect(Object.keys(client.integration.connect)).toEqual(["key", "external"])
-  expect(Object.keys(client.integration.oauth)).toEqual(["connect", "status", "complete", "cancel"])
-  expect(Object.keys(client.integration.command)).toEqual(["connect", "status", "cancel"])
-  expect(Object.keys(client.websearch)).toEqual(["providers", "query"])
-  expect(Object.keys(client.file)).toEqual(["read", "list", "find", "write", "watch", "unwatch"])
-  expect(Object.keys(client.mcp)).toEqual(["list", "resource", "add", "remove", "connect", "disconnect", "client"])
-  expect(Object.keys(client.config)).toEqual(["get", "shells", "update"])
-  expect(Object.keys(client.vcs)).toEqual(["init", "get", "base", "status", "branch", "diff"])
-  expect(Object.keys(client.pty)).toEqual(["list", "create", "get", "update", "remove", "connect"])
-  expect(Object.keys(client.pty.connect)).toEqual(["token"])
-  expect(Object.keys(client.experimental)).toEqual([
-    "session",
-    "generate",
-    "voice",
-    "integration",
-    "mcp",
-    "file",
-    "skill",
-    "persistentPty",
-    "media",
-    "blob",
-    "browser",
-    "automation",
-    "artifacts",
-    "job",
-    "machine",
-    "push",
-    "space",
-    "migration",
-    "usage",
-    "flag",
-    "config",
-  ])
-  expect(Object.keys(client.experimental.job)).toEqual(["list", "cancel"])
-  expect(Object.keys(client.experimental.machine)).toEqual(["list", "add", "remove", "update"])
-  expect(Object.keys(client.experimental.session)).toEqual([
-    "stats",
-    "import",
-    "export",
-    "skill",
-    "wait",
-    "instructions",
-    "log",
-  ])
-  expect(Object.keys(client.experimental.voice)).toEqual(["models", "session"])
-  expect(Object.keys(client.experimental.usage)).toEqual(["limits"])
-  expect(Object.keys(client.experimental.mcp)).toEqual(["add", "remove", "connect", "disconnect", "client"])
-  expect(Object.keys(client.experimental.integration.wellknown)).toEqual(["add"])
-  expect(Object.keys(client.experimental.file)).toEqual(["write", "watch", "unwatch"])
-  expect(Object.keys(client.experimental.media)).toEqual(["get"])
-  expect(Object.keys(client.experimental.browser)).toEqual(["tunnel"])
-  expect(Object.keys(client.experimental.automation)).toEqual(["create", "list", "get", "pause", "resume", "run", "delete"])
-  expect(client.experimental.persistentPty.read).toEqual(expect.any(Function))
+  expect(Object.keys(client.session.message).sort()).toEqual(["get", "list"])
+  expect(Object.keys(client.fs).sort()).toEqual(["find", "list", "read", "upload"])
 })
 
 test("nests a method under client.experimental exactly when its route is experimental", async () => {
@@ -143,44 +59,21 @@ test("nests a method under client.experimental exactly when its route is experim
   }
   await visit(client, [])
 
-  expect(routes.filter((route) => route.experimentalRoute).length).toBeGreaterThan(20)
+  expect(routes.filter((route) => route.experimentalRoute).map((route) => route.method).sort()).toEqual([
+    "experimental.config.update", "experimental.flag.get", "experimental.fs.unwatch", "experimental.fs.watch",
+    "experimental.fs.write", "experimental.job.cancel", "experimental.job.list", "experimental.mcp.connect",
+    "experimental.mcp.disconnect", "experimental.media.get", "experimental.session.wait", "experimental.skill.file",
+    "experimental.usage.limits",
+  ])
   expect(
     routes
       .filter((route) => route.experimentalRoute !== route.method.startsWith("experimental."))
       .map((route) => route.method),
   ).toEqual([])
-  // Pre-experimental paths kept as deprecated aliases until the next minor.
-  expect(deprecated.toSorted()).toEqual([
-    "config.update",
-    "file.unwatch",
-    "file.watch",
-    "file.write",
-    "generate.decisions",
-    "generate.image",
-    "generate.text",
-    "integration.wellknown.add",
-    "mcp.add",
-    "mcp.client.token",
-    "mcp.connect",
-    "mcp.disconnect",
-    "mcp.remove",
-    "migration.v1.status",
-    "session.export",
-    "session.import",
-    "session.instructions.entry.list",
-    "session.instructions.entry.put",
-    "session.instructions.entry.remove",
-    "session.log",
-    "session.skill",
-    "session.stats",
-    "session.wait",
-    "usage.limits",
-    "voice.models",
-    "voice.session",
-  ])
-  expect(Object.keys(client.shell)).toEqual(["list", "create", "get", "output", "remove"])
-  expect(Object.keys(client.project)).toEqual(["list", "update"])
-  expect(Object.keys(client.worktree)).toEqual(["list", "create", "remove", "refresh"])
+  expect(deprecated).toEqual([])
+  expect(Object.keys(client.shell).sort()).toEqual(["get", "list", "output", "remove"])
+  expect(Object.keys(client.project).sort()).toEqual(["list", "update"])
+  expect(Object.keys(client.worktree).sort()).toEqual(["create", "list", "refresh", "remove"])
 })
 
 test("config.get returns ordered config entries for a location", async () => {
@@ -238,7 +131,7 @@ test("requests join against the base URL pathname", async () => {
   expect(request?.url).toBe("http://localhost:8888/ws/abc/api/info")
 })
 
-test("vcs.base and committed diffs preserve location and explicit base on the wire", async () => {
+test("committed diffs preserve location and explicit base on the wire", async () => {
   const requests: Request[] = []
   const location = { directory: "/repo", project: { id: "global", directory: "/repo", canonical: "/repo" } }
   const base = { name: "release", ref: "refs/remotes/origin/release", source: "reflog" }
@@ -250,12 +143,12 @@ test("vcs.base and committed diffs preserve location and explicit base on the wi
       return Response.json({ location, data: new URL(request.url).pathname.endsWith("/base") ? base : [] })
     },
   })
-  expect(await client.vcs.base({ location: { directory: "/repo" } })).toEqual({ location, data: base })
+  expect(client.vcs).not.toHaveProperty("base")
   expect(
     await client.vcs.diff({ location: { directory: "/repo" }, mode: "committed", base: base.ref, context: 1 }),
   ).toEqual({ location, data: [] })
-  expect(new URL(requests[0].url).pathname).toBe("/api/vcs/base")
-  const query = new URL(requests[1].url).searchParams
+  expect(new URL(requests[0].url).pathname).toBe("/api/vcs/diff")
+  const query = new URL(requests[0].url).searchParams
   expect(query.get("location[directory]")).toBe("/repo")
   expect(query.get("mode")).toBe("committed")
   expect(query.get("base")).toBe(base.ref)
@@ -366,50 +259,12 @@ test("project.update uses the global project contract", async () => {
   expect(await request?.json()).toEqual({ commands: { start: "bun install" } })
 })
 
-test("generate.text uses the locationless public contract", async () => {
-  let request: Request | undefined
-  const client = OpenCode.make({
-    baseUrl: "http://localhost:3000",
-    fetch: async (input, init) => {
-      request = input instanceof Request ? input : new Request(input, init)
-      return Response.json({ data: { text: "pong" } })
-    },
-  })
-
-  expect(await client.experimental.generate.text({ prompt: "ping" })).toEqual({ text: "pong" })
-  expect(request?.url).toBe("http://localhost:3000/api/experimental/generate/text")
-  expect(await request?.json()).toEqual({ prompt: "ping" })
+test("does not expose retired experimental.generate", () => {
+  expect(OpenCode.make({ baseUrl: "http://localhost:3000" })).not.toHaveProperty("experimental.generate")
 })
 
-test("websearch.query uses the public HTTP contract", async () => {
-  let request: Request | undefined
-  const client = OpenCode.make({
-    baseUrl: "http://localhost:3000",
-    fetch: async (input, init) => {
-      request = input instanceof Request ? input : new Request(input, init)
-      return Response.json({
-        location: { directory: "/tmp/project", project: { id: "proj_test", directory: "/tmp/project" } },
-        data: {
-          providerID: "exa",
-          results: [{ url: "https://example.com", title: "Result", content: "result", time: {} }],
-        },
-      })
-    },
-  })
-
-  const result = await client.websearch.query({
-    query: "opencode",
-    providerID: "exa",
-    location: { directory: "/tmp/project" },
-  })
-
-  expect(result.data).toEqual({
-    providerID: "exa",
-    results: [{ url: "https://example.com", title: "Result", content: "result", time: {} }],
-  })
-  expect(request?.method).toBe("POST")
-  expect(request?.url).toBe("http://localhost:3000/api/websearch?location%5Bdirectory%5D=%2Ftmp%2Fproject")
-  expect(await request?.json()).toEqual({ query: "opencode", providerID: "exa" })
+test("does not expose retired websearch.query", () => {
+  expect(OpenCode.make({ baseUrl: "http://localhost:3000" })).not.toHaveProperty("websearch.query")
 })
 
 test("server.info uses the public HTTP contract", async () => {
@@ -437,26 +292,8 @@ test("server.info uses the public HTTP contract", async () => {
   expect(request?.url).toBe("http://localhost:3000/api/info")
 })
 
-test("experimental wellknown integration add uses the public HTTP contract", async () => {
-  let request: Request | undefined
-  const client = OpenCode.make({
-    baseUrl: "http://localhost:3000",
-    fetch: async (input, init) => {
-      request = input instanceof Request ? input : new Request(input, init)
-      return new Response(null, { status: 204 })
-    },
-  })
-
-  await client.experimental.integration.wellknown.add({
-    url: "https://example.com",
-    location: { directory: "/tmp/project" },
-  })
-
-  expect(request?.method).toBe("POST")
-  expect(request?.url).toBe(
-    "http://localhost:3000/api/experimental/integration/wellknown?location%5Bdirectory%5D=%2Ftmp%2Fproject",
-  )
-  expect(await request?.json()).toEqual({ url: "https://example.com" })
+test("does not expose retired experimental.integration.wellknown", () => {
+  expect(OpenCode.make({ baseUrl: "http://localhost:3000" })).not.toHaveProperty("experimental.integration.wellknown")
 })
 
 test("credential.activate uses the public HTTP contract", async () => {
@@ -541,7 +378,7 @@ test("MCP resource catalog uses the public HTTP contract", async () => {
   expect(request?.url).toBe("http://localhost:3000/api/mcp/resource?location%5Bdirectory%5D=%2Ftmp%2Fproject")
 })
 
-test("file.read returns binary content from the public HTTP contract", async () => {
+test("fs.read returns binary content from the public HTTP contract", async () => {
   let request: Request | undefined
   const client = OpenCode.make({
     baseUrl: "http://localhost:3000",
@@ -551,14 +388,14 @@ test("file.read returns binary content from the public HTTP contract", async () 
     },
   })
 
-  const content = await client.file.read({
+  const content = await client.fs.read({
     path: "src/a b#c.ts",
     location: { directory: "/tmp/project" },
   })
 
   expect(Array.from(content)).toEqual([104, 105])
   expect(request?.url).toBe(
-    "http://localhost:3000/api/fs/read/src/a%20b%23c.ts?location%5Bdirectory%5D=%2Ftmp%2Fproject",
+    "http://localhost:3000/api/fs/content?path=src%2Fa+b%23c.ts&location%5Bdirectory%5D=%2Ftmp%2Fproject",
   )
 })
 
@@ -692,49 +529,8 @@ test("session.get returns the wire projection", async () => {
   expect(result.time.created).toBe(1_717_171_717_000)
 })
 
-test("session instructions methods use the public HTTP contract", async () => {
-  const requests: Array<{ method: string; url: string; body?: unknown }> = []
-  const instructions = [{ key: "review-notes", value: { text: "Check the diff", priority: 1 } }]
-  const client = OpenCode.make({
-    baseUrl: "http://localhost:3000",
-    fetch: async (input, init) => {
-      const request = input instanceof Request ? input : new Request(input, init)
-      requests.push({
-        method: request.method,
-        url: request.url,
-        body: request.method === "PUT" ? await request.json() : undefined,
-      })
-      if (request.method === "GET") return Response.json({ data: instructions })
-      return new Response(null, { status: 204 })
-    },
-  })
-
-  const result = await client.experimental.session.instructions.entry.list({ sessionID: "ses_test" })
-  await client.experimental.session.instructions.entry.put({
-    sessionID: "ses_test",
-    key: "review-notes",
-    value: instructions[0].value,
-  })
-  await client.experimental.session.instructions.entry.remove({ sessionID: "ses_test", key: "review-notes" })
-
-  expect(result).toEqual(instructions)
-  expect(requests).toEqual([
-    {
-      method: "GET",
-      url: "http://localhost:3000/api/experimental/session/ses_test/instructions/entries",
-      body: undefined,
-    },
-    {
-      method: "PUT",
-      url: "http://localhost:3000/api/experimental/session/ses_test/instructions/entries/review-notes",
-      body: { value: { text: "Check the diff", priority: 1 } },
-    },
-    {
-      method: "DELETE",
-      url: "http://localhost:3000/api/experimental/session/ses_test/instructions/entries/review-notes",
-      body: undefined,
-    },
-  ])
+test("does not expose retired experimental.session.instructions", () => {
+  expect(OpenCode.make({ baseUrl: "http://localhost:3000" })).not.toHaveProperty("experimental.session.instructions")
 })
 
 test("session.inbox.list uses the public HTTP contract", async () => {
@@ -760,7 +556,7 @@ test("session.inbox.list uses the public HTTP contract", async () => {
 
   const result = await client.session.inbox.list({ sessionID: "ses_test" })
 
-  expect(result).toEqual(pending)
+  expect(result).toEqual({ data: pending })
   expect(requests).toEqual([{ method: "GET", url: "http://localhost:3000/api/session/ses_test/inbox" }])
 })
 
@@ -1042,19 +838,15 @@ test("event.subscribe rejects an SSE event above the size limit", async () => {
 })
 
 test("session methods use the public HTTP contract", async () => {
-  const requests: Array<{ url: string; init?: RequestInit }> = []
+  const requests: Request[] = []
   const client = OpenCode.make({
     baseUrl: "http://localhost:3000",
     fetch: async (input, init) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
-      requests.push({ url, init })
+      const request = input instanceof Request ? input : new Request(input, init)
+      const { url, method } = request
+      requests.push(request)
       if (url.includes("/event")) {
         return new Response(`data: ${JSON.stringify(modelSwitchedEvent)}\n\n`, {
-          headers: { "content-type": "text/event-stream" },
-        })
-      }
-      if (url.includes("/log")) {
-        return new Response(`data: ${JSON.stringify(modelSwitchedEvent)}\n\ndata: ${JSON.stringify(synced)}\n\n`, {
           headers: { "content-type": "text/event-stream" },
         })
       }
@@ -1067,14 +859,12 @@ test("session methods use the public HTTP contract", async () => {
             cost: 0.0001,
           },
         })
-      if (url.includes("/synthetic")) return Response.json(syntheticAdmission)
       if (url.endsWith("/compact")) return Response.json(compactionAdmission)
-      if (url.includes("/context")) return Response.json({ data: [] })
       if (url.includes("/message/")) return Response.json({ data: modelSwitchedMessage })
       if (url.endsWith("/api/session/active")) return Response.json({ data: { ses_test: { type: "running" } } })
-      if (init?.method === "POST" && url.endsWith("/api/session")) return Response.json(session)
+      if (method === "POST" && url.endsWith("/api/session")) return Response.json(session)
       if (url.includes("/interrupt")) return Response.json({ interrupted: true })
-      if (init?.method === "POST") return new Response(null, { status: 204 })
+      if (method === "POST") return new Response(null, { status: 204 })
       return Response.json({ data: [session.data], cursor: { next: "next" } })
     },
   })
@@ -1083,8 +873,8 @@ test("session methods use the public HTTP contract", async () => {
   const active = await client.session.active()
   const created = await client.session.create({ location: { directory: "/tmp/project" } })
   await client.session.view({ sessionID: "ses_test", idle: session.data.time.idle })
-  await client.session.switchAgent({ sessionID: "ses_test", agent: "build" })
-  await client.session.switchModel({
+  await client.session.switch.agent({ sessionID: "ses_test", agent: "build" })
+  await client.session.switch.model({
     sessionID: "ses_test",
     model: { id: "claude", providerID: "anthropic" },
   })
@@ -1094,17 +884,8 @@ test("session methods use the public HTTP contract", async () => {
     resume: false,
   })
   const generated = await client.session.generate({ sessionID: "ses_test", prompt: "Summarize this session" })
-  const synthetic = await client.session.synthetic({
-    sessionID: "ses_test",
-    text: "Completed",
-    delivery: "queue",
-    resume: false,
-  })
   await client.session.compact({ sessionID: "ses_test" })
   await client.experimental.session.wait({ sessionID: "ses_test" })
-  const context = await client.session.context({ sessionID: "ses_test" })
-  const log = []
-  for await (const item of client.experimental.session.log({ sessionID: "ses_test", after: 0 })) log.push(item)
   const interrupted = await client.session.interrupt({ sessionID: "ses_test", resume: true })
   const message = await client.session.message.get({ sessionID: "ses_test", messageID: "msg_model" })
 
@@ -1116,11 +897,8 @@ test("session methods use the public HTTP contract", async () => {
   expect(generated.text).toBe("A transient answer")
   expect(generated.tokens.cache.read).toBe(40)
   expect(interrupted).toEqual({ interrupted: true })
-  expect(synthetic).toMatchObject({ type: "synthetic", data: { text: "Completed" }, delivery: "queue" })
-  expect(context).toEqual([])
-  expect(log).toEqual([modelSwitchedEvent, synced])
   expect(message).toEqual(modelSwitchedMessage)
-  expect(requests.map((request) => [request.init?.method, request.url])).toEqual([
+  expect(requests.map((request) => [request.method, request.url])).toEqual([
     ["GET", "http://localhost:3000/api/session?limit=10&order=desc&parentID=null"],
     ["GET", "http://localhost:3000/api/session/active"],
     ["POST", "http://localhost:3000/api/session"],
@@ -1129,30 +907,15 @@ test("session methods use the public HTTP contract", async () => {
     ["POST", "http://localhost:3000/api/session/ses_test/model"],
     ["POST", "http://localhost:3000/api/session/ses_test/prompt"],
     ["POST", "http://localhost:3000/api/session/ses_test/generate"],
-    ["POST", "http://localhost:3000/api/session/ses_test/synthetic"],
     ["POST", "http://localhost:3000/api/session/ses_test/compact"],
     ["POST", "http://localhost:3000/api/experimental/session/ses_test/wait"],
-    ["GET", "http://localhost:3000/api/session/ses_test/context"],
-    ["GET", "http://localhost:3000/api/experimental/session/ses_test/log?after=0"],
     ["POST", "http://localhost:3000/api/session/ses_test/interrupt?resume=true"],
     ["GET", "http://localhost:3000/api/session/ses_test/message/msg_model"],
   ])
-  const viewBody = requests.find((request) => request.url.endsWith("/api/session/ses_test/view"))?.init?.body
-  if (typeof viewBody !== "string") throw new Error("Expected JSON view request body")
-  expect(JSON.parse(viewBody)).toEqual({ idle: session.data.time.idle })
-  const body = requests.find((request) => request.url.endsWith("/api/session/ses_test/prompt"))?.init?.body
-  if (typeof body !== "string") throw new Error("Expected JSON request body")
-  expect(JSON.parse(body)).toEqual({
-    text: "Hello",
-    resume: false,
-  })
-  const syntheticBody = requests.find((request) => request.url.endsWith("/synthetic"))?.init?.body
-  if (typeof syntheticBody !== "string") throw new Error("Expected JSON synthetic request body")
-  expect(JSON.parse(syntheticBody)).toEqual({
-    text: "Completed",
-    delivery: "queue",
-    resume: false,
-  })
+  const view = requests.find((request) => request.url.endsWith("/api/session/ses_test/view"))
+  expect(await view?.json()).toEqual({ idle: session.data.time.idle })
+  const prompt = requests.find((request) => request.url.endsWith("/api/session/ses_test/prompt"))
+  expect(await prompt?.json()).toEqual({ text: "Hello", resume: false })
 })
 
 test("middleware errors remain declared client errors", async () => {
@@ -1170,7 +933,7 @@ test("middleware errors remain declared client errors", async () => {
   }
 })
 
-test("session.log decodes SessionNotFoundError", async () => {
+test("session.get decodes SessionNotFoundError", async () => {
   const client = OpenCode.make({
     baseUrl: "http://localhost:3000",
     fetch: async () =>
@@ -1181,7 +944,7 @@ test("session.log decodes SessionNotFoundError", async () => {
   })
 
   try {
-    await client.experimental.session.log({ sessionID: "ses_missing" })[Symbol.asyncIterator]().next()
+    await client.session.get({ sessionID: "ses_missing" })
     throw new Error("Expected request to fail")
   } catch (error) {
     expect(isSessionNotFoundError(error)).toBe(true)
@@ -1221,17 +984,6 @@ const admission = {
   },
 }
 
-const syntheticAdmission = {
-  data: {
-    id: "msg_synthetic",
-    sessionID: "ses_test",
-    type: "synthetic",
-    data: { text: "Completed" },
-    delivery: "queue",
-    time: { created: 1_717_171_717_000 },
-  },
-}
-
 const compactionAdmission = {
   data: {
     type: "compaction",
@@ -1248,8 +1000,6 @@ const modelSwitchedMessage = {
   model: { id: "claude", providerID: "anthropic" },
 }
 
-const synced = { type: "log.synced", aggregateID: "ses_test", seq: 1 }
-
 const modelSwitchedEvent = {
   id: "evt_model",
   created: 1_717_171_717_000,
@@ -1260,3 +1010,16 @@ const modelSwitchedEvent = {
     model: { id: "claude", providerID: "anthropic" },
   },
 }
+
+
+test("PineCode's generated adapter keeps native provider and MCP routes without Console routes", () => {
+  const api = createApi()
+  expect(api).not.toHaveProperty("integration")
+  expect(api).not.toHaveProperty("credential")
+  expect(api).not.toHaveProperty("experimental.usage")
+  expect(api.provider.create).toBeTypeOf("function")
+  expect(api.provider.balance.list).toBeTypeOf("function")
+  expect(api.mcp.list).toBeTypeOf("function")
+  expect(api.experimental.mcp.connect).toBeTypeOf("function")
+  expect(api.experimental.mcp.disconnect).toBeTypeOf("function")
+})

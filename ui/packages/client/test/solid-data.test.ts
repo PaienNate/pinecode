@@ -1591,8 +1591,11 @@ test.each(["success", "failure", "cancel", "cancel-retry", "cancel-page", "join-
           return Response.json({ data: [messages[2], messages[1]], cursor: { next: "oldest" } })
         }
         if (cursor === "oldest") return Response.json({ data: [messages[0]], cursor: { next: "empty" } })
-        expect(init?.signal).toBe(requests.length === 4 ? controller.signal : undefined)
+        const signal = new Request(input, init).signal
+        const initial = requests.length === 4
+        expect(signal.aborted).toBe(false)
         await release.promise
+        expect(signal.aborted).toBe(initial && mode.startsWith("cancel"))
         if (mode === "failure") return Response.json({ message: "offline" }, { status: 503 })
         return Response.json({ data: [], cursor: {} })
       },

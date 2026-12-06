@@ -36,7 +36,7 @@ func newCompactionDB(t *testing.T) *gorm.DB {
 		}
 	})
 
-	if err := handle.AutoMigrate(&model.SessionModel{}, &model.PromptOverrideModel{}, &model.SessionEntryModel{}); err != nil {
+	if err := handle.AutoMigrate(&model.TurnSnapshot{}, &model.SessionModel{}, &model.PromptOverrideModel{}, &model.SessionEntryModel{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	if err := handle.Create(&model.SessionModel{ID: "ses_test", Directory: t.TempDir()}).Error; err != nil {

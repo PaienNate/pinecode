@@ -7,7 +7,11 @@ import { createSignal } from "solid-js"
 import { createSessionKeyReader, ensureSessionKey, pruneSessionKeys, sessionKeyOpen } from "./helpers"
 import { ServerScope, SessionRouteKey, SessionStateKey } from "@/runtime/server/scope"
 
-test.each(["automations", "settings", "connect"] as const)("%s has its own layout route", (type) => {
+test("the retired automations route is not a layout destination", () => {
+  expect(() => currentRoute("/automations", "")).toThrow("Unrecognised route")
+})
+
+test.each(["settings", "connect"] as const)("%s has its own layout route", (type) => {
   expect(currentRoute(`/${type}`, "")).toEqual({ type })
 })
 

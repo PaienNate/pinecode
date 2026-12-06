@@ -33,7 +33,7 @@ test("only message and inbox reads ask for media refs, so other cross-origin req
     fetch: (async (input: string | URL | Request, init?: RequestInit) => {
       requests.push({
         path: new URL(input instanceof Request ? input.url : input).pathname,
-        headers: new Headers(init?.headers),
+        headers: new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)),
       })
 
       return Response.json({ data: [], cursor: {} })

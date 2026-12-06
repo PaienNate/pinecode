@@ -108,8 +108,9 @@ describe("worktree creation", () => {
 
       try {
         await expect(createWorktree({ api, data, directory: "/copies/repo" })).rejects.toMatchObject({
-          reason: "UnexpectedStatus",
-          cause: { status: 503 },
+          name: "ContractError",
+          status: 503,
+          detail: { message: "unavailable" },
         })
         expect(requests.map((request) => request.method)).toEqual(["GET"])
       } finally {
