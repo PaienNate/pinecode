@@ -228,7 +228,7 @@ export function McpTool(props: ToolProps) {
                           when={Array.isArray(value) || Predicate.isObject(value)}
                           fallback={
                             <span data-slot="codemode-params-scalar" data-kind={scalarKind({ key, value })}>
-                              {value === null ? "null" : typeof value === "object" ? JSON.stringify(value) : String(value as string | number | boolean)}
+                              {value === null ? "null" : typeof value === "object" ? JSON.stringify(value) : String(value)}
                             </span>
                           }
                         >

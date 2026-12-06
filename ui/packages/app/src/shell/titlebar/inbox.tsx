@@ -681,7 +681,7 @@ export function InboxSessionList(props: {
 
               if (index === -1) return
 
-              let next = index
+              let next: number
 
               switch (event.key) {
                 case "Home":

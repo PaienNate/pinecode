@@ -83,23 +83,20 @@ export namespace Flock {
         return
       }
 
-      let timer: NodeJS.Timeout | undefined
-
       const done = () => {
         signal?.removeEventListener("abort", abort)
         resolve()
       }
 
       const abort = () => {
-        if (timer) {
-          clearTimeout(timer)
-        }
+        clearTimeout(timer)
         signal?.removeEventListener("abort", abort)
         fail()
       }
 
       signal?.addEventListener("abort", abort, { once: true })
-      timer = setTimeout(done, ms)
+      // `abort` runs only after this line, so the block-scoped timer is always set by then.
+      const timer = setTimeout(done, ms)
     })
   }
 

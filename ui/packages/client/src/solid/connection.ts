@@ -262,7 +262,7 @@ function errorMessage(error: unknown) {
   if (error === undefined) return undefined
   if (error instanceof Error) return error.message
   if (typeof error === "object") return JSON.stringify(error)
-  return String(error as string | number | boolean)
+  return String(error)
 }
 
 function wait(delay: number, signal: AbortSignal) {
