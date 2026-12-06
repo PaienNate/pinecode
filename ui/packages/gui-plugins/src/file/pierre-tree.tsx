@@ -155,6 +155,7 @@ export default function PierreFileTree(props: {
   kinds?: ReadonlyMap<string, ChangeKind>
   labels?: ReadonlyMap<string, string>
   draggable?: boolean
+  onDirectoryClick?: (path: string) => void
   onFileClick?: (file: FileNode) => void
   onFileDoubleClick?: (file: FileNode) => void
 }) {
@@ -484,6 +485,10 @@ export default function PierreFileTree(props: {
           const path = findFileButtonPath(event)
 
           if (path) props.onFileClick?.(pierreTreeFileNode(machine(), path))
+          else {
+            const item = findTreeItemButton(event)
+            if (item?.dataset.itemPath) props.onDirectoryClick?.(pierreTreeOriginalPath(machine(), item.dataset.itemPath))
+          }
         }}
         onDblClick={(event) => {
           const path = findFileButtonPath(event)

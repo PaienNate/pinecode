@@ -1,6 +1,22 @@
 import { DESKTOP_NATIVE_ENGLISH } from "./desktop-native"
 
 export const dict = {
+  "personalFiles.title": "Files",
+  "personalFiles.server": "Server",
+  "personalFiles.up": "Parent folder",
+  "personalFiles.refresh": "Refresh",
+  "personalFiles.upload": "Upload files",
+  "personalFiles.cancel": "Cancel upload",
+  "personalFiles.done": "Uploaded",
+  "personalFiles.cancelled": "Cancelled",
+  "personalFiles.target": "Upload destination",
+  "personalFiles.folderName": "Folder name",
+  "personalFiles.mkdir": "Create folder",
+  "personalFiles.failed": "File operation failed.",
+  "personalFiles.loading": "Loading files…",
+  "personalFiles.empty": "This folder is empty.",
+  "personalFiles.download": "Download",
+  "personalFiles.invalidName": "Enter a single folder name.",
   "experiment.voiceCalls": "Voice calls",
   "automations.title": "Automations",
   "automations.new": "New automation",

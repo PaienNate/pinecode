@@ -9,6 +9,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -166,4 +169,37 @@ func TestRemoveSessionPersistsAndPublishes(t *testing.T) {
 	default:
 		t.Fatal("missing deletion event")
 	}
+}
+
+func TestChatAttachmentUploadRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	deps := Deps{Directory: dir}
+	call := New(deps)
+	ctx := context.Background()
+	info, err := call(ctx, "server.info", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(info.(*contract.ServerInfoResponse).Body.Paths.Tmp, "uploads", filepath.Base(dir), "message.txt")
+	t.Cleanup(func() {
+		if err := os.RemoveAll(filepath.Dir(path)); err != nil {
+			t.Error(err)
+		}
+	})
+	if _, err := call(ctx, "experimental.fs.write", &contract.ExperimentalFsWriteRequest{LocationDirectory: dir, Path: path, RawBody: []byte("attachment bytes")}); err != nil {
+		t.Fatal(err)
+	}
+	uri := (&url.URL{Scheme: "file", Path: path}).String()
+	attachment, err := deps.prepareFile(dir, contract.PromptInputFileAttachment{URI: uri})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, ok := attachment.Source.(map[string]string)
+	if !ok || attachment.Data != "YXR0YWNobWVudCBieXRlcw==" || attachment.Mime != "text/plain" || source["uri"] != uri {
+		t.Fatalf("attachment = %+v", attachment)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "message.txt")); !os.IsNotExist(err) {
+		t.Fatalf("attachment was not isolated from the workspace: %v", err)
+	}
+	t.Log("legacy attachment upload → private temporary path → prompt attachment with original bytes and MIME")
 }

@@ -2,6 +2,8 @@ package contractimpl_test
 
 import (
 	"bytes"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -52,4 +54,110 @@ func TestFileLocationCannotGrantItselfAccess(t *testing.T) {
 	if code != 403 {
 		t.Fatalf("outside workspace returned %d: %s", code, body)
 	}
+}
+
+func TestWorkspaceUpload(t *testing.T) {
+	app, dir := newApp(t)
+	parent := filepath.Join(dir, "sub")
+	if err := os.Mkdir(parent, 0700); err != nil {
+		t.Fatal(err)
+	}
+	upload := func(path string, body io.Reader) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/fs/upload?path="+url.QueryEscape(path), body)
+		req.Header.Set("Content-Type", "application/octet-stream")
+		rec := httptest.NewRecorder()
+		app.ServeHTTP(rec, req)
+		return rec
+	}
+	data := []byte{0, 2, 255}
+	if rec := upload("sub/file.bin", bytes.NewReader(data)); rec.Code != 200 {
+		t.Fatalf("upload: %d %s", rec.Code, rec.Body)
+	}
+	if rec := upload("sub/file.bin", bytes.NewReader([]byte("replace"))); rec.Code != 409 {
+		t.Fatalf("duplicate: %d %s", rec.Code, rec.Body)
+	}
+	if raw, err := os.ReadFile(filepath.Join(parent, "file.bin")); err != nil || !bytes.Equal(raw, data) {
+		t.Fatalf("file = %x, err = %v", raw, err)
+	}
+	outcomes := make(chan int, 2)
+	for range 2 {
+		go func() { outcomes <- upload("sub/race.bin", bytes.NewReader(data)).Code }()
+	}
+	a, b := <-outcomes, <-outcomes
+	if !(a == 200 && b == 409 || a == 409 && b == 200) {
+		t.Fatalf("concurrent statuses: %d and %d", a, b)
+	}
+	if rec := upload("sub/big.bin", bytes.NewReader(make([]byte, (20<<20)+1))); rec.Code != 413 {
+		t.Fatalf("oversize: %d", rec.Code)
+	}
+	if rec := upload("sub/partial.bin", io.MultiReader(bytes.NewReader(data), interruptedUpload{})); rec.Code < 400 {
+		t.Fatalf("interrupted upload: %d", rec.Code)
+	}
+	if rec := upload("missing/file.bin", bytes.NewReader(data)); rec.Code < 400 {
+		t.Fatalf("missing parent: %d", rec.Code)
+	}
+	entries, err := os.ReadDir(parent)
+	if err != nil || len(entries) != 2 {
+		t.Fatalf("entries after rejected uploads: %v, err = %v", entries, err)
+	}
+}
+
+type interruptedUpload struct{}
+
+func (interruptedUpload) Read([]byte) (int, error) { return 0, errors.New("upload disconnected") }
+
+func TestPersonalFiles(t *testing.T) {
+	app, workspace := newApp(t)
+	personal := t.TempDir()
+	t.Setenv("PINECODE_PERSONAL_FILE_ROOT", personal)
+	call := func(method, route string, body []byte, authenticated bool) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, route, bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/octet-stream")
+		if authenticated {
+			req.SetBasicAuth("opencode", "test-password")
+		}
+		res := httptest.NewRecorder()
+		app.ServeHTTP(res, req)
+		return res
+	}
+	check := func(got *httptest.ResponseRecorder, want int) {
+		t.Helper()
+		if got.Code != want {
+			t.Fatalf("status = %d, want %d: %s", got.Code, want, got.Body)
+		}
+	}
+	const base = "/api/personal/files/"
+	check(call(http.MethodGet, base+"list", nil, true), 404)
+	t.Setenv("PINECODE_PERSONAL_FILE_PASSWORD", "test-password")
+	check(call(http.MethodGet, base+"list", nil, false), 401)
+	check(call(http.MethodPost, base+"mkdir?path=docs", nil, true), 204)
+	data := []byte{0, 10, 255}
+	check(call(http.MethodPost, base+"upload?path=docs/note.bin", data, false), 401)
+	check(call(http.MethodPost, base+"upload?path=docs/note.bin", data, true), 200)
+	check(call(http.MethodPost, base+"upload?path=docs/note.bin", nil, true), 409)
+	check(call(http.MethodPost, base+"upload?path=docs/empty.bin", nil, true), 200)
+	list := call(http.MethodGet, base+"list?path=docs", nil, true)
+	check(list, 200)
+	if !bytes.Contains(list.Body.Bytes(), []byte("docs/note.bin")) {
+		t.Fatal(list.Body.String())
+	}
+	download := call(http.MethodGet, base+"download?path=docs/note.bin", nil, true)
+	check(download, 200)
+	if !bytes.Equal(download.Body.Bytes(), data) || download.Header().Get("Content-Disposition") == "" {
+		t.Fatalf("download = %v %x", download.Header(), download.Body.Bytes())
+	}
+	check(call(http.MethodGet, "/api/fs/content?path=docs/note.bin&location%5Bdirectory%5D="+url.QueryEscape(personal), nil, true), 403)
+	if err := os.WriteFile(filepath.Join(workspace, "secret"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(workspace, filepath.Join(personal, "external")); err != nil {
+		t.Fatal(err)
+	}
+	for _, route := range []string{base + "list?path=..", base + "download?path=external/secret"} {
+		if got := call(http.MethodGet, route, nil, true); got.Code < 400 {
+			t.Fatalf("outside root: %s = %d", route, got.Code)
+		}
+	}
+	t.Setenv("PINECODE_PERSONAL_FILE_ROOT", workspace)
+	check(call(http.MethodGet, base+"list", nil, true), 404)
 }

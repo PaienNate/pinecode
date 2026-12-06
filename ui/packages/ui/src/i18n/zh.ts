@@ -146,6 +146,7 @@ export const dict = {
 
   "ui.tool.read": "读取",
   "ui.tool.loaded": "已加载",
+  "ui.tool.canvasShow": "打开画板",
   "ui.tool.list": "列出文件",
   "ui.tool.glob": "Glob",
   "ui.tool.grep": "Grep",

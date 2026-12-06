@@ -164,6 +164,7 @@ export interface FileNode {
 
 /** The session screen's workspace files: content, view state and the file tree, of the routed session. */
 export interface Files {
+  upload?(folder: string, file: File, progress: (bytes: number) => void, signal: AbortSignal): Promise<void>
   /** The workspace root directory. */
   readonly root: string
   /** The per-file view state (selection, scroll) has loaded. Reactive. */

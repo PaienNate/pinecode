@@ -1,3 +1,4 @@
+import { A } from "@solidjs/router"
 import { Title } from "@solidjs/meta"
 import { createEffect, createMemo, Show, Suspense, type ParentProps } from "solid-js"
 import { createStore } from "solid-js/store"
@@ -311,6 +312,9 @@ function MainShell(props: ParentProps) {
       }}
     >
       <Titlebar verticalTabs={verticalTabs() ? { mount: state.tabsMount } : undefined} />
+      <nav class="flex shrink-0 px-3 py-1">
+        <A href="/files" class="rounded px-2 py-1 text-sm hover:bg-surface-base-hover" activeClass="font-semibold">{language.t("personalFiles.title")}</A>
+      </nav>
       <div class="relative flex flex-1 min-h-0 min-w-0 flex-row">
         {/* The empty inset above the panels moves the window, as the titlebar does. */}
         <Show when={dragInset()}>

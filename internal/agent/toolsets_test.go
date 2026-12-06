@@ -6,7 +6,7 @@ import "testing"
 // 因此这里不写"大致包含"，而是逐项、按顺序比对。
 
 func TestLeaderToolFaceIsTheLockedList(t *testing.T) {
-	want := []string{"read", "glob", "grep", "list", "skill", "webfetch", "shell", "subagent"}
+	want := []string{"read", "glob", "grep", "list", "skill", "webfetch", "shell", "subagent", "canvas_inspect"}
 
 	got := LeaderTools()
 	if len(got) != len(want) {
@@ -22,7 +22,7 @@ func TestLeaderToolFaceIsTheLockedList(t *testing.T) {
 func TestLeaderToolFaceHasNoDirectWriteTool(t *testing.T) {
 	// 一把手没有直接写文件的工具。shell 留在面里是有意的（见 LeaderTools 的注释），
 	// 但这八个一个都不能出现：它们让"领导不动手"这条约束变成一句建议。
-	forbidden := []string{"write", "edit", "apply_patch", "mkdir", "mv", "rm", "rmdir", "touch"}
+	forbidden := []string{"write", "edit", "apply_patch", "mkdir", "mv", "rm", "rmdir", "touch", "canvas_show"}
 
 	face := make(map[string]bool)
 	for _, name := range LeaderTools() {
@@ -49,7 +49,7 @@ func TestStaffToolFaceHasNoDelegationOrHumanChannel(t *testing.T) {
 	}
 
 	// 成员要能干活：读写跑三样都在。
-	for _, name := range []string{"read", "grep", "write", "edit", "apply_patch", "shell"} {
+	for _, name := range []string{"read", "grep", "write", "edit", "apply_patch", "shell", "canvas_show", "canvas_inspect"} {
 		if !face[name] {
 			t.Errorf("the staff tool face is missing %q", name)
 		}

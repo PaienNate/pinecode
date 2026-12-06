@@ -54,6 +54,7 @@ export type RouteKey =
 	| "fs.find"
 	| "fs.list"
 	| "fs.read"
+	| "fs.upload"
 	| "integration.command.cancel"
 	| "integration.command.connect"
 	| "integration.command.status"
@@ -77,6 +78,10 @@ export type RouteKey =
 	| "model.list"
 	| "permission.request.list"
 	| "permission.saved.list"
+	| "personal.files.download"
+	| "personal.files.list"
+	| "personal.files.mkdir"
+	| "personal.files.upload"
 	| "project.list"
 	| "project.update"
 	| "provider.create"
@@ -91,6 +96,9 @@ export type RouteKey =
 	| "server.pair"
 	| "session.active"
 	| "session.background"
+	| "session.canvas.frame"
+	| "session.canvas.report"
+	| "session.canvas.show"
 	| "session.command"
 	| "session.compact"
 	| "session.create"
@@ -192,6 +200,7 @@ export const routes: Record<RouteKey, Route> = {
 	"fs.find": { op: "fsFind", path: [], query: ["limit", "location[directory]", "query", "type"], body: false, unwrap: false },
 	"fs.list": { op: "fsList", path: [], query: ["location[directory]", "path"], body: false, unwrap: false },
 	"fs.read": { op: "fsRead", path: [], query: ["location[directory]", "path"], body: false, unwrap: false, binaryOutput: true },
+	"fs.upload": { op: "fsUpload", path: [], query: ["location[directory]", "path"], body: true, unwrap: false, binaryInput: true },
 	"integration.command.cancel": { op: "integrationCommandCancel", path: ["attemptID", "integrationID"], query: ["location[directory]"], body: false, unwrap: false },
 	"integration.command.connect": { op: "integrationCommandConnect", path: ["integrationID"], query: ["location[directory]"], body: true, unwrap: false },
 	"integration.command.status": { op: "integrationCommandStatus", path: ["attemptID", "integrationID"], query: ["location[directory]"], body: false, unwrap: false },
@@ -215,6 +224,10 @@ export const routes: Record<RouteKey, Route> = {
 	"model.list": { op: "modelList", path: [], query: ["location[directory]", "types"], body: false, unwrap: false },
 	"permission.request.list": { op: "permissionRequestList", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"permission.saved.list": { op: "permissionSavedList", path: [], query: ["projectID"], body: false, unwrap: false },
+	"personal.files.download": { op: "personalFilesDownload", path: [], query: ["path"], body: false, unwrap: false, binaryOutput: true },
+	"personal.files.list": { op: "personalFilesList", path: [], query: ["path"], body: false, unwrap: false },
+	"personal.files.mkdir": { op: "personalFilesMkdir", path: [], query: ["path"], body: false, unwrap: false },
+	"personal.files.upload": { op: "personalFilesUpload", path: [], query: ["path"], body: true, unwrap: false, binaryInput: true },
 	"project.list": { op: "projectList", path: [], query: ["archived"], body: false, unwrap: false },
 	"project.update": { op: "projectUpdate", path: ["projectID"], query: [], body: true, unwrap: false },
 	"provider.create": { op: "providerCreate", path: [], query: [], body: true, unwrap: true },
@@ -229,6 +242,9 @@ export const routes: Record<RouteKey, Route> = {
 	"server.pair": { op: "serverPair", path: [], query: [], body: false, unwrap: false },
 	"session.active": { op: "sessionActive", path: [], query: [], body: false, unwrap: true },
 	"session.background": { op: "sessionBackground", path: ["sessionID"], query: [], body: false, unwrap: false },
+	"session.canvas.frame": { op: "sessionCanvasFrame", path: ["sessionID"], query: [], body: true, unwrap: false },
+	"session.canvas.report": { op: "sessionCanvasReport", path: ["sessionID"], query: [], body: true, unwrap: false },
+	"session.canvas.show": { op: "sessionCanvasShow", path: ["sessionID"], query: [], body: true, unwrap: false },
 	"session.command": { op: "sessionCommand", path: ["sessionID"], query: [], body: true, unwrap: false },
 	"session.compact": { op: "sessionCompact", path: ["sessionID"], query: [], body: true, unwrap: true },
 	"session.create": { op: "sessionCreate", path: [], query: [], body: true, unwrap: true },
@@ -362,6 +378,7 @@ export type ContractApi = {
 		find: Operation<HeyApi.FsFindData, HeyApi.FsFindResponse>;
 		list: Operation<HeyApi.FsListData, HeyApi.FsListResponse>;
 		read: Operation<HeyApi.FsReadData, Uint8Array<ArrayBuffer>>;
+		upload: Operation<HeyApi.FsUploadData, HeyApi.FsUploadResponse>;
 	};
 	integration: {
 		command: {
@@ -412,6 +429,14 @@ export type ContractApi = {
 			list: Operation<HeyApi.PermissionSavedListData, HeyApi.PermissionSavedListResponse>;
 		};
 	};
+	personal: {
+		files: {
+			download: Operation<HeyApi.PersonalFilesDownloadData, Uint8Array<ArrayBuffer>>;
+			list: Operation<HeyApi.PersonalFilesListData, HeyApi.PersonalFilesListResponse>;
+			mkdir: Operation<HeyApi.PersonalFilesMkdirData, HeyApi.PersonalFilesMkdirResponse>;
+			upload: Operation<HeyApi.PersonalFilesUploadData, HeyApi.PersonalFilesUploadResponse>;
+		};
+	};
 	project: {
 		list: Operation<HeyApi.ProjectListData, HeyApi.ProjectListResponse>;
 		update: Operation<HeyApi.ProjectUpdateData, HeyApi.ProjectUpdateResponse>;
@@ -437,6 +462,11 @@ export type ContractApi = {
 	session: {
 		active: Operation<HeyApi.SessionActiveData, HeyApi.SessionActiveResponseBody["data"]>;
 		background: Operation<HeyApi.SessionBackgroundData, HeyApi.SessionBackgroundResponse>;
+		canvas: {
+			frame: Operation<HeyApi.SessionCanvasFrameData, HeyApi.SessionCanvasFrameResponse>;
+			report: Operation<HeyApi.SessionCanvasReportData, HeyApi.SessionCanvasReportResponse>;
+			show: Operation<HeyApi.SessionCanvasShowData, HeyApi.SessionCanvasShowResponse>;
+		};
 		command: Operation<HeyApi.SessionCommandData, HeyApi.SessionCommandResponse>;
 		compact: Operation<HeyApi.SessionCompactData, HeyApi.SessionCompactResponseBody["data"]>;
 		create: Operation<HeyApi.SessionCreateData, HeyApi.SessionCreateResponseBody["data"]>;

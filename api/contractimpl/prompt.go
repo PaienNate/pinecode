@@ -150,6 +150,10 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string)
 	// The shell comes from the agent's configuration, so a reader who picks one
 	// in the settings runs the commands they expect.
 	toolEnv := &tooling.Env{CWD: row.Directory, Shell: agentConfig().Shell.Command}
+	if root, err := d.fileRoot(row.Directory); err == nil {
+		root.Close()
+		toolEnv.CanvasSession = sessionID
+	}
 	// The catalog is what the model sees of the skills; a body is only read when
 	// it asks for one.
 	//

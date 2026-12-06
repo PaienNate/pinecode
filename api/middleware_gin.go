@@ -98,8 +98,17 @@ func accessLogMiddleware() gin.HandlerFunc {
 			time.Since(start),
 			c.ClientIP(),
 			c.Request.Method,
-			c.Request.URL.Path,
+			accessLogPath(c.Request.URL.Path),
 			detail,
 		)
 	}
+}
+
+func accessLogPath(path string) string {
+	const prefix = "/api/canvas/frame/"
+	if rest, ok := strings.CutPrefix(path, prefix); ok {
+		_, resource, _ := strings.Cut(rest, "/")
+		return prefix + "[redacted]/" + resource
+	}
+	return path
 }

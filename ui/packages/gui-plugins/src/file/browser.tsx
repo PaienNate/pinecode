@@ -11,6 +11,8 @@ import {
   type Accessor,
 } from "solid-js"
 import { createStore } from "solid-js/store"
+import { isCanvasHTML } from "./canvas/board"
+import { FileUpload } from "@opencode/ui/file-upload"
 import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
 import { SessionFilePanelV2, SessionFilePanelV2Empty } from "@opencode/session-ui/v2/session-file-panel-v2"
@@ -64,6 +66,27 @@ export function SessionFileBrowserTab(props: {
   const ctx = usePlugin()
   const shared = useShared()
   const file = props.screen.file
+  const [uploadFolder, setUploadFolder] = createSignal("")
+  const [html, setHTML] = createSignal<string>()
+  const [showing, setShowing] = createSignal(false)
+  const select = (path: string, permanent = false) => {
+    setHTML(isCanvasHTML(path) ? path : undefined)
+    if (permanent || !isCanvasHTML(path)) (permanent ? props.onSelectPermanent : props.onSelect)(path)
+  }
+  async function openCanvas(device: "desktop" | "phone") {
+    const path = html()
+    if (!path || showing()) return
+    const session = props.session
+    setShowing(true)
+    try {
+      const result = await session.server.client.session.canvas.show({ sessionID: session.id, path, device })
+      if (props.session.key !== session.key) return
+      await props.screen.file.sync(result.file, { force: true })
+      if (props.session.key === session.key) props.onSelectPermanent(result.file)
+    } catch (error) {
+      ctx.toast.show({ variant: "error", title: ctx.t("canvas.frameError"), description: String(error) })
+    } finally { setShowing(false) }
+  }
   const resultsID = `session-file-browser-results-${createUniqueId()}`
   const [store, setStore] = createStore<{ explicitHighlight?: string; input?: HTMLInputElement }>({})
   const filter = () => shared.filter.get(props.session.key)
@@ -230,7 +253,7 @@ export function SessionFileBrowserTab(props: {
     if (!query()) return
     applyFileListKeyDown(event, files(), highlighted(), {
       onHighlight: setExplicitHighlight,
-      onSelect: props.onSelectPermanent,
+      onSelect: (path) => select(path, true),
     })
   }
 
@@ -271,6 +294,20 @@ export function SessionFileBrowserTab(props: {
           width={props.state.width()}
           onWidthChange={props.mobile ? undefined : props.state.resize}
         >
+          <Show when={file.upload} keyed>{(upload) => (
+            <div class="p-2">
+              <FileUpload folder={uploadFolder()} upload={upload} refresh={(folder) => void file.tree.sync(folder, { force: true })}
+                labels={{ upload: ctx.t("upload.action"), cancel: ctx.t("upload.cancel"), done: ctx.t("upload.done"), cancelled: ctx.t("upload.cancelled"), target: ctx.t("upload.target") }} />
+              <Show when={uploadFolder()}><Button size="small" onClick={() => setUploadFolder("")}>{ctx.t("upload.root")}</Button></Show>
+            </div>
+          )}</Show>
+          <Show when={html()}>{(path) => (
+            <div class="flex flex-wrap gap-2 p-2">
+              <Button size="small" disabled={showing()} onClick={() => void openCanvas("desktop")}>{ctx.t("canvas.open")}</Button>
+              <Button size="small" disabled={showing()} onClick={() => void openCanvas("phone")}>{ctx.t("canvas.phone")}</Button>
+              <Button size="small" onClick={() => shared.openSource(props.session, path())}>{ctx.t("view.viewSource")}</Button>
+            </div>
+          )}</Show>
           <Switch
             fallback={
               <PierreFileTree
@@ -279,8 +316,9 @@ export function SessionFileBrowserTab(props: {
                 active={props.active}
                 kinds={props.kinds}
                 draggable={!props.mobile}
-                onFileClick={(node) => props.onSelect(node.path)}
-                onFileDoubleClick={(node) => props.onSelectPermanent(node.path)}
+                onDirectoryClick={(path) => { setUploadFolder(path); setHTML(undefined) }}
+                onFileClick={(node) => select(node.path)}
+                onFileDoubleClick={(node) => select(node.path, true)}
               />
             }
           >
@@ -336,9 +374,9 @@ export function SessionFileBrowserTab(props: {
                       highlighted={highlighted()}
                       onFileClick={(path) => {
                         setExplicitHighlight(path)
-                        props.onSelect(path)
+                        select(path)
                       }}
-                      onFileDoubleClick={props.onSelectPermanent}
+                      onFileDoubleClick={(path) => select(path, true)}
                     />
                   </div>
                 </Show>

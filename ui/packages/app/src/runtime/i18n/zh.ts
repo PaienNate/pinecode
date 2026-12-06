@@ -3,6 +3,22 @@ import en from "./en"
 type Keys = keyof typeof en
 
 export const dict = {
+  "personalFiles.title": "文件",
+  "personalFiles.server": "服务器",
+  "personalFiles.up": "上一级",
+  "personalFiles.refresh": "刷新",
+  "personalFiles.upload": "上传文件",
+  "personalFiles.cancel": "取消上传",
+  "personalFiles.done": "已上传",
+  "personalFiles.cancelled": "已取消",
+  "personalFiles.target": "上传目标",
+  "personalFiles.folderName": "文件夹名称",
+  "personalFiles.mkdir": "新建文件夹",
+  "personalFiles.failed": "文件操作失败。",
+  "personalFiles.loading": "正在加载文件…",
+  "personalFiles.empty": "此文件夹为空。",
+  "personalFiles.download": "下载",
+  "personalFiles.invalidName": "请输入单个文件夹名称。",
   "desktop.menu.app": "OpenCode",
   "desktop.menu.file": "文件",
   "desktop.menu.edit": "编辑",

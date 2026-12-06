@@ -166,11 +166,19 @@ func (d Deps) subagentTool(db *gorm.DB, row *model.SessionModel, team agentconfi
 			return subagent.Result{}, err
 		}
 
+		canvasSession := ""
+		if directory == row.Directory {
+			if root, rootErr := d.fileRoot(directory); rootErr == nil {
+				root.Close()
+				canvasSession = parentID
+			}
+		}
 		result := runMember(ctx, memberRun{
-			db:          db,
-			child:       child,
-			providerRow: providerRow,
-			apiModel:    apiModel,
+			canvasSession: canvasSession,
+			db:            db,
+			child:         child,
+			providerRow:   providerRow,
+			apiModel:      apiModel,
 
 			directory: directory,
 			projectID: projectID,
@@ -201,14 +209,15 @@ func teamMember(team agentconfig.Team, requested string) (agentconfig.Member, er
 
 // memberRun is everything one member run needs.
 type memberRun struct {
-	db          *gorm.DB
-	child       *model.SessionModel
-	providerRow model.ProviderModel
-	apiModel    string
-	directory   string
-	projectID   string
-	req         subagent.Request
-	team        agentconfig.Team
+	canvasSession string
+	db            *gorm.DB
+	child         *model.SessionModel
+	providerRow   model.ProviderModel
+	apiModel      string
+	directory     string
+	projectID     string
+	req           subagent.Request
+	team          agentconfig.Team
 }
 
 // runMember runs one member turn and folds the outcome into a report.
@@ -223,7 +232,7 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 	if err != nil {
 		return subagent.Result{Status: "blocked", Blocked: err.Error(), TranscriptID: in.child.ID}
 	}
-	toolEnv := &tooling.Env{CWD: in.directory, Shell: agentConfig().Shell.Command}
+	toolEnv := &tooling.Env{CWD: in.directory, CanvasSession: in.canvasSession, Shell: agentConfig().Shell.Command}
 
 	// The member's clearance: its own tool face, its own skills, its own MCP
 	// tools. A skill the group did not name is not offered at all.

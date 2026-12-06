@@ -27,6 +27,8 @@ import { createComposerEditorActions } from "@/composer/editor/actions"
 import { useComposerState } from "@/composer/persistence"
 import type { ComposerStateValue } from "@/composer/state"
 import { useLocal } from "@/providers/models/selection"
+import { createApiForServer } from "@/runtime/server/api"
+import { progressFetch } from "@/runtime/server/upload-progress"
 import { useServer } from "@/runtime/server/current"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { isServerIncompatible } from "@/runtime/server/health-machine"
@@ -114,6 +116,10 @@ export function createMountedSession(session: SessionModel) {
       return location().directory
     },
     ready: file.ready,
+    async upload(folder, input, progress, signal) {
+      const api = createApiForServer({ server: server.ctx.sdk.http, fetch: progressFetch(progress) })
+      await api.fs.upload({ location: { directory: location().directory }, path: folder ? `${folder}/${input.name}` : input.name, payload: input }, { signal })
+    },
     resolve: file.normalize,
     absolute: file.absolute,
     get: file.get,

@@ -1,4 +1,4 @@
-import { createMemo, createSignal, Match, on, onCleanup, Switch, untrack } from "solid-js"
+import { createEffect, createMemo, createSignal, Match, on, onCleanup, Switch, untrack } from "solid-js"
 import { Dynamic } from "solid-js/web"
 import { makeEventListener } from "@solid-primitives/event-listener"
 import type { FileSearchHandle } from "@opencode/session-ui/file"
@@ -9,6 +9,7 @@ import { sampledChecksum } from "@opencode/util/encode"
 import { LineCommentOverflowIcon } from "@opencode/ui/line-comment"
 import { Menu } from "@opencode/ui/menu"
 import { createKeyed, usePlugin, type LineRange, type MountedSession, type SessionScreen } from "@opencode/plugin/gui"
+import CanvasView from "./canvas/view"
 import ArtifactView from "./artifact-view"
 import { useShared } from "./context"
 import { createPreviewFind, PreviewFindBar } from "./find"
@@ -268,6 +269,13 @@ export function SessionFileView(props: { session: MountedSession; screen: Sessio
   })
 
   const contents = createMemo(() => current()?.content?.content ?? "")
+  const canvas = () => /\.canvas$/i.test(path() ?? "")
+  createEffect(() => {
+    const target = path()
+    if (!target || !canvas() || !active()) return
+    const timer = setInterval(() => void file.sync(target, { force: true, silent: true }), 4000)
+    onCleanup(() => clearInterval(timer))
+  })
   const cacheKey = createMemo(() => sampledChecksum(contents()))
 
   const selectedLines = createMemo<LineRange | null>(() => {
@@ -547,6 +555,9 @@ export function SessionFileView(props: { session: MountedSession; screen: Sessio
     <div ref={(el) => (state.root = el)} class="relative h-full min-h-0 flex flex-col">
       <PreviewFindBar find={previewFind} />
       <Switch>
+        <Match when={canvas() && current()?.loaded && current()?.content}>
+          <CanvasView session={props.session} file={path() ?? ""} source={contents()} code={codeView()} active={active()} />
+        </Match>
         <Match when={current()?.loaded ? current()?.content : undefined}>
           {(value) => (
             <ArtifactView

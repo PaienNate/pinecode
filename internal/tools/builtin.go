@@ -3,6 +3,7 @@ package tools
 import (
 	"auth/internal/piagent"
 	"auth/internal/tooling"
+	"auth/internal/tools/canvastool"
 	"auth/internal/tools/fs"
 	"auth/internal/tools/question"
 	"auth/internal/tools/shell"
@@ -57,6 +58,11 @@ func Loadout(env *tooling.Env, face Face) []piagent.AgentTool {
 		question.AskTool,
 	} {
 		registry.Register(build())
+	}
+
+	if env != nil && env.CanvasSession != "" {
+		registry.Register(canvastool.ShowTool())
+		registry.Register(canvastool.InspectTool())
 	}
 
 	var allowed map[string]bool
