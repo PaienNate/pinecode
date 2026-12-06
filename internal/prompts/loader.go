@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"strings"
 	"text/template"
-	"time"
 )
 
 // TemplateData is everything a mode template or role block may read.
@@ -30,10 +29,10 @@ type TemplateData struct {
 	// Shell is the shell a command runs in, as the prompt states it: the name a
 	// reader sees, never empty (see ShellName).
 	Shell string
-	// Time is when the turn starts, as a reader writes it (see Clock). It changes
-	// every turn, and with it the provider's prompt cache prefix: that is a cost
-	// this prompt pays on purpose, to tell the model what "now" means.
-	Time string
+	// Time used to live here. Antigravity states no clock, and a per-turn value at
+	// the top of the prompt invalidates the provider's cache prefix on every
+	// turn, so the prompt carries the date-sensitive facts it can keep stable
+	// instead: OS, shell, working directory.
 	// Language is the user's declared reply language, or a phrase that tells the
 	// model to follow the message when the client reports none (see LanguageLabel).
 	Language string
@@ -72,12 +71,6 @@ func ShellName(command string) string {
 	}
 
 	return "sh（宿主默认）"
-}
-
-// Clock renders the moment a turn starts in the one form a model reads without
-// arithmetic: UTC, minutes, no seconds and no timezone guessing.
-func Clock(at time.Time) string {
-	return at.UTC().Format("2006-01-02 15:04 UTC")
 }
 
 // LanguageLabel states the language the user wants answers in.

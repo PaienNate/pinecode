@@ -14,7 +14,6 @@ func testData() prompts.TemplateData {
 		CWD:      "/tmp/project",
 		OS:       "Linux",
 		Shell:    "zsh",
-		Time:     "2026-12-06 03:29 UTC",
 		Language: "zh-CN",
 	}
 }

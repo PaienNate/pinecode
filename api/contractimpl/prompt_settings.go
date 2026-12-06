@@ -55,7 +55,7 @@ func validateTemplate(key, src string) error {
 		// This list has to grow with them: a default an operator cannot save back
 		// is a settings page that rejects its own text.
 		if (key == "agent" || key == "leader" || key == "staff") &&
-			(action == ".CWD" || action == ".OS" || action == ".Shell" || action == ".Time" || action == ".Language") {
+			(action == ".CWD" || action == ".OS" || action == ".Shell" || action == ".Language") {
 			continue
 		}
 		if key == "leader" && (action == ".Subagents" || action == "if .Subagents" || action == "else" || action == "end") {

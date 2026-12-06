@@ -271,7 +271,6 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 			CWD:      in.directory,
 			OS:       prompts.OSName(runtime.GOOS),
 			Shell:    prompts.ShellName(agentConfig().Shell.Command),
-			Time:     prompts.Clock(time.Now()),
 			Language: prompts.LanguageLabel(preferredLanguage(ctx)),
 		},
 	})
