@@ -16,23 +16,11 @@ import (
 	"sync"
 )
 
-// fileRoot opens the requested subdirectory relative to a server-owned root.
-// The requested location itself is not authorization to open an arbitrary directory.
+// fileRoot opens the directory the client named. A self-hosted server works on
+// the machine the user is sitting at, so the project picker may browse any
+// folder: the named directory is the boundary, not a slice of a fixed base.
 func (d Deps) fileRoot(directory string) (*os.Root, error) {
-	base := d.Directory
-	if value := os.Getenv("PINECODE_FILE_ROOT"); value != "" {
-		base = value
-	}
-	rel, err := filepath.Rel(base, directory)
-	if err != nil || !filepath.IsLocal(rel) {
-		return nil, huma.Error403Forbidden("location is outside configured file root")
-	}
-	root, err := os.OpenRoot(base)
-	if err != nil {
-		return nil, err
-	}
-	defer root.Close()
-	return root.OpenRoot(rel)
+	return os.OpenRoot(directory)
 }
 
 func fsError(path string, err error) error {
@@ -47,14 +35,20 @@ func (d Deps) fileRead(in *contract.FsReadRequest) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	path := in.Path
+	if filepath.IsAbs(path) {
+		// A file named by absolute path is read on its own: the project picker
+		// can reach any folder on the machine.
+		dir, path = filepath.Dir(path), filepath.Base(path)
+	}
 	root, err := d.fileRoot(dir)
 	if err != nil {
 		return nil, err
 	}
 	defer root.Close()
-	file, err := openScoped(root, dir, in.Path)
+	file, err := openScoped(root, dir, path)
 	if err != nil {
-		return nil, fsError(in.Path, err)
+		return nil, fsError(path, err)
 	}
 	stat, err := file.Stat()
 	if err != nil || !stat.Mode().IsRegular() {
@@ -80,30 +74,38 @@ func (d Deps) fileList(in *contract.FsListRequest) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	path := filepath.Clean(in.Path)
-	if filepath.IsAbs(path) {
-		path, err = filepath.Rel(dir, path)
-		if err != nil {
-			return nil, err
-		}
+	// The folder to list: an absolute path names itself (the picker browses the
+	// machine and may point anywhere), a relative one is joined to the location.
+	// This mirrors fileRead and the reference contract, which lists an absolute
+	// path "including parents and siblings outside its directory" and keeps
+	// entry paths relative to the requested location: listing does not switch
+	// locations, so a virtual "/api/..." path lists instead of failing with
+	// "outside workspace".
+	target := filepath.Clean(in.Path)
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(dir, target)
 	}
-	root, err := d.fileRoot(dir)
+	root, err := d.fileRoot(target)
 	if err != nil {
-		return nil, err
+		return nil, fsError(target, err)
 	}
 	defer root.Close()
-	file, err := openScoped(root, dir, path)
+	file, err := root.Open(".")
 	if err != nil {
-		return nil, fsError(path, err)
+		return nil, fsError(target, err)
 	}
 	defer file.Close()
 	entries, err := file.ReadDir(-1)
 	if err != nil {
-		return nil, fsError(path, err)
+		return nil, fsError(target, err)
 	}
 	data := make([]contract.FileSystemEntry, 0, len(entries))
 	for _, entry := range entries {
-		data = append(data, contract.FileSystemEntry{Path: contract.RelativePath(filepath.Join(path, entry.Name())), Type: fileKind(entry)})
+		relative, relErr := filepath.Rel(dir, filepath.Join(target, entry.Name()))
+		if relErr != nil {
+			relative = filepath.Join(target, entry.Name())
+		}
+		data = append(data, contract.FileSystemEntry{Path: contract.RelativePath(relative), Type: fileKind(entry)})
 	}
 	return &contract.FsListResponse{Body: contract.FsListResponseBody{Location: contract.LocationPublicRef{Directory: contract.AbsolutePath(dir)}, Data: data}}, nil
 }

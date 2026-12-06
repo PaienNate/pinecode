@@ -86,11 +86,11 @@ func TestWorktreeListDiscoversExternalCheckout(t *testing.T) {
 func TestVcsInitPersistsGitProject(t *testing.T) {
 	app, dir, db := newAppWithDB(t)
 	outside := t.TempDir()
-	if status, body := post(t, app, "/api/vcs/init?location[directory]="+url.QueryEscape(outside), nil); status != http.StatusForbidden {
+	if status, body := post(t, app, "/api/vcs/init?location[directory]="+url.QueryEscape(outside), nil); status != http.StatusNoContent {
 		t.Fatalf("initialize outside file root: %d %s", status, body)
 	}
-	if _, err := os.Stat(filepath.Join(outside, ".git")); !os.IsNotExist(err) {
-		t.Fatalf("outside directory mutated: %v", err)
+	if _, err := os.Stat(filepath.Join(outside, ".git")); err != nil {
+		t.Fatalf("outside directory was not initialized: %v", err)
 	}
 	path := "/api/vcs/init?provider=git&location[directory]=" + url.QueryEscape(dir)
 	if status, body := post(t, app, path, nil); status != http.StatusNoContent {

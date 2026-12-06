@@ -44,15 +44,52 @@ func TestMissingWriteDoesNotReportSuccess(t *testing.T) {
 	}
 }
 
-func TestFileLocationCannotGrantItselfAccess(t *testing.T) {
+// fs.list takes an absolute path as "list this folder", the same way fs.read
+// takes an absolute path as "read this file". An absolute path that does not
+// exist under the location directory (for example a virtual "/api/..." prefix
+// the UI passes) must not fail with "path is outside workspace": the reference
+// contract lists it and keeps entry paths relative to the location.
+func TestFileListAbsolutePathOutsideLocation(t *testing.T) {
+	app, dir := newApp(t)
+	query := "&location%5Bdirectory%5D=" + url.QueryEscape(dir)
+
+	// An absolute path that exists: the sibling of the location directory.
+	sibling := filepath.Join(filepath.Dir(dir), "sibling-"+filepath.Base(dir))
+	if err := os.MkdirAll(sibling, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sibling, "inside.txt"), []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	code, body := get(t, app, "/api/fs/list?path="+url.QueryEscape(sibling)+query)
+	if code != 200 {
+		t.Fatalf("absolute existing dir list = %d: %s", code, body)
+	}
+	if !bytes.Contains(body, []byte("inside.txt")) {
+		t.Fatalf("list body missing entry: %s", body)
+	}
+
+	// An absolute path that does not exist on the host at all (the /api case):
+	// it must fail as "not found", never as "path is outside workspace" (400).
+	missing := filepath.Join(string(filepath.Separator), "pinecode-nonexistent-"+filepath.Base(dir), "child")
+	code, body = get(t, app, "/api/fs/list?path="+url.QueryEscape(missing)+query)
+	if code == http.StatusBadRequest || bytes.Contains(body, []byte("outside workspace")) {
+		t.Fatalf("absolute missing dir list = %d (must not be outside workspace): %s", code, body)
+	}
+}
+
+// The server works on the machine it runs on: a location may name any directory,
+// which is what lets the project picker open a folder the process was not
+// started in.
+func TestFileLocationMayOpenAnyDirectory(t *testing.T) {
 	app, _ := newApp(t)
 	outside := t.TempDir()
 	if err := os.WriteFile(filepath.Join(outside, "fixture"), []byte("private"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	code, body := get(t, app, "/api/fs/content?path=fixture&location%5Bdirectory%5D="+url.QueryEscape(outside))
-	if code != 403 {
-		t.Fatalf("outside workspace returned %d: %s", code, body)
+	if code != 200 || string(body) != "private" {
+		t.Fatalf("outside directory returned %d: %s", code, body)
 	}
 }
 
@@ -146,7 +183,13 @@ func TestPersonalFiles(t *testing.T) {
 	if !bytes.Equal(download.Body.Bytes(), data) || download.Header().Get("Content-Disposition") == "" {
 		t.Fatalf("download = %v %x", download.Header(), download.Body.Bytes())
 	}
-	check(call(http.MethodGet, "/api/fs/content?path=docs/note.bin&location%5Bdirectory%5D="+url.QueryEscape(personal), nil, true), 403)
+	// The file API serves the machine, so a personal-files folder is readable
+	// like any other directory.
+	content := call(http.MethodGet, "/api/fs/content?path=docs/note.bin&location%5Bdirectory%5D="+url.QueryEscape(personal), nil, true)
+	check(content, 200)
+	if !bytes.Equal(content.Body.Bytes(), data) {
+		t.Fatalf("content = %x, want %x", content.Body.Bytes(), data)
+	}
 	if err := os.WriteFile(filepath.Join(workspace, "secret"), data, 0600); err != nil {
 		t.Fatal(err)
 	}

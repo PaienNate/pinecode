@@ -118,6 +118,12 @@ func New(d Deps) contract.Handler {
 			return &contract.ExperimentalFsUnwatchResponse{}, d.setWatch(req.LocationDirectory, req.Body.Path, false)
 		case "experimental.fs.write":
 			return d.fileWrite(in.(*contract.ExperimentalFsWriteRequest))
+		case "experimental.job.list", "experimental.flag.get", "reference.list":
+			// Declared by the contract and polled by the UI on every session open,
+			// but not backed by a store yet. Returning nil makes the dispatcher
+			// answer 200 with an empty, correctly shaped body, so the panels stay
+			// empty instead of logging a 501 for each poll.
+			return nil, nil
 		case "websearch.settings.get":
 			return d.webSearchSettings()
 		case "websearch.settings.update":
