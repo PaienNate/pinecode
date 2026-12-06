@@ -19,8 +19,8 @@ func TestBranchHistoryExcludesSiblingAndItsFold(t *testing.T) {
 	if err != nil || len(rows) != 2 || rows[0].ID != "msg_a" || rows[1].ID != "msg_d" {
 		t.Fatalf("visible entries = %d, err %v", len(rows), err)
 	}
-	items, summary, err := replayItems(db, id)
-	if err != nil || summary != "" || len(items) != 2 || items[1].EntryID != "msg_d" {
-		t.Fatalf("replay=%+v summary=%q err=%v", items, summary, err)
+	items, fold, err := replayItems(db, id)
+	if err != nil || fold.Summary != "" || len(items) != 2 || items[1].EntryID != "msg_d" {
+		t.Fatalf("replay=%+v summary=%q err=%v", items, fold.Summary, err)
 	}
 }

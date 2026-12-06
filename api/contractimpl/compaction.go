@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"slices"
 	"strings"
 
@@ -14,6 +15,7 @@ import (
 
 	"auth/api/contract"
 	"auth/internal/agent"
+	hookspkg "auth/internal/hooks"
 	"auth/internal/llm"
 	"auth/internal/piagent"
 	"auth/internal/prompts"
@@ -41,14 +43,30 @@ type compactionData struct {
 	Model            string `json:"model,omitempty"`
 	Status           string `json:"status"`
 	Reason           string `json:"reason"`
+	// ReadFiles and ModifiedFiles are the files the folded prefix named, carried
+	// forward so a second fold does not forget what the first one covered. They
+	// are recorded rather than summarized: a model asked to list files invents
+	// them, and an invented path reads exactly like a real one.
+	ReadFiles     []string `json:"readFiles,omitempty"`
+	ModifiedFiles []string `json:"modifiedFiles,omitempty"`
+}
+
+// compactionFold is the last finished fold a replay starts from.
+type compactionFold struct {
+	// Start is the index in the log where the replayed tail begins.
+	Start int
+	// Summary is the distilled prefix, empty on a log that was never folded.
+	Summary string
+	// Files are the files the folded prefix named.
+	Files agent.FileOperations
 }
 
 // compactionWindow reads the last finished fold out of a session log.
 //
-// It returns the index a replay starts at and the summary to open with. A log
-// that was never folded returns (0, "").
-func compactionWindow(rows []model.SessionEntryModel) (int, string) {
-	start, summary := 0, ""
+// A log that was never folded returns the zero fold, which starts a replay at
+// the first row with no summary in front of it.
+func compactionWindow(rows []model.SessionEntryModel) compactionFold {
+	fold := compactionFold{}
 
 	for index, row := range rows {
 		if row.Type != "compaction" {
@@ -75,23 +93,30 @@ func compactionWindow(rows []model.SessionEntryModel) (int, string) {
 				}
 			}
 		}
-		start, summary = from, data.Summary
+		fold = compactionFold{
+			Start:   from,
+			Summary: data.Summary,
+			Files: agent.FileOperations{
+				Read:     data.ReadFiles,
+				Modified: data.ModifiedFiles,
+			},
+		}
 	}
 
-	return start, summary
+	return fold
 }
 
 // replayItems is the replayed window, keeping the entry ids a fold points at.
-func replayItems(db *gorm.DB, sessionID string) ([]agent.Item, string, error) {
+func replayItems(db *gorm.DB, sessionID string) ([]agent.Item, compactionFold, error) {
 	rows, err := session.ListEntries(db, sessionID, "desc", replayLimit)
 	if err != nil {
-		return nil, "", err
+		return nil, compactionFold{}, err
 	}
 	slices.Reverse(rows)
-	start, summary := compactionWindow(rows)
+	fold := compactionWindow(rows)
 
 	items := make([]agent.Item, 0, len(rows))
-	for _, row := range rows[start:] {
+	for _, row := range rows[fold.Start:] {
 		if row.Type != "message" {
 			continue
 		}
@@ -104,7 +129,7 @@ func replayItems(db *gorm.DB, sessionID string) ([]agent.Item, string, error) {
 		items = append(items, agent.Item{EntryID: row.ID, Message: message})
 	}
 
-	return items, summary, nil
+	return items, fold, nil
 }
 
 // replayMessages turns the stored log back into agent messages.
@@ -113,14 +138,14 @@ func replayItems(db *gorm.DB, sessionID string) ([]agent.Item, string, error) {
 // compaction left, and opens with its summary. Only message entries replay;
 // every other type is state about the log, not something a model reads.
 func replayMessages(db *gorm.DB, sessionID string) ([]piagent.AgentMessage, error) {
-	items, summary, err := replayItems(db, sessionID)
+	items, fold, err := replayItems(db, sessionID)
 	if err != nil {
 		return nil, err
 	}
 
 	messages := make([]piagent.AgentMessage, 0, len(items)+1)
-	if summary != "" {
-		messages = append(messages, agent.SummaryMessage(summary))
+	if fold.Summary != "" {
+		messages = append(messages, agent.SummaryMessage(fold.Summary, fold.Files))
 	}
 	for _, item := range items {
 		messages = append(messages, item.Message)
@@ -178,6 +203,11 @@ func runCompaction(
 	toFold := items[:cut]
 	tokensBefore := agent.EstimateMessages(agent.MessagesOf(items))
 
+	// What the folded range touched, on top of what the previous fold already
+	// recorded. This is read off the tool calls, never asked of the summarizer:
+	// it is a fact about the log, so it must not depend on a model reporting it.
+	files := agent.ExtractFileOperations(toFold).Merge(previous.Files)
+
 	id := settings.inputID
 	if id == "" {
 		id = newMessageID()
@@ -196,9 +226,27 @@ func runCompaction(
 	if err != nil {
 		return agent.Result{}, err
 	}
-	messages := agent.SummaryRequest(toFold, previous)
+
+	// An operator may refuse a fold: a deployment that captures raw transcripts
+	// would never see the part a summary replaced. A refusal is not an error — the
+	// session carries on with the context it already has, which is what happened
+	// before compaction existed. The empty result is how the caller tells the two
+	// apart; no entry means no fold.
+	if refused, why := refusedByHook(ctx, turnHooks(), hookspkg.EventPreCompact, hookspkg.Input{
+		SessionID: sessionID,
+		Trigger:   reason,
+	}); refused {
+		contract.PublishTypedEvent("session.compaction.ended", map[string]any{
+			"sessionID": sessionID, "reason": reason, "refused": why,
+		})
+		log.Printf("compaction for %s refused by a PreCompact hook: %s", sessionID, why)
+
+		return agent.Result{}, nil
+	}
+
+	messages := agent.SummaryRequest(toFold, previous.Summary)
 	key := "summary"
-	if previous != "" {
+	if previous.Summary != "" {
 		key = "summary-update"
 	}
 	messages[0].Content = prompts.Source(key, templates.Overrides)
@@ -234,6 +282,8 @@ func runCompaction(
 			Model:            settings.model,
 			Status:           "completed",
 			Reason:           reason,
+			ReadFiles:        files.Read,
+			ModifiedFiles:    files.Modified,
 		},
 	}); err != nil {
 		return agent.Result{}, err
@@ -368,10 +418,17 @@ func autoCompact(
 		return nil, nil
 	}
 
-	if _, err := runCompaction(ctx, db, sessionID, summarizer, compactionSettings{
+	fold, err := runCompaction(ctx, db, sessionID, summarizer, compactionSettings{
 		keepRecentTokens: keepRecent,
 		model:            modelName,
-	}); err != nil {
+	})
+	if err != nil {
+		return nil, nil
+	}
+	// No entry means no fold: a PreCompact hook refused it, or there was no whole
+	// turn to remove. Rebuilding the context would then hand the loop the same
+	// messages it already had, which is wasted work and a needless cache miss.
+	if fold.EntryID == "" {
 		return nil, nil
 	}
 

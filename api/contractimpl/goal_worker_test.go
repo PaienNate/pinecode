@@ -28,9 +28,9 @@ func TestGoalLongReplay(t *testing.T) {
 	if err := session.Append(db, "ses_test", rows...); err != nil {
 		t.Fatal(err)
 	}
-	items, summary, err := replayItems(db, "ses_test")
-	if err != nil || summary != "latest fold" || len(items) != 1 || items[0].EntryID != "tail" {
-		t.Fatalf("tail=%v summary=%q err=%v", items, summary, err)
+	items, fold, err := replayItems(db, "ses_test")
+	if err != nil || fold.Summary != "latest fold" || len(items) != 1 || items[0].EntryID != "tail" {
+		t.Fatalf("tail=%v summary=%q err=%v", items, fold.Summary, err)
 	}
 }
 func TestGoalSupervisedTurns(t *testing.T) {

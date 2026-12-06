@@ -151,9 +151,16 @@ type Result struct {
 // It is a user message on purpose: a system message would be folded into the
 // request's instructions field by the Responses API, which hoists it above the
 // conversation it is supposed to stand in for.
-func SummaryMessage(summary string) piagent.AgentMessage {
+//
+// The file operations ride along inside the same message rather than in one of
+// their own. A summary and the files it covers are one fact about one prefix: a
+// replay that carried the summary without them, or them without it, would be
+// describing a conversation that never happened.
+func SummaryMessage(summary string, files FileOperations) piagent.AgentMessage {
 	return piagent.UserMessage{
-		Content: piagent.UserText("<conversation-summary>\n" + strings.TrimSpace(summary) + "\n</conversation-summary>"),
+		Content: piagent.UserText(
+			"<conversation-summary>\n" + strings.TrimSpace(summary) + files.Render() + "\n</conversation-summary>",
+		),
 	}
 }
 

@@ -220,7 +220,7 @@ func TestShouldCompactUsesTheReserveOrThePercent(t *testing.T) {
 // the Responses API's instructions field and hoisted above the conversation it
 // stands in for.
 func TestSummaryMessageIsAUserMessage(t *testing.T) {
-	message := SummaryMessage("## Goal\nship it")
+	message := SummaryMessage("## Goal\nship it", FileOperations{})
 	if message.Role() != "user" {
 		t.Fatalf("summary role = %q, want user", message.Role())
 	}
@@ -234,16 +234,35 @@ func TestSummaryMessageIsAUserMessage(t *testing.T) {
 	}
 }
 
+// The files a folded prefix touched ride inside the summary message: a replay
+// that carried one without the other would describe a conversation that never
+// happened.
+func TestSummaryMessageCarriesTheFilesItCovers(t *testing.T) {
+	message := SummaryMessage("## 目标\nship it", FileOperations{
+		Read:     []string{"internal/agent/cut.go"},
+		Modified: []string{"internal/agent/compact.go"},
+	})
+
+	text := string(message.(piagent.UserMessage).Content.(piagent.UserText))
+	for _, want := range []string{
+		"<read-files>\ninternal/agent/cut.go\n</read-files>",
+		"<modified-files>\ninternal/agent/compact.go\n</modified-files>",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("summary is missing %q\n%s", want, text)
+		}
+	}
+}
+
 func TestSummaryRequestCarriesThePreviousSummaryWhenUpdating(t *testing.T) {
 	items := []Item{{EntryID: "e1", Message: user("do the thing")}}
 
 	fresh := SummaryRequest(items, "")
-	if !strings.Contains(fresh[0].Content, "固定结构") {
-		t.Error("a fresh fold does not use the structured template")
-	}
+	assertStructuredSummaryTemplate(t, "fresh", fresh[0].Content)
 
 	updated := SummaryRequest(items, "## Goal\nolder goal")
-	if !strings.Contains(updated[0].Content, "保留旧摘要") {
+	assertStructuredSummaryTemplate(t, "updating", updated[0].Content)
+	if !strings.Contains(updated[0].Content, "旧摘要里仍然有效的信息一条都不要丢") {
 		t.Error("an updating fold does not ask to preserve the earlier summary")
 	}
 	if !strings.Contains(updated[1].Content, "older goal") {
@@ -251,6 +270,29 @@ func TestSummaryRequestCarriesThePreviousSummaryWhenUpdating(t *testing.T) {
 	}
 	if !strings.Contains(updated[1].Content, "do the thing") {
 		t.Error("the new messages are not in the request")
+	}
+}
+
+// Every section the template mandates is checked by name: the value of a
+// structured summary is that the next model can find "Next Steps" without
+// reading the prose, so a heading the summarizer was never told to write is a
+// silent regression that a word such as "structured" would not catch.
+func assertStructuredSummaryTemplate(t *testing.T, which, prompt string) {
+	t.Helper()
+
+	for _, section := range []string{
+		"## 目标",
+		"## 约束与偏好",
+		"## 进展",
+		"### 已完成",
+		"### 进行中",
+		"## 关键决定",
+		"## 下一步",
+		"## 必要上下文",
+	} {
+		if !strings.Contains(prompt, section) {
+			t.Errorf("%s fold template is missing section %q", which, section)
+		}
 	}
 }
 

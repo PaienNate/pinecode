@@ -191,9 +191,9 @@ func TestCompactionWindowSkipsAnUnfinishedFold(t *testing.T) {
 		})},
 	}
 
-	start, summary := compactionWindow(rows)
-	if start != 0 || summary != "" {
-		t.Fatalf("window = (%d, %q), want (0, \"\")", start, summary)
+	fold := compactionWindow(rows)
+	if fold.Start != 0 || fold.Summary != "" {
+		t.Fatalf("window = (%d, %q), want (0, \"\")", fold.Start, fold.Summary)
 	}
 }
 
