@@ -31,14 +31,17 @@ const Pane = Ipc.define({ id: "fixture.pane", methods: { open: { input: Schema.S
 
 const View = Schema.Struct({ open: Schema.Boolean })
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- typecheck fixture: the value exists only to be read as a type
 const Consumer = Plugin.define({
   stores: { view: Store.global(View, { open: false }), draft: Store.session(View, { open: true }) },
 })
 
 // Contracts are read and provided at runtime, typed by their tokens.
 export const setup: Plugin.Setup<typeof Consumer> = (ctx) => {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- typecheck fixture: the value exists only to be read as a type
   const tree = ctx.use(Tree)
   equal<typeof tree, Accessor<Live<{ open(path: string): void }>>>(true)
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- typecheck fixture: the value exists only to be read as a type
   const pane = ctx.use(Pane)
   equal<typeof pane, Accessor<Live<IpcClient<(typeof Pane)["spec"]>>>>(true)
   ctx.provide(Tree, { open: () => undefined })
@@ -132,6 +135,7 @@ export const bound = bindPlugin((props: { readonly label: string }) => props.lab
 // @ts-expect-error bound components preserve the original props
 bound({ wrong: "field" })
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- typecheck fixture: the value exists only to be read as a type
 const NoInput = Ipc.define({ id: "fixture.no-input", methods: { info: { output: Schema.String } } })
 
 export function noInput(client: IpcClient<typeof NoInput.spec>, signal: AbortSignal) {
@@ -143,6 +147,7 @@ export function noInput(client: IpcClient<typeof NoInput.spec>, signal: AbortSig
   void client.info({ signal: "wrong" })
 }
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- typecheck fixture: the value exists only to be read as a type
 const Nested = Plugin.define({
   stores: {
     prefs: Store.global(Schema.Struct({ items: Schema.Array(Schema.Struct({ shown: Schema.Boolean })) }), {

@@ -3,6 +3,7 @@
 import { Plugin } from "./index.js"
 import { CodeBlock, CodeBlockAction, MenuItem, Theme, TitlebarItem } from "./index.js"
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- typecheck fixture: the value exists only to be read as a type
 const Fixture = Plugin.define({})
 
 export const menus: Plugin.Setup<typeof Fixture> = (ctx) => {

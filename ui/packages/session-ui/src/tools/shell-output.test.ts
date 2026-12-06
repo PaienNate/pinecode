@@ -45,7 +45,7 @@ describe("followShellOutput", () => {
         cursors.push(input.cursor ?? 0)
 
         // eslint-disable-next-line @typescript-eslint/no-base-to-string -- command arguments and this fixture are text at runtime
-        return Promise.reject(notFound(input.id) instanceof Error ? notFound(input.id) : new Error(String(notFound(input.id))))
+        return Promise.reject(notFound(input.id)) // eslint-disable-line @typescript-eslint/prefer-promise-reject-errors -- the fixture is asserted as-is
       }
 
       const follow = () =>
@@ -209,7 +209,7 @@ describe("followShellOutput", () => {
           missingReads++
 
           // eslint-disable-next-line @typescript-eslint/no-base-to-string -- command arguments and this fixture are text at runtime
-          return Promise.reject(notFound(input.id) instanceof Error ? notFound(input.id) : new Error(String(notFound(input.id))))
+          return Promise.reject(notFound(input.id)) // eslint-disable-line @typescript-eslint/prefer-promise-reject-errors -- the fixture is asserted as-is
         },
         onOutput() {},
       })

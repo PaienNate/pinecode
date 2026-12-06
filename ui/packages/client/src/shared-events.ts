@@ -140,7 +140,9 @@ export function make<A extends { readonly type: string }>(
               const value = queued.shift()
               if (value) return Promise.resolve({ done: false, value })
               if (completion) {
-                if ("error" in completion) return Promise.reject(completion.error instanceof Error ? completion.error : new Error(String(completion.error)))
+                // The source's own failure value reaches every consumer unchanged.
+                // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
+                if ("error" in completion) return Promise.reject(completion.error)
                 return Promise.resolve({ done: true, value: undefined })
               }
               const request = Promise.withResolvers<IteratorResult<Item>>()

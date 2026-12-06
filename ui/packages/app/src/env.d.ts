@@ -32,6 +32,7 @@ export declare module "solid-js" {
     }
 
     // The Element Timing attribute, which Solid's DOM types do not list.
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the generic is part of the augmented DOM signature
     interface ImgHTMLAttributes<T> {
       elementtiming?: string
     }
