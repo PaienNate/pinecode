@@ -10,7 +10,6 @@ import (
 // Action 审计动作类型
 const (
 	// 用户操作
-	ActionUserSignup               = "user.signup"
 	ActionUserSignin               = "user.signin"
 	ActionUserSigninFailed         = "user.signin.failed"
 	ActionUserSignout              = "user.signout"

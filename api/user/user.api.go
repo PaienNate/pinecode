@@ -35,15 +35,6 @@ func Register(api huma.API, cfg *utils.AppConfig) {
 
 	huma.Register(api, huma.Operation{
 		Method:      http.MethodPost,
-		Path:        userPath + "/signup",
-		Summary:     "用户注册",
-		Description: "创建新用户账号",
-		OperationID: "user-signup",
-		Tags:        []string{userTag},
-	}, userSignupHandler)
-
-	huma.Register(api, huma.Operation{
-		Method:      http.MethodPost,
 		Path:        userPath + "/signin",
 		Summary:     "用户登录",
 		Description: "用户登录获取 token",
@@ -122,105 +113,6 @@ func Register(api huma.API, cfg *utils.AppConfig) {
 }
 
 // ========== 请求/响应结构 ==========
-
-type signupInput struct {
-	Body UserSignupRequest
-}
-
-type signupOutput struct {
-	Body AuthResponse `json:"body"`
-}
-
-func userSignupHandler(ctx context.Context, input *signupInput) (*signupOutput, error) {
-	if !appConfig.RegisterOpen {
-		return nil, humanaError(http.StatusBadRequest, "注册未开放")
-	}
-
-	// 图形验证码检查
-	mgr := captcha.GetManager()
-	if mgr.IsRegisterEnabled() {
-		if input.Body.CaptchaID == "" || input.Body.Captcha == "" {
-			return nil, humanaError(http.StatusBadRequest, "请输入验证码")
-		}
-		if err := mgr.Verify(ctx, input.Body.CaptchaID, input.Body.Captcha); err != nil {
-			if errors.Is(err, captcha.ErrCaptchaNotFound) {
-				return nil, humanaError(http.StatusBadRequest, "验证码已过期，请刷新")
-			}
-			return nil, humanaError(http.StatusBadRequest, "验证码错误")
-		}
-	}
-
-	// 邮箱验证检查
-	email := userService.NormalizeEmail(input.Body.Email)
-	emailCode := strings.TrimSpace(input.Body.EmailCode)
-	emailVerified := false
-
-	if appConfig.Email.Enabled && appConfig.Email.EmailVerifyRequired {
-		// 强制邮箱验证
-		if email == "" {
-			return nil, humanaError(http.StatusBadRequest, "请输入邮箱")
-		}
-		if !isValidEmail(email) {
-			return nil, humanaError(http.StatusBadRequest, "邮箱格式不正确")
-		}
-		if emailCode == "" {
-			return nil, humanaError(http.StatusBadRequest, "请输入邮箱验证码")
-		}
-
-		// 验证邮箱验证码
-		emailMgr := emailService.GetVerifyCodeManager()
-		if emailMgr == nil {
-			return nil, humanaError(http.StatusServiceUnavailable, "邮箱验证服务未初始化")
-		}
-		if !emailMgr.VerifyCode(email, emailCode) {
-			return nil, humanaError(http.StatusBadRequest, "邮箱验证码错误或已过期")
-		}
-		emailVerified = true
-	} else if email != "" && emailCode != "" {
-		// 可选邮箱验证（用户主动填写了邮箱和验证码）
-		if !isValidEmail(email) {
-			return nil, humanaError(http.StatusBadRequest, "邮箱格式不正确")
-		}
-
-		emailMgr := emailService.GetVerifyCodeManager()
-		if emailMgr != nil && emailMgr.VerifyCode(email, emailCode) {
-			emailVerified = true
-		}
-	}
-
-	user, err := userService.UserCreate(
-		input.Body.Username,
-		input.Body.Password,
-		"", // 昵称以后再填
-	)
-	if err != nil {
-		audit.LogFailure("", input.Body.Username, audit.ActionUserSignup, "user", "", h.GetClientIP(ctx), h.GetUserAgent(ctx), err.Error(), nil)
-		return nil, mapError(err)
-	}
-
-	// 如果有验证过的邮箱，绑定到用户
-	if email != "" && emailVerified {
-		if _, err := userService.UserBindEmail(user.ID, email); err != nil {
-			// 邮箱绑定失败不阻止注册，只记录日志
-			audit.LogFailure(user.ID, user.Username, "email_bind_failed", "user", user.ID, h.GetClientIP(ctx), h.GetUserAgent(ctx), err.Error(), nil)
-		}
-	}
-
-	token, err := userService.AccessTokenGenerate(user.ID)
-	if err != nil {
-		return nil, humanaError(http.StatusInternalServerError, "生成 token 失败")
-	}
-
-	audit.LogSuccess(user.ID, user.Username, audit.ActionUserSignup, "user", user.ID, h.GetClientIP(ctx), h.GetUserAgent(ctx), nil)
-
-	return &signupOutput{
-		Body: AuthResponse{
-			Message: "注册成功",
-			Token:   token,
-			UserId:  user.ID,
-		},
-	}, nil
-}
 
 // isValidEmail 验证邮箱格式
 func isValidEmail(email string) bool {

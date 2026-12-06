@@ -2,16 +2,6 @@ package user
 
 import userService "auth/service/user"
 
-// UserSignupRequest 用户注册请求
-type UserSignupRequest struct {
-	Username  string `json:"username" minLength:"2" maxLength:"50" doc:"用户名"`
-	Password  string `json:"password" minLength:"8" maxLength:"100" doc:"密码"`
-	CaptchaID string `json:"captchaId,omitempty" doc:"验证码ID（图形验证码）"`
-	Captcha   string `json:"captcha,omitempty" doc:"验证码（图形验证码）"`
-	Email     string `json:"email,omitempty" maxLength:"100" doc:"邮箱（如果配置了强制邮箱验证则必填）"`
-	EmailCode string `json:"emailCode,omitempty" maxLength:"6" doc:"邮箱验证码（如果配置了强制邮箱验证则必填）"`
-}
-
 // UserSigninRequest 用户登录请求
 type UserSigninRequest struct {
 	Username  string `json:"username" minLength:"2" maxLength:"100" doc:"用户名或邮箱"`
