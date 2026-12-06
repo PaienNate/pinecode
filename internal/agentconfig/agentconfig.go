@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"auth/internal/hooks"
 	"auth/internal/permission"
 	"auth/internal/skills"
 )
@@ -49,6 +50,12 @@ type Config struct {
 
 	Compaction   Compaction   `yaml:"compaction" json:"compaction"`
 	Experimental Experimental `yaml:"experimental" json:"experimental"`
+
+	// Hooks are the operator's own commands, run around a turn's tool calls and
+	// its compaction. They are validated when the configuration loads, so a
+	// misspelled event is refused while the editor that wrote it is still open
+	// rather than never firing.
+	Hooks []hooks.Config `yaml:"hooks,omitempty" json:"hooks,omitempty"`
 
 	// MCP holds the settings that are not tied to one server declaration. The
 	// servers themselves live in mcp.json, next to this file's home directory
