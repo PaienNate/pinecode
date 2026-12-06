@@ -1,6 +1,7 @@
 package agentconfig
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -106,7 +107,7 @@ func (c Config) ValidateTeams(cat TeamCatalog) ([]TeamWarning, error) {
 	for _, team := range c.Teams {
 		name := strings.TrimSpace(team.Name)
 		if name == "" {
-			return nil, fmt.Errorf("teams: a team has no name")
+			return nil, errors.New("teams: a team has no name")
 		}
 		if seen[name] {
 			return nil, fmt.Errorf("teams: %q is defined twice", name)

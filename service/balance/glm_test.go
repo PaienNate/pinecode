@@ -1,12 +1,13 @@
 package balance
 
 import (
-	"auth/model"
-	"auth/service/provider"
 	"context"
 	"net/http"
 	"testing"
 	"time"
+
+	"auth/model"
+	"auth/service/provider"
 )
 
 func TestGLMWindows(t *testing.T) {

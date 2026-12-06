@@ -277,7 +277,7 @@ func (m *VerifyCodeManager) getOrCreateEntryLocked(email string) *codeEntry {
 func generateRandomCode(length int) string {
 	const digits = "0123456789"
 	code := make([]byte, length)
-	for i := 0; i < length; i++ {
+	for i := range length {
 		n, _ := rand.Int(rand.Reader, big.NewInt(int64(len(digits))))
 		code[i] = digits[n.Int64()]
 	}

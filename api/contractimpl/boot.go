@@ -9,7 +9,7 @@ package contractimpl
 import (
 	"context"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"net/http"
 	"os"
 	"reflect"
@@ -461,7 +461,7 @@ func requestedString(in any, field string) (string, bool) {
 
 // humaUnavailable reports a database that was never initialised.
 func humaUnavailable() error {
-	return fmt.Errorf("database is not initialised")
+	return errors.New("database is not initialised")
 }
 
 // humaNotFound answers 404 with a detail the UI can show.

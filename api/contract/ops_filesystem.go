@@ -8,9 +8,10 @@ package contract
 
 import (
 	"context"
-	"github.com/danielgtaylor/huma/v2"
 	"net/http"
 	"strings"
+
+	"github.com/danielgtaylor/huma/v2"
 )
 
 // RegisterFilesystem mounts the filesystem operations. Every handler goes through the
@@ -39,7 +40,6 @@ func RegisterFilesystem(api huma.API, h Handler) {
 			return wrap[FsReadRequest, FsReadResponse]("fs.read", h)(ctx, &FsReadRequest{Path: strings.TrimPrefix(req.Path, "/"), LocationDirectory: req.Directory})
 		})
 	}
-
 }
 
 // ExperimentalFsUnwatchRequestBody is the request body of experimental.fs.unwatch.

@@ -125,7 +125,7 @@ func (p *acpProvider) Stream(ctx context.Context, messages []Message, _ []ToolDe
 			}
 			// A session that cannot be brought back to the wanted state is
 			// replaced by a new one.
-			proc.log.Debug("acp session left for a new one", "agent", spec.label(), "error", err)
+			proc.log.DebugContext(ctx, "acp session left for a new one", "agent", spec.label(), "error", err)
 			ok = false
 		}
 	}
@@ -169,7 +169,7 @@ func (p *acpProvider) Stream(ctx context.Context, messages []Message, _ []ToolDe
 			case <-out.response:
 			case <-proc.done:
 			case <-time.After(acpAbandonWait):
-				proc.log.Warn("acp agent did not end a cancelled prompt; stopping it", "agent", spec.label(), "provider", spec.name)
+				proc.log.WarnContext(ctx, "acp agent did not end a cancelled prompt; stopping it", "agent", spec.label(), "provider", spec.name)
 				acpAgents.kill(entry)
 			}
 		}()
@@ -437,7 +437,7 @@ func (p *acpProvider) runPrompt(ctx context.Context, proc *acpProcess, sessionID
 			return fail(cancelErr)
 		case <-stuck.C:
 			if proc.writeStuck(acpWriteGrace) {
-				proc.log.Warn("acp agent does not read its input; stopping it", "agent", proc.spec.label())
+				proc.log.WarnContext(ctx, "acp agent does not read its input; stopping it", "agent", proc.spec.label())
 				go proc.stop()
 				settle()
 				return fail(cancelErr)
@@ -928,7 +928,7 @@ func (p *acpProvider) applySelection(ctx context.Context, proc *acpProcess, sess
 			if !errors.As(err, &acpErr) || (acpErr.Kind != ACPErrorSelect && acpErr.Kind != ACPErrorRPC) {
 				return err
 			}
-			proc.log.Debug("acp agent kept its own reasoning level", "agent", proc.spec.label(), "level", thought, "error", err)
+			proc.log.DebugContext(ctx, "acp agent kept its own reasoning level", "agent", proc.spec.label(), "level", thought, "error", err)
 		}
 	}
 	return nil

@@ -27,7 +27,7 @@ var ErrDisallowedURL = errors.New("url is not allowed for fetch")
 func ValidateFetchURL(ctx context.Context, raw string) (*url.URL, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return nil, fmt.Errorf("empty url")
+		return nil, errors.New("empty url")
 	}
 
 	u, err := url.Parse(raw)

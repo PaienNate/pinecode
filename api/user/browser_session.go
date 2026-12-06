@@ -5,10 +5,11 @@ import (
 	"net/http"
 	"time"
 
-	"auth/api/h"
-	userService "auth/service/user"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humagin"
+
+	"auth/api/h"
+	userService "auth/service/user"
 )
 
 func registerBrowserSession(api huma.API) {

@@ -1,9 +1,10 @@
 package provider
 
 import (
-	"auth/model"
 	"context"
 	"testing"
+
+	"auth/model"
 )
 
 func TestBalanceConfigRoundTrip(t *testing.T) {

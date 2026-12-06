@@ -3,10 +3,12 @@ package fs
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"sort"
+	"strconv"
 	"strings"
 
 	"auth/internal/tooling"
@@ -56,7 +58,7 @@ func executeGlob(ctx context.Context, argsJSON string, env *tooling.Env) (string
 	}
 	pattern := strings.TrimSpace(args.Pattern)
 	if pattern == "" {
-		return "", fmt.Errorf("glob: pattern is required")
+		return "", errors.New("glob: pattern is required")
 	}
 
 	searchPath := env.CWD
@@ -86,7 +88,8 @@ func executeGlob(ctx context.Context, argsJSON string, env *tooling.Env) (string
 		cmd.Stderr = &stderr
 		tooling.AdaptCommand(cmd)
 		if err := cmd.Run(); err != nil {
-			if exitErr, ok := err.(*exec.ExitError); ok {
+			exitErr := &exec.ExitError{}
+			if errors.As(err, &exitErr) {
 				if exitErr.ExitCode() == 1 {
 					return "(no files matched)", nil
 				}
@@ -145,7 +148,7 @@ func executeGlob(ctx context.Context, argsJSON string, env *tooling.Env) (string
 	}
 	out := b.String()
 	if truncated {
-		out += "\n\n(truncated to " + fmt.Sprintf("%d", globMaxFiles) + " files)"
+		out += "\n\n(truncated to " + strconv.Itoa(globMaxFiles) + " files)"
 	}
 	return out, nil
 }

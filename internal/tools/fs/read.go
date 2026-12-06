@@ -87,7 +87,7 @@ func executeRead(_ context.Context, argsJSON string, env *tooling.Env) (string, 
 		return "", err
 	}
 	if strings.TrimSpace(args.Path) == "" {
-		return "", fmt.Errorf("read: path is required")
+		return "", errors.New("read: path is required")
 	}
 
 	path := ResolvePath(args.Path, env.CWD)

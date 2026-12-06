@@ -12,6 +12,7 @@ package subagent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -113,13 +114,13 @@ func (runner Runner) Run(ctx context.Context, argsJSON json.RawMessage) (Result,
 	req.Description = strings.TrimSpace(req.Description)
 	req.Prompt = strings.TrimSpace(req.Prompt)
 	if req.Description == "" {
-		return Result{}, fmt.Errorf("subagent: description is required")
+		return Result{}, errors.New("subagent: description is required")
 	}
 	if req.Prompt == "" {
-		return Result{}, fmt.Errorf("subagent: prompt is required")
+		return Result{}, errors.New("subagent: prompt is required")
 	}
 	if runner == nil {
-		return Result{}, fmt.Errorf("subagent: no runner configured")
+		return Result{}, errors.New("subagent: no runner configured")
 	}
 
 	result, err := runner(ctx, req)

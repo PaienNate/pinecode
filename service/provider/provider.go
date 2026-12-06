@@ -66,10 +66,10 @@ type Input struct {
 // the listing can be refreshed later rather than losing the credentials.
 func Create(ctx context.Context, db *gorm.DB, in Input) (*model.ProviderModel, error) {
 	if strings.TrimSpace(in.Name) == "" {
-		return nil, fmt.Errorf("create provider: name is required")
+		return nil, errors.New("create provider: name is required")
 	}
 	if strings.TrimSpace(in.Type) == "" {
-		return nil, fmt.Errorf("create provider: type is required")
+		return nil, errors.New("create provider: type is required")
 	}
 	if err := llm.ValidateWireAPI(in.Type, in.WireAPI); err != nil {
 		return nil, fmt.Errorf("create provider: %w", err)

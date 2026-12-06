@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -179,7 +180,7 @@ func (s *codexAuthSource) Credential(ctx context.Context) (codexCredential, erro
 
 	if s.needsRefresh(auth.Tokens.AccessToken) {
 		if strings.TrimSpace(auth.Tokens.RefreshToken) == "" {
-			return codexCredential{}, fmt.Errorf("codex auth: access token expired and no refresh token available (run `codex login`)")
+			return codexCredential{}, errors.New("codex auth: access token expired and no refresh token available (run `codex login`)")
 		}
 		refreshed, rerr := s.refresh(ctx, auth.Tokens.RefreshToken)
 		if rerr != nil {
@@ -204,7 +205,7 @@ func (s *codexAuthSource) Credential(ctx context.Context) (codexCredential, erro
 // load reads and parses the auth.json file.
 func (s *codexAuthSource) load() (*codexAuthFile, string, error) {
 	if strings.TrimSpace(s.path) == "" {
-		return nil, "", fmt.Errorf("codex auth: could not locate auth.json (set CODEX_HOME)")
+		return nil, "", errors.New("codex auth: could not locate auth.json (set CODEX_HOME)")
 	}
 	activePath := s.path
 	data, err := os.ReadFile(activePath)
@@ -217,9 +218,9 @@ func (s *codexAuthSource) load() (*codexAuthFile, string, error) {
 			if s.fallbackPath == "" && filepath.Clean(s.path) != filepath.Clean(codexAuthPath()) {
 				// A row the Codex CLI login does not serve: `codex login`
 				// would sign in the row that login belongs to, not this one.
-				return nil, "", fmt.Errorf("codex auth: no OAuth credentials found (sign this provider in from Settings or with `coddy providers login`)")
+				return nil, "", errors.New("codex auth: no OAuth credentials found (sign this provider in from Settings or with `coddy providers login`)")
 			}
-			return nil, "", fmt.Errorf("codex auth: no OAuth credentials found (use Sign In or run `codex login`)")
+			return nil, "", errors.New("codex auth: no OAuth credentials found (use Sign In or run `codex login`)")
 		}
 		if err != nil {
 			return nil, "", fmt.Errorf("codex auth: read %s: %w", activePath, err)
@@ -430,7 +431,7 @@ func codexAuthNotice(provider, managedPath string, cliLogin bool, serves string)
 // Codex CLI fallback. It is serialized with reads and refresh writes.
 func RemoveCodexAuth(path string) error {
 	if strings.TrimSpace(path) == "" {
-		return fmt.Errorf("codex auth: credential path is empty")
+		return errors.New("codex auth: credential path is empty")
 	}
 	codexAuthMu.Lock()
 	defer codexAuthMu.Unlock()
@@ -476,7 +477,7 @@ type codexRefreshResponse struct {
 // refresh exchanges a refresh token for a new access token via the OAuth endpoint.
 func (s *codexAuthSource) refresh(ctx context.Context, refreshToken string) (*codexRefreshResponse, error) {
 	if s.httpClient == nil {
-		return nil, fmt.Errorf("codex auth: provider http client is required; build it with llm.HTTPClientForProviderProxy")
+		return nil, errors.New("codex auth: provider http client is required; build it with llm.HTTPClientForProviderProxy")
 	}
 	body, _ := json.Marshal(map[string]string{
 		"client_id":     codexClientID,
@@ -504,7 +505,7 @@ func (s *codexAuthSource) refresh(ctx context.Context, refreshToken string) (*co
 		return nil, fmt.Errorf("codex auth: decode refresh response: %w", err)
 	}
 	if strings.TrimSpace(out.AccessToken) == "" {
-		return nil, fmt.Errorf("codex auth: token refresh returned no access token")
+		return nil, errors.New("codex auth: token refresh returned no access token")
 	}
 	return &out, nil
 }
@@ -542,7 +543,7 @@ func jwtExpiry(token string) (time.Time, bool) {
 // slice names what was added, and is empty when the config already had it all.
 func ApplyCodexLoginToConfig(ctx context.Context, cfg *config.Config, name, authPath, proxyURL string) ([]string, error) {
 	if cfg == nil {
-		return nil, fmt.Errorf("codex: no config to update")
+		return nil, errors.New("codex: no config to update")
 	}
 	entries, err := fetchCodexCatalog(ctx, ProviderInput{Type: "codex", AuthPath: authPath, ProxyURL: proxyURL})
 	if err != nil {

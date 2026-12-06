@@ -2,6 +2,7 @@ package contractimpl_test
 
 import (
 	"bytes"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -39,7 +40,7 @@ func TestWatchedFileChangeAndCancellation(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("missing file event")
 	}
-	q := httptest.NewRequest("DELETE", path, bytes.NewBufferString(`{"path":"watched.txt"}`))
+	q := httptest.NewRequest(http.MethodDelete, path, bytes.NewBufferString(`{"path":"watched.txt"}`))
 	q.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	app.ServeHTTP(w, q)

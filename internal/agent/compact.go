@@ -81,13 +81,15 @@ func writeTranscriptMessage(b *strings.Builder, message piagent.AgentMessage) {
 
 	case piagent.AssistantMessage:
 		text := contentText(typed.Content)
+		var textSb84 strings.Builder
 		for _, block := range typed.Content {
 			call, ok := block.(piagent.ToolCall)
 			if !ok {
 				continue
 			}
-			text += fmt.Sprintf("\n(called %s with %s)", call.Name, string(call.Arguments))
+			textSb84.WriteString(fmt.Sprintf("\n(called %s with %s)", call.Name, string(call.Arguments)))
 		}
+		text += textSb84.String()
 		if strings.TrimSpace(text) != "" {
 			fmt.Fprintf(b, "\n[assistant]\n%s\n", strings.TrimSpace(text))
 		}

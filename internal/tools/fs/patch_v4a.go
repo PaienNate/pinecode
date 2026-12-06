@@ -1,6 +1,7 @@
 package fs
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -53,7 +54,7 @@ func applyV4APatch(original, diff string) (string, error) {
 		return "", err
 	}
 	if len(chunks) == 0 {
-		return "", fmt.Errorf("patch contains no change hunks")
+		return "", errors.New("patch contains no change hunks")
 	}
 	lines := splitFileLines(normalizedOriginal)
 	replacements, err := computeV4AReplacements(lines, chunks)
@@ -189,7 +190,7 @@ func applyV4AReplacements(lines []string, replacements []replacement) []string {
 	result := append([]string(nil), lines...)
 	for i := len(replacements) - 1; i >= 0; i-- {
 		r := replacements[i]
-		for j := 0; j < r.oldLen; j++ {
+		for range r.oldLen {
 			if r.start < len(result) {
 				result = append(result[:r.start], result[r.start+1:]...)
 			}

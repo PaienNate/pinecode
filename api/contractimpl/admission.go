@@ -44,7 +44,7 @@ func openScoped(root *os.Root, directory, path string) (*os.File, error) {
 		path = rel
 	}
 	if !filepath.IsLocal(path) {
-		return nil, fmt.Errorf("path is outside workspace")
+		return nil, errors.New("path is outside workspace")
 	}
 	return root.Open(path)
 }

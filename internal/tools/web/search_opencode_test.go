@@ -88,10 +88,10 @@ func TestParallelReadsStructuredContent(t *testing.T) {
 func TestTinyFishKeylessAndKeyedSessions(t *testing.T) {
 	t.Run("keyless", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if got := r.Header.Get("X-TinyFish-Access-Mode"); got != "keyless" {
+			if got := r.Header.Get("X-Tinyfish-Access-Mode"); got != "keyless" {
 				t.Errorf("access mode = %q", got)
 			}
-			if got := r.Header.Get("X-API-Key"); got != "" {
+			if got := r.Header.Get("X-Api-Key"); got != "" {
 				t.Errorf("keyless request carried an API key")
 			}
 			_, _ = io.WriteString(w, `{"jsonrpc":"2.0","result":{"content":[{"type":"text","text":"{\"results\":[{\"url\":\"https://example.com/t\",\"title\":\"T\",\"snippet\":\"tiny\"}]}"}]}}`)
@@ -111,7 +111,7 @@ func TestTinyFishKeylessAndKeyedSessions(t *testing.T) {
 	t.Run("keyed initializes a session", func(t *testing.T) {
 		var sawInitialize, sawNotification, sawCall bool
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if got := r.Header.Get("X-API-Key"); got != "tf-key" {
+			if got := r.Header.Get("X-Api-Key"); got != "tf-key" {
 				t.Errorf("X-API-Key = %q", got)
 			}
 			var body struct {

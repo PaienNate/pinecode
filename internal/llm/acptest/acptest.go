@@ -769,7 +769,7 @@ func (a *agent) prompt(m message, t Turn, cancelled <-chan struct{}) {
 	if len(lines) > 0 && !t.Quiet {
 		text = append(text, strings.Join(lines, "\n"))
 	}
-	for i := 0; i < t.Chunks; i++ {
+	for range t.Chunks {
 		text = append(text, "x")
 	}
 	for _, chunk := range text {

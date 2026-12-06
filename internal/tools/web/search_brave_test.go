@@ -73,7 +73,7 @@ func TestParseBraveResultsIgnoresTheBuildHash(t *testing.T) {
 func TestParseBraveResultsRespectsMaxResults(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("<html><body>")
-	for i := 0; i < 8; i++ {
+	for i := range 8 {
 		b.WriteString(`<div class="snippet svelte-a" data-pos="0" data-type="web">` +
 			`<a href="https://example.com/` + string(rune('a'+i)) + `" class="l1">` +
 			`<div class="title search-snippet-title svelte-b" title="T">T</div></a></div>`)

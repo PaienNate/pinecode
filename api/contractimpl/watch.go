@@ -96,7 +96,7 @@ func (d Deps) pollWatches() {
 				continue
 			} else if lease.info == nil {
 				action = "add"
-			} else if os.SameFile(lease.info, info) && lease.info.ModTime() == info.ModTime() && lease.info.Size() == info.Size() {
+			} else if os.SameFile(lease.info, info) && lease.info.ModTime().Equal(info.ModTime()) && lease.info.Size() == info.Size() {
 				continue
 			}
 			lease.info = info

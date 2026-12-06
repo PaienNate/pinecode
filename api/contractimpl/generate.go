@@ -5,12 +5,13 @@ import (
 	"errors"
 	"strings"
 
+	"gorm.io/gorm"
+
 	"auth/api/contract"
 	"auth/internal/llm"
 	"auth/internal/piagent"
 	"auth/internal/piagentcoddy"
 	"auth/model"
-	"gorm.io/gorm"
 )
 
 // Side questions share the main turn's model and replay rules but never enter

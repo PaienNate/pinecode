@@ -43,7 +43,7 @@ func serveHTTP(ctx context.Context, addr string, handler http.Handler) error {
 			stop, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			if err := srv.Shutdown(stop); err != nil {
-				slog.Warn("HTTP shutdown timed out", "error", err)
+				slog.WarnContext(ctx, "HTTP shutdown timed out", "error", err)
 				_ = srv.Close()
 			}
 		})
@@ -70,7 +70,7 @@ func serveHTTP(ctx context.Context, addr string, handler http.Handler) error {
 		return row.ID, nil
 	}}
 	if rows, err := session.List(model.GetDB(), session.Filter{Limit: 100}); err != nil {
-		slog.Warn("could not load recent tray projects", "error", err)
+		slog.WarnContext(ctx, "could not load recent tray projects", "error", err)
 	} else {
 		for _, row := range rows {
 			if stat, err := os.Stat(row.Directory); err == nil && stat.IsDir() {
@@ -83,7 +83,7 @@ func serveHTTP(ctx context.Context, addr string, handler http.Handler) error {
 			opts.Home = dir
 			defer stop()
 		} else {
-			slog.Warn("Explorer integration unavailable", "error", err)
+			slog.WarnContext(ctx, "Explorer integration unavailable", "error", err)
 		}
 	}
 	return servetray.Run(ctx, opts, serve)

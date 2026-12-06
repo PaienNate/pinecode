@@ -309,7 +309,7 @@ func TestWorthFoldingRefusesASummaryBiggerThanItsInput(t *testing.T) {
 	}
 
 	large := make([]Item, 0, 50)
-	for index := 0; index < 50; index++ {
+	for range 50 {
 		large = append(large, Item{EntryID: "e", Message: user(strings.Repeat("x", 4000))})
 	}
 	if !WorthFolding(large, longSummary) {

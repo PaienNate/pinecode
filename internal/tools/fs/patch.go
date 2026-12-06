@@ -2,6 +2,7 @@ package fs
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -52,7 +53,7 @@ func executeApplyPatch(_ context.Context, argsJSON string, env *tooling.Env) (st
 		patchBody = args.Diff
 	}
 	if strings.TrimSpace(patchBody) == "" {
-		return "", fmt.Errorf("apply_patch: patch is required")
+		return "", errors.New("apply_patch: patch is required")
 	}
 
 	path := ResolvePath(args.Path, env.CWD)
@@ -172,7 +173,7 @@ func applyUnifiedDiff(original, diff string) (string, error) {
 	}
 
 	if !sawHunk {
-		return "", fmt.Errorf("patch contains no hunks")
+		return "", errors.New("patch contains no hunks")
 	}
 	result = append(result, lines[sourceIndex:]...)
 	return restoreLineEndings(strings.Join(result, "\n"), original), nil

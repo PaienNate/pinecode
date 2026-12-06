@@ -2,7 +2,7 @@ package contractimpl
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"log/slog"
 	"net/url"
 	"slices"
@@ -112,7 +112,8 @@ func (d Deps) webSearchUpdate(req *contract.WebSearchUpdateRequest) (any, error)
 		return nil
 	})
 	if err != nil {
-		if e, ok := err.(huma.StatusError); ok {
+		var e huma.StatusError
+		if errors.As(err, &e) {
 			return nil, e
 		}
 		return nil, huma.Error500InternalServerError("could not save web search settings")
@@ -149,7 +150,7 @@ func (d Deps) webSearchTest(ctx context.Context, req *contract.WebSearchTestRequ
 func (d Deps) webSearchProviders(req *contract.WebsearchProvidersRequest) (any, error) {
 	cfg, err := d.searchConfig()
 	if err != nil {
-		return nil, fmt.Errorf("could not read web search settings")
+		return nil, errors.New("could not read web search settings")
 	}
 	directory := req.LocationDirectory
 	if directory == "" {

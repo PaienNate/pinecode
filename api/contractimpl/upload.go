@@ -8,8 +8,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"auth/api/contract"
 	"github.com/danielgtaylor/huma/v2"
+
+	"auth/api/contract"
 )
 
 func (d Deps) fileUpload(ctx context.Context, in *contract.FsUploadRequest) (any, error) {

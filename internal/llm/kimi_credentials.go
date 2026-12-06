@@ -381,11 +381,11 @@ func (s *KimiCredentialStore) writeDurable(path string, data []byte) error {
 		return err
 	}
 	if report.DirSyncErr != nil {
-		return fmt.Errorf("%w: %v", platform.ErrWriteNotDurable, report.DirSyncErr)
+		return fmt.Errorf("%w: %w", platform.ErrWriteNotDurable, report.DirSyncErr)
 	}
 	for dir := filepath.Dir(s.root.Name()); ; dir = filepath.Dir(dir) {
 		if err := platform.SyncDir(dir); err != nil {
-			return fmt.Errorf("%w: sync ancestor: %v", platform.ErrWriteNotDurable, err)
+			return fmt.Errorf("%w: sync ancestor: %w", platform.ErrWriteNotDurable, err)
 		}
 		if filepath.Dir(dir) == dir {
 			break

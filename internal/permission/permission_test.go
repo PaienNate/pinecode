@@ -2,6 +2,7 @@ package permission
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 )
@@ -124,7 +125,7 @@ func TestAskWaitsForTheReply(t *testing.T) {
 }
 
 func TestReplyToAnUnknownRequestIsNotFound(t *testing.T) {
-	if err := New().Reply("ses_1", "per_missing", Once); err != ErrNotFound {
+	if err := New().Reply("ses_1", "per_missing", Once); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("want ErrNotFound, got %v", err)
 	}
 }

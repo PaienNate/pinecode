@@ -98,7 +98,7 @@ func TestSearXNGRespectsMaxResults(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		var b strings.Builder
 		b.WriteString(`{"results":[`)
-		for i := 0; i < 20; i++ {
+		for i := range 20 {
 			if i > 0 {
 				b.WriteString(",")
 			}

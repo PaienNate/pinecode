@@ -9,10 +9,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
+
 	"auth/api/contract"
 	"auth/internal/platform"
 	"auth/service/session"
-	"github.com/danielgtaylor/huma/v2"
 )
 
 const shellOutputLimit = 1 << 20

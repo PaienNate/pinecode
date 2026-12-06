@@ -177,7 +177,7 @@ func (s *SessionStore) evictOldestLocked(keep int) {
 		}
 		return rows[i].issued.Before(rows[j].issued)
 	})
-	for i := 0; i < len(rows)-keep; i++ {
+	for i := range len(rows) - keep {
 		delete(s.sessions, rows[i].token)
 	}
 }

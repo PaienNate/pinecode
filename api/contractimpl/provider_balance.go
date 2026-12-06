@@ -1,13 +1,15 @@
 package contractimpl
 
 import (
+	"context"
+	"errors"
+
+	"github.com/danielgtaylor/huma/v2"
+
 	"auth/api/contract"
 	"auth/model"
 	"auth/service/balance"
 	"auth/service/provider"
-	"context"
-	"errors"
-	"github.com/danielgtaylor/huma/v2"
 )
 
 func balanceInput(c *contract.ProviderBalanceConfig) *provider.BalanceConfig {

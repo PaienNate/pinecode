@@ -154,7 +154,7 @@ func startACPProcess(ctx context.Context, spec acpSpec, log *slog.Logger) (*acpP
 	}
 	closeJob, err := platform.KillTreeOnClose(cmd)
 	if err != nil {
-		log.Debug("acp agent runs without a kill-on-close job", "agent", spec.label(), "error", err)
+		log.DebugContext(ctx, "acp agent runs without a kill-on-close job", "agent", spec.label(), "error", err)
 	}
 	p := &acpProcess{
 		spec:         spec,
@@ -663,7 +663,7 @@ func (p *acpProcess) call(ctx context.Context, method string, params, out interf
 			case <-done:
 			case <-grace.C:
 				if p.writeStuck(acpWriteGrace) {
-					p.log.Warn("acp agent does not read its input; stopping it", "agent", p.spec.label())
+					p.log.WarnContext(ctx, "acp agent does not read its input; stopping it", "agent", p.spec.label())
 					p.stop()
 				}
 			}
@@ -830,7 +830,7 @@ func (p *acpProcess) startPrompt(ctx context.Context, req acpsdk.PromptRequest) 
 	case <-p.done:
 		return p.promptAfterExit(tr, ch)
 	case <-grace.C:
-		p.log.Warn("acp agent does not read its input; stopping it", "agent", p.spec.label())
+		p.log.WarnContext(ctx, "acp agent does not read its input; stopping it", "agent", p.spec.label())
 		go p.stop()
 		return nil, ctx.Err()
 	}

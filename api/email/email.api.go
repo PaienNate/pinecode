@@ -2,6 +2,7 @@ package email
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"regexp"
 	"time"
@@ -99,7 +100,7 @@ func sendCodeHandler(ctx context.Context, input *SendCodeInput) (*SendCodeOutput
 	// 发送频率/次数限制
 	reservedID, wait, err := mgr.ReserveSend(email)
 	if err != nil {
-		if err == emailService.ErrVerifyCodeDailyLimitExceeded {
+		if errors.Is(err, emailService.ErrVerifyCodeDailyLimitExceeded) {
 			return nil, huma.NewError(http.StatusTooManyRequests, "今日发送次数已达上限，请明天再试")
 		}
 		return nil, huma.NewError(http.StatusInternalServerError, "验证码服务错误: "+err.Error())
@@ -246,7 +247,7 @@ func bindEmailHandler(ctx context.Context, input *BindEmailInput) (*BindEmailOut
 	updatedUser, err := userService.UserBindEmail(currentUser.ID, email)
 	if err != nil {
 		audit.LogFailure(currentUser.ID, currentUser.Username, audit.ActionUserBindEmail, "user", currentUser.ID, ip, userAgent, err.Error(), nil)
-		if err == userService.ErrEmailTaken {
+		if errors.Is(err, userService.ErrEmailTaken) {
 			return nil, huma.NewError(http.StatusConflict, "该邮箱已被其他用户绑定")
 		}
 		return nil, huma.NewError(http.StatusInternalServerError, "绑定邮箱失败: "+err.Error())

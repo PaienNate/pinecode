@@ -206,12 +206,12 @@ func readImageRefusal(argPath, kind string, size int, err error, env *tooling.En
 		return fmt.Errorf("read: %s is a GIF image of %dx%d, more than the %d megapixels read decodes a frame of; save a smaller copy and read that",
 			argPath, pe.w, pe.h, gifFrameMaxPixels/1_000_000)
 	case faultFrameUndecodable:
-		return fmt.Errorf("read: %s looks like a GIF image but cannot be decoded: %v", argPath, pe.err)
+		return fmt.Errorf("read: %s looks like a GIF image but cannot be decoded: %w", argPath, pe.err)
 	case faultFrameTooLarge:
 		return fmt.Errorf("read: the first frame of %s is %s as a PNG, more than the %s one picture may take; save a scaled-down copy and read that",
 			argPath, formatBytes(pe.size), formatBytes(readImageMaxBytes))
 	}
-	return fmt.Errorf("read: %s looks like a %s image but cannot be decoded: %v", argPath, pe.format, pe.err)
+	return fmt.Errorf("read: %s looks like a %s image but cannot be decoded: %w", argPath, pe.format, pe.err)
 }
 
 // structureAdvice is what read adds to a picture that is not all there: a

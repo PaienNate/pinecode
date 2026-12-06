@@ -2,9 +2,10 @@ package contract
 
 import (
 	"encoding/json"
-	"github.com/danielgtaylor/huma/v2"
 	"reflect"
 	"time"
+
+	"github.com/danielgtaylor/huma/v2"
 )
 
 type ProviderBalanceConfig struct {

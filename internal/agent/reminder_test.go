@@ -143,7 +143,7 @@ func TestTodoReminderDeclinesOnUnreadableArguments(t *testing.T) {
 // conversation it describes out of the window.
 func TestTodoReminderStopsAtTheBudget(t *testing.T) {
 	todos := make([]map[string]string, 0, 200)
-	for i := 0; i < 200; i++ {
+	for range 200 {
 		todos = append(todos, map[string]string{
 			"content": strings.Repeat("a long task name ", 3),
 			"status":  "pending",

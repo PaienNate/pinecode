@@ -4,13 +4,15 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"github.com/danielgtaylor/huma/v2"
-	"github.com/danielgtaylor/huma/v2/adapters/humagin"
-	"github.com/gin-gonic/gin"
+	"errors"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humagin"
+	"github.com/gin-gonic/gin"
 )
 
 func TestEventHandshakeIdentifiesStream(t *testing.T) {
@@ -83,7 +85,7 @@ func TestHeartbeatIsOnlyAComment(t *testing.T) {
 		}
 		return nil
 	})
-	if err != context.Canceled || len(frames) != 2 || frames[1] != ": heartbeat\n\n" {
+	if !errors.Is(err, context.Canceled) || len(frames) != 2 || frames[1] != ": heartbeat\n\n" {
 		t.Fatalf("frames=%q err=%v", frames, err)
 	}
 }

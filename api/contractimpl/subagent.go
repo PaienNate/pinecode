@@ -3,6 +3,7 @@ package contractimpl
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"runtime"
 	"strings"
@@ -217,7 +218,7 @@ func teamMember(team agentconfig.Team, requested string) (agentconfig.Member, er
 	}
 
 	if len(team.Staff.Members) == 0 {
-		return agentconfig.Member{}, fmt.Errorf("this team has no members")
+		return agentconfig.Member{}, errors.New("this team has no members")
 	}
 	return team.Staff.Members[0], nil
 }

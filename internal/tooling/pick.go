@@ -1,6 +1,7 @@
 package tooling
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -32,7 +33,7 @@ type Pick struct {
 func ParsePick(value string) (Pick, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return Pick{}, fmt.Errorf("mcp pick: empty entry")
+		return Pick{}, errors.New("mcp pick: empty entry")
 	}
 
 	server, tool, ok := strings.Cut(trimmed, "/")

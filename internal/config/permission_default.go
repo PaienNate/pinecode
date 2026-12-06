@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -74,7 +75,7 @@ func WriteDefaultPermissionMode(home, mode string) error {
 	}
 	path := DefaultPermissionModePath(home)
 	if path == "" {
-		return fmt.Errorf("no agent home to keep the default permission mode in")
+		return errors.New("no agent home to keep the default permission mode in")
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err

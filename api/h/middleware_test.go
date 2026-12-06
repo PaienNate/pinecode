@@ -98,7 +98,7 @@ func TestClientMetaMiddlewareTrustedProxies(t *testing.T) {
 		})
 
 		req := httptest.NewRequest(http.MethodGet, "/ping", nil)
-		req.Header.Set("CF-Connecting-IP", "198.51.100.7")
+		req.Header.Set("Cf-Connecting-Ip", "198.51.100.7")
 		req.Header.Set("User-Agent", "unit-test-ua")
 		serveRequest(t, app, req)
 		return gotIP, gotUA

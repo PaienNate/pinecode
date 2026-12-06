@@ -12,6 +12,10 @@ import (
 	"strings"
 	"time"
 
+	"log"
+
+	"gorm.io/gorm"
+
 	"auth/api/contract"
 	"auth/internal/agent"
 	hookspkg "auth/internal/hooks"
@@ -29,8 +33,6 @@ import (
 	"auth/service/provider"
 	"auth/service/session"
 	"auth/utils"
-	"gorm.io/gorm"
-	"log"
 )
 
 // replayLimit bounds how much history a prompt replays into the agent.

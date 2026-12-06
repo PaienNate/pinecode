@@ -1,11 +1,12 @@
 package goal
 
 import (
-	"auth/internal/llm"
 	"encoding/json"
 	"fmt"
 	"strings"
 	"unicode/utf8"
+
+	"auth/internal/llm"
 )
 
 type Item struct {

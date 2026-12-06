@@ -1,7 +1,6 @@
 package email
 
 import (
-	"auth/utils"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -14,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"auth/utils"
 )
 
 const (
@@ -209,12 +210,12 @@ func (c *SMTPClient) Send(to, subject, body string) error {
 // SendContext 使用上下文与超时发送邮件；配置了备用渠道时按顺序逐级顺延尝试
 func (c *SMTPClient) SendContext(ctx context.Context, to, subject, body string) error {
 	if c == nil {
-		return fmt.Errorf("SMTP client not initialized")
+		return errors.New("SMTP client not initialized")
 	}
 
 	toAddr := sanitizeHeaderValue(to)
 	if toAddr == "" {
-		return fmt.Errorf("recipient email address is empty")
+		return errors.New("recipient email address is empty")
 	}
 
 	if ctx == nil {
@@ -223,7 +224,7 @@ func (c *SMTPClient) SendContext(ctx context.Context, to, subject, body string) 
 
 	channels := c.resolveChannels()
 	if len(channels) == 0 {
-		return fmt.Errorf("no SMTP channel configured")
+		return errors.New("no SMTP channel configured")
 	}
 
 	var failures []string
@@ -261,7 +262,7 @@ func (c *SMTPClient) SendContext(ctx context.Context, to, subject, body string) 
 func (c *SMTPClient) sendViaChannel(ctx context.Context, ch smtpChannel, toAddr, subject, body string) error {
 	host := strings.TrimSpace(ch.host)
 	if host == "" {
-		return fmt.Errorf("SMTP host is empty")
+		return errors.New("SMTP host is empty")
 	}
 	if ch.port <= 0 || ch.port > 65535 {
 		return fmt.Errorf("invalid SMTP port: %d", ch.port)
@@ -269,7 +270,7 @@ func (c *SMTPClient) sendViaChannel(ctx context.Context, ch smtpChannel, toAddr,
 
 	fromAddr := sanitizeHeaderValue(ch.from)
 	if fromAddr == "" {
-		return fmt.Errorf("SMTP from address is empty")
+		return errors.New("SMTP from address is empty")
 	}
 
 	mode, err := normalizeSMTPTLSMode(ch.tlsMode)

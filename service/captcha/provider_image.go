@@ -114,8 +114,8 @@ func generateCaptchaImage(text string, width, height int) image.Image {
 	}
 	bgColor := bgColors[rng.Intn(len(bgColors))]
 
-	for y := 0; y < height; y++ {
-		for x := 0; x < width; x++ {
+	for y := range height {
+		for x := range width {
 			img.Set(x, y, bgColor)
 		}
 	}
@@ -126,7 +126,7 @@ func generateCaptchaImage(text string, width, height int) image.Image {
 	}
 
 	// 干扰线
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		lineColor := color.RGBA{
 			uint8(rng.Intn(100) + 100), uint8(rng.Intn(100) + 100),
 			uint8(rng.Intn(100) + 100), 255,
@@ -135,7 +135,7 @@ func generateCaptchaImage(text string, width, height int) image.Image {
 	}
 
 	// 干扰点
-	for i := 0; i < width*height/20; i++ {
+	for range width * height / 20 {
 		x := rng.Intn(width)
 		y := rng.Intn(height)
 		dotColor := color.RGBA{
@@ -255,8 +255,8 @@ func drawChar(img *image.RGBA, rng *rand.Rand, char string, x, y, maxWidth, maxH
 	r := []rune(char)[0]
 	pattern, ok := charPatterns[r]
 	if !ok {
-		for dy := 0; dy < maxHeight; dy++ {
-			for dx := 0; dx < maxWidth/2; dx++ {
+		for dy := range maxHeight {
+			for dx := range maxWidth / 2 {
 				img.Set(x+dx, y+dy, c)
 			}
 		}
@@ -278,8 +278,8 @@ func drawChar(img *image.RGBA, rng *rand.Rand, char string, x, y, maxWidth, maxH
 	for py, row := range pattern {
 		for px, pixel := range row {
 			if pixel == '#' {
-				for sy := 0; sy < scaleY; sy++ {
-					for sx := 0; sx < scaleX; sx++ {
+				for sy := range scaleY {
+					for sx := range scaleX {
 						px2 := x + px*scaleX + sx
 						py2 := y + py*scaleY + sy
 						img.Set(px2, py2, c)

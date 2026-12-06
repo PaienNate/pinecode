@@ -4,6 +4,7 @@ package skills
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -48,10 +49,10 @@ func execute(_ context.Context, argsJSON string, env *tooling.Env) (string, erro
 		return "", fmt.Errorf("parse args: %w", err)
 	}
 	if strings.TrimSpace(args.Name) == "" {
-		return "", fmt.Errorf("skill name is required")
+		return "", errors.New("skill name is required")
 	}
 	if env == nil || env.LoadSkillBody == nil {
-		return "", fmt.Errorf("no skills are available in this session")
+		return "", errors.New("no skills are available in this session")
 	}
 
 	body, available, found := env.LoadSkillBody(args.Name)

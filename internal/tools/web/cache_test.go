@@ -2,7 +2,9 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -42,7 +44,7 @@ func TestCacheKeepsDifferentQueriesApart(t *testing.T) {
 	calls := 0
 	braveSearchFunc = func(_ context.Context, q Query, _ Settings) ([]Result, error) {
 		calls++
-		return []Result{{Title: q.Text, URL: "https://example.com/" + fmt.Sprint(calls)}}, nil
+		return []Result{{Title: q.Text, URL: "https://example.com/" + strconv.Itoa(calls)}}, nil
 	}
 	settings := Settings{}
 	for _, q := range []Query{
@@ -102,7 +104,7 @@ func TestCacheRemembersABlockedEngineOnlyBriefly(t *testing.T) {
 func TestCacheRemembersAnUnreachableEngineVeryBriefly(t *testing.T) {
 	searchCache.reset()
 	t.Cleanup(searchCache.reset)
-	searchCache.put("k", nil, fmt.Errorf("dial tcp: connection refused"), time.Hour)
+	searchCache.put("k", nil, errors.New("dial tcp: connection refused"), time.Hour)
 	if _, _, ok := searchCache.get("k"); !ok {
 		t.Fatal("an unreachable engine should be remembered briefly")
 	}
@@ -163,7 +165,7 @@ func TestDeepSeekCacheIsolatesRotatedKeys(t *testing.T) {
 func TestCacheDropsEverythingOnOverflowRatherThanGrowing(t *testing.T) {
 	searchCache.reset()
 	t.Cleanup(searchCache.reset)
-	for i := 0; i < cacheMaxEntries+10; i++ {
+	for i := range cacheMaxEntries + 10 {
 		searchCache.put(fmt.Sprintf("key-%d", i), []Result{{URL: "https://example.com"}}, nil, time.Minute)
 	}
 	searchCache.mu.Lock()

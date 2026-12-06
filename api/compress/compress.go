@@ -152,10 +152,10 @@ func parseEncoding(element string) (string, float64) {
 
 type responseWriter struct {
 	gin.ResponseWriter
-	accept   string
-	encoder  io.WriteCloser
-	decided  bool
-	started  bool
+	accept  string
+	encoder io.WriteCloser
+	decided bool
+	started bool
 }
 
 func (w *responseWriter) WriteHeader(code int) {
@@ -202,7 +202,7 @@ func (w *responseWriter) decide(firstLen int) {
 	if w.accept == "" || header.Get("Content-Encoding") != "" || header.Get("Content-Range") != "" {
 		return
 	}
-	switch w.ResponseWriter.Status() {
+	switch w.Status() {
 	case http.StatusNoContent, http.StatusNotModified, http.StatusPartialContent:
 		return
 	}

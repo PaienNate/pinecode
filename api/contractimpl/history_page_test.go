@@ -1,11 +1,12 @@
 package contractimpl_test
 
 import (
-	"auth/service/session"
 	"encoding/json"
 	"net/url"
 	"strings"
 	"testing"
+
+	"auth/service/session"
 )
 
 func TestToolHistoryAcrossPagesAndGet(t *testing.T) {

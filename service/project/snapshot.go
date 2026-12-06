@@ -2,7 +2,7 @@ package project
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -32,7 +32,7 @@ func Capture(ctx context.Context, root *os.Root, dir string, exclude func(string
 			continue
 		}
 		if !filepath.IsLocal(path) {
-			return nil, fmt.Errorf("invalid snapshot path")
+			return nil, errors.New("invalid snapshot path")
 		}
 		info, err := root.Lstat(path)
 		if os.IsNotExist(err) {
@@ -45,7 +45,7 @@ func Capture(ctx context.Context, root *os.Root, dir string, exclude func(string
 			continue
 		}
 		if len(files) >= 2048 || info.Size() > snapshotFileLimit || total+int(info.Size()) > snapshotBudget {
-			return nil, fmt.Errorf("workspace exceeds snapshot limits")
+			return nil, errors.New("workspace exceeds snapshot limits")
 		}
 		file, err := root.Open(path)
 		if err != nil {
@@ -54,7 +54,7 @@ func Capture(ctx context.Context, root *os.Root, dir string, exclude func(string
 		active, err := file.Stat()
 		if err != nil || !os.SameFile(info, active) {
 			file.Close()
-			return nil, fmt.Errorf("workspace changed during snapshot")
+			return nil, errors.New("workspace changed during snapshot")
 		}
 		data, err := io.ReadAll(io.LimitReader(file, snapshotFileLimit+1))
 		file.Close()
@@ -63,7 +63,7 @@ func Capture(ctx context.Context, root *os.Root, dir string, exclude func(string
 		}
 		total += len(data)
 		if len(data) > snapshotFileLimit || total > snapshotBudget {
-			return nil, fmt.Errorf("workspace exceeds snapshot limits")
+			return nil, errors.New("workspace exceeds snapshot limits")
 		}
 		files[path] = data
 	}

@@ -7,12 +7,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 
-	"auth/internal/agentconfig"
-	"auth/internal/tools/subagent"
-	"auth/model"
 	"strings"
 	"testing"
 	"time"
+
+	"auth/internal/agentconfig"
+	"auth/internal/tools/subagent"
+	"auth/model"
 )
 
 func TestMemberDeadlineStaysLocal(t *testing.T) {

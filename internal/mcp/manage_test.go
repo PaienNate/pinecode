@@ -139,8 +139,8 @@ func TestSaveRoundTripsRedactedValues(t *testing.T) {
 
 	// The stored value must survive the round trip, and a reader of the API must
 	// never receive it.
-	if read.Declaration.Env["TOKEN"] != Redacted {
-		t.Fatalf("read env = %q, want the placeholder", read.Declaration.Env["TOKEN"])
+	if read.Env["TOKEN"] != Redacted {
+		t.Fatalf("read env = %q, want the placeholder", read.Env["TOKEN"])
 	}
 
 	raw, _ := os.ReadFile(projectPath(cwd))

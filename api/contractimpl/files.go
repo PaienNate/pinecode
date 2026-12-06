@@ -1,12 +1,9 @@
 package contractimpl
 
 import (
-	"auth/api/contract"
 	"context"
 	"crypto/rand"
 	"errors"
-	"github.com/danielgtaylor/huma/v2"
-	"github.com/danielgtaylor/huma/v2/adapters/humagin"
 	"io/fs"
 	"net/http"
 	"os"
@@ -14,6 +11,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humagin"
+
+	"auth/api/contract"
 )
 
 // fileRoot opens the directory the client named. A self-hosted server works on

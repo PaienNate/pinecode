@@ -3,6 +3,7 @@ package llm
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -330,7 +331,7 @@ func listDevinModels(ctx context.Context, in ProviderInput) ([]ModelEntry, error
 // adds, and returns the names of what it added.
 func ApplyDevinLoginToConfig(ctx context.Context, cfg *config.Config, name, explicitKey, authPath, proxyURL string) ([]string, error) {
 	if cfg == nil {
-		return nil, fmt.Errorf("devin: no config to update")
+		return nil, errors.New("devin: no config to update")
 	}
 	cred, err := resolveDevinCredential(explicitKey, authPath, cfg.ProviderMayUseCLILogin(name, "devin"))
 	if err != nil {

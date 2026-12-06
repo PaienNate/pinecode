@@ -1,14 +1,15 @@
 package balance
 
 import (
-	"auth/model"
-	"auth/service/provider"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"sync"
 	"time"
+
+	"auth/model"
+	"auth/service/provider"
 )
 
 type Snapshot struct {

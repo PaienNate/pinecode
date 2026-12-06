@@ -1,9 +1,6 @@
 package contractimpl
 
 import (
-	"auth/api/contract"
-	"auth/internal/goal"
-	"auth/model"
 	"context"
 	"encoding/json"
 	"io"
@@ -12,6 +9,10 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"auth/api/contract"
+	"auth/internal/goal"
+	"auth/model"
 )
 
 func TestGoalRaces(t *testing.T) {

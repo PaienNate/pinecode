@@ -2,6 +2,7 @@ package llm
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -21,13 +22,13 @@ func newKimiLazyProvider(in ProviderInput) (Provider, error) {
 		return nil, err
 	}
 	if strings.TrimSpace(in.Model) == "" {
-		return nil, fmt.Errorf("kimi: model ID is required")
+		return nil, errors.New("kimi: model ID is required")
 	}
 	var source KimiCredentialSource
 	var selected *KimiSubscriptionSource
 	if in.Mode == "" || in.Mode == "subscription" {
 		if strings.TrimSpace(in.APIKey) != "" {
-			return nil, fmt.Errorf("kimi: subscription does not accept an API key")
+			return nil, errors.New("kimi: subscription does not accept an API key")
 		}
 		var err error
 		selected, err = kimiInputSource(in)
@@ -40,7 +41,7 @@ func newKimiLazyProvider(in ProviderInput) (Provider, error) {
 		}
 	} else {
 		if strings.TrimSpace(in.APIKey) == "" {
-			return nil, fmt.Errorf("kimi: platform API key is required")
+			return nil, errors.New("kimi: platform API key is required")
 		}
 		source = func(context.Context) (string, error) { return in.APIKey, nil }
 	}
@@ -66,7 +67,7 @@ func newKimiLazyProvider(in ProviderInput) (Provider, error) {
 					return nil
 				}
 			}
-			return fmt.Errorf("kimi: model protocol changed or model unavailable after credential recovery")
+			return errors.New("kimi: model protocol changed or model unavailable after credential recovery")
 		}
 	}
 	p.build = func(protocol string) (Provider, error) {
@@ -117,7 +118,7 @@ func (p *kimiLazyProvider) resolve(ctx context.Context) (Provider, error) {
 	}
 	if m := in.KimiMetadata; m != nil {
 		if m.Model != in.Name+"/"+in.Model || m.Mode != mode || m.Region != region {
-			return nil, fmt.Errorf("kimi: model metadata does not match provider, model, mode or region")
+			return nil, errors.New("kimi: model metadata does not match provider, model, mode or region")
 		}
 		switch m.Protocol {
 		case "kimi", "anthropic", "openai_responses":
@@ -162,7 +163,7 @@ func (p *kimiLazyProvider) resolve(ctx context.Context) (Provider, error) {
 			case *kimiResponsesProvider:
 				transport = q.transport
 			default:
-				return nil, fmt.Errorf("kimi: provider cannot bind catalog credential")
+				return nil, errors.New("kimi: provider cannot bind catalog credential")
 			}
 			transport.catalogTicket = &ticket
 			protocol := m.KimiProtocol

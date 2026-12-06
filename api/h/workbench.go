@@ -1,11 +1,12 @@
 package h
 
 import (
-	"auth/api/contract"
-	userService "auth/service/user"
 	"net/http"
 	"net/url"
 	"strings"
+
+	"auth/api/contract"
+	userService "auth/service/user"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humagin"

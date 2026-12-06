@@ -214,7 +214,7 @@ func (g *ReplayGuard) saveLocked() error {
 		return fmt.Errorf("telegram: the record of used launches was not saved: %w", err)
 	}
 	if report.DirSyncErr != nil {
-		return fmt.Errorf("telegram: the record of used launches: %w: %v", platform.ErrWriteNotDurable, report.DirSyncErr)
+		return fmt.Errorf("telegram: the record of used launches: %w: %w", platform.ErrWriteNotDurable, report.DirSyncErr)
 	}
 	return nil
 }

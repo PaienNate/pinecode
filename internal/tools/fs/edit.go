@@ -2,6 +2,7 @@ package fs
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -61,7 +62,7 @@ func executeEdit(_ context.Context, argsJSON string, env *tooling.Env) (string, 
 	path := ResolvePath(args.Path, env.CWD)
 
 	if args.OldString == args.NewString && args.OldString != "" {
-		return "", fmt.Errorf("edit: oldString and newString must differ")
+		return "", errors.New("edit: oldString and newString must differ")
 	}
 
 	data, err := os.ReadFile(path)
@@ -77,7 +78,7 @@ func executeEdit(_ context.Context, argsJSON string, env *tooling.Env) (string, 
 		old = convertToLineEnding(old, ending)
 		replacement = convertToLineEnding(replacement, ending)
 		if old == replacement {
-			return "", fmt.Errorf("edit: oldString and newString must differ")
+			return "", errors.New("edit: oldString and newString must differ")
 		}
 	}
 	replaceAll := args.ReplaceAll != nil && *args.ReplaceAll
@@ -87,13 +88,13 @@ func executeEdit(_ context.Context, argsJSON string, env *tooling.Env) (string, 
 		out = replacement
 	} else if replaceAll {
 		if !strings.Contains(content, old) {
-			return "", fmt.Errorf("edit: oldString not found in file")
+			return "", errors.New("edit: oldString not found in file")
 		}
 		out = strings.ReplaceAll(content, old, replacement)
 	} else {
 		idx := strings.Index(content, old)
 		if idx < 0 {
-			return "", fmt.Errorf("edit: oldString not found in file")
+			return "", errors.New("edit: oldString not found in file")
 		}
 		out = content[:idx] + replacement + content[idx+len(old):]
 	}

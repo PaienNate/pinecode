@@ -1,6 +1,7 @@
 package statistics
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"time"
@@ -122,7 +123,7 @@ func (f Filter) Validate() error {
 		}
 	}
 	if f.From != "" && f.To != "" && f.From > f.To {
-		return fmt.Errorf("from must not be after to")
+		return errors.New("from must not be after to")
 	}
 	return nil
 }

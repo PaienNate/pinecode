@@ -2,6 +2,7 @@
 package goal
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
@@ -74,7 +75,7 @@ func ParseCommand(text string) (Command, error) {
 	}
 objective:
 	if text == "" || utf8.RuneCountInString(text) > 4000 {
-		return Command{}, fmt.Errorf("goal objective must contain 1–4000 characters")
+		return Command{}, errors.New("goal objective must contain 1–4000 characters")
 	}
 	c.Objective = text
 	return c, nil

@@ -186,13 +186,13 @@ func assistantMessage(message piagent.AssistantMessage) (llm.Message, error) {
 
 // textOf joins the text blocks of a message, which is all a tool result carries.
 func textOf(content piagent.ContentList) string {
-	var text string
+	var text strings.Builder
 	for _, block := range content {
 		if part, ok := block.(piagent.TextContent); ok {
-			text += part.Text
+			text.WriteString(part.Text)
 		}
 	}
-	return text
+	return text.String()
 }
 
 // item is one thing the bridge goroutine hands the iterator.

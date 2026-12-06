@@ -96,6 +96,7 @@ func (p *opencodeGoogleProvider) requestBody(messages []Message, tools []ToolDef
 			parts = append(parts, opencodeGooglePart{FunctionResponse: response})
 		case RoleUser:
 			text := m.Content
+			var textSb99 strings.Builder
 			for _, ip := range m.ImageParts {
 				kind, mime, payload := sortAttachment(ip)
 				if kind == attachedPicture && payload != "" {
@@ -104,9 +105,10 @@ func (p *opencodeGoogleProvider) requestBody(messages []Message, tools []ToolDef
 					if kind == attachedPicture {
 						kind = attachedUnsendable
 					}
-					text += attachmentText(ip, kind, mime)
+					textSb99.WriteString(attachmentText(ip, kind, mime))
 				}
 			}
+			text += textSb99.String()
 			if text != "" {
 				parts = append([]opencodeGooglePart{{Text: text}}, parts...)
 			}

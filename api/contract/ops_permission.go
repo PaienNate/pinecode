@@ -7,8 +7,9 @@
 package contract
 
 import (
-	"github.com/danielgtaylor/huma/v2"
 	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
 )
 
 // RegisterPermission mounts the permission operations. Every handler goes through the

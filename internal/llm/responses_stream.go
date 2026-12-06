@@ -43,16 +43,18 @@ func buildResponsesParams(model, effort string, decodeReasoning func(string) []j
 			// into the text as a labelled block.
 			text := m.Content
 			var images responses.ResponseInputMessageContentListParam
+			var textSb46 strings.Builder
 			for _, ip := range m.ImageParts {
 				kind, mime, _ := sortAttachment(ip)
 				if kind != attachedPicture {
-					text += attachmentText(ip, kind, mime)
+					textSb46.WriteString(attachmentText(ip, kind, mime))
 					continue
 				}
 				image := responses.ResponseInputContentParamOfInputImage(responses.ResponseInputImageDetailAuto)
 				image.OfInputImage.ImageURL = openai.String(ip.DataURL)
 				images = append(images, image)
 			}
+			text += textSb46.String()
 			content := responses.ResponseInputMessageContentListParam{
 				responses.ResponseInputContentParamOfInputText(text),
 			}

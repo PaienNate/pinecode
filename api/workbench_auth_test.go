@@ -6,11 +6,12 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"auth/api/h"
-	"auth/utils"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humagin"
 	"github.com/gin-gonic/gin"
+
+	"auth/api/h"
+	"auth/utils"
 )
 
 func TestWorkbenchAuthBoundary(t *testing.T) {

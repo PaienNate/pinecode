@@ -10,12 +10,12 @@ import (
 func Branch(ctx context.Context, dir string) (current, defaultBranch string, err error) {
 	out, err := gitRead(ctx, dir, "symbolic-ref", "--quiet", "--short", "HEAD")
 	var exit *exec.ExitError
-	if err != nil && !(errors.As(err, &exit) && exit.ExitCode() == 1) {
+	if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
 		return "", "", err
 	}
 	current = strings.TrimSpace(string(out))
 	out, err = gitRead(ctx, dir, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
-	if err != nil && !(errors.As(err, &exit) && exit.ExitCode() == 1) {
+	if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
 		return "", "", err
 	}
 	return current, strings.TrimPrefix(strings.TrimSpace(string(out)), "origin/"), nil

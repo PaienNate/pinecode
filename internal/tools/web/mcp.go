@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -139,7 +139,7 @@ func decodeMCPEnvelope(body []byte) (mcpEnvelope, error) {
 		}
 		return env, nil
 	}
-	return mcpEnvelope{}, fmt.Errorf("no json-rpc object in the answer")
+	return mcpEnvelope{}, errors.New("no json-rpc object in the answer")
 }
 
 // mcpContentText returns the first text block of a tools/call answer.

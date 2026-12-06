@@ -59,7 +59,7 @@ func ParseProxySetting(s string) (ProxyMode, *url.URL, error) {
 		if errors.As(err, &ue) {
 			err = ue.Err
 		}
-		return 0, nil, fmt.Errorf("proxy: not a valid URL (%v)", err)
+		return 0, nil, fmt.Errorf("proxy: not a valid URL (%w)", err)
 	}
 	if u.Scheme == "" {
 		if !strings.Contains(s, "/") && !strings.Contains(s, ":") {
@@ -67,13 +67,13 @@ func ParseProxySetting(s string) (ProxyMode, *url.URL, error) {
 			return 0, nil, fmt.Errorf("proxy: unknown value; use %q to connect directly, %q (or no value) to follow the environment's proxy, or a proxy URL (http, https, socks5, socks5h)",
 				ProxyNone, ProxyInherit)
 		}
-		return 0, nil, fmt.Errorf("proxy: scheme is required (http, https, socks5, or socks5h)")
+		return 0, nil, errors.New("proxy: scheme is required (http, https, socks5, or socks5h)")
 	}
 	if _, ok := allowedProxySchemes[u.Scheme]; !ok {
 		return 0, nil, fmt.Errorf("proxy: unsupported scheme %q (use http, https, socks5, or socks5h)", u.Scheme)
 	}
 	if strings.TrimSpace(u.Host) == "" {
-		return 0, nil, fmt.Errorf("proxy: host is required")
+		return 0, nil, errors.New("proxy: host is required")
 	}
 	return ProxyModeURL, u, nil
 }

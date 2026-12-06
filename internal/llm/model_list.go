@@ -3,6 +3,7 @@ package llm
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -155,9 +156,9 @@ func ListModels(ctx context.Context, in ProviderInput) ([]ModelEntry, error) {
 	}
 	if in.Type == "anthropic" {
 		if in.APIKey != "" {
-			req.Header.Set("x-api-key", in.APIKey)
+			req.Header.Set("X-Api-Key", in.APIKey)
 		}
-		req.Header.Set("anthropic-version", "2023-06-01")
+		req.Header.Set("Anthropic-Version", "2023-06-01")
 	} else if in.APIKey != "" {
 		req.Header.Set("Authorization", "Bearer "+in.APIKey)
 	}
@@ -240,7 +241,7 @@ func listKimiProviderModels(ctx context.Context, in ProviderInput) ([]ModelEntry
 	var err error
 	if in.Mode == "" || in.Mode == "subscription" {
 		if strings.TrimSpace(in.APIKey) != "" {
-			return nil, fmt.Errorf("kimi: subscription does not accept an API key")
+			return nil, errors.New("kimi: subscription does not accept an API key")
 		}
 		source, err := kimiInputSource(in)
 		if err != nil {
@@ -355,10 +356,10 @@ func fetchCodexCatalogOnline(ctx context.Context, in ProviderInput, baseURL stri
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Authorization", "Bearer "+cred.AccessToken)
-	req.Header.Set("OpenAI-Beta", "responses=experimental")
-	req.Header.Set("originator", "codex_cli_rs")
+	req.Header.Set("Openai-Beta", "responses=experimental")
+	req.Header.Set("Originator", "codex_cli_rs")
 	if strings.TrimSpace(cred.AccountID) != "" {
-		req.Header.Set("chatgpt-account-id", cred.AccountID)
+		req.Header.Set("Chatgpt-Account-Id", cred.AccountID)
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
@@ -460,7 +461,7 @@ func normalizeCodexModels(models []codexModelCacheEntry) []ModelEntry {
 func readCodexCatalogCache() ([]codexModelCacheEntry, error) {
 	path := codexModelsCachePath()
 	if path == "" {
-		return nil, fmt.Errorf("list models: could not locate Codex models cache (set CODEX_HOME)")
+		return nil, errors.New("list models: could not locate Codex models cache (set CODEX_HOME)")
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {

@@ -2,6 +2,7 @@ package fs
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -80,7 +81,7 @@ func copyThenRemove(src, dst string) (platform.WriteReport, error) {
 		return platform.WriteReport{}, err
 	}
 	if fi.IsDir() {
-		return platform.WriteReport{}, fmt.Errorf("cross-device move of directories is not supported; use a copy tool or same filesystem")
+		return platform.WriteReport{}, errors.New("cross-device move of directories is not supported; use a copy tool or same filesystem")
 	}
 	// A dst that is src under another name (a link to it, the same folder
 	// through two mounts) would be replaced by itself and then removed with it.

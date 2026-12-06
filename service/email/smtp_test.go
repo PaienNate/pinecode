@@ -1,7 +1,6 @@
 package email
 
 import (
-	"auth/utils"
 	"bufio"
 	"context"
 	"crypto/tls"
@@ -14,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"auth/utils"
 )
 
 type mockSMTP struct {

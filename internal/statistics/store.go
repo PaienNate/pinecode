@@ -234,7 +234,7 @@ func (s *Store) Collecting() bool {
 // Monthly journals keep a long history from becoming millions of tiny files.
 func (s *Store) Append(e Event) error {
 	if e.ID == "" || e.At.IsZero() {
-		return fmt.Errorf("statistics event needs an id and timestamp")
+		return errors.New("statistics event needs an id and timestamp")
 	}
 	return s.locked(func() error {
 		st, err := s.settings()

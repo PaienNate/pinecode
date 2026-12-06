@@ -12,10 +12,11 @@ import (
 	"testing"
 	"time"
 
+	"gorm.io/gorm"
+
 	"auth/api/contract"
 	"auth/internal/goal"
 	"auth/model"
-	"gorm.io/gorm"
 )
 
 // Report actual worker usage on the wire, not through a hand-built turn result.
@@ -139,7 +140,7 @@ func TestGoalWrapupTransientFailureStops(t *testing.T) {
 		}
 		if !req.Stream {
 			t.Error("budget-exhausted turn sent to judge")
-			http.Error(w, "unexpected review", 400)
+			http.Error(w, "unexpected review", http.StatusBadRequest)
 			return
 		}
 		if !strings.Contains(req.Messages[len(req.Messages)-1].Content, "Summarize progress") {

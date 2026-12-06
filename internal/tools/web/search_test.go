@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -209,7 +210,7 @@ func TestSearchSucceedsEmptyWhenEnginesGenuinelyFoundNothing(t *testing.T) {
 }
 
 func TestSearchEmptyAnswerDoesNotClaimUnavailableEnginesAnswered(t *testing.T) {
-	for _, failure := range []error{blocked("rejected key"), fmt.Errorf("connection refused")} {
+	for _, failure := range []error{blocked("rejected key"), errors.New("connection refused")} {
 		t.Run(failure.Error(), func(t *testing.T) {
 			stubEngines(t)
 			deepseekSearchFunc = func(context.Context, Query, Settings) ([]Result, error) {
@@ -226,7 +227,7 @@ func TestSearchEmptyAnswerDoesNotClaimUnavailableEnginesAnswered(t *testing.T) {
 func TestSearchAnErrorFromOneEngineDoesNotSinkTheCall(t *testing.T) {
 	stubEngines(t)
 	braveSearchFunc = func(context.Context, Query, Settings) ([]Result, error) {
-		return nil, fmt.Errorf("dial tcp: connection refused")
+		return nil, errors.New("dial tcp: connection refused")
 	}
 	bingSearchFunc = func(context.Context, Query, Settings) ([]Result, error) {
 		return []Result{{Title: "Context package", URL: "https://pkg.go.dev/context"}}, nil
@@ -244,7 +245,7 @@ func TestSearchCapsResultsAndClipsSnippets(t *testing.T) {
 	stubEngines(t)
 	braveSearchFunc = func(_ context.Context, q Query, _ Settings) ([]Result, error) {
 		rows := make([]Result, 0, 30)
-		for i := 0; i < 30; i++ {
+		for i := range 30 {
 			rows = append(rows, Result{
 				Title:   fmt.Sprintf("golang result %d", i),
 				URL:     fmt.Sprintf("https://example.com/golang/%d", i),

@@ -1,13 +1,14 @@
 package contractimpl
 
 import (
+	"context"
+	"strings"
+	"testing"
+
 	"auth/api/contract"
 	"auth/internal/piagent"
 	"auth/model"
 	"auth/service/session"
-	"context"
-	"strings"
-	"testing"
 )
 
 func TestCommittedEventNamesActualBoundary(t *testing.T) {

@@ -738,7 +738,7 @@ func finalMessage(event AssistantStreamEvent, partial *AssistantMessage, config 
 	case partial != nil:
 		return *partial, nil
 	default:
-		return AssistantMessage{}, fmt.Errorf("stream ended without a message")
+		return AssistantMessage{}, errors.New("stream ended without a message")
 	}
 }
 

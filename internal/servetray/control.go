@@ -1,7 +1,6 @@
 package servetray
 
 import (
-	"auth/internal/platform"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -17,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"auth/internal/platform"
 )
 
 // openControlState is the loopback endpoint the Explorer verb talks to. It is
@@ -148,7 +149,7 @@ func StartControl(
 		}
 		id, err := newSession(folder)
 		if err != nil {
-			slog.Warn("Explorer could not create a session", "error", err)
+			slog.WarnContext(r.Context(), "Explorer could not create a session", "error", err)
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
@@ -159,7 +160,7 @@ func StartControl(
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 15 * time.Second}
 	go func() {
 		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			slog.Debug("the Explorer control listener stopped", "error", err)
+			slog.DebugContext(ctx, "the Explorer control listener stopped", "error", err)
 		}
 	}()
 

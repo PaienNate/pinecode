@@ -143,7 +143,7 @@ func redactSecretJSON(v *interface{}, path []string) bool {
 func ParseUCICommand(line string) (UCICommand, error) {
 	trimmed := strings.TrimSpace(line)
 	if trimmed == "" {
-		return UCICommand{}, fmt.Errorf("config command is empty")
+		return UCICommand{}, errors.New("config command is empty")
 	}
 	verb, rest, found := strings.Cut(trimmed, " ")
 	if !found {
@@ -184,7 +184,7 @@ func ParseUCICommands(lines []string) ([]UCICommand, error) {
 		cmds = append(cmds, cmd)
 	}
 	if len(cmds) == 0 {
-		return nil, fmt.Errorf("no config commands were given")
+		return nil, errors.New("no config commands were given")
 	}
 	return cmds, nil
 }
@@ -192,7 +192,7 @@ func ParseUCICommands(lines []string) ([]UCICommand, error) {
 // splitUCIAssignment cuts "path=value" at the first "=" outside a [selector].
 func splitUCIAssignment(input string) (string, string, error) {
 	depth := 0
-	for i := 0; i < len(input); i++ {
+	for i := range len(input) {
 		switch input[i] {
 		case '[':
 			depth++
@@ -205,13 +205,13 @@ func splitUCIAssignment(input string) (string, string, error) {
 				path := strings.TrimSpace(input[:i])
 				value := strings.TrimSpace(input[i+1:])
 				if path == "" {
-					return "", "", fmt.Errorf("path before \"=\" is empty")
+					return "", "", errors.New("path before \"=\" is empty")
 				}
 				return path, unquoteUCIValue(value), nil
 			}
 		}
 	}
-	return "", "", fmt.Errorf("expected \"<path>=<value>\"")
+	return "", "", errors.New("expected \"<path>=<value>\"")
 }
 
 // unquoteUCIValue strips one pair of matching surrounding quotes (uci style).
@@ -248,7 +248,7 @@ func parseDottedConfigPath(input string) ([]configPathToken, error) {
 		tokens = append(tokens, token)
 		return nil
 	}
-	for i := 0; i < len(path); i++ {
+	for i := range len(path) {
 		switch path[i] {
 		case '[':
 			depth++
@@ -287,7 +287,7 @@ func applyUCICommand(root *yaml.Node, cmd UCICommand) error {
 		return err
 	}
 	if len(tokens) == 0 {
-		return fmt.Errorf("config root cannot be edited; address a specific path")
+		return errors.New("config root cannot be edited; address a specific path")
 	}
 	if err := refuseRedactedSelector(tokens); err != nil {
 		return fmt.Errorf("%s: %w", cmd.RedactedString(), err)
@@ -582,7 +582,7 @@ func CommitUCICommandsAndReload(paths Paths, cmds []UCICommand, reload func() ([
 		rbErr := result.rollbackLocked()
 		_, restoreErr := reload()
 		if rbErr != nil || restoreErr != nil {
-			return nil, nil, fmt.Errorf("reload committed config: %w (rollback: %v; restore reload: %v): %w", err, rbErr, restoreErr, ErrConfigStateUncertain)
+			return nil, nil, fmt.Errorf("reload committed config: %w (rollback: %w; restore reload: %w): %w", err, rbErr, restoreErr, ErrConfigStateUncertain)
 		}
 		return nil, nil, fmt.Errorf("reload committed config: %w (change rolled back)", err)
 	}
@@ -592,7 +592,7 @@ func CommitUCICommandsAndReload(paths Paths, cmds []UCICommand, reload func() ([
 // commitUCICommandsLocked is the commit body; callers hold configPathWriteMu.
 func commitUCICommandsLocked(paths Paths, cmds []UCICommand) (*ConfigCommitResult, error) {
 	if len(cmds) == 0 {
-		return nil, fmt.Errorf("no staged config commands to commit")
+		return nil, errors.New("no staged config commands to commit")
 	}
 	previous, existed, err := readExistingConfigBytes(paths.ConfigPath)
 	if err != nil {
@@ -630,7 +630,7 @@ func commitUCICommandsLocked(paths Paths, cmds []UCICommand) (*ConfigCommitResul
 	}
 	if err := AtomicWriteConfigYAML(paths.ConfigPath, updated); err != nil {
 		if rbErr := result.rollbackLocked(); rbErr != nil {
-			return nil, fmt.Errorf("write config: %w (restore failed: %v): %w", err, rbErr, ErrConfigStateUncertain)
+			return nil, fmt.Errorf("write config: %w (restore failed: %w): %w", err, rbErr, ErrConfigStateUncertain)
 		}
 		return nil, fmt.Errorf("write config: %w (previous files restored)", err)
 	}
@@ -641,7 +641,7 @@ func commitUCICommandsLocked(paths Paths, cmds []UCICommand) (*ConfigCommitResul
 	reloaded, err := loadWithPathsLocked(paths)
 	if err != nil {
 		if rbErr := result.rollbackLocked(); rbErr != nil {
-			return nil, fmt.Errorf("reload config: %w (restore failed: %v): %w", err, rbErr, ErrConfigStateUncertain)
+			return nil, fmt.Errorf("reload config: %w (restore failed: %w): %w", err, rbErr, ErrConfigStateUncertain)
 		}
 		return nil, fmt.Errorf("reload config: %w (previous files restored)", err)
 	}
@@ -719,7 +719,7 @@ func RollbackConfigFromSnapshotAndReload(paths Paths, reload func() ([]string, e
 		undoErr := result.rollbackLocked()
 		_, restoreErr := reload()
 		if undoErr != nil || restoreErr != nil {
-			return nil, nil, fmt.Errorf("reload restored config: %w (undo: %v; restore reload: %v): %w", err, undoErr, restoreErr, ErrConfigStateUncertain)
+			return nil, nil, fmt.Errorf("reload restored config: %w (undo: %w; restore reload: %w): %w", err, undoErr, restoreErr, ErrConfigStateUncertain)
 		}
 		return nil, nil, fmt.Errorf("reload restored config: %w (rollback undone)", err)
 	}
@@ -758,14 +758,14 @@ func rollbackConfigFromSnapshotLocked(paths Paths) (*ConfigRollbackResult, error
 	}
 	if err := AtomicWriteFile(snapshotPath, current, 0o600); err != nil {
 		if rbErr := AtomicWriteConfigYAML(paths.ConfigPath, current); rbErr != nil {
-			return nil, fmt.Errorf("swap snapshot: %w (restore failed: %v): %w", err, rbErr, ErrConfigStateUncertain)
+			return nil, fmt.Errorf("swap snapshot: %w (restore failed: %w): %w", err, rbErr, ErrConfigStateUncertain)
 		}
 		return nil, fmt.Errorf("swap snapshot: %w (previous config restored)", err)
 	}
 	reloaded, err := loadWithPathsLocked(paths)
 	if err != nil {
 		if rbErr := result.rollbackLocked(); rbErr != nil {
-			return nil, fmt.Errorf("reload restored config: %w (undo failed: %v): %w", err, rbErr, ErrConfigStateUncertain)
+			return nil, fmt.Errorf("reload restored config: %w (undo failed: %w): %w", err, rbErr, ErrConfigStateUncertain)
 		}
 		return nil, fmt.Errorf("reload restored config: %w (swap undone)", err)
 	}

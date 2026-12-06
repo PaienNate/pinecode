@@ -2,6 +2,7 @@ package textenc
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"strings"
 	"unicode/utf8"
@@ -16,7 +17,7 @@ import (
 func NewReader(src io.Reader) (io.Reader, string, error) {
 	sample := make([]byte, 8192)
 	n, err := io.ReadFull(src, sample)
-	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
 		return nil, "", err
 	}
 	sample = sample[:n]

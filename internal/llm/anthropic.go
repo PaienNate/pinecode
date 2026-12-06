@@ -436,7 +436,7 @@ func (p *anthropicProvider) splitMessages(messages []Message) (string, []anthrop
 
 		case RoleTool:
 			if skippedTrailingAssistant {
-				return "", nil, fmt.Errorf("anthropic: tool result follows an assistant turn with no replayable content")
+				return "", nil, errors.New("anthropic: tool result follows an assistant turn with no replayable content")
 			}
 			result = append(result, anthropic.NewUserMessage(
 				anthropic.NewToolResultBlock(m.ToolCallID, m.Content, false),
@@ -446,7 +446,7 @@ func (p *anthropicProvider) splitMessages(messages []Message) (string, []anthrop
 	}
 
 	if skippedTrailingAssistant {
-		return "", nil, fmt.Errorf("anthropic: final assistant turn has no replayable content")
+		return "", nil, errors.New("anthropic: final assistant turn has no replayable content")
 	}
 	return system, result, nil
 }

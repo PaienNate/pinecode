@@ -27,7 +27,7 @@ func Changes(ctx context.Context, dir, mode, base string, lines int, patches, fo
 	root := filepath.Clean(strings.TrimRight(string(rootRaw), "\r\n"))
 	scope, err := filepath.Rel(root, dir)
 	if err != nil || !filepath.IsLocal(scope) {
-		return nil, fmt.Errorf("location is outside checkout")
+		return nil, errors.New("location is outside checkout")
 	}
 	head, err := gitRead(ctx, root, "rev-parse", "--verify", "HEAD")
 	ref := strings.TrimSpace(string(head))
@@ -84,7 +84,7 @@ func Changes(ctx context.Context, dir, mode, base string, lines int, patches, fo
 	fields := bytes.Split(bytes.TrimSuffix(raw, []byte{0}), []byte{0})
 	if len(raw) > 0 {
 		if len(fields)%2 != 0 {
-			return nil, fmt.Errorf("invalid Git change list")
+			return nil, errors.New("invalid Git change list")
 		}
 		for i := 0; i < len(fields); i += 2 {
 			file := string(fields[i+1])

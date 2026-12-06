@@ -90,7 +90,7 @@ func readConfigBytes(path string) ([]byte, error) {
 
 func readExistingConfigBytes(path string) ([]byte, bool, error) {
 	if strings.TrimSpace(path) == "" {
-		return nil, false, fmt.Errorf("config path is empty")
+		return nil, false, errors.New("config path is empty")
 	}
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -116,7 +116,7 @@ func parseConfigDocument(raw []byte) (*yaml.Node, error) {
 	}
 	root := configDocumentRoot(&doc)
 	if root.Kind != yaml.MappingNode {
-		return nil, fmt.Errorf("config root must be a mapping")
+		return nil, errors.New("config root must be a mapping")
 	}
 	return &doc, nil
 }
@@ -150,14 +150,14 @@ func parseConfigPath(input string) ([]configPathToken, error) {
 		return nil, nil
 	}
 	if path == "" || !strings.HasPrefix(path, "/") {
-		return nil, fmt.Errorf("config path must start with /")
+		return nil, errors.New("config path must start with /")
 	}
 	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
 	tokens := make([]configPathToken, 0, len(parts))
 	for _, raw := range parts {
 		part := strings.ReplaceAll(strings.ReplaceAll(raw, "~1", "/"), "~0", "~")
 		if part == "" {
-			return nil, fmt.Errorf("config path contains an empty segment")
+			return nil, errors.New("config path contains an empty segment")
 		}
 		token, err := parseConfigSegment(part)
 		if err != nil {
@@ -220,12 +220,12 @@ func configSchemaType(tokens []configPathToken) (reflect.Type, error) {
 			// A map's keys are the operator's own (a header name, a label), so
 			// any key addresses one of its values.
 			if token.selector != nil {
-				return nil, fmt.Errorf("selectors must be attached to a sequence field")
+				return nil, errors.New("selectors must be attached to a sequence field")
 			}
 			typ = typ.Elem()
 		case reflect.Slice, reflect.Array:
 			if token.selector != nil {
-				return nil, fmt.Errorf("selectors must be attached to a sequence field")
+				return nil, errors.New("selectors must be attached to a sequence field")
 			}
 			if token.key != "-" {
 				if _, err := strconv.Atoi(token.key); err != nil {
@@ -280,7 +280,7 @@ func findConfigNode(root *yaml.Node, tokens []configPathToken) (*yaml.Node, bool
 			}
 			current = current.Content[idx]
 		default:
-			return nil, false, fmt.Errorf("config path continues through a scalar")
+			return nil, false, errors.New("config path continues through a scalar")
 		}
 	}
 	return current, true, nil
@@ -389,11 +389,11 @@ func mutateConfigNode(current *yaml.Node, tokens []configPathToken, replacement 
 		}
 		child := current.Content[idx]
 		if child.Kind != yaml.MappingNode && child.Kind != yaml.SequenceNode {
-			return false, fmt.Errorf("config sequence path continues through a scalar")
+			return false, errors.New("config sequence path continues through a scalar")
 		}
 		return mutateConfigNode(child, tokens[1:], replacement, deleteValue)
 	default:
-		return false, fmt.Errorf("config path continues through a scalar")
+		return false, errors.New("config path continues through a scalar")
 	}
 }
 
@@ -421,7 +421,7 @@ func sequenceMatch(node *yaml.Node, selector *configPathSelector) (int, *yaml.No
 
 func enforceSelector(node *yaml.Node, selector *configPathSelector) error {
 	if node.Kind != yaml.MappingNode {
-		return fmt.Errorf("selected sequence entries must be JSON objects")
+		return errors.New("selected sequence entries must be JSON objects")
 	}
 	idx, _, ok := mappingValue(node, selector.field)
 	if ok {
@@ -437,7 +437,7 @@ func sequenceIndex(raw string, length int, allowAppend bool) (int, error) {
 		if allowAppend {
 			return length, nil
 		}
-		return 0, fmt.Errorf("- is only valid when appending a config value")
+		return 0, errors.New("- is only valid when appending a config value")
 	}
 	idx, err := strconv.Atoi(raw)
 	if err != nil || idx < 0 {

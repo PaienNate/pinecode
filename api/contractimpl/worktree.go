@@ -1,16 +1,18 @@
 package contractimpl
 
 import (
-	"auth/model"
-	"auth/utils"
 	"context"
 	"errors"
-	"github.com/danielgtaylor/huma/v2"
-	"gorm.io/gorm"
 	"os"
 	"path/filepath"
 	"slices"
 	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+	"gorm.io/gorm"
+
+	"auth/model"
+	"auth/utils"
 
 	"auth/api/contract"
 	"auth/service/project"

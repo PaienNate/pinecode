@@ -88,9 +88,9 @@ func (c *client) get(ctx context.Context, raw string, headers map[string]string)
 	}
 	defer res.Body.Close()
 	switch {
-	case res.StatusCode == 401 || res.StatusCode == 403:
+	case res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden:
 		return nil, failure("unauthorized")
-	case res.StatusCode == 429:
+	case res.StatusCode == http.StatusTooManyRequests:
 		delay := time.Minute
 		if seconds, e := strconv.Atoi(res.Header.Get("Retry-After")); e == nil && seconds > 0 {
 			delay = time.Duration(min(seconds, 300)) * time.Second

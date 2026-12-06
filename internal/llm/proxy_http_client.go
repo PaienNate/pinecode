@@ -2,6 +2,7 @@ package llm
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -38,11 +39,11 @@ func providerHTTPClientArg(proxyOrClient any) (*http.Client, error) {
 		return HTTPClientForProviderProxy(v)
 	case *http.Client:
 		if v == nil {
-			return nil, fmt.Errorf("provider http client is required; build it with llm.HTTPClientForProviderProxy")
+			return nil, errors.New("provider http client is required; build it with llm.HTTPClientForProviderProxy")
 		}
 		return v, nil
 	case nil:
-		return nil, fmt.Errorf("provider http client is required; build it with llm.HTTPClientForProviderProxy")
+		return nil, errors.New("provider http client is required; build it with llm.HTTPClientForProviderProxy")
 	default:
 		return nil, fmt.Errorf("provider http client must be a proxy setting or *http.Client, got %T", proxyOrClient)
 	}
@@ -65,7 +66,7 @@ func HTTPClientForOptionalProxy(setting string) (*http.Client, error) {
 	}
 	base, ok := http.DefaultTransport.(*http.Transport)
 	if !ok {
-		return nil, fmt.Errorf("default transport is not *http.Transport")
+		return nil, errors.New("default transport is not *http.Transport")
 	}
 	t := base.Clone()
 	if mode == config.ProxyModeNone {

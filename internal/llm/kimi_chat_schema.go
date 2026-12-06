@@ -3,7 +3,6 @@ package llm
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strconv"
 	"strings"
 )
@@ -182,7 +181,7 @@ func kimiChatSchemaProperty(m map[string]any) error {
 					if (typ == "integer" && t == "number") || (typ == "number" && t == "integer") {
 						typ = "number"
 					} else {
-						return fmt.Errorf("kimi chat: mixed enum types")
+						return errors.New("kimi chat: mixed enum types")
 					}
 				}
 			}

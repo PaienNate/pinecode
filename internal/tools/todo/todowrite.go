@@ -9,6 +9,7 @@ package todo
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -73,7 +74,7 @@ func executeWrite(_ context.Context, argsJSON string, _ *tooling.Env) (string, e
 		return "", fmt.Errorf("parse args: %w", err)
 	}
 	if args.Todos == nil {
-		return "", fmt.Errorf("todos is required")
+		return "", errors.New("todos is required")
 	}
 
 	todos := *args.Todos

@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -102,7 +103,7 @@ func executeAsk(ctx context.Context, argsJSON string, env *tooling.Env) (string,
 		return "", err
 	}
 	if len(prompts) == 0 {
-		return "", fmt.Errorf("questions must be non-empty")
+		return "", errors.New("questions must be non-empty")
 	}
 	for index, item := range prompts {
 		if strings.TrimSpace(item.Question) == "" {
@@ -119,7 +120,7 @@ func executeAsk(ctx context.Context, argsJSON string, env *tooling.Env) (string,
 	}
 
 	if env == nil || env.AskQuestions == nil {
-		return "", fmt.Errorf("question requires a connected client")
+		return "", errors.New("question requires a connected client")
 	}
 
 	ask := make([]tooling.QuestionPrompt, 0, len(prompts))
@@ -155,7 +156,7 @@ func executeAsk(ctx context.Context, argsJSON string, env *tooling.Env) (string,
 		if message := strings.TrimSpace(result.Message); message != "" {
 			return "", fmt.Errorf("%s", message)
 		}
-		return "", fmt.Errorf("the reader dismissed the question without answering")
+		return "", errors.New("the reader dismissed the question without answering")
 	}
 
 	return Format(ask, result), nil
@@ -206,7 +207,7 @@ func decodePrompts(raw json.RawMessage, depth int) ([]prompt, error) {
 
 	case '"':
 		if depth >= 1 {
-			return nil, fmt.Errorf("parse args: questions is a string nested inside a string")
+			return nil, errors.New("parse args: questions is a string nested inside a string")
 		}
 		var inner string
 		if err := json.Unmarshal(trimmed, &inner); err != nil {
@@ -215,5 +216,5 @@ func decodePrompts(raw json.RawMessage, depth int) ([]prompt, error) {
 		return decodePrompts(json.RawMessage(inner), depth+1)
 	}
 
-	return nil, fmt.Errorf("parse args: questions must be an array of question objects")
+	return nil, errors.New("parse args: questions must be an array of question objects")
 }

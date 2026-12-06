@@ -5,9 +5,10 @@ import (
 	"os"
 	"strconv"
 
+	"github.com/danielgtaylor/huma/v2"
+
 	"auth/api/contract"
 	"auth/service/project"
-	"github.com/danielgtaylor/huma/v2"
 )
 
 func (d Deps) vcsDirectory(requested string) (project.Resolved, error) {

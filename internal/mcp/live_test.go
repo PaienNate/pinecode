@@ -8,7 +8,6 @@ package mcp
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -53,7 +52,7 @@ func TestLiveServerThroughThePool(t *testing.T) {
 
 	pool := &Pool{
 		entries: make(map[string]*entry),
-		log:     slog.New(slog.NewTextHandler(io.Discard, nil)),
+		log:     slog.New(slog.DiscardHandler),
 		home:    home,
 		trust:   TrustAllow,
 		idle:    time.Minute,

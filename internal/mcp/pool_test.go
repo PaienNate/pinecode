@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -130,7 +129,7 @@ func testPool(t *testing.T, trust string, idle time.Duration, fakes map[string]*
 
 	pool := &Pool{
 		entries: make(map[string]*entry),
-		log:     slog.New(slog.NewTextHandler(io.Discard, nil)),
+		log:     slog.New(slog.DiscardHandler),
 		home:    home,
 		trust:   trust,
 		idle:    idle,

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -171,13 +172,13 @@ func (r *ResultEviction) EffectiveStartTokens() int {
 // Validate checks bounds on explicitly set fields.
 func (r *ResultEviction) Validate() error {
 	if r.KeepRecent != nil && *r.KeepRecent < 0 {
-		return fmt.Errorf("compaction.result_eviction.keep_recent: must be >= 0")
+		return errors.New("compaction.result_eviction.keep_recent: must be >= 0")
 	}
 	if r.MinResultBytes != nil && *r.MinResultBytes < 0 {
-		return fmt.Errorf("compaction.result_eviction.min_result_bytes: must be >= 0")
+		return errors.New("compaction.result_eviction.min_result_bytes: must be >= 0")
 	}
 	if r.StartPercent != nil && (*r.StartPercent < 0 || *r.StartPercent > 100) {
-		return fmt.Errorf("compaction.result_eviction.start_percent: must be between 0 and 100")
+		return errors.New("compaction.result_eviction.start_percent: must be between 0 and 100")
 	}
 	if r.StartTokens != nil && (*r.StartTokens < 0 || *r.StartTokens > compactionBudgetCeiling) {
 		return fmt.Errorf("compaction.result_eviction.start_tokens: must be between 0 and %d", compactionBudgetCeiling)
@@ -236,10 +237,10 @@ func (c *Compaction) ApplyDefaults() {
 // Validate checks bounds after defaults.
 func (c *Compaction) Validate() error {
 	if c.ThresholdPercent < 1 || c.ThresholdPercent > 100 {
-		return fmt.Errorf("compaction.threshold_percent: must be within 1..100")
+		return errors.New("compaction.threshold_percent: must be within 1..100")
 	}
 	if c.KeepRecentTurns != nil && *c.KeepRecentTurns < 0 {
-		return fmt.Errorf("compaction.keep_recent_turns: must be >= 0")
+		return errors.New("compaction.keep_recent_turns: must be >= 0")
 	}
 	if c.KeepTailTokens != nil && (*c.KeepTailTokens < 0 || *c.KeepTailTokens > compactionBudgetCeiling) {
 		return fmt.Errorf("compaction.keep_tail_tokens: must be between 0 and %d", compactionBudgetCeiling)

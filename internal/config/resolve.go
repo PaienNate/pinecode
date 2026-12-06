@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"sort"
@@ -165,7 +166,7 @@ func (c *Config) FirstNonACPModelID() string {
 func (c *Config) MatchModelID(want string) (string, error) {
 	w := strings.TrimSpace(want)
 	if w == "" {
-		return "", fmt.Errorf("model is empty")
+		return "", errors.New("model is empty")
 	}
 	if entry := c.FindModelEntry(w); entry != nil {
 		return entry.Model, nil
@@ -220,7 +221,7 @@ func (c *Config) MatchModelID(want string) (string, error) {
 func (c *Config) ResolveLLM(modelRef string) (*ResolvedLLM, error) {
 	ref := strings.TrimSpace(modelRef)
 	if ref == "" {
-		return nil, fmt.Errorf("model is empty")
+		return nil, errors.New("model is empty")
 	}
 	entry := c.FindModelEntry(ref)
 	if entry == nil {

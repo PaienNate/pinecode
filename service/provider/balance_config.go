@@ -2,7 +2,7 @@ package provider
 
 import (
 	"encoding/json"
-	"fmt"
+	"errors"
 	"math"
 	"net/url"
 	"strings"
@@ -27,14 +27,14 @@ func Balance(row model.ProviderModel) (BalanceConfig, error) {
 	}
 	var cfg BalanceConfig
 	if err := json.Unmarshal([]byte(row.BalanceConfig), &cfg); err != nil {
-		return cfg, fmt.Errorf("invalid stored balance configuration")
+		return cfg, errors.New("invalid stored balance configuration")
 	}
 	return normalizeBalance(cfg)
 }
 
 func normalizeBalance(c BalanceConfig) (BalanceConfig, error) {
 	if c.Version != 0 && c.Version != 1 {
-		return c, fmt.Errorf("unsupported balance configuration version")
+		return c, errors.New("unsupported balance configuration version")
 	}
 	c.Version = 1
 	switch c.Adapter {
@@ -45,12 +45,12 @@ func normalizeBalance(c BalanceConfig) (BalanceConfig, error) {
 	case "newapi":
 		u, err := url.Parse(strings.TrimSpace(c.Endpoint))
 		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-			return c, fmt.Errorf("balance endpoint must be an HTTPS site root without credentials, query or fragment")
+			return c, errors.New("balance endpoint must be an HTTPS site root without credentials, query or fragment")
 		}
 		c.Endpoint = strings.TrimRight(u.String(), "/")
 		c.UserID = strings.TrimSpace(c.UserID)
 		if strings.ContainsAny(c.UserID, "\r\n") {
-			return c, fmt.Errorf("invalid balance user ID")
+			return c, errors.New("invalid balance user ID")
 		}
 		if c.Unit == "" {
 			c.Unit = "quota"
@@ -60,14 +60,14 @@ func normalizeBalance(c BalanceConfig) (BalanceConfig, error) {
 			c.QuotaPerUnit = 1
 		case "CNY", "USD", "credits":
 		default:
-			return c, fmt.Errorf("unsupported balance unit")
+			return c, errors.New("unsupported balance unit")
 		}
 		if math.IsNaN(c.QuotaPerUnit) || math.IsInf(c.QuotaPerUnit, 0) || c.QuotaPerUnit <= 0 || c.QuotaPerUnit > 1e12 {
-			return c, fmt.Errorf("quota per unit must be positive and at most 1e12")
+			return c, errors.New("quota per unit must be positive and at most 1e12")
 		}
 		return c, nil
 	default:
-		return c, fmt.Errorf("unsupported balance adapter")
+		return c, errors.New("unsupported balance adapter")
 	}
 }
 
@@ -94,13 +94,13 @@ func balanceUpdate(stored model.ProviderModel, typ string, cfg *BalanceConfig, t
 		secret = ""
 	}
 	if next.Adapter == "newapi" && old.Adapter == "newapi" && next.Endpoint != old.Endpoint && (token == nil || strings.TrimSpace(*token) == "") {
-		return "", "", fmt.Errorf("changing the balance endpoint requires a new access token")
+		return "", "", errors.New("changing the balance endpoint requires a new access token")
 	}
 	if token != nil {
 		secret = strings.TrimSpace(*token)
 	}
 	if strings.ContainsAny(secret, "\r\n") {
-		return "", "", fmt.Errorf("invalid balance access token")
+		return "", "", errors.New("invalid balance access token")
 	}
 	if next.Adapter == "deepseek" {
 		secret = ""

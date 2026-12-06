@@ -16,10 +16,11 @@ import (
 	"strings"
 	"testing"
 
+	"gorm.io/gorm"
+
 	"auth/internal/agent"
 	"auth/internal/piagent"
 	"auth/service/session"
-	"gorm.io/gorm"
 )
 
 // appendMessageWithCall stores an assistant message that asked for one tool call.

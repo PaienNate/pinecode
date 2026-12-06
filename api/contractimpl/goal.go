@@ -1,15 +1,17 @@
 package contractimpl
 
 import (
+	"context"
+	"errors"
+	"strings"
+	"unicode"
+
+	"github.com/danielgtaylor/huma/v2"
+	"gorm.io/gorm"
+
 	"auth/api/contract"
 	"auth/internal/goal"
 	"auth/utils"
-	"context"
-	"errors"
-	"github.com/danielgtaylor/huma/v2"
-	"gorm.io/gorm"
-	"strings"
-	"unicode"
 )
 
 func goalPrefix(text string) (string, bool) {

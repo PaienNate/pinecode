@@ -121,7 +121,7 @@ func TestWorkspaceUpload(t *testing.T) {
 		go func() { outcomes <- upload("sub/race.bin", bytes.NewReader(data)).Code }()
 	}
 	a, b := <-outcomes, <-outcomes
-	if !(a == 200 && b == 409 || a == 409 && b == 200) {
+	if (a != 200 || b != 409) && (a != 409 || b != 200) {
 		t.Fatalf("concurrent statuses: %d and %d", a, b)
 	}
 	if rec := upload("sub/big.bin", bytes.NewReader(make([]byte, (20<<20)+1))); rec.Code != 413 {

@@ -1,8 +1,9 @@
 package contract
 
 import (
-	"github.com/danielgtaylor/huma/v2"
 	"reflect"
+
+	"github.com/danielgtaylor/huma/v2"
 )
 
 type SessionGoal struct {

@@ -1,14 +1,16 @@
 package goal
 
 import (
-	"auth/model"
-	"auth/service/session"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"gorm.io/gorm"
 	"time"
+
+	"gorm.io/gorm"
+
+	"auth/model"
+	"auth/service/session"
 )
 
 var ErrConflict = errors.New("goal changed or action not applicable")
@@ -81,7 +83,7 @@ func Latest(db *gorm.DB, sid string) (*State, error) {
 	}
 	g := snap.Goal
 	if g == nil || g.ID != e.ID {
-		return nil, fmt.Errorf("goal event does not match snapshot")
+		return nil, errors.New("goal event does not match snapshot")
 	}
 	p := e.Progress
 	g.LastCheck = p.LastCheck

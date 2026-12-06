@@ -1,11 +1,12 @@
 package contractimpl_test
 
 import (
-	"auth/model"
 	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
+
+	"auth/model"
 )
 
 func TestProviderBalanceRoutes(t *testing.T) {

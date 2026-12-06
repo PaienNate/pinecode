@@ -33,7 +33,7 @@ func TestExplorerControl(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	if resp.StatusCode != 401 || calls.Load() != 0 {
+	if resp.StatusCode != http.StatusUnauthorized || calls.Load() != 0 {
 		t.Fatalf("anonymous request: %d, calls %d", resp.StatusCode, calls.Load())
 	}
 	target, err := OpenProject(state, folder)

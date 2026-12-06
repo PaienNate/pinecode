@@ -120,7 +120,7 @@ func renderTodoReminder(todos []todoRow) (string, bool) {
 		// Stop before the budget instead of truncating mid-line: half a task name
 		// is worse than an honest "and more".
 		if b.Len()+len(line) > todoReminderMaxChars {
-			b.WriteString(fmt.Sprintf("- and %d more\n", len(live)-written))
+			fmt.Fprintf(&b, "- and %d more\n", len(live)-written)
 			break
 		}
 		b.WriteString(line)

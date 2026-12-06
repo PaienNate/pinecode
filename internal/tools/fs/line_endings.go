@@ -6,7 +6,7 @@ const defaultLineEnding = "\n"
 
 // detectLineEnding returns the first line-ending sequence used by text.
 func detectLineEnding(text string) string {
-	for i := 0; i < len(text); i++ {
+	for i := range len(text) {
 		switch text[i] {
 		case '\n':
 			return "\n"

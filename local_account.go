@@ -2,15 +2,17 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"log"
 	"os"
 	"path/filepath"
 
+	"golang.org/x/term"
+
 	"auth/model"
 	"auth/service/user"
 	"auth/utils"
-	"golang.org/x/term"
 )
 
 func logInstancePaths(config *utils.AppConfig) {
@@ -24,11 +26,11 @@ func logInstancePaths(config *utils.AppConfig) {
 
 func runLocalAccount(args []string) error {
 	if len(args) != 2 || args[0] != "create-admin" {
-		return fmt.Errorf("用法: pinecode user create-admin <用户名>")
+		return errors.New("用法: pinecode user create-admin <用户名>")
 	}
 	fd := int(os.Stdin.Fd())
 	if !term.IsTerminal(fd) {
-		return fmt.Errorf("创建管理员需要交互式终端")
+		return errors.New("创建管理员需要交互式终端")
 	}
 	fmt.Fprint(os.Stderr, "管理员密码: ")
 	password, err := term.ReadPassword(fd)
@@ -38,7 +40,7 @@ func runLocalAccount(args []string) error {
 	}
 	defer clear(password)
 	if len(password) < 8 || len(password) > 100 {
-		return fmt.Errorf("密码长度需要 8 到 100 字节")
+		return errors.New("密码长度需要 8 到 100 字节")
 	}
 	fmt.Fprint(os.Stderr, "确认密码: ")
 	confirmation, err := term.ReadPassword(fd)
@@ -48,7 +50,7 @@ func runLocalAccount(args []string) error {
 	}
 	defer clear(confirmation)
 	if !bytes.Equal(password, confirmation) {
-		return fmt.Errorf("两次输入的密码不一致")
+		return errors.New("两次输入的密码不一致")
 	}
 	cfg, err := utils.ReadConfig()
 	if err != nil {

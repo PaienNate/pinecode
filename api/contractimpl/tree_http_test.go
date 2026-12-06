@@ -1,10 +1,11 @@
 package contractimpl_test
 
 import (
-	"auth/model"
-	"auth/service/session"
 	"strings"
 	"testing"
+
+	"auth/model"
+	"auth/service/session"
 )
 
 func TestTreeNavigationAndRetiredFork(t *testing.T) {

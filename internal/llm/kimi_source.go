@@ -84,7 +84,7 @@ func (s *KimiSubscriptionSource) catalogTicket(ctx context.Context, call func(st
 }
 
 func (s *KimiSubscriptionSource) ticket(ctx context.Context) (kimiCredentialTicket, error) {
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		token, kind, err := s.AccessToken(ctx)
 		if err != nil {
 			return kimiCredentialTicket{}, err

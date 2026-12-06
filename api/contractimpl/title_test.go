@@ -1,9 +1,6 @@
 package contractimpl
 
 import (
-	"auth/api/contract"
-	"auth/internal/piagent"
-	"auth/model"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -11,6 +8,10 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"auth/api/contract"
+	"auth/internal/piagent"
+	"auth/model"
 )
 
 func TestSessionTitleRegenerationUsesModel(t *testing.T) {

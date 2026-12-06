@@ -35,7 +35,7 @@ func TestInterruptDoesNotPromoteQueuedNextTurn(t *testing.T) {
 					case <-finish:
 					}
 				}
-				http.Error(w, "stopped", 400)
+				http.Error(w, "stopped", http.StatusBadRequest)
 			}))
 			defer srv.Close()
 			defer close(finish)

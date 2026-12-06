@@ -30,7 +30,7 @@ func TruncateLines(out string, maxLines int, hint string) string {
 	if total > maxLines {
 		// Keep the first maxLines lines.
 		lineCut = 0
-		for kept := 0; kept < maxLines; kept++ {
+		for range maxLines {
 			nl := strings.IndexByte(out[lineCut:], '\n')
 			if nl < 0 {
 				lineCut = len(out)

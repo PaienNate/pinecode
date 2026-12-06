@@ -11,6 +11,7 @@ import (
 	"bytes"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -136,7 +137,7 @@ func Compact(api []byte) ([]byte, error) {
 		}
 	}
 	if len(picked) == 0 {
-		return nil, fmt.Errorf("models.dev lists no model of OpenAI, Anthropic or OpenCode with a context window")
+		return nil, errors.New("models.dev lists no model of OpenAI, Anthropic or OpenCode with a context window")
 	}
 	out := make(map[string]entry, len(picked))
 	for id, p := range picked {

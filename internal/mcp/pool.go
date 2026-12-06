@@ -635,7 +635,7 @@ func (p *Pool) refreshCatalog(ctx context.Context, dir, server string) {
 
 	catalog, err := live.catalog(catalogCtx, server)
 	if err != nil {
-		p.log.Warn("mcp: could not re-read the tool list", "server", server, "error", err)
+		p.log.WarnContext(ctx, "mcp: could not re-read the tool list", "server", server, "error", err)
 		return
 	}
 
@@ -757,7 +757,7 @@ func (p *Pool) EnsureStarted(ctx context.Context, dir, name string) {
 		if err := p.Connect(ctx, dir, name); err != nil {
 			// A server that will not start still has a declaration to show; the
 			// dialog reports the failure through the status it already reads.
-			p.log.Debug("mcp: reading a declaration could not start its server", "server", name, "error", err)
+			p.log.DebugContext(ctx, "mcp: reading a declaration could not start its server", "server", name, "error", err)
 		}
 		return
 	}

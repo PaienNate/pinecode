@@ -7,8 +7,9 @@
 package contract
 
 import (
-	"github.com/danielgtaylor/huma/v2"
 	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
 )
 
 // RegisterSkill mounts the skill operations. Every handler goes through the

@@ -1,10 +1,6 @@
 package contractimpl
 
 import (
-	"auth/api/contract"
-	"auth/internal/goal"
-	"auth/model"
-	"auth/service/session"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -16,6 +12,11 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"auth/api/contract"
+	"auth/internal/goal"
+	"auth/model"
+	"auth/service/session"
 )
 
 func TestGoalLongReplay(t *testing.T) {

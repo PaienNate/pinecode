@@ -1,9 +1,10 @@
 package contractimpl
 
 import (
+	"github.com/danielgtaylor/huma/v2"
+
 	"auth/api/contract"
 	"auth/internal/statistics"
-	"github.com/danielgtaylor/huma/v2"
 )
 
 func (d Deps) statisticsReport(in *contract.StatisticsReportRequest) (any, error) {

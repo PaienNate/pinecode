@@ -1,7 +1,7 @@
 package config
 
 import (
-	"fmt"
+	"errors"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -208,37 +208,37 @@ func (c *Agent) ApplyDefaults() {
 // Validate checks bounds after defaults.
 func (c *Agent) Validate() error {
 	if c.QueueMode != "" && c.QueueMode != "steer" && c.QueueMode != "after_turn" {
-		return fmt.Errorf("agent.queue_mode: must be steer or after_turn")
+		return errors.New("agent.queue_mode: must be steer or after_turn")
 	}
 	if c.MaxTurns < 0 {
-		return fmt.Errorf("agent.max_turns: must be >= 0")
+		return errors.New("agent.max_turns: must be >= 0")
 	}
 	if c.WaitForLimitResetMaxMS != nil && *c.WaitForLimitResetMaxMS < 0 {
-		return fmt.Errorf("agent.wait_for_limit_reset_max_ms: must be >= 0")
+		return errors.New("agent.wait_for_limit_reset_max_ms: must be >= 0")
 	}
 	if c.LLMRetryMax != nil && *c.LLMRetryMax < 0 {
-		return fmt.Errorf("agent.llm_retry_max: must be >= 0")
+		return errors.New("agent.llm_retry_max: must be >= 0")
 	}
 	if c.LLMRetryBaseMS < 0 {
-		return fmt.Errorf("agent.llm_retry_base_ms: must be >= 0")
+		return errors.New("agent.llm_retry_base_ms: must be >= 0")
 	}
 	if c.LLMMinIntervalMS < 0 {
-		return fmt.Errorf("agent.llm_min_interval_ms: must be >= 0")
+		return errors.New("agent.llm_min_interval_ms: must be >= 0")
 	}
 	if c.LLMFirstTokenTimeoutMS != nil && *c.LLMFirstTokenTimeoutMS < 0 {
-		return fmt.Errorf("agent.llm_first_token_timeout_ms: must be >= 0")
+		return errors.New("agent.llm_first_token_timeout_ms: must be >= 0")
 	}
 	if c.LLMStreamIdleTimeoutMS != nil && *c.LLMStreamIdleTimeoutMS < 0 {
-		return fmt.Errorf("agent.llm_stream_idle_timeout_ms: must be >= 0")
+		return errors.New("agent.llm_stream_idle_timeout_ms: must be >= 0")
 	}
 	if c.LoopToolRepeatLimit != nil && *c.LoopToolRepeatLimit < 0 {
-		return fmt.Errorf("agent.loop_tool_repeat_limit: must be >= 0")
+		return errors.New("agent.loop_tool_repeat_limit: must be >= 0")
 	}
 	if c.LoopStreamRepeatCycles != nil && *c.LoopStreamRepeatCycles < 0 {
-		return fmt.Errorf("agent.loop_stream_repeat_cycles: must be >= 0")
+		return errors.New("agent.loop_stream_repeat_cycles: must be >= 0")
 	}
 	if c.LoopNudgeMax != nil && *c.LoopNudgeMax < 0 {
-		return fmt.Errorf("agent.loop_nudge_max: must be >= 0")
+		return errors.New("agent.loop_nudge_max: must be >= 0")
 	}
 	return nil
 }

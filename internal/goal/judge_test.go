@@ -18,7 +18,7 @@ func TestGoalDigest(t *testing.T) {
 	if strings.Contains(d, "private") || !strings.Contains(d, "claims, not evidence") || !strings.Contains(d, "lint clean") {
 		t.Fatal(d)
 	}
-	for i := 0; i < 50; i++ {
+	for range 50 {
 		rows = append(rows, Evidence{Goal: "g", Role: "toolResult", Tool: "shell", Content: "recent output 中文"})
 	}
 	d = BuildDigest("g", rows, 420)

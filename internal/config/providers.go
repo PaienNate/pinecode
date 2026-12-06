@@ -2,6 +2,7 @@ package config
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -319,7 +320,7 @@ func (p *ProviderConfig) Normalize() {
 // Validate checks a single provider after Normalize.
 func (p *ProviderConfig) Validate() error {
 	if p.Name == "" {
-		return fmt.Errorf("providers: name is required")
+		return errors.New("providers: name is required")
 	}
 	if !validProviderName.MatchString(p.Name) {
 		return fmt.Errorf("providers[%s]: name must be ASCII letters, digits, hyphen, or underscore, starting with a letter", p.Name)

@@ -47,7 +47,7 @@ type CreateInput struct {
 // Create resolves the location's project and stores the session.
 func Create(db *gorm.DB, in CreateInput) (*model.SessionModel, error) {
 	if strings.TrimSpace(in.Directory) == "" {
-		return nil, fmt.Errorf("create session: directory is required")
+		return nil, errors.New("create session: directory is required")
 	}
 
 	proj, err := project.Resolve(db, in.Directory)

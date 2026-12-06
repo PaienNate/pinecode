@@ -1,13 +1,15 @@
 package contractimpl
 
 import (
-	"auth/api/contract"
-	"auth/model"
 	"encoding/json"
-	"github.com/danielgtaylor/huma/v2"
-	"gorm.io/gorm"
 	"strings"
 	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+	"gorm.io/gorm"
+
+	"auth/api/contract"
+	"auth/model"
 )
 
 func currentLeaf(tx *gorm.DB, row *model.SessionModel) (string, error) {

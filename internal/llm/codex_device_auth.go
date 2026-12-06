@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -54,7 +55,7 @@ type CodexDeviceLogin struct {
 func StartCodexDeviceLogin(ctx context.Context, issuer string, proxyOrClient any) (CodexDeviceLogin, error) {
 	issuer = strings.TrimRight(strings.TrimSpace(issuer), "/")
 	if issuer == "" {
-		return CodexDeviceLogin{}, fmt.Errorf("codex auth: OAuth issuer is empty")
+		return CodexDeviceLogin{}, errors.New("codex auth: OAuth issuer is empty")
 	}
 	client, err := providerHTTPClientArg(proxyOrClient)
 	if err != nil {
@@ -89,7 +90,7 @@ func StartCodexDeviceLogin(ctx context.Context, issuer string, proxyOrClient any
 		userCode = strings.TrimSpace(raw.UserCodeAlt)
 	}
 	if strings.TrimSpace(raw.DeviceAuthID) == "" || userCode == "" {
-		return CodexDeviceLogin{}, fmt.Errorf("codex auth: device response is missing identifiers")
+		return CodexDeviceLogin{}, errors.New("codex auth: device response is missing identifiers")
 	}
 	interval, err := parseCodexDeviceInterval(raw.Interval)
 	if err != nil {
@@ -107,7 +108,7 @@ func StartCodexDeviceLogin(ctx context.Context, issuer string, proxyOrClient any
 // authorization code, and persists a Codex-compatible auth file at authPath.
 func CompleteCodexDeviceLogin(ctx context.Context, issuer string, proxyOrClient any, login CodexDeviceLogin, authPath string) error {
 	if strings.TrimSpace(authPath) == "" {
-		return fmt.Errorf("codex auth: credential path is required")
+		return errors.New("codex auth: credential path is required")
 	}
 	return CompleteCodexDeviceLoginWith(ctx, issuer, proxyOrClient, login, func(ctx context.Context, credential []byte) error {
 		// A cancelled wait (Ctrl-C, a sign-out) must not store what the
@@ -128,10 +129,10 @@ func CompleteCodexDeviceLogin(ctx context.Context, issuer string, proxyOrClient 
 func CompleteCodexDeviceLoginWith(ctx context.Context, issuer string, proxyOrClient any, login CodexDeviceLogin, persist func(ctx context.Context, credential []byte) error) error {
 	issuer = strings.TrimRight(strings.TrimSpace(issuer), "/")
 	if issuer == "" {
-		return fmt.Errorf("codex auth: OAuth issuer is required")
+		return errors.New("codex auth: OAuth issuer is required")
 	}
 	if persist == nil {
-		return fmt.Errorf("codex auth: no persistence step")
+		return errors.New("codex auth: no persistence step")
 	}
 	client, err := providerHTTPClientArg(proxyOrClient)
 	if err != nil {
@@ -171,7 +172,7 @@ func CompleteCodexDeviceLoginWith(ctx context.Context, issuer string, proxyOrCli
 // private permissions, under the lock the token refresh writes under.
 func SaveCodexAuthFile(authPath string, credential []byte) error {
 	if strings.TrimSpace(authPath) == "" {
-		return fmt.Errorf("codex auth: credential path is empty")
+		return errors.New("codex auth: credential path is empty")
 	}
 	codexAuthMu.Lock()
 	defer codexAuthMu.Unlock()
@@ -189,7 +190,7 @@ type codexDeviceToken struct {
 
 func pollCodexDeviceToken(ctx context.Context, issuer string, client *http.Client, login CodexDeviceLogin) (codexDeviceToken, error) {
 	if client == nil {
-		return codexDeviceToken{}, fmt.Errorf("codex device login: provider http client is required; build it with llm.HTTPClientForProviderProxy")
+		return codexDeviceToken{}, errors.New("codex device login: provider http client is required; build it with llm.HTTPClientForProviderProxy")
 	}
 	interval := login.Interval
 	if interval < 10*time.Millisecond {
@@ -231,7 +232,7 @@ func pollCodexDeviceToken(ctx context.Context, issuer string, client *http.Clien
 			return codexDeviceToken{}, fmt.Errorf("codex auth: decode device token: %w", err)
 		}
 		if token.AuthorizationCode == "" || token.CodeVerifier == "" {
-			return codexDeviceToken{}, fmt.Errorf("codex auth: device token response is incomplete")
+			return codexDeviceToken{}, errors.New("codex auth: device token response is incomplete")
 		}
 		return token, nil
 	}
@@ -239,7 +240,7 @@ func pollCodexDeviceToken(ctx context.Context, issuer string, client *http.Clien
 
 func exchangeCodexDeviceToken(ctx context.Context, issuer string, client *http.Client, device codexDeviceToken) (codexRefreshResponse, error) {
 	if client == nil {
-		return codexRefreshResponse{}, fmt.Errorf("codex device login: provider http client is required; build it with llm.HTTPClientForProviderProxy")
+		return codexRefreshResponse{}, errors.New("codex device login: provider http client is required; build it with llm.HTTPClientForProviderProxy")
 	}
 	form := url.Values{
 		"grant_type":    {"authorization_code"},
@@ -267,7 +268,7 @@ func exchangeCodexDeviceToken(ctx context.Context, issuer string, client *http.C
 		return codexRefreshResponse{}, fmt.Errorf("codex auth: decode token exchange: %w", err)
 	}
 	if strings.TrimSpace(tokens.IDToken) == "" || strings.TrimSpace(tokens.AccessToken) == "" || strings.TrimSpace(tokens.RefreshToken) == "" {
-		return codexRefreshResponse{}, fmt.Errorf("codex auth: token exchange response is incomplete")
+		return codexRefreshResponse{}, errors.New("codex auth: token exchange response is incomplete")
 	}
 	return tokens, nil
 }
@@ -280,13 +281,13 @@ func parseCodexDeviceInterval(raw json.RawMessage) (time.Duration, error) {
 	if err := json.Unmarshal(raw, &secondsString); err == nil {
 		seconds, err := strconv.ParseFloat(secondsString, 64)
 		if err != nil || seconds < 0 {
-			return 0, fmt.Errorf("codex auth: invalid device polling interval")
+			return 0, errors.New("codex auth: invalid device polling interval")
 		}
 		return time.Duration(seconds * float64(time.Second)), nil
 	}
 	var seconds float64
 	if err := json.Unmarshal(raw, &seconds); err != nil || seconds < 0 {
-		return 0, fmt.Errorf("codex auth: invalid device polling interval")
+		return 0, errors.New("codex auth: invalid device polling interval")
 	}
 	return time.Duration(seconds * float64(time.Second)), nil
 }

@@ -25,6 +25,7 @@ package mcp
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -282,16 +283,16 @@ func readServers(path string, loaded *Loaded) []Declaration {
 func decodeServerMap(raw []byte) (map[string]json.RawMessage, error) {
 	var document map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &document); err != nil {
-		return nil, fmt.Errorf("is not a JSON object: %v", err)
+		return nil, fmt.Errorf("is not a JSON object: %w", err)
 	}
 	if document == nil {
-		return nil, fmt.Errorf("is an empty JSON null")
+		return nil, errors.New("is an empty JSON null")
 	}
 
 	if wrapped, ok := document["mcpServers"]; ok {
 		var rows map[string]json.RawMessage
 		if err := json.Unmarshal(wrapped, &rows); err != nil {
-			return nil, fmt.Errorf("mcpServers is not an object of servers: %v", err)
+			return nil, fmt.Errorf("mcpServers is not an object of servers: %w", err)
 		}
 		return rows, nil
 	}
@@ -302,7 +303,7 @@ func decodeServerMap(raw []byte) (map[string]json.RawMessage, error) {
 	for _, value := range document {
 		var probe map[string]json.RawMessage
 		if err := json.Unmarshal(value, &probe); err != nil {
-			return nil, fmt.Errorf("is neither {\"mcpServers\": {...}} nor {name: {...}}")
+			return nil, errors.New("is neither {\"mcpServers\": {...}} nor {name: {...}}")
 		}
 	}
 
@@ -327,11 +328,11 @@ type serverFields struct {
 func buildDeclaration(name string, raw json.RawMessage) (Declaration, error) {
 	var fields serverFields
 	if err := json.Unmarshal(raw, &fields); err != nil {
-		return Declaration{}, fmt.Errorf("is not an object: %v", err)
+		return Declaration{}, fmt.Errorf("is not an object: %w", err)
 	}
 
 	if strings.TrimSpace(name) == "" {
-		return Declaration{}, fmt.Errorf("has no name")
+		return Declaration{}, errors.New("has no name")
 	}
 
 	command, args, err := decodeCommand(fields.Command, fields.Args)
@@ -382,7 +383,7 @@ func decodeCommand(raw json.RawMessage, args []string) (string, []string, error)
 
 	var command string
 	if err := json.Unmarshal(raw, &command); err != nil {
-		return "", nil, fmt.Errorf("command is neither a string nor an array of strings")
+		return "", nil, errors.New("command is neither a string nor an array of strings")
 	}
 
 	return command, args, nil
@@ -394,17 +395,17 @@ func normalizeTransport(raw string, command, url string) (Transport, error) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "stdio", "local":
 		if command == "" {
-			return "", fmt.Errorf("is a stdio server without a command")
+			return "", errors.New("is a stdio server without a command")
 		}
 		return TransportStdio, nil
 	case "http", "streamable-http", "streamable", "remote":
 		if url == "" {
-			return "", fmt.Errorf("is an http server without a url")
+			return "", errors.New("is an http server without a url")
 		}
 		return TransportHTTP, nil
 	case "sse":
 		if url == "" {
-			return "", fmt.Errorf("is an sse server without a url")
+			return "", errors.New("is an sse server without a url")
 		}
 		return TransportSSE, nil
 	case "":
@@ -415,7 +416,7 @@ func normalizeTransport(raw string, command, url string) (Transport, error) {
 		case url != "":
 			return TransportHTTP, nil
 		default:
-			return "", fmt.Errorf("has neither a command nor a url")
+			return "", errors.New("has neither a command nor a url")
 		}
 	default:
 		return "", fmt.Errorf("has an unknown type %q", raw)

@@ -7,8 +7,9 @@
 package contract
 
 import (
-	"github.com/danielgtaylor/huma/v2"
 	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
 )
 
 // RegisterConfig mounts the config operations. Every handler goes through the

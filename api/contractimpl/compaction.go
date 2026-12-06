@@ -86,7 +86,7 @@ func compactionWindow(rows []model.SessionEntryModel) compactionFold {
 		// A retain-none fold points at itself, so its replay starts after it.
 		from := index + 1
 		if data.FirstKeptEntryID != "" && data.FirstKeptEntryID != row.ID {
-			for i := 0; i < index; i++ {
+			for i := range index {
 				if rows[i].ID == data.FirstKeptEntryID {
 					from = i
 					break
@@ -256,7 +256,7 @@ func runCompaction(
 	}
 	summary := strings.TrimSpace(response.Content)
 	if summary == "" {
-		return agent.Result{}, fmt.Errorf("summarize: the model returned no summary")
+		return agent.Result{}, errors.New("summarize: the model returned no summary")
 	}
 	// Folding a few short messages into a structured summary makes the context
 	// bigger: the summary has a fixed cost of its own. Such a fold only loses

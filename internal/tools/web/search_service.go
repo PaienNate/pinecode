@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -55,7 +56,7 @@ func Search(ctx context.Context, query Query, settings Settings) (SearchOutput, 
 	query = normalizeQuery(query)
 	q, page, maxRes := query.Text, query.Page, query.MaxResults
 	if q == "" || len(q) > 4000 {
-		return SearchOutput{}, fmt.Errorf("search query must contain 1–4000 bytes")
+		return SearchOutput{}, errors.New("search query must contain 1–4000 bytes")
 	}
 	runs := runEngines(ctx, settings.ResolvedEngines(), query, settings)
 	seen := make(map[string]bool)

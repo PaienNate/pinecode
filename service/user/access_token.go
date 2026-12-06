@@ -6,8 +6,9 @@ import (
 	"encoding/hex"
 	"time"
 
-	"auth/model"
 	"gorm.io/gorm"
+
+	"auth/model"
 )
 
 // AccessTokenTTL is how long a sign-in lasts. The browser cookie is given the same lifetime, so

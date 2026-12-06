@@ -1,6 +1,15 @@
 package contractimpl
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"gorm.io/gorm"
+
 	"auth/api/contract"
 	"auth/internal/goal"
 	"auth/internal/llm"
@@ -8,13 +17,6 @@ import (
 	"auth/model"
 	"auth/service/session"
 	"auth/utils"
-	"context"
-	"encoding/json"
-	"errors"
-	"fmt"
-	"gorm.io/gorm"
-	"strings"
-	"time"
 )
 
 type goalWork struct {

@@ -2,7 +2,7 @@ package llm
 
 import (
 	"context"
-	"fmt"
+	"errors"
 )
 
 // blockingProvider serves Provider.Stream without opening a stream: the inner
@@ -40,7 +40,7 @@ func (p *blockingProvider) Stream(ctx context.Context, messages []Message, tools
 	if resp == nil {
 		// Every provider returns a response or an error; a nil pair would reach the
 		// ReAct loop as a nil dereference rather than a diagnosable failure.
-		return nil, fmt.Errorf("llm: blocking completion returned no response")
+		return nil, errors.New("llm: blocking completion returned no response")
 	}
 
 	// The replay is cancellable between chunks, and what comes back describes only

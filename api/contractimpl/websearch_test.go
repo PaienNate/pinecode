@@ -11,13 +11,14 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/gin-gonic/gin"
+
 	"auth/api/contract"
 	"auth/api/h"
 	"auth/internal/piagent"
 	"auth/internal/tools"
 	"auth/internal/tools/web"
 	"auth/utils"
-	"github.com/gin-gonic/gin"
 )
 
 func TestWebSearchSettingsProbeAndSessionTool(t *testing.T) {

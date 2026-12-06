@@ -58,10 +58,7 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool) error {
 		log.Printf("WARNING: workbench authentication is disabled (%s)", addr)
 	}
 	appConfig = config
-	allowCredentials := true
-	if config.CorsAllowOrigins == "*" {
-		allowCredentials = false
-	}
+	allowCredentials := !(config.CorsAllowOrigins == "*")
 
 	appFs = afero.NewOsFs()
 

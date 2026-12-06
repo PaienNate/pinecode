@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -85,9 +86,9 @@ func CodexUsageForProvider(ctx context.Context, provider config.ProviderConfig, 
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Authorization", "Bearer "+cred.AccessToken)
-	req.Header.Set("originator", "codex_cli_rs")
+	req.Header.Set("Originator", "codex_cli_rs")
 	if strings.TrimSpace(cred.AccountID) != "" {
-		req.Header.Set("ChatGPT-Account-Id", cred.AccountID)
+		req.Header.Set("Chatgpt-Account-Id", cred.AccountID)
 	}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -169,14 +170,14 @@ func decodeCodexUsage(body []byte) (*CodexUsage, error) {
 	}
 	dec := json.NewDecoder(strings.NewReader(string(body)))
 	if err := dec.Decode(&raw); err != nil {
-		return nil, fmt.Errorf("undecodable payload")
+		return nil, errors.New("undecodable payload")
 	}
 	var extra any
 	if err := dec.Decode(&extra); err != io.EOF {
-		return nil, fmt.Errorf("trailing data after payload")
+		return nil, errors.New("trailing data after payload")
 	}
 	if raw.PlanType == nil || strings.TrimSpace(*raw.PlanType) == "" {
-		return nil, fmt.Errorf("payload without plan_type")
+		return nil, errors.New("payload without plan_type")
 	}
 	out := &CodexUsage{PlanType: strings.TrimSpace(*raw.PlanType)}
 	if raw.RateLimit != nil {
@@ -216,10 +217,10 @@ type codexUsageRateLimitPayload struct {
 
 func (p *codexUsageRateLimitPayload) toPublic() (*CodexUsageRateLimit, error) {
 	if p.Allowed == nil {
-		return nil, fmt.Errorf("rate_limit without allowed")
+		return nil, errors.New("rate_limit without allowed")
 	}
 	if p.LimitReached == nil {
-		return nil, fmt.Errorf("rate_limit without limit_reached")
+		return nil, errors.New("rate_limit without limit_reached")
 	}
 	out := &CodexUsageRateLimit{Allowed: p.Allowed, LimitReached: p.LimitReached}
 	if p.PrimaryWindow != nil {

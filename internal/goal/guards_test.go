@@ -3,16 +3,17 @@ package goal
 import (
 	"context"
 	"errors"
-	"fmt"
-	"github.com/openai/openai-go"
+	"strconv"
 	"syscall"
 	"testing"
+
+	"github.com/openai/openai-go"
 )
 
 func TestGoalGuards(t *testing.T) {
 	g := State{Status: "active", MaxRounds: 8}
-	for i := 0; i < 8; i++ {
-		g = Advance(g, Verdict{Verdict: "not_met", Reason: fmt.Sprint(i)}, 0, 3)
+	for i := range 8 {
+		g = Advance(g, Verdict{Verdict: "not_met", Reason: strconv.Itoa(i)}, 0, 3)
 		if i < 7 && g.Status != "active" {
 			t.Fatal(i, g)
 		}
@@ -21,7 +22,7 @@ func TestGoalGuards(t *testing.T) {
 		t.Fatal(g)
 	}
 	g = State{Status: "active", MaxRounds: 8}
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		g = Advance(g, Verdict{Verdict: "not_met", Reason: "same failure"}, 0, 3)
 	}
 	if g.Status != "paused" || g.Stalls != 3 {

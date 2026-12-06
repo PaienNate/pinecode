@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -33,7 +34,7 @@ type Entry struct {
 // concurrently.
 func Append(db *gorm.DB, sessionID string, entries ...Entry) error {
 	if strings.TrimSpace(sessionID) == "" {
-		return fmt.Errorf("append entries: session id is required")
+		return errors.New("append entries: session id is required")
 	}
 	if len(entries) == 0 {
 		return nil

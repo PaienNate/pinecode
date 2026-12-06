@@ -5,7 +5,7 @@ import "testing"
 // rowsAbout builds a batch of results whose text is the given subject.
 func rowsAbout(n int, title, url, snippet string) []Result {
 	out := make([]Result, 0, n)
-	for i := 0; i < n; i++ {
+	for range n {
 		out = append(out, Result{Title: title, URL: url, Snippet: snippet})
 	}
 	return out

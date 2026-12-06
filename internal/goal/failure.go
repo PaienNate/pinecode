@@ -1,9 +1,10 @@
 package goal
 
 import (
-	"auth/internal/llm"
 	"errors"
 	"syscall"
+
+	"auth/internal/llm"
 )
 
 func FailurePolicy(err error, prior int) string {

@@ -2,8 +2,6 @@ package tooling
 
 import (
 	"context"
-
-
 )
 
 // Tool is a callable tool that the agent can invoke.

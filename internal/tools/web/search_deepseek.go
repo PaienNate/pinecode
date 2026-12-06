@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -106,7 +106,7 @@ func runDeepSeek(ctx context.Context, q Query, s Settings) ([]Result, error) {
 		return nil, blocked("deepseek api rate limit (http 429)")
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		msg := "http " + fmt.Sprint(resp.StatusCode)
+		msg := "http " + strconv.Itoa(resp.StatusCode)
 		if buf, err := io.ReadAll(io.LimitReader(resp.Body, maxSERPBytes)); err == nil {
 			var e deepseekError
 			if json.Unmarshal(buf, &e) == nil && e.Error.Message != "" {

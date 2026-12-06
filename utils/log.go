@@ -1,9 +1,8 @@
 package utils
 
-import "os"
-
 import (
 	"encoding/json"
+	"os"
 	"sync"
 
 	"github.com/natefinch/lumberjack"

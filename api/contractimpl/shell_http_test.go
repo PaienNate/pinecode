@@ -2,6 +2,7 @@ package contractimpl_test
 
 import (
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"runtime"
 	"strings"
@@ -53,7 +54,7 @@ func TestSessionShellLifecycle(t *testing.T) {
 		t.Fatalf("completed shell still listed as running: %d %s", code, body)
 	}
 	w := httptest.NewRecorder()
-	app.ServeHTTP(w, httptest.NewRequest("DELETE", "/api/shell/sh_fixture", nil))
+	app.ServeHTTP(w, httptest.NewRequest(http.MethodDelete, "/api/shell/sh_fixture", nil))
 	if w.Code != 204 {
 		t.Fatalf("remove: %d %s", w.Code, w.Body)
 	}

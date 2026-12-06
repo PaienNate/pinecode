@@ -157,5 +157,4 @@ func TestCanvasFrames(t *testing.T) {
 		t.Fatalf("diagnostics after stale close: %s", got)
 	}
 	t.Log("resource changed before close: another session denied (403), owner revoked old lease (204), old URL 404, canvas_inspect no report")
-
 }

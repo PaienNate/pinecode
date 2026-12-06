@@ -288,14 +288,14 @@ func TestFauxProviderKeepsAfterToolCallContent(t *testing.T) {
 	}
 
 	result := firstToolResult(t, messages)
-	joined := ""
+	var joined strings.Builder
 	for _, block := range result.Content {
 		if text, ok := block.(TextContent); ok {
-			joined += text.Text
+			joined.WriteString(text.Text)
 		}
 	}
-	if !strings.Contains(joined, "gofmt ran") {
-		t.Errorf("the hook context was dropped: %q", joined)
+	if !strings.Contains(joined.String(), "gofmt ran") {
+		t.Errorf("the hook context was dropped: %q", joined.String())
 	}
 }
 

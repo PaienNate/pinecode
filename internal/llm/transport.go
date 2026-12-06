@@ -3,7 +3,6 @@ package llm
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -276,7 +275,7 @@ func providerTransport(setting string) (http.RoundTripper, error) {
 func newProviderTransport(mode config.ProxyMode, proxyURL *url.URL) (*http.Transport, error) {
 	base, ok := http.DefaultTransport.(*http.Transport)
 	if !ok {
-		return nil, fmt.Errorf("default transport is not *http.Transport")
+		return nil, errors.New("default transport is not *http.Transport")
 	}
 	t := base.Clone()
 	switch mode {

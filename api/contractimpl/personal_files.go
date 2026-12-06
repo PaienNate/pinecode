@@ -10,9 +10,10 @@ import (
 	"os"
 	"path/filepath"
 
-	"auth/api/contract"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humagin"
+
+	"auth/api/contract"
 )
 
 func (d Deps) personalRoot(header string) (*os.Root, error) {

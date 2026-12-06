@@ -1,10 +1,11 @@
 package contractimpl
 
 import (
-	"auth/api/contract"
-	"auth/internal/piagent"
 	"slices"
 	"testing"
+
+	"auth/api/contract"
+	"auth/internal/piagent"
 )
 
 func TestStepStartsWithFreshClock(t *testing.T) {

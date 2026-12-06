@@ -12,12 +12,13 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/pmezard/go-difflib/difflib"
+
 	"auth/api/contract"
 	"auth/model"
 	"auth/service/project"
 	"auth/service/session"
-	"github.com/danielgtaylor/huma/v2"
-	"github.com/pmezard/go-difflib/difflib"
 )
 
 func (d Deps) captureTurn(ctx context.Context, dir string) []byte {

@@ -59,7 +59,7 @@ func TestParseDDGResultsUnwrapsTheRedirect(t *testing.T) {
 
 func TestParseDDGResultsRespectsMaxResults(t *testing.T) {
 	rows := make([][3]string, 0, 8)
-	for i := 0; i < 8; i++ {
+	for i := range 8 {
 		rows = append(rows, [3]string{"T", "https://example.com/" + string(rune('a'+i)), "s"})
 	}
 	got, err := parseDDGResults([]byte(ddgResultPage(rows...)), 3)

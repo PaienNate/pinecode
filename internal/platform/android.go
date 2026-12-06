@@ -2,6 +2,7 @@ package platform
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -307,7 +308,7 @@ func readExecutableHeader(path string) ([]byte, bool) {
 	defer func() { _ = f.Close() }()
 	header := make([]byte, shebangMax)
 	n, err := io.ReadFull(f, header)
-	if err != nil && err != io.ErrUnexpectedEOF {
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
 		return nil, false
 	}
 	return header[:n], true

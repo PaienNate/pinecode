@@ -1,13 +1,14 @@
 package balance
 
 import (
-	"auth/model"
-	"auth/service/provider"
 	"context"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"auth/model"
+	"auth/service/provider"
 )
 
 func TestManagerCoalescesRefresh(t *testing.T) {
@@ -24,7 +25,7 @@ func TestManagerCoalescesRefresh(t *testing.T) {
 		t.Fatal("snapshot fetched upstream")
 	}
 	var wg sync.WaitGroup
-	for i := 0; i < 8; i++ {
+	for range 8 {
 		wg.Add(1)
 		go func() { defer wg.Done(); m.Refresh(context.Background(), row) }()
 	}

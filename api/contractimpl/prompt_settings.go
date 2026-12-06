@@ -1,14 +1,17 @@
 package contractimpl
 
 import (
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
 	"auth/api/contract"
 	"auth/internal/prompts"
 	"auth/model"
-	"fmt"
-	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
-	"regexp"
-	"strings"
 )
 
 func readTemplates(db *gorm.DB) (prompts.Templates, error) {
@@ -46,7 +49,7 @@ var templateAction = regexp.MustCompile(`(?s)\{\{(.*?)\}\}`)
 
 func validateTemplate(key, src string) error {
 	if strings.TrimSpace(src) == "" || len(src) > 16384 {
-		return fmt.Errorf("提示词不能为空或超过 16384 字节")
+		return errors.New("提示词不能为空或超过 16384 字节")
 	}
 	for _, m := range templateAction.FindAllStringSubmatch(src, -1) {
 		action := strings.TrimSpace(m[1])

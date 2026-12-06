@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"sort"
-
-
 )
 
 // Registry holds all registered tools.

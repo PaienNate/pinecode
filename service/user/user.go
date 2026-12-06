@@ -6,9 +6,10 @@ import (
 	"time"
 	"unicode"
 
+	"gorm.io/gorm"
+
 	"auth/model"
 	"auth/utils"
-	"gorm.io/gorm"
 )
 
 // validateUsername 验证用户名格式

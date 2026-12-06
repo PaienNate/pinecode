@@ -80,7 +80,6 @@ func TestWorktreeListDiscoversExternalCheckout(t *testing.T) {
 	if code, body := post(t, app, "/api/worktree/refresh", map[string]string{"projectID": "missing"}); code != http.StatusNotFound {
 		t.Fatalf("refresh missing project: %d %s", code, body)
 	}
-
 }
 
 func TestVcsInitPersistsGitProject(t *testing.T) {
@@ -159,7 +158,7 @@ func TestManagedWorktreeLifecycle(t *testing.T) {
 	}
 	remove := func(dir string) int {
 		raw, _ := json.Marshal(map[string]any{"projectID": proj.ID, "directory": dir, "force": true})
-		q := httptest.NewRequest("DELETE", "/api/worktree", bytes.NewReader(raw))
+		q := httptest.NewRequest(http.MethodDelete, "/api/worktree", bytes.NewReader(raw))
 		q.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
 		app.ServeHTTP(w, q)

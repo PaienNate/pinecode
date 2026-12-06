@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
+
 	"auth/api/contract"
 	"auth/api/contractimpl"
 	"auth/api/h"
@@ -19,7 +21,6 @@ import (
 	"auth/service/captcha"
 	users "auth/service/user"
 	"auth/utils"
-	"github.com/gin-gonic/gin"
 )
 
 func TestBrowserSessionLifecycle(t *testing.T) {
@@ -165,7 +166,7 @@ func TestWorkbenchEventStreamStopsAfterRevocation(t *testing.T) {
 	}
 	defer response.Body.Close()
 	stream := bufio.NewReader(response.Body)
-	if line, err := stream.ReadString('\n'); response.StatusCode != 200 || err != nil || !strings.Contains(line, "server.connected") {
+	if line, err := stream.ReadString('\n'); response.StatusCode != http.StatusOK || err != nil || !strings.Contains(line, "server.connected") {
 		t.Fatalf("stream handshake: %d %q %v", response.StatusCode, line, err)
 	}
 	if _, err := stream.ReadString('\n'); err != nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/base64"
+	"errors"
 	"net/http"
 	"net/netip"
 	"strings"
@@ -127,12 +128,12 @@ func authenticateUser(ctx huma.Context, token string, next func(huma.Context)) {
 
 	u, err := userService.AccessTokenVerify(token)
 	if err != nil {
-		switch err {
-		case userService.ErrTokenExpired:
+		switch {
+		case errors.Is(err, userService.ErrTokenExpired):
 			ctx.SetStatus(http.StatusUnauthorized)
 			ctx.SetHeader("Content-Type", "application/json")
 			ctx.BodyWriter().Write([]byte(`{"code":"TOKEN_EXPIRED","message":"认证凭证已过期，请重新登录"}`))
-		case userService.ErrAccountDisabled:
+		case errors.Is(err, userService.ErrAccountDisabled):
 			ctx.SetStatus(http.StatusForbidden)
 			ctx.SetHeader("Content-Type", "application/json")
 			ctx.BodyWriter().Write([]byte(`{"code":"ACCOUNT_DISABLED","message":"账号已被禁用"}`))

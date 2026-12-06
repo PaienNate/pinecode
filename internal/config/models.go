@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -69,7 +70,7 @@ type KimiModelMetadata struct {
 func SplitModelRef(model string) (providerName, apiModel string, err error) {
 	s := strings.TrimSpace(model)
 	if s == "" {
-		return "", "", fmt.Errorf("models: model is required for each entry")
+		return "", "", errors.New("models: model is required for each entry")
 	}
 	i := strings.Index(s, "/")
 	if i <= 0 || i == len(s)-1 {

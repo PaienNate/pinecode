@@ -8,12 +8,13 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/danielgtaylor/huma/v2"
+	"gorm.io/gorm"
+
 	"auth/api/contract"
 	hookspkg "auth/internal/hooks"
 	"auth/model"
 	"auth/service/session"
-	"github.com/danielgtaylor/huma/v2"
-	"gorm.io/gorm"
 )
 
 // sessionList answers the right-hand panel: the sessions of the selected

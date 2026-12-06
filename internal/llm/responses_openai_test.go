@@ -333,7 +333,7 @@ func TestOpenAIResponsesSendsRowHeaders(t *testing.T) {
 		t.Fatalf("Stream: %v", err)
 	}
 
-	if got := rec.headers().Get("x-openai-actor-authorization"); got != "local-image-extension" {
+	if got := rec.headers().Get("X-Openai-Actor-Authorization"); got != "local-image-extension" {
 		t.Errorf("header = %q, want local-image-extension", got)
 	}
 }
@@ -424,7 +424,7 @@ func TestOpenAIChatSendsRowHeaders(t *testing.T) {
 	if _, err := p.Stream(context.Background(), responsesTestMessages(), nil, nil); err == nil {
 		t.Fatal("Stream succeeded against a 400, want an error")
 	}
-	if got := rec.headers().Get("x-actor"); got != "local" {
+	if got := rec.headers().Get("X-Actor"); got != "local" {
 		t.Errorf("header = %q, want the row's header on the chat path too", got)
 	}
 }

@@ -9,8 +9,9 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"auth/internal/platform"
 	"golang.org/x/sys/unix"
+
+	"auth/internal/platform"
 )
 
 const kimiSecureStoreAvailable = true

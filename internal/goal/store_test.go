@@ -1,13 +1,15 @@
 package goal
 
 import (
-	"auth/model"
-	"auth/service/session"
 	"errors"
-	"github.com/ncruces/go-sqlite3/gormlite"
-	"gorm.io/gorm"
 	"path/filepath"
 	"testing"
+
+	"github.com/ncruces/go-sqlite3/gormlite"
+	"gorm.io/gorm"
+
+	"auth/model"
+	"auth/service/session"
 )
 
 func TestGoalStore(t *testing.T) {

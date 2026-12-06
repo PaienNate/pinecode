@@ -2,6 +2,7 @@ package attachment
 
 import (
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -79,7 +80,7 @@ func GetAppFs() afero.Fs {
 // UploadFiles 上传多个文件
 func UploadFiles(files []*multipart.FileHeader, userID string, modelSolve func(item *CreateParams)) (error, []string, []string) {
 	if appFs == nil || fsConfig == nil {
-		return fmt.Errorf("附件文件系统未初始化"), nil, nil
+		return errors.New("附件文件系统未初始化"), nil, nil
 	}
 
 	var ids []string
@@ -179,7 +180,7 @@ func GetFilePath(baseFn string) string {
 // OpenFile 打开文件
 func OpenFile(baseFn string) (afero.File, error) {
 	if appFs == nil || fsConfig == nil {
-		return nil, fmt.Errorf("附件文件系统未初始化")
+		return nil, errors.New("附件文件系统未初始化")
 	}
 	return appFs.Open(GetFilePath(baseFn))
 }
@@ -187,7 +188,7 @@ func OpenFile(baseFn string) (afero.File, error) {
 // GetFileInfo 获取文件信息
 func GetFileInfo(baseFn string) (os.FileInfo, error) {
 	if appFs == nil || fsConfig == nil {
-		return nil, fmt.Errorf("附件文件系统未初始化")
+		return nil, errors.New("附件文件系统未初始化")
 	}
 	return appFs.Stat(GetFilePath(baseFn))
 }
@@ -201,7 +202,7 @@ func FileExists(baseFn string) bool {
 // DeleteFile 删除文件
 func DeleteFile(baseFn string) error {
 	if appFs == nil || fsConfig == nil {
-		return fmt.Errorf("附件文件系统未初始化")
+		return errors.New("附件文件系统未初始化")
 	}
 	return appFs.Remove(GetFilePath(baseFn))
 }
@@ -211,19 +212,19 @@ func GetFileReader(userID, baseFn string) (io.Reader, int64, error) {
 	storedName := strings.TrimSuffix(baseFn, "_preview")
 	separator := strings.LastIndexByte(storedName, '_')
 	if separator < 1 {
-		return nil, 0, fmt.Errorf("无效的文件标识")
+		return nil, 0, errors.New("无效的文件标识")
 	}
 
 	size, err := strconv.ParseInt(storedName[separator+1:], 10, 64)
 	if err != nil {
-		return nil, 0, fmt.Errorf("无效的文件标识")
+		return nil, 0, errors.New("无效的文件标识")
 	}
 	if err := model.AttachmentGetByHashSize(userID, storedName[:separator], size); err != nil {
 		return nil, 0, err
 	}
 
 	if appFs == nil || fsConfig == nil {
-		return nil, 0, fmt.Errorf("附件文件系统未初始化")
+		return nil, 0, errors.New("附件文件系统未初始化")
 	}
 	file, err := OpenFile(baseFn)
 	if err != nil {

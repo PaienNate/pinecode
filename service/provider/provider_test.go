@@ -204,7 +204,7 @@ func TestUpdateTypeChangeDropsWireSettings(t *testing.T) {
 func TestListModelsSendsRowHeaders(t *testing.T) {
 	var gotHeader string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotHeader = r.Header.Get("x-openai-actor-authorization")
+		gotHeader = r.Header.Get("X-Openai-Actor-Authorization")
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"data":[{"id":"gpt-5.5"}]}`))
 	}))

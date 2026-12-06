@@ -41,7 +41,7 @@ func TestTransportDoesNotFollowRedirects(t *testing.T) {
 	c := newClient()
 	c.http.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		calls++
-		return &http.Response{StatusCode: 302, Header: http.Header{"Location": []string{"https://other.example"}}, Body: io.NopCloser(strings.NewReader("secret")), Request: r}, nil
+		return &http.Response{StatusCode: http.StatusFound, Header: http.Header{"Location": []string{"https://other.example"}}, Body: io.NopCloser(strings.NewReader("secret")), Request: r}, nil
 	})
 	_, err := c.get(context.Background(), "https://example.com", nil)
 	if err == nil || calls != 1 {

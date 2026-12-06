@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"net/http"
 	"sync"
 	"time"
@@ -191,10 +192,10 @@ func callbackHandler(ctx context.Context, input *callbackInput) (*callbackOutput
 	user, accessToken, err := oauthService.FindOrCreateUser(ctx, input.Provider, userInfo, token)
 	if err != nil {
 		audit.LogFailure("", userInfo.Username, audit.ActionOAuthLogin, "oauth", input.Provider, h.GetClientIP(ctx), h.GetUserAgent(ctx), err.Error(), nil)
-		if err == userService.ErrAccountDisabled {
+		if errors.Is(err, userService.ErrAccountDisabled) {
 			return nil, huma.NewError(http.StatusForbidden, "账号已被禁用")
 		}
-		if err == oauthService.ErrRegistrationClosed {
+		if errors.Is(err, oauthService.ErrRegistrationClosed) {
 			return nil, huma.NewError(http.StatusForbidden, err.Error())
 		}
 		return nil, huma.NewError(http.StatusInternalServerError, "登录失败: "+err.Error())

@@ -4,17 +4,19 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
 	"strings"
 
-	"auth/internal/version"
 	"github.com/openai/openai-go"
 	"github.com/openai/openai-go/option"
 	"github.com/openai/openai-go/packages/param"
 	"github.com/tidwall/gjson"
+
+	"auth/internal/version"
 )
 
 // openAIProvider implements Provider using the OpenAI API (or compatible).
@@ -461,7 +463,7 @@ func (p *openAIProvider) sendsQwenTemplateSwitch() bool {
 
 func (p *openAIProvider) parseCompletion(resp *openai.ChatCompletion) (*Response, error) {
 	if len(resp.Choices) == 0 {
-		return nil, fmt.Errorf("openai: empty response")
+		return nil, errors.New("openai: empty response")
 	}
 	choice := resp.Choices[0]
 	msg := choice.Message

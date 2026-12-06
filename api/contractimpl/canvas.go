@@ -8,11 +8,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humagin"
+
 	"auth/api/contract"
 	"auth/internal/canvas"
 	"auth/service/session"
-	"github.com/danielgtaylor/huma/v2"
-	"github.com/danielgtaylor/huma/v2/adapters/humagin"
 )
 
 var canvasLeases = canvas.NewLeases()

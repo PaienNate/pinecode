@@ -2,6 +2,7 @@ package contractimpl
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"path/filepath"
 	"testing"
@@ -37,7 +38,8 @@ func TestNotFoundConstructorsWriteTheContractTags(t *testing.T) {
 
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
-			statused, ok := test.err.(statusError)
+			var statused statusError
+			ok := errors.As(test.err, &statused)
 			if !ok {
 				t.Fatalf("%T does not carry a status code", test.err)
 			}

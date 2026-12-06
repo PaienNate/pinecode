@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"os"
 	"strings"
@@ -183,10 +182,10 @@ func (t *opencodeHeaderTransport) RoundTrip(req *http.Request) (*http.Response, 
 	// and OPENAI_ORG_ID / OPENAI_PROJECT_ID as the scope of an OpenAI account.
 	// This row authenticates only with its own resolved OpenCode credential.
 	r.Header.Del("Authorization")
-	r.Header.Del("x-api-key")
-	r.Header.Del("x-org-id")
-	r.Header.Del("OpenAI-Organization")
-	r.Header.Del("OpenAI-Project")
+	r.Header.Del("X-Api-Key")
+	r.Header.Del("X-Org-Id")
+	r.Header.Del("Openai-Organization")
+	r.Header.Del("Openai-Project")
 	key := t.apiKey
 	if t.authPath != "" {
 		var org string
@@ -196,14 +195,14 @@ func (t *opencodeHeaderTransport) RoundTrip(req *http.Request) (*http.Response, 
 			return nil, err
 		}
 		if org != "" {
-			r.Header.Set("x-org-id", org)
+			r.Header.Set("X-Org-Id", org)
 		}
 	}
 	if t.userAgent != "" {
 		r.Header.Set("User-Agent", t.userAgent)
 	}
 	if t.sessionID != "" {
-		r.Header.Set("x-opencode-session", t.sessionID)
+		r.Header.Set("X-Opencode-Session", t.sessionID)
 	}
 	if key != "" {
 		r.Header.Set("Authorization", "Bearer "+key)
@@ -231,13 +230,13 @@ func opencodeClient(hc *http.Client, apiKey, sessionID, authPath string) (*http.
 	}
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		if len(via) > 0 && (req.URL.Scheme != via[0].URL.Scheme || req.URL.Host != via[0].URL.Host) {
-			return fmt.Errorf("opencode: refusing a redirect to another origin")
+			return errors.New("opencode: refusing a redirect to another origin")
 		}
 		if hc.CheckRedirect != nil {
 			return hc.CheckRedirect(req, via)
 		}
 		if len(via) >= 10 {
-			return fmt.Errorf("opencode: too many redirects")
+			return errors.New("opencode: too many redirects")
 		}
 		return nil
 	}

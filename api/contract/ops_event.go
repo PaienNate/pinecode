@@ -7,8 +7,9 @@
 package contract
 
 import (
-	"github.com/danielgtaylor/huma/v2"
 	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
 )
 
 // RegisterEvent mounts the event operations. Every handler goes through the

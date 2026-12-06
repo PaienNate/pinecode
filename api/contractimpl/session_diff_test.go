@@ -42,12 +42,12 @@ func TestSessionDiffUsesCompletedTurnSnapshots(t *testing.T) {
 		}
 		if err := os.WriteFile(path, []byte(value), 0600); err != nil {
 			t.Error(err)
-			w.WriteHeader(500)
+			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
 		if err := os.WriteFile(filepath.Join(dir, "data", "private.txt"), []byte(value), 0600); err != nil {
 			t.Error(err)
-			w.WriteHeader(500)
+			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -106,5 +106,4 @@ func TestSessionDiffUsesCompletedTurnSnapshots(t *testing.T) {
 	if code, body := get(t, app, diffPath+"?from=msg_turn_second"); code != 404 {
 		t.Fatalf("sibling prompt should be absent: %d %s", code, body)
 	}
-
 }

@@ -85,7 +85,7 @@ func WritePrivateFileInRoot(root *os.Root, name string, data []byte) (WriteRepor
 	}
 	var tmp *os.File
 	var temp string
-	for i := 0; i < 16; i++ {
+	for range 16 {
 		var suffix [12]byte
 		if _, err := rand.Read(suffix[:]); err != nil {
 			return report, err
@@ -334,7 +334,7 @@ func tempStem(base string) string {
 // of git.
 func createSibling(dir, base string, perm fs.FileMode) (*os.File, error) {
 	var lastErr error
-	for attempt := 0; attempt < 16; attempt++ {
+	for range 16 {
 		var suffix [6]byte
 		if _, err := rand.Read(suffix[:]); err != nil {
 			return nil, err

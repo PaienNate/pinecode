@@ -50,6 +50,7 @@ package piagent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 )
 
@@ -798,7 +799,7 @@ func DecodeContent(raw json.RawMessage) (Content, error) {
 // implementations do not carry as a field.
 func MarshalContent(block Content) (json.RawMessage, error) {
 	if block == nil {
-		return nil, fmt.Errorf("marshal content: nil block")
+		return nil, errors.New("marshal content: nil block")
 	}
 
 	body, err := json.Marshal(block)
@@ -851,7 +852,7 @@ func DecodeAgentMessage(raw json.RawMessage) (AgentMessage, error) {
 		}
 		return message, nil
 	case "":
-		return nil, fmt.Errorf("decode message: missing role")
+		return nil, errors.New("decode message: missing role")
 	default:
 		return CustomMessage{MessageRole: head.Role, Raw: append(json.RawMessage(nil), raw...)}, nil
 	}
@@ -860,7 +861,7 @@ func DecodeAgentMessage(raw json.RawMessage) (AgentMessage, error) {
 // EncodeAgentMessage writes one log entry, role included.
 func EncodeAgentMessage(message AgentMessage) (json.RawMessage, error) {
 	if message == nil {
-		return nil, fmt.Errorf("encode message: nil message")
+		return nil, errors.New("encode message: nil message")
 	}
 	encoded, err := json.Marshal(message)
 	if err != nil {

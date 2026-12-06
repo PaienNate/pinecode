@@ -1,14 +1,9 @@
 package contractimpl
 
 import (
-	"auth/api/contract"
-	"auth/internal/statistics"
-	"auth/model"
-	"auth/service/session"
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/danielgtaylor/huma/v2"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +14,13 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"auth/api/contract"
+	"auth/internal/statistics"
+	"auth/model"
+	"auth/service/session"
 )
 
 func TestDeferredAdmissionRetainsPayloadAndCancels(t *testing.T) {
@@ -30,7 +32,7 @@ func TestDeferredAdmissionRetainsPayloadAndCancels(t *testing.T) {
 	resume := false
 	id := contract.SessionMessageID("msg_deferred")
 	req := &contract.SessionPromptRequest{SessionID: "ses_test", Body: contract.SessionPromptRequestBody{ID: &id, Text: "see attachment", Resume: &resume, Metadata: map[string]any{"source": "test"}, Files: []contract.PromptInputFileAttachment{{URI: "data:text/plain;base64,aGVsbG8="}}}}
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		v, err := call(context.Background(), "session.prompt", req)
 		if err != nil {
 			t.Fatal(err)
@@ -130,10 +132,10 @@ data: [DONE]
 	case <-time.After(5 * time.Second):
 		t.Fatal("detached execution did not reach model")
 	}
-	for i := 0; i < 4; i++ {
+	for range 4 {
 		go func() { _, e := d(context.Background(), "session.prompt", req); done <- e }()
 	}
-	for i := 0; i < 4; i++ {
+	for range 4 {
 		if e := <-done; e != nil {
 			t.Fatal(e)
 		}

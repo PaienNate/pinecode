@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -407,7 +408,7 @@ func FindOrCreateUser(ctx context.Context, provider string, info *UserInfo, toke
 	username := baseUsername
 
 	// 检查用户名是否存在，如果存在则添加后缀
-	for i := 0; i < 10; i++ {
+	for i := range 10 {
 		if existing, _ := userService.UserGetByUsername(username); existing == nil {
 			break
 		}
@@ -510,7 +511,7 @@ func (p *GitHubProvider) Exchange(ctx context.Context, code string) (*TokenRespo
 	data.Set("code", code)
 	data.Set("redirect_uri", p.config.RedirectURL)
 
-	req, _ := http.NewRequestWithContext(ctx, "POST", "https://github.com/login/oauth/access_token", strings.NewReader(data.Encode()))
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "https://github.com/login/oauth/access_token", strings.NewReader(data.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
 
@@ -534,7 +535,7 @@ func (p *GitHubProvider) Exchange(ctx context.Context, code string) (*TokenRespo
 }
 
 func (p *GitHubProvider) GetUserInfo(ctx context.Context, token string) (*UserInfo, error) {
-	req, _ := http.NewRequestWithContext(ctx, "GET", "https://api.github.com/user", nil)
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/user", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/json")
 
@@ -562,7 +563,7 @@ func (p *GitHubProvider) GetUserInfo(ctx context.Context, token string) (*UserIn
 	}
 
 	return &UserInfo{
-		ID:       fmt.Sprintf("%d", data.ID),
+		ID:       strconv.Itoa(data.ID),
 		Username: data.Login,
 		Email:    data.Email,
 		Avatar:   data.AvatarURL,
@@ -602,7 +603,7 @@ func (p *GoogleProvider) Exchange(ctx context.Context, code string) (*TokenRespo
 	data.Set("redirect_uri", p.config.RedirectURL)
 	data.Set("grant_type", "authorization_code")
 
-	req, _ := http.NewRequestWithContext(ctx, "POST", "https://oauth2.googleapis.com/token", strings.NewReader(data.Encode()))
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "https://oauth2.googleapis.com/token", strings.NewReader(data.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
 	resp, err := httpClient.Do(req)
@@ -625,7 +626,7 @@ func (p *GoogleProvider) Exchange(ctx context.Context, code string) (*TokenRespo
 }
 
 func (p *GoogleProvider) GetUserInfo(ctx context.Context, token string) (*UserInfo, error) {
-	req, _ := http.NewRequestWithContext(ctx, "GET", "https://www.googleapis.com/oauth2/v2/userinfo", nil)
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://www.googleapis.com/oauth2/v2/userinfo", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 
 	resp, err := httpClient.Do(req)

@@ -244,7 +244,7 @@ func TestReplayAfterAFoldIsMuchSmaller(t *testing.T) {
 
 	// Twelve turns of real size, which is what a working session looks like.
 	ids := make([]string, 0, 24)
-	for index := 0; index < 12; index++ {
+	for index := range 12 {
 		userID := fmt.Sprintf("ent_u%d", index)
 		answerID := fmt.Sprintf("ent_a%d", index)
 		appendMessage(t, db, userID, piagent.UserMessage{
@@ -318,7 +318,7 @@ func TestCompactBeforePromptFoldsAConversationOverTheThreshold(t *testing.T) {
 
 	// Three exchanges of real size: enough to pass both the 80% gate and the
 	// reserve on the small window the test asks for.
-	for index := 0; index < 3; index++ {
+	for index := range 3 {
 		appendMessage(t, db, fmt.Sprintf("ent_u%d", index), piagent.UserMessage{
 			Content: piagent.UserText(strings.Repeat("x", 8000)),
 		})

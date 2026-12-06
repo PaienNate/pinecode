@@ -146,25 +146,25 @@ func devinUsageCallError(err error) error {
 func decodeDevinUserStatus(raw []byte) (*DevinUsage, error) {
 	fields, err := pbFields(raw)
 	if err != nil {
-		return nil, fmt.Errorf("devin usage: undecodable response")
+		return nil, errors.New("devin usage: undecodable response")
 	}
 	u := &DevinUsage{}
 	var statusFields []pbField
 	for _, f := range fields {
 		switch f.field {
 		case 0:
-			return nil, fmt.Errorf("devin usage: field 0 in response")
+			return nil, errors.New("devin usage: field 0 in response")
 		case 1: // UserStatus
 			if f.wire != pbBytes {
 				return nil, fmt.Errorf("devin usage: user_status wire type %d", f.wire)
 			}
 			inner, err := pbFields(f.raw)
 			if err != nil {
-				return nil, fmt.Errorf("devin usage: undecodable user_status")
+				return nil, errors.New("devin usage: undecodable user_status")
 			}
 			for _, uf := range inner {
 				if uf.field == 0 {
-					return nil, fmt.Errorf("devin usage: field 0 in user_status")
+					return nil, errors.New("devin usage: field 0 in user_status")
 				}
 				if uf.field == 13 { // plan_status
 					if uf.wire != pbBytes {
@@ -172,7 +172,7 @@ func decodeDevinUserStatus(raw []byte) (*DevinUsage, error) {
 					}
 					statusFields, err = pbFields(uf.raw)
 					if err != nil {
-						return nil, fmt.Errorf("devin usage: undecodable plan_status")
+						return nil, errors.New("devin usage: undecodable plan_status")
 					}
 					u.HasPlanStatus = true
 				}
@@ -191,7 +191,7 @@ func decodeDevinUserStatus(raw []byte) (*DevinUsage, error) {
 	for _, f := range statusFields {
 		switch f.field {
 		case 0:
-			return nil, fmt.Errorf("devin usage: field 0 in plan_status")
+			return nil, errors.New("devin usage: field 0 in plan_status")
 		case 1: // plan_info wins over the top-level PlanInfo
 			if f.wire != pbBytes {
 				return nil, fmt.Errorf("devin usage: plan_status.plan_info wire type %d", f.wire)
@@ -239,7 +239,7 @@ func decodeDevinUserStatus(raw []byte) (*DevinUsage, error) {
 		// Field 16 (overage balance micros) is money, not a request count.
 	}
 	if strings.TrimSpace(u.PlanName) == "" {
-		return nil, fmt.Errorf("devin usage: response without a plan name")
+		return nil, errors.New("devin usage: response without a plan name")
 	}
 	return u, nil
 }
@@ -249,12 +249,12 @@ func decodeDevinUserStatus(raw []byte) (*DevinUsage, error) {
 func decodeDevinPlanInfo(raw []byte, u *DevinUsage) error {
 	fields, err := pbFields(raw)
 	if err != nil {
-		return fmt.Errorf("devin usage: undecodable plan_info")
+		return errors.New("devin usage: undecodable plan_info")
 	}
 	for _, f := range fields {
 		switch f.field {
 		case 0:
-			return fmt.Errorf("devin usage: field 0 in plan_info")
+			return errors.New("devin usage: field 0 in plan_info")
 		case 2:
 			if f.wire != pbBytes {
 				return fmt.Errorf("devin usage: plan_name wire type %d", f.wire)
@@ -265,7 +265,7 @@ func decodeDevinPlanInfo(raw []byte, u *DevinUsage) error {
 				return fmt.Errorf("devin usage: billing_strategy wire type %d", f.wire)
 			}
 			if f.num > math.MaxInt64 {
-				return fmt.Errorf("devin usage: billing_strategy out of range")
+				return errors.New("devin usage: billing_strategy out of range")
 			}
 			u.BillingStrategy = int(f.num)
 		case 36:
@@ -300,7 +300,7 @@ func devinUsageResetField(f pbField) (int64, error) {
 		return 0, fmt.Errorf("devin usage: reset wire type %d", f.wire)
 	}
 	if f.num > math.MaxInt64 {
-		return 0, fmt.Errorf("devin usage: reset timestamp out of range")
+		return 0, errors.New("devin usage: reset timestamp out of range")
 	}
 	return int64(f.num), nil
 }
@@ -312,7 +312,7 @@ func devinUsageACUField(f pbField) (float64, error) {
 	}
 	v := math.Float64frombits(binary.LittleEndian.Uint64(f.raw))
 	if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
-		return 0, fmt.Errorf("devin usage: acu value out of range")
+		return 0, errors.New("devin usage: acu value out of range")
 	}
 	return v, nil
 }

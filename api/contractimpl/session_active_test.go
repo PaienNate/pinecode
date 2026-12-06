@@ -1,9 +1,10 @@
 package contractimpl
 
 import (
-	"auth/api/contract"
 	"context"
 	"testing"
+
+	"auth/api/contract"
 )
 
 func TestActiveAnswersFromRunRegistry(t *testing.T) {

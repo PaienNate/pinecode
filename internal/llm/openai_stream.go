@@ -232,10 +232,11 @@ func streamDecodeTruncation(err error, emitted bool, payloadLen int) *streamTrun
 		// error and keeps the transport contract it had.
 		if payload, ok := sdkStreamErrorPayload(err); ok {
 			var v any
-			if syn, ok := json.Unmarshal([]byte(payload), &v).(*json.SyntaxError); ok && endOfInputDiagnostic(syn.Error(), syn.Offset, 0) {
+			syntaxErr := &json.SyntaxError{}
+			if errors.As(json.Unmarshal([]byte(payload), &v), &syntaxErr) && endOfInputDiagnostic(syntaxErr.Error(), syntaxErr.Offset, 0) {
 				// The decoder error is derived here, so keep both the SDK's
 				// error and it reachable for logs.
-				return &streamTruncatedError{emitted: emitted, cause: errors.Join(err, syn)}
+				return &streamTruncatedError{emitted: emitted, cause: errors.Join(err, syntaxErr)}
 			}
 		}
 		return nil
@@ -492,7 +493,7 @@ func (p *openAIProvider) Stream(ctx context.Context, messages []Message, tools [
 
 	finalizeOpenAIToolBuilders := func() []ToolCall {
 		var out []ToolCall
-		for i := 0; i < len(builders); i++ {
+		for i := range len(builders) {
 			b, ok := builders[i]
 			if !ok {
 				continue
@@ -515,6 +516,7 @@ func (p *openAIProvider) Stream(ctx context.Context, messages []Message, tools [
 	var streamErr error
 	var done bool
 
+	var fullContentBuf strings.Builder
 	for scanner.Next() {
 		frame := scanner.Frame()
 
@@ -600,7 +602,7 @@ func (p *openAIProvider) Stream(ctx context.Context, messages []Message, tools [
 		delta := choice.Delta
 
 		if delta.Content != "" {
-			fullContent += delta.Content
+			fullContentBuf.WriteString(delta.Content)
 			emit(StreamChunk{TextDelta: delta.Content})
 		}
 
@@ -645,6 +647,7 @@ func (p *openAIProvider) Stream(ctx context.Context, messages []Message, tools [
 			reasoningTokens = int(chunk.Usage.CompletionTokensDetails.ReasoningTokens)
 		}
 	}
+	fullContent += fullContentBuf.String()
 
 	if streamErr == nil && !done {
 		// After [DONE] the response is complete whatever happens to the

@@ -2,6 +2,7 @@ package project
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -61,7 +62,7 @@ func InitGit(ctx context.Context, dir string) error {
 func WorktreeMarker(ctx context.Context, root, dir string) (string, error) {
 	loc, err := ResolveDirectory(dir)
 	if err != nil || loc.Canonical != root || loc.Directory == root {
-		return "", fmt.Errorf("not a linked checkout of this project")
+		return "", errors.New("not a linked checkout of this project")
 	}
 	out, err := gitRead(ctx, dir, "rev-parse", "--absolute-git-dir", "--show-toplevel")
 	if err != nil {
@@ -69,11 +70,11 @@ func WorktreeMarker(ctx context.Context, root, dir string) (string, error) {
 	}
 	parts := strings.Split(strings.TrimRight(string(out), "\r\n"), "\n")
 	if len(parts) != 2 || filepath.Clean(strings.TrimSuffix(parts[1], "\r")) != dir {
-		return "", fmt.Errorf("not a checkout root")
+		return "", errors.New("not a checkout root")
 	}
 	gitDir := filepath.Clean(strings.TrimSuffix(parts[0], "\r"))
 	if filepath.Dir(gitDir) != filepath.Join(root, ".git", "worktrees") {
-		return "", fmt.Errorf("unexpected Git administration directory")
+		return "", errors.New("unexpected Git administration directory")
 	}
 	return filepath.Join(gitDir, "pinecode-owner"), nil
 }
@@ -109,14 +110,14 @@ func RemoveCleanWorktree(ctx context.Context, root, dir string) error {
 		return err
 	}
 	if len(strings.TrimSpace(string(refs))) == 0 {
-		return fmt.Errorf("checkout has commits not protected by another reference")
+		return errors.New("checkout has commits not protected by another reference")
 	}
 	dirty, err := gitRead(ctx, dir, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored=matching")
 	if err != nil {
 		return err
 	}
 	if len(dirty) > 0 {
-		return fmt.Errorf("checkout contains changes or untracked files")
+		return errors.New("checkout contains changes or untracked files")
 	}
 	_, err = gitRead(ctx, root, "worktree", "remove", "--", dir)
 	return err

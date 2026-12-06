@@ -1,9 +1,10 @@
 package contractimpl
 
 import (
+	"testing"
+
 	"auth/internal/piagent"
 	"auth/service/session"
-	"testing"
 )
 
 func TestBranchHistoryExcludesSiblingAndItsFold(t *testing.T) {

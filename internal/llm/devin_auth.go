@@ -627,7 +627,7 @@ func devinUnary(ctx context.Context, hc *http.Client, endpoint string, body []by
 	req.Header.Set("Content-Type", "application/proto")
 	req.Header.Set("Connect-Protocol-Version", "1")
 	if hc == nil {
-		return nil, fmt.Errorf("devin: provider http client is required; build it with llm.HTTPClientForProviderProxy")
+		return nil, errors.New("devin: provider http client is required; build it with llm.HTTPClientForProviderProxy")
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
@@ -872,7 +872,7 @@ func devinCodeFromPaste(line, state string) (string, error) {
 		}
 		q, err := url.ParseQuery(raw)
 		if err != nil {
-			return "", fmt.Errorf("could not read that address: %v", err)
+			return "", fmt.Errorf("could not read that address: %w", err)
 		}
 		// The address the browser lands on always carries the state; one
 		// without it, or with another, did not come from this sign-in.

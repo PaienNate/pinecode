@@ -1,6 +1,7 @@
 package llm
 
 import (
+	"errors"
 	"fmt"
 
 	"auth/internal/config"
@@ -48,7 +49,7 @@ func (o RequestOptions) Validate(providerType, model string, baseURL ...string) 
 			return fmt.Errorf("top_p is not supported by provider type %s", providerType)
 		}
 		if *o.TopP < 0 || *o.TopP > 1 {
-			return fmt.Errorf("top_p must be between 0 and 1")
+			return errors.New("top_p must be between 0 and 1")
 		}
 	}
 	if providerType == "anthropic" {
@@ -58,17 +59,17 @@ func (o RequestOptions) Validate(providerType, model string, baseURL ...string) 
 	}
 	if o.MaxTokens != nil {
 		if *o.MaxTokens < 1 {
-			return fmt.Errorf("max_tokens must be a positive integer")
+			return errors.New("max_tokens must be a positive integer")
 		}
 		if providerType == "codex" {
 			// The Codex backend answers "Unsupported parameter: max_output_tokens".
-			return fmt.Errorf("max_tokens is not supported by a codex model: the Codex backend takes no output cap")
+			return errors.New("max_tokens is not supported by a codex model: the Codex backend takes no output cap")
 		}
 	}
 	if o.Temperature != nil {
 		if providerType == "codex" {
 			// The Codex backend answers "Unsupported parameter: temperature".
-			return fmt.Errorf("temperature is not supported by a codex model: the Codex backend takes no temperature")
+			return errors.New("temperature is not supported by a codex model: the Codex backend takes no temperature")
 		}
 		highest := 2.0
 		if providerType == "anthropic" {

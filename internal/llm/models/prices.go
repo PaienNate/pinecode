@@ -3,7 +3,7 @@ package models
 import (
 	_ "embed"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"maps"
 	"math"
 	"slices"
@@ -82,7 +82,7 @@ func CompactPrices(api []byte) ([]byte, error) {
 		}
 	}
 	if len(prices) == 0 {
-		return nil, fmt.Errorf("models.dev lists no supported model prices")
+		return nil, errors.New("models.dev lists no supported model prices")
 	}
 	b, err := json.MarshalIndent(prices, "", "  ")
 	return append(b, '\n'), err

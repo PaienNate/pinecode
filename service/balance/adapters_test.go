@@ -1,13 +1,14 @@
 package balance
 
 import (
-	"auth/model"
-	"auth/service/provider"
 	"context"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
+
+	"auth/model"
+	"auth/service/provider"
 )
 
 func fixtureClient(t *testing.T, body string, check func(*http.Request)) *client {
@@ -17,7 +18,7 @@ func fixtureClient(t *testing.T, body string, check func(*http.Request)) *client
 		if check != nil {
 			check(r)
 		}
-		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 	})
 	return c
 }
@@ -43,7 +44,7 @@ func TestNewAPIBalance(t *testing.T) {
 		if r.URL.String() != "https://relay.example/sub/api/user/self" || r.Header.Get("Authorization") != "Bearer console" || r.Header.Get("New-Api-User") != "9" {
 			t.Fatal("wrong newapi request")
 		}
-		if r.Header.Get("X-LLM") != "" {
+		if r.Header.Get("X-Llm") != "" {
 			t.Fatal("inference headers leaked")
 		}
 	})

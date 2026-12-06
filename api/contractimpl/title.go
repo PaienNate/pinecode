@@ -8,13 +8,14 @@ import (
 	"strings"
 	"time"
 
+	"gorm.io/gorm"
+
 	"auth/api/contract"
 	"auth/internal/llm"
 	"auth/internal/piagent"
 	"auth/internal/prompts"
 	"auth/model"
 	"auth/service/provider"
-	"gorm.io/gorm"
 )
 
 func titleText(message piagent.AgentMessage) string {

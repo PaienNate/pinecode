@@ -1,13 +1,14 @@
 package contractimpl_test
 
 import (
-	"auth/api/contract"
-	"auth/model"
 	"encoding/json"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"auth/api/contract"
+	"auth/model"
 )
 
 func TestGoalHTTP(t *testing.T) {

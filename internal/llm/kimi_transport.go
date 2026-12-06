@@ -155,12 +155,12 @@ func (t *KimiInferenceTransport) send(ctx context.Context, data []byte, token st
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")
 	if t.anthropic {
-		req.Header.Set("anthropic-version", "2023-06-01")
+		req.Header.Set("Anthropic-Version", "2023-06-01")
 		beta := "interleaved-thinking-2025-05-14"
 		if contextManagement {
 			beta = "context-management-2025-06-27"
 		}
-		req.Header.Set("anthropic-beta", beta)
+		req.Header.Set("Anthropic-Beta", beta)
 	}
 	resp, err := t.client.Do(req)
 	if err != nil {

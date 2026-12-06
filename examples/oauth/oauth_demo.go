@@ -28,9 +28,9 @@ import (
 // 请根据你注册的应用填写以下信息
 
 const (
-	CLIENT_ID     = "your_client_id"                                 // 你的 Client ID
-	CLIENT_SECRET = "your_client_secret"                             // 你的 Client Secret（可选，支持公开客户端）
-	REDIRECT_URI  = "http://localhost:8080/callback"                 // 回调地址，必须与注册时填写的一致
+	CLIENT_ID     = "your_client_id"                 // 你的 Client ID
+	CLIENT_SECRET = "your_client_secret"             // 你的 Client Secret（可选，支持公开客户端）
+	REDIRECT_URI  = "http://localhost:8080/callback" // 回调地址，必须与注册时填写的一致
 
 	// OAuth 服务端点
 	AUTH_BASE_URL = "https://auth-api.sealdice.com"
@@ -248,7 +248,7 @@ func exchangeCodeForToken(code string) (*TokenResponse, error) {
 	fmt.Printf("[Token] 请求地址: %s\n", tokenURL)
 	fmt.Printf("[Token] 请求体: %s\n", string(jsonData))
 
-	req, err := http.NewRequest("POST", tokenURL, bytes.NewBuffer(jsonData))
+	req, err := http.NewRequest(http.MethodPost, tokenURL, bytes.NewBuffer(jsonData))
 	if err != nil {
 		return nil, err
 	}
@@ -284,7 +284,7 @@ func getUserInfo(accessToken string) (*UserInfo, error) {
 	fmt.Printf("[UserInfo] 请求地址: %s\n", userinfoURL)
 	fmt.Printf("[UserInfo] Authorization: Bearer %s...\n", accessToken[:30])
 
-	req, err := http.NewRequest("GET", userinfoURL, nil)
+	req, err := http.NewRequest(http.MethodGet, userinfoURL, nil)
 	if err != nil {
 		return nil, err
 	}

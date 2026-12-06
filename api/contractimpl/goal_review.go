@@ -1,14 +1,16 @@
 package contractimpl
 
 import (
-	"auth/internal/goal"
-	"auth/utils"
 	"context"
 	"encoding/json"
-	"fmt"
-	"gorm.io/gorm"
+	"errors"
 	"strings"
 	"time"
+
+	"gorm.io/gorm"
+
+	"auth/internal/goal"
+	"auth/utils"
 )
 
 func (d Deps) reviewGoal(ctx context.Context, db *gorm.DB, sid string, g *goal.State, digest string, verify bool) (goal.Verdict, error) {
@@ -19,7 +21,7 @@ func (d Deps) reviewGoal(ctx context.Context, db *gorm.DB, sid string, g *goal.S
 	if g.Model != "" {
 		pid, mid, ok := strings.Cut(g.Model, "/")
 		if !ok || pid == "" || mid == "" {
-			return goal.Verdict{}, fmt.Errorf("goal judge model must be provider/model")
+			return goal.Verdict{}, errors.New("goal judge model must be provider/model")
 		}
 		ref, err := json.Marshal(map[string]string{"providerID": pid, "id": mid})
 		if err != nil {
@@ -38,7 +40,7 @@ func (d Deps) reviewGoal(ctx context.Context, db *gorm.DB, sid string, g *goal.S
 		return goal.Verdict{}, err
 	}
 	if res == nil {
-		return goal.Verdict{}, fmt.Errorf("empty goal review")
+		return goal.Verdict{}, errors.New("empty goal review")
 	}
 	v := goal.ParseVerdict(res.Content)
 	if v.Verdict == "met" {

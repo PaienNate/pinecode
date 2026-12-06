@@ -9,6 +9,7 @@ package shell
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os/exec"
 	"strings"
@@ -60,7 +61,7 @@ func execute(ctx context.Context, argsJSON string, env *tooling.Env) (string, er
 		return "", fmt.Errorf("parse args: %w", err)
 	}
 	if strings.TrimSpace(args.Command) == "" {
-		return "", fmt.Errorf("command is required")
+		return "", errors.New("command is required")
 	}
 
 	timeout := defaultTimeout

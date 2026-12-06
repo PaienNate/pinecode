@@ -3,7 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"strings"
 )
 
@@ -97,7 +97,7 @@ func tinyFishInitialize(ctx context.Context, headers map[string]string) (string,
 	}
 	session := strings.TrimSpace(responseHeader.Get("Mcp-Session-Id"))
 	if session == "" {
-		return "", fmt.Errorf("tinyfish initialize returned no Mcp-Session-Id")
+		return "", errors.New("tinyfish initialize returned no Mcp-Session-Id")
 	}
 	initialized := map[string]any{
 		"jsonrpc": "2.0",
