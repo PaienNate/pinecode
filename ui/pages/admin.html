@@ -99,10 +99,6 @@
         <!-- 标签页导航 -->
         <div class="border-b border-slate-200 overflow-x-auto">
           <nav class="-mb-px flex gap-6">
-            <button type="button" @click="currentTab = 'users'"
-              :class="['whitespace-nowrap py-3 text-sm font-medium border-b-2 transition', currentTab === 'users' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300']">
-              用户管理
-            </button>
             <button v-if="isSuperAdmin" type="button" @click="currentTab = 'oauth'"
               :class="['whitespace-nowrap py-3 text-sm font-medium border-b-2 transition', currentTab === 'oauth' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300']">
               第三方登录配置
@@ -121,104 +117,6 @@
         <div v-if="!isSuperAdmin" class="px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">
           当前使用管理员账号凭证登录，仅支持只读查看用户列表。需要管理操作请使用配置文件中的 Admin Token。
         </div>
-
-        <!-- 用户管理 -->
-        <section v-show="currentTab === 'users'" class="space-y-4">
-          <div class="flex flex-wrap gap-3 justify-between items-center">
-            <h2 class="text-lg font-semibold text-slate-900">用户管理</h2>
-            <div class="flex flex-wrap items-center gap-2">
-              <form @submit.prevent="searchUsers" class="flex flex-wrap items-center gap-2">
-                <input v-model.trim="userFilter.keyword" type="search" aria-label="搜索用户名或昵称"
-                  placeholder="搜索用户名或昵称"
-                  class="px-3 py-1.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 w-44 sm:w-52">
-                <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 px-1 select-none">
-                  <input v-model="userFilter.includeDisabled" @change="searchUsers" type="checkbox" class="rounded border-slate-300">
-                  含已禁用
-                </label>
-                <button type="submit"
-                  class="px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition">
-                  查询
-                </button>
-                <button v-if="userFilter.keyword" type="button" @click="resetUserFilter"
-                  class="px-2.5 py-1.5 text-xs font-medium text-slate-500 hover:text-slate-800">
-                  重置
-                </button>
-              </form>
-              <button v-if="canManageUsers" type="button" @click="openCreateModal"
-                class="px-3.5 py-1.5 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition">
-                创建用户
-              </button>
-            </div>
-          </div>
-
-          <div class="bg-white border border-slate-200/80 shadow-sm rounded-xl overflow-x-auto">
-            <table class="min-w-full divide-y divide-slate-200">
-              <thead class="bg-slate-50">
-                <tr>
-                  <th class="px-5 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">用户</th>
-                  <th class="px-5 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">用户名</th>
-                  <th class="px-5 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">状态</th>
-                  <th class="px-5 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">角色</th>
-                  <th class="px-5 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">创建时间</th>
-                  <th v-if="canManageUsers" class="px-5 py-3 text-right text-xs font-medium text-slate-500 uppercase tracking-wider">操作</th>
-                </tr>
-              </thead>
-              <tbody class="bg-white divide-y divide-slate-200">
-                <tr v-for="u in users" :key="u.id" class="hover:bg-slate-50/70 transition">
-                  <td class="px-5 py-3.5 whitespace-nowrap">
-                    <div class="flex items-center gap-3">
-                      <div class="w-9 h-9 bg-indigo-50 border border-indigo-100 rounded-full flex items-center justify-center text-sm font-semibold text-indigo-600 shrink-0 overflow-hidden">
-                        <img v-if="isSafeHTTPURL(u.avatar)" :src="u.avatar" alt="avatar" class="w-full h-full object-cover">
-                        <span v-else>{{ (u.nickname || u.username).charAt(0).toUpperCase() }}</span>
-                      </div>
-                      <div>
-                        <div class="text-sm font-medium text-slate-900">{{ u.nickname || u.username }}</div>
-                        <div class="text-xs text-slate-500 font-mono">{{ u.id }}</div>
-                      </div>
-                    </div>
-                  </td>
-                  <td class="px-5 py-3.5 whitespace-nowrap text-sm text-slate-600">{{ u.username }}</td>
-                  <td class="px-5 py-3.5 whitespace-nowrap">
-                    <span :class="['px-2 py-0.5 inline-flex text-xs font-medium rounded-full border', u.disabled ? 'bg-red-50 text-red-700 border-red-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200']">
-                      {{ u.disabled ? '已禁用' : '正常' }}
-                    </span>
-                  </td>
-                  <td class="px-5 py-3.5 whitespace-nowrap">
-                    <span :class="['px-2 py-0.5 inline-flex text-xs font-medium rounded-full border', u.isAdmin ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-slate-100 text-slate-600 border-slate-200']">
-                      {{ u.isAdmin ? '管理员' : '普通' }}
-                    </span>
-                  </td>
-                  <td class="px-5 py-3.5 whitespace-nowrap text-xs text-slate-500">{{ formatDate(u.createdAt) }}</td>
-                  <td v-if="canManageUsers" class="px-5 py-3.5 whitespace-nowrap text-right text-xs font-medium space-x-3">
-                    <button type="button" @click="toggleAdmin(u)" :disabled="loading" class="text-indigo-600 hover:text-indigo-800 disabled:opacity-50">
-                      {{ u.isAdmin ? '取消管理员' : '设为管理员' }}
-                    </button>
-                    <button type="button" @click="resetPassword(u)" :disabled="loading" class="text-slate-600 hover:text-slate-900 disabled:opacity-50">重置密码</button>
-                    <button type="button" @click="toggleDisable(u)" :disabled="loading"
-                      :class="[u.disabled ? 'text-emerald-600 hover:text-emerald-800' : 'text-amber-600 hover:text-amber-800', 'disabled:opacity-50']">
-                      {{ u.disabled ? '启用' : '禁用' }}
-                    </button>
-                    <button type="button" @click="deleteUser(u)" :disabled="loading" class="text-red-600 hover:text-red-800 disabled:opacity-50">删除</button>
-                  </td>
-                </tr>
-                <tr v-if="users.length === 0">
-                  <td :colspan="canManageUsers ? 6 : 5" class="px-5 py-10 text-center text-sm text-slate-500">暂无匹配的用户记录</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <div class="flex flex-wrap gap-3 justify-between items-center text-sm">
-            <div class="text-xs text-slate-500">共 {{ total }} 条记录</div>
-            <div class="flex items-center gap-2">
-              <button type="button" @click="page > 1 && (page--, loadUsers())" :disabled="page <= 1"
-                class="px-3 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50">上一页</button>
-              <span class="px-2 text-xs text-slate-600">第 {{ page }} / {{ Math.max(1, Math.ceil(total / size)) }} 页</span>
-              <button type="button" @click="page * size < total && (page++, loadUsers())" :disabled="page * size >= total"
-                class="px-3 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50">下一页</button>
-            </div>
-          </div>
-        </section>
 
         <!-- 第三方 OAuth 登录配置 -->
         <section v-show="currentTab === 'oauth'" class="space-y-4">
@@ -439,57 +337,6 @@
         </section>
       </div>
 
-      <!-- 创建用户弹窗 -->
-      <div v-if="showCreateModal" @click.self="showCreateModal = false"
-        class="fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
-        <div class="bg-white border border-slate-200 rounded-xl shadow-xl p-6 w-full max-w-md">
-          <div class="flex items-center justify-between mb-4">
-            <h3 class="text-base font-semibold text-slate-900">创建用户</h3>
-            <button type="button" @click="showCreateModal = false" aria-label="关闭" class="text-slate-400 hover:text-slate-600 text-xl leading-none">×</button>
-          </div>
-          <form @submit.prevent="createUser" class="space-y-4">
-            <div>
-              <label class="block text-sm font-medium text-slate-700 mb-1.5">用户名</label>
-              <input v-model="createForm.username" type="text" required
-                class="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                placeholder="请输入用户名（2-50 个字符）">
-            </div>
-            <div>
-              <label class="block text-sm font-medium text-slate-700 mb-1.5">密码</label>
-              <div class="relative">
-                <input v-model="createForm.password" :type="showCreatePwd ? 'text' : 'password'" required minlength="8" autocomplete="new-password"
-                  class="w-full px-3.5 py-2 pr-10 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                  placeholder="至少 8 个字符">
-                <button type="button" @click="showCreatePwd = !showCreatePwd" :aria-label="showCreatePwd ? '隐藏密码' : '显示密码'" :title="showCreatePwd ? '隐藏密码' : '显示密码'"
-                  class="absolute inset-y-0 right-0 px-3 inline-flex items-center text-slate-400 hover:text-slate-600 transition">
-                  <svg v-if="showCreatePwd" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
-                  </svg>
-                  <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-            <div>
-              <label class="block text-sm font-medium text-slate-700 mb-1.5">昵称（可选）</label>
-              <input v-model="createForm.nickname" type="text"
-                class="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
-            </div>
-            <div v-if="modalError" class="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">{{ modalError }}</div>
-            <div class="flex justify-end gap-2 pt-2">
-              <button type="button" @click="showCreateModal = false"
-                class="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50">取消</button>
-              <button type="submit" :disabled="loading"
-                class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50">
-                {{ loading ? '创建中...' : '创建' }}
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
-
       <!-- 第三方 OAuth 提供者弹窗 -->
       <div v-if="showOAuthModal" @click.self="showOAuthModal = false"
         class="fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
@@ -671,26 +518,6 @@
         </div>
       </div>
 
-      <!-- 密码重置结果弹窗 -->
-      <div v-if="newPasswordModal" class="fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
-        <div class="bg-white border border-slate-200 rounded-xl shadow-xl p-6 w-full max-w-md space-y-4">
-          <h3 class="text-base font-semibold text-slate-900">密码已重置</h3>
-          <div>
-            <div class="flex items-center justify-between mb-1">
-              <span class="text-xs font-medium text-slate-500">新的随机密码（仅显示一次）</span>
-              <button type="button" @click="copyText(newPassword, '新密码')"
-                class="text-xs font-medium text-indigo-600 hover:text-indigo-800">复制密码</button>
-            </div>
-            <div class="bg-amber-50 border border-amber-200 p-3.5 rounded-lg font-mono text-base text-center tracking-wider select-all text-amber-950">{{ newPassword }}</div>
-          </div>
-          <p class="text-xs text-slate-500">请将新密码安全地告知用户，并提醒登录后及时修改。</p>
-          <div class="flex justify-end">
-            <button type="button" @click="newPasswordModal = false; newPassword = ''"
-              class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700">我已保存</button>
-          </div>
-        </div>
-      </div>
-
       <!-- 审计日志完整记录弹窗 -->
       <div v-if="selectedAuditLog" @click.self="selectedAuditLog = null"
         class="fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
@@ -776,7 +603,7 @@
         const messageType = ref('success');
         const modalError = ref('');
         let messageTimer;
-        const currentTab = ref('users');
+        const currentTab = ref('oauth');
         const isSuperAdmin = ref(false);
         const isAdminUser = ref(false);
         const canManageUsers = computed(() => isSuperAdmin.value);
@@ -971,7 +798,7 @@
               return;
             }
             authorized.value = true;
-            currentTab.value = 'users';
+            currentTab.value = 'oauth';
             await loadUsers();
             if (isSuperAdmin.value) {
               await Promise.allSettled([loadOAuthProviders(), loadOAuthClients(), loadAuditLogs()]);
@@ -1402,7 +1229,7 @@
           showAdminToken.value = false;
           isSuperAdmin.value = false;
           isAdminUser.value = false;
-          currentTab.value = 'users';
+          currentTab.value = 'oauth';
         };
 
         const formatDate = (dateStr) => {
@@ -1421,7 +1248,7 @@
 
         watch(currentTab, (tab) => {
           if (!isSuperAdmin.value) {
-            if (tab !== 'users') currentTab.value = 'users';
+            if (tab !== 'users') currentTab.value = 'oauth';
             return;
           }
           if (tab === 'oauth') loadOAuthProviders();

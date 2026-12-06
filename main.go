@@ -92,5 +92,5 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	return api.Init(ctx, config, opts.NoAuth)
+	return api.Init(ctx, config, opts.NoAuth || config.NoAuth)
 }

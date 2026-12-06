@@ -42,6 +42,14 @@ type AppConfig struct {
 
 	ServeAt string `json:"serveAt" yaml:"serveAt"`
 
+	// WorkspaceRoot is the directory the agent may read and write; empty means the
+	// process working directory. The project picker may still browse elsewhere.
+	WorkspaceRoot string `json:"workspaceRoot" yaml:"workspaceRoot"`
+
+	// NoAuth disables the workbench login. This is a single-user coding agent:
+	// the default has none, and the listen address is what bounds its reach.
+	NoAuth bool `json:"noAuth" yaml:"noAuth"`
+
 	DSN        string `json:"dsn" yaml:"dsn"`
 	DBLogLevel int    `json:"dbLogLevel" yaml:"dbLogLevel"`
 
@@ -140,9 +148,11 @@ func getEnv(name, defaultValue string) string {
 func defaultConfig() AppConfig {
 	return AppConfig{
 		Agent: agentconfig.Default(), Goal: config.Goal{}.Defaults(),
-		ServeAt:    ":4007",
-		DSN:        "./data/auth.db",
-		DBLogLevel: 2,
+		ServeAt:       ":4007",
+		WorkspaceRoot: "",
+		NoAuth:        true,
+		DSN:           "./data/auth.db",
+		DBLogLevel:    2,
 
 		ImageSizeLimit: 4096,
 		ImageCompress:  true,

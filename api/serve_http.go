@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -17,15 +16,14 @@ import (
 	"auth/service/session"
 )
 
-func noAuthListenAddress(addr string) (string, error) {
+// noAuthListenAddress keeps the historical default of tying an unauthenticated
+// server to loopback, and leaves any address the user named untouched: this is
+// a single-user agent, and the deployment may serve the LAN without a login.
+func noAuthListenAddress(addr string) string {
 	if addr == ":4007" {
-		return "127.0.0.1:4007", nil
+		return "127.0.0.1:4007"
 	}
-	host, _, err := net.SplitHostPort(addr)
-	if err != nil || !net.ParseIP(host).IsLoopback() {
-		return "", fmt.Errorf("--no-auth requires an explicit loopback listen address")
-	}
-	return addr, nil
+	return addr
 }
 
 func serveHTTP(ctx context.Context, addr string, handler http.Handler) error {

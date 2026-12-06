@@ -2,33 +2,14 @@ package api
 
 import (
 	"fmt"
-	"net"
 	"net/http"
 
-	"auth/api/h"
 	"os"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 )
-
-func localTestRequestsOnly(c *gin.Context) {
-	r := c.Request
-	host := r.Host
-	if name, _, err := net.SplitHostPort(host); err == nil {
-		host = name
-	}
-	host = strings.Trim(host, "[]")
-	site := r.Header.Get("Sec-Fetch-Site")
-	if (!strings.EqualFold(host, "localhost") && !net.ParseIP(host).IsLoopback()) ||
-		(site != "" && site != "same-origin" && site != "none") ||
-		(r.Header.Get("Origin") != "" && !h.SameOrigin(r)) {
-		c.AbortWithStatus(http.StatusForbidden)
-		return
-	}
-	c.Next()
-}
 
 // corsMiddleware 按配置放行跨源请求。
 //

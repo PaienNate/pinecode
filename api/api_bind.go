@@ -1,9 +1,12 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"html"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -16,6 +19,7 @@ import (
 	"auth/api/attachment"
 	"auth/api/audit"
 	"auth/api/captcha"
+	"auth/api/compress"
 	"auth/api/contract"
 	"auth/api/contractimpl"
 	"auth/api/email"
@@ -25,6 +29,7 @@ import (
 	"auth/api/user"
 	"auth/internal/statistics"
 	"auth/internal/tools/web"
+	"auth/internal/version"
 	captchaService "auth/service/captcha"
 	emailService "auth/service/email"
 	oauthService "auth/service/oauth"
@@ -49,12 +54,8 @@ type publicConfigResponse struct {
 func Init(ctx context.Context, config *utils.AppConfig, noAuth bool) error {
 	addr := config.ServeAt
 	if noAuth {
-		var err error
-		addr, err = noAuthListenAddress(addr)
-		if err != nil {
-			return err
-		}
-		log.Printf("WARNING: workbench authentication is disabled for local testing (%s)", addr)
+		addr = noAuthListenAddress(addr)
+		log.Printf("WARNING: workbench authentication is disabled (%s)", addr)
 	}
 	appConfig = config
 	allowCredentials := true
@@ -77,17 +78,15 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool) error {
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, int64(bodyLimit))
 		c.Next()
 	})
+	// 压缩：请求体支持 gzip/zstd 解压，响应按 Accept-Encoding 协商（zstd 优先）。
+	router.Use(compress.Request(), compress.Response())
 	router.Use(func(c *gin.Context) {
 		c.Header("X-Content-Type-Options", "nosniff")
 		c.Header("X-Frame-Options", "DENY")
 		c.Header("Referrer-Policy", "no-referrer")
 		c.Next()
 	})
-	if noAuth {
-		router.Use(localTestRequestsOnly)
-	} else {
-		router.Use(corsMiddleware(config.CorsAllowOrigins, allowCredentials))
-	}
+	router.Use(corsMiddleware(config.CorsAllowOrigins, allowCredentials))
 	// 输出到 stderr：容器/服务里更容易收集日志。
 	router.Use(accessLogMiddleware())
 	// recover 放在日志后面：panic 不会把日志直接打断（否则只看到 500，没有 trace）。
@@ -186,14 +185,18 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool) error {
 	// 已实现的领域返回真实数据，未实现的由 contract 层返回其响应类型的零值，
 	// 保证 UI 拿到的是形状正确的空数据而不是 404。
 	workingDir, _ := os.Getwd()
+	if root := strings.TrimSpace(config.WorkspaceRoot); root != "" {
+		workingDir = root
+	}
 	h.ProtectWorkbench(api, noAuth)
-	h.ProtectWebSearch(api, config.AdminTokens)
+	h.ProtectWebSearch(api, config.AdminTokens, noAuth)
 	contract.RegisterAll(api, contractimpl.New(contractimpl.Deps{
 		Lifetime:   ctx,
 		Statistics: statistics.New("./data"),
 		WebSearch:  web.NewSearchStore("./data/websearch.json"),
 		Directory:  workingDir,
-		Version:    config.APIVersion,
+		// The build's own version, not the OpenAPI document version (config.APIVersion).
+		Version: version.Short(),
 	}))
 
 	// 配置接口
@@ -288,23 +291,62 @@ func mountStatic(router *gin.Engine, cfg *utils.AppConfig) {
 			c.Status(http.StatusNotFound)
 			return
 		}
+		// The entry document is served here rather than by FileServer: it carries
+		// the build's version, and FileServer would redirect /index.html to ./ .
+		if path == "/" || path == "/index.html" {
+			if !serveIndex(c, fs) {
+				c.Status(http.StatusNotFound)
+			}
+			return
+		}
 		if entry, err := fs.Open(path); err == nil {
 			_ = entry.Close()
 			fileServer.ServeHTTP(c.Writer, c.Request)
 			return
 		}
-		// FileServer redirects /index.html to ./, which loops on SPA deep links.
-		index, err := fs.Open("/index.html")
-		if err != nil {
+		if !serveIndex(c, fs) {
 			c.Status(http.StatusNotFound)
-			return
 		}
-		defer index.Close()
-		info, err := index.Stat()
-		if err != nil || !info.Mode().IsRegular() {
-			c.Status(http.StatusNotFound)
-			return
-		}
-		http.ServeContent(c.Writer, c.Request, "index.html", info.ModTime(), index)
 	})
+}
+
+// versionMetaName is the meta tag through which the served UI learns the
+// version of the binary that shipped it.
+const versionMetaName = "pinecode-version"
+
+// serveIndex answers with the SPA entry document plus the build version. It
+// reports false when the filesystem has no usable index.html, so the caller
+// keeps the plain 404 for an unbuilt UI.
+func serveIndex(c *gin.Context, fs http.FileSystem) bool {
+	index, err := fs.Open("/index.html")
+	if err != nil {
+		return false
+	}
+	defer index.Close()
+	info, err := index.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	document, err := io.ReadAll(index)
+	if err != nil {
+		return false
+	}
+	document = injectVersionMeta(document, version.Short())
+	http.ServeContent(c.Writer, c.Request, "index.html", info.ModTime(), bytes.NewReader(document))
+	return true
+}
+
+// injectVersionMeta inserts the version meta ahead of </head>. A document
+// without </head> is served unchanged rather than mangled.
+func injectVersionMeta(document []byte, buildVersion string) []byte {
+	end := bytes.Index(document, []byte("</head>"))
+	if end < 0 {
+		return document
+	}
+	meta := []byte(`<meta name="` + versionMetaName + `" content="` + html.EscapeString(buildVersion) + `">`)
+	out := make([]byte, 0, len(document)+len(meta))
+	out = append(out, document[:end]...)
+	out = append(out, meta...)
+	out = append(out, document[end:]...)
+	return out
 }

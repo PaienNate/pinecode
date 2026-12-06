@@ -1,23 +1,41 @@
-// Package ui serves the built-in pages that ship inside the binary.
+// Package ui serves the pages that ship inside the binary.
 //
-// The Go side only ships the legacy authentication pages (login, sign-up,
-// password reset, consent). The application frontend lives in ui/packages and
-// is built separately; it is mounted from disk, not embedded.
+// The application frontend is built by `make ui` and staged into dist/ by
+// `make embed`, so a binary always carries the UI it serves. The OAuth, password
+// reset and admin pages live in pages/ and are served beside it; dist wins when
+// both hold the same name.
 package ui
 
 import (
 	"embed"
+	"errors"
 	"io/fs"
-
-	"auth/ui/reference"
 )
 
-// Static is the embedded bundle of the legacy pages.
-var Static embed.FS = reference.Static
+//go:embed all:dist all:pages
+var content embed.FS
 
-// Root is Static with the reference/ prefix stripped, so index.html and assets/
-// resolve from the site root where the static handler expects them.
-var Root = mustSub(reference.Static, "reference")
+// Root serves the frontend at the site root: files from dist/ first, then the
+// standalone pages from pages/.
+var Root fs.FS = overlay{primary: mustSub(content, "dist"), fallback: mustSub(content, "pages")}
+
+// overlay opens a name in the primary filesystem and falls back to the second
+// one when the primary has no such path.
+type overlay struct {
+	primary  fs.FS
+	fallback fs.FS
+}
+
+func (o overlay) Open(name string) (fs.File, error) {
+	file, err := o.primary.Open(name)
+	if err == nil {
+		return file, nil
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	return o.fallback.Open(name)
+}
 
 func mustSub(fsys embed.FS, dir string) fs.FS {
 	sub, err := fs.Sub(fsys, dir)
