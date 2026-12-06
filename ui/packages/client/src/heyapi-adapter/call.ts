@@ -54,7 +54,8 @@ export function split(route: Route, input: Record<string, unknown>) {
 	const path: Record<string, string> = {}
 	for (const key of route.path) {
 		const value = input[key]
-		if (value !== undefined && value !== null) path[key] = String(value)
+		if (value === undefined || value === null) continue
+		path[key] = typeof value === "string" ? value : String(value as number | boolean)
 	}
 
 	const query: Record<string, unknown> = {}

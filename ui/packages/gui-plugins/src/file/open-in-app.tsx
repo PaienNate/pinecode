@@ -144,7 +144,7 @@ export function useOpenInApp(input: { session: MountedSession; path: () => strin
           description: target,
         })
       })
-      .catch((err) => showRequestError(ctx, err))
+      .catch((err: unknown) => showRequestError(ctx, err))
   }
 
   return {

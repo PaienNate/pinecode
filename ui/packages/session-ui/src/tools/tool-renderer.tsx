@@ -1850,7 +1850,7 @@ ToolRegistry.register({
     const markdown = useMarkdown()
     const path = createMemo(() => {
       try {
-        const file: unknown = JSON.parse(props.output ?? "").file
+        const file = (JSON.parse(props.output ?? "") as { file?: unknown }).file
         if (typeof file === "string" && /\.canvas$/i.test(file) && !file.split(/[\\/]/).some((part) => !part || part === "..") && !file.includes(":")) return file
       } catch { return undefined }
     })

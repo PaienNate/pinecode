@@ -26,6 +26,8 @@ export interface ButtonProps
    * box hangs outside it by the button's own inset.
    */
   flush?: "start" | "end"
+  /** Kobalte types this as `any`; the control passes a boolean through. */
+  disabled?: boolean
 }
 
 // A native button with the attributes Kobalte's Button sets on one, without its per-instance computations.

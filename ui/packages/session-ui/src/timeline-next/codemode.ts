@@ -74,7 +74,7 @@ export function collapseExecuteCallsFromMetadata(metadata: ExecuteCallsMetadata)
   let previousKey = ""
 
   for (const item of raw) {
-    const normalized = normalizeExecuteCall(item)
+    const normalized = normalizeExecuteCall(item as JsonValue)
 
     if (!normalized) continue
     const key = `${normalized.tool}:${stableJson(normalized.input)}`

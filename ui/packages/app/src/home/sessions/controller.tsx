@@ -195,7 +195,7 @@ export function createHomeSessionsController(home: HomeController) {
   // The query refetched on invalidation and on reconnect while stale; the machine keeps both.
   onCleanup(
     queryClient.getQueryCache().subscribe((event) => {
-      if (event.type !== "updated" || event.query.queryKey[0] !== "home-sessions") return
+      if (event.type !== "updated" || (event.query.queryKey as unknown[])[0] !== "home-sessions") return
       setCacheVersion((version) => version + 1)
 
       if (event.action.type !== "invalidate") return

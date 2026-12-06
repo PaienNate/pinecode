@@ -796,7 +796,7 @@ export function createReviewModel(input: {
         encoding: "base64" as const,
         mimeType: artifactMime(path),
       }))
-      .catch((error) => {
+      .catch((error: unknown) => {
         console.debug("[session-review] failed to read file", { path, error })
 
         return undefined

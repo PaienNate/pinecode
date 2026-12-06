@@ -403,7 +403,7 @@ function SessionScreenContent(props: {
       <Show when={timeline.resource.error}>
         {(error) => {
           const value = error()
-          throw value instanceof Error ? value : new Error(String(value))
+          throw value instanceof Error ? value : new Error(typeof value === "string" ? value : String(value as number | boolean))
         }}
       </Show>
       <div class="relative isolate flex-1 min-h-0 overflow-hidden">
