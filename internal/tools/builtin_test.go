@@ -78,3 +78,20 @@ func TestLoadoutTreatsAnEmptyFaceAsNothing(t *testing.T) {
 		t.Fatal("a nil face must offer every built-in tool")
 	}
 }
+
+func TestLoadoutOffersProposeOnlyInPlanMode(t *testing.T) {
+	has := func(env *tooling.Env, wanted string) bool {
+		for _, tool := range Loadout(env, Face{}) {
+			if tool.Name() == wanted {
+				return true
+			}
+		}
+		return false
+	}
+	if has(&tooling.Env{CWD: t.TempDir()}, "propose") {
+		t.Fatal("propose was offered outside plan mode")
+	}
+	if !has(&tooling.Env{CWD: t.TempDir(), PlanMode: true}, "propose") {
+		t.Fatal("propose was missing in plan mode")
+	}
+}

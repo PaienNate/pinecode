@@ -288,6 +288,17 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 		}
 		return admittedPrompt(id, sid, "steer", text, time.Now().UnixMilli()), nil
 	}
+	if args, ok := prewalkPrefix(req.Body.Text); ok {
+		text, err := d.prewalkCommand(db, sid, args)
+		if err != nil {
+			return nil, err
+		}
+		id := newMessageID()
+		if req.Body.ID != nil {
+			id = string(*req.Body.ID)
+		}
+		return admittedPrompt(id, sid, "steer", text, time.Now().UnixMilli()), nil
+	}
 
 	// An operator may refuse a prompt before it is queued. Refusing here, ahead of
 	// admission, is what makes it a refusal rather than a silent drop: the prompt

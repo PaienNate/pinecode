@@ -39,6 +39,13 @@ type Config struct {
 	// they live where the provider's login put them.
 	Providers map[string]Provider `yaml:"providers" json:"providers"`
 
+	// PlanMode is the read-only planning phase.
+	PlanMode PlanMode `yaml:"plan_mode" json:"plan_mode"`
+
+	// Prewalk is the one-shot hand-off from the session's model to a cheaper
+	// one, at the moment planning ends and implementation starts.
+	Prewalk Prewalk `yaml:"prewalk" json:"prewalk"`
+
 	// Models are the per-model settings a reader edits by opening a logical
 	// model: its context window, the answer's room, sampling, and the rest.
 	Models []ModelSettings `yaml:"models,omitempty" json:"models,omitempty"`

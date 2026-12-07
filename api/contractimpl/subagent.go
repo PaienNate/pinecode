@@ -244,6 +244,17 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 		return subagent.Result{Status: "blocked", Blocked: err.Error(), TranscriptID: in.child.ID}
 	}
 
+	// A member runs on one model for its whole life, but the seam is the same one
+	// the lead's turn uses: resolving per reference keeps the two from drifting.
+	currentModel := piagent.ModelRef{
+		ID:       in.apiModel,
+		Provider: in.providerRow.ID,
+		API:      in.providerRow.Type,
+		BaseURL:  in.providerRow.BaseURL,
+	}
+	resolver := newModelResolver([]model.ProviderModel{in.providerRow}, "")
+	resolver.seed(currentModel, streamProvider)
+
 	picks, err := tooling.ParsePicks(in.team.Staff.Scope.MCP)
 	if err != nil {
 		return subagent.Result{Status: "blocked", Blocked: err.Error(), TranscriptID: in.child.ID}
@@ -314,17 +325,10 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 			}
 			return piagent.BeforeToolCallResult{}, nil
 		},
-		StreamFn: piagentcoddy.NewStreamFn(func(piagent.ModelRef) (llm.Provider, error) {
-			return streamProvider, nil
-		}),
+		StreamFn: piagentcoddy.NewStreamFn(resolver.Resolve),
 		InitialState: &piagent.AgentInitialState{
 			SystemPrompt: systemPrompt,
-			Model: piagent.ModelRef{
-				ID:       in.apiModel,
-				Provider: in.providerRow.ID,
-				API:      in.providerRow.Type,
-				BaseURL:  in.providerRow.BaseURL,
-			},
+			Model:        currentModel,
 		},
 	})
 	child.SetTools(loadout)

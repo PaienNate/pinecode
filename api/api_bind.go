@@ -26,6 +26,7 @@ import (
 	"auth/api/oauth"
 	oauthServerAPI "auth/api/oauth_server"
 	"auth/api/user"
+	"auth/internal/prewalk"
 	"auth/internal/statistics"
 	"auth/internal/tools/web"
 	"auth/internal/version"
@@ -47,7 +48,14 @@ type publicConfigResponse struct {
 	UITitle        string `json:"uiTitle"`
 }
 
-func Init(ctx context.Context, config *utils.AppConfig, noAuth bool) error {
+func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStartup ...prewalk.StartupOptions) error {
+	var startup prewalk.StartupOptions
+	if len(prewalkStartup) > 0 {
+		startup = prewalkStartup[0]
+	}
+	if err := startup.Validate(); err != nil {
+		return err
+	}
 	addr := config.ServeAt
 	if noAuth {
 		addr = noAuthListenAddress(addr)
@@ -180,10 +188,11 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool) error {
 	}
 	h.ProtectWorkbench(api, noAuth)
 	contract.RegisterAll(api, contractimpl.New(contractimpl.Deps{
-		Lifetime:   ctx,
-		Statistics: statistics.New("./data"),
-		WebSearch:  web.NewSearchStore("./data/websearch.json"),
-		Directory:  workingDir,
+		Lifetime:       ctx,
+		Statistics:     statistics.New("./data"),
+		WebSearch:      web.NewSearchStore("./data/websearch.json"),
+		Directory:      workingDir,
+		PrewalkStartup: startup,
 		// The build's own version, not the OpenAPI document version (config.APIVersion).
 		Version: version.Short(),
 	}))

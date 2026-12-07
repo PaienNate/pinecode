@@ -27,7 +27,7 @@ func WithReasoning(ctx context.Context, reasoning string) context.Context {
 // here, together.
 func NonInteractive(source string) bool {
 	switch source {
-	case "subagent", "memory", "scheduler", "background", "goal-verifier":
+	case "subagent", "memory", "scheduler", "background", "goal-verifier", "prewalk-judge":
 		return true
 	}
 	return false

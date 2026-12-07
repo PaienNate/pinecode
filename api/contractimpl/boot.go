@@ -21,6 +21,7 @@ import (
 
 	"auth/api/contract"
 	"auth/internal/mcp"
+	"auth/internal/prewalk"
 	"auth/internal/statistics"
 	"auth/internal/tools/web"
 	"auth/model"
@@ -49,8 +50,9 @@ type Deps struct {
 	// Runs owns each session's live turn. It is a pointer because the dispatcher
 	// has a value receiver: the registry has to outlive any one copy of Deps, or
 	// Stop would look in a map no turn ever wrote to.
-	Runs      *runRegistry
-	WebSearch *web.SearchStore
+	Runs           *runRegistry
+	WebSearch      *web.SearchStore
+	PrewalkStartup prewalk.StartupOptions
 }
 
 // New returns the dispatcher for the implemented operations. An operation it
@@ -126,6 +128,10 @@ func New(d Deps) contract.Handler {
 			return nil, nil
 		case "websearch.settings.get":
 			return d.webSearchSettings()
+		case "prewalk.settings.get":
+			return d.prewalkView()
+		case "prewalk.settings.update":
+			return d.prewalkUpdate(in.(*contract.PrewalkUpdateRequest))
 		case "websearch.settings.update":
 			return d.webSearchUpdate(in.(*contract.WebSearchUpdateRequest))
 		case "websearch.test":

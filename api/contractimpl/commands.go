@@ -117,7 +117,11 @@ func (d Deps) commandList(in any) (any, error) {
 		return nil, err
 	}
 
-	data := []contract.CommandInfo{{Name: "goal"}}
+	prewalkDesc := "Arm, restart, or cancel a one-shot model handoff"
+	data := []contract.CommandInfo{
+		{Name: "goal"},
+		{Name: "prewalk", Description: &prewalkDesc},
+	}
 
 	all, disabled := d.skillCatalogItems(dir)
 	sort.SliceStable(all, func(i, j int) bool { return all[i].Name < all[j].Name })
@@ -177,6 +181,12 @@ func (d Deps) sessionCommand(ctx context.Context, in any) (any, error) {
 	arguments := strings.TrimSpace(req.Body.Text)
 	if name == "goal" {
 		if _, err := d.goalCommand(db, sessionID, arguments); err != nil {
+			return nil, err
+		}
+		return &contract.SessionCommandResponse{}, nil
+	}
+	if name == "prewalk" {
+		if _, err := d.prewalkCommand(db, sessionID, arguments); err != nil {
 			return nil, err
 		}
 		return &contract.SessionCommandResponse{}, nil

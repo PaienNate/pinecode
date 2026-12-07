@@ -90,7 +90,10 @@ func executeRead(_ context.Context, argsJSON string, env *tooling.Env) (string, 
 		return "", errors.New("read: path is required")
 	}
 
-	path := ResolvePath(args.Path, env.CWD)
+	path, err := ResolveToolPath(args.Path, env)
+	if err != nil {
+		return "", err
+	}
 
 	st, err := os.Stat(path)
 	if err != nil {

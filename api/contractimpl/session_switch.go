@@ -41,8 +41,11 @@ func (d Deps) sessionSwitchModel(in any) (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("encode model: %w", err)
 	}
-	if err := db.Model(&model.SessionModel{}).Where("id = ?", sessionID).
-		Updates(map[string]any{"model": string(encoded), "team": ""}).Error; err != nil {
+	persist := func() error {
+		return db.Model(&model.SessionModel{}).Where("id = ?", sessionID).
+			Updates(map[string]any{"model": string(encoded), "team": ""}).Error
+	}
+	if err := d.Runs.selectModel(sessionID, persist); err != nil {
 		return nil, fmt.Errorf("store model: %w", err)
 	}
 

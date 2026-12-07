@@ -3239,6 +3239,164 @@
         ],
         "type": "object"
       },
+      "PrewalkSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "auto": {
+            "enum": [
+              "off",
+              "suggest",
+              "on",
+              "escalate"
+            ],
+            "type": "string"
+          },
+          "autoTarget": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "escalateTimeoutMs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "from": {
+            "type": "string"
+          },
+          "into": {
+            "type": "string"
+          },
+          "judgeKeyConfigured": {
+            "type": "boolean"
+          },
+          "judgeModel": {
+            "type": "string"
+          },
+          "judgeTimeout": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "judgeURL": {
+            "type": "string"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/PrewalkTarget"
+            },
+            "type": "array"
+          },
+          "threshold": {
+            "format": "double",
+            "type": "number"
+          },
+          "warning": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "from",
+          "into",
+          "auto",
+          "autoTarget",
+          "threshold",
+          "escalateTimeoutMs",
+          "judgeURL",
+          "judgeModel",
+          "judgeKeyConfigured",
+          "judgeTimeout",
+          "targets"
+        ],
+        "type": "object"
+      },
+      "PrewalkTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "estimated": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "netTokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "price": {
+            "type": "string"
+          },
+          "priceInput": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "model",
+          "netTokens"
+        ],
+        "type": "object"
+      },
+      "PrewalkUpdateRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "auto": {
+            "enum": [
+              "off",
+              "suggest",
+              "on",
+              "escalate"
+            ],
+            "type": "string"
+          },
+          "autoTarget": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "escalateTimeoutMs": {
+            "format": "int64",
+            "maximum": 30000,
+            "minimum": 100,
+            "type": "integer"
+          },
+          "from": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "into": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "judgeKey": {
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "judgeModel": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "judgeTimeout": {
+            "format": "int64",
+            "maximum": 120,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "judgeURL": {
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "threshold": {
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0.01,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
       "Project": {
         "additionalProperties": false,
         "properties": {
@@ -10205,6 +10363,76 @@
         "summary": "Upload a personal file",
         "tags": [
           "personal-files"
+        ]
+      }
+    },
+    "/api/prewalk/settings": {
+      "get": {
+        "operationId": "prewalk.settings.get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrewalkSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read prewalk settings",
+        "tags": [
+          "prewalk"
+        ]
+      },
+      "patch": {
+        "operationId": "prewalk.settings.update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrewalkUpdateRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrewalkSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Update prewalk settings",
+        "tags": [
+          "prewalk"
         ]
       }
     },

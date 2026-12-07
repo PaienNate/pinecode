@@ -24,11 +24,14 @@ import (
 	"auth/internal/permission"
 	"auth/internal/piagent"
 	"auth/internal/piagentcoddy"
+	"auth/internal/planmode"
+	"auth/internal/prewalk"
 	"auth/internal/prompts"
 	"auth/internal/skills"
 	"auth/internal/statistics"
 	"auth/internal/tooling"
 	"auth/internal/tools"
+	"auth/internal/tools/fs"
 	"auth/model"
 	"auth/service/provider"
 	"auth/service/session"
@@ -113,6 +116,7 @@ func availableSkills(cwd string) []skills.Skill {
 
 // executePrompts runs a claimed batch independently of the submitting HTTP request.
 func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string, w *goalWork) error {
+	modelEpoch := d.Runs.modelEpoch(sessionID)
 	row, err := d.sessionAt(db, sessionID)
 	if err != nil {
 		return err
@@ -124,6 +128,9 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	providers, err := provider.List(db)
 	if err != nil {
 		return err
+	}
+	if !w.synthetic {
+		d.beginAutoTask(db, row, providers)
 	}
 	providerRow, modelID, err := pickProviderModel(providers, row.Model)
 	if err != nil {
@@ -138,6 +145,20 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	if err != nil {
 		return humaBadRequest(fmt.Sprintf("provider %s: %v", providerRow.Name, err))
 	}
+
+	// The turn may change models at a turn boundary, so the provider seam
+	// resolves per reference instead of handing back this one provider for
+	// every request. Seeding it with the model the prompt starts on keeps the
+	// common case on the very provider built above, and makes the recorded
+	// current model the starting one.
+	currentModel := piagent.ModelRef{
+		ID:       modelID,
+		Provider: providerRow.ID,
+		API:      providerRow.Type,
+		BaseURL:  providerRow.BaseURL,
+	}
+	resolver := newModelResolver(providers, row.Model)
+	resolver.seed(currentModel, streamProvider)
 
 	ctx, stats := statistics.Begin(ctx, d.Statistics, statistics.Event{Session: sessionID, Project: row.ProjectID, Provider: providerRow.Name, Model: modelID, Source: "workbench", Requests: 1}, func(err error) { log.Printf("record workbench statistics: %v", err) })
 	defer stats.Finish()
@@ -189,6 +210,24 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	// The shell comes from the agent's configuration, so a reader who picks one
 	// in the settings runs the commands they expect.
 	toolEnv := &tooling.Env{CWD: row.Directory, Shell: agentConfig().Shell.Command}
+
+	// Plan mode: a read-only phase that ends when a plan is approved. Its local
+	// root is per session, so two sessions planning at once cannot overwrite each
+	// other's file, and the working tree stays clean either way.
+	planModeConfig := agentConfig().PlanMode
+	planActive := planmode.Active(planModeConfig.Enabled, planApproved(db, sessionID))
+	toolEnv.LocalDir = localRoot(sessionID)
+	var proposal planProposal
+	var yolo bool
+	toolEnv.PlanMode = planActive
+	if planActive {
+		if err := fs.EnsureLocalRoot(toolEnv.LocalDir); err != nil {
+			return fmt.Errorf("initialize plan workspace: %w", err)
+		}
+		toolEnv.ProposePlan = func(ctx context.Context, slug string) (string, error) {
+			return proposal.propose(ctx, slug, toolEnv.LocalDir, yolo, toolEnv.AskQuestions)
+		}
+	}
 	if root, err := d.fileRoot(row.Directory); err == nil {
 		root.Close()
 		toolEnv.CanvasSession = sessionID
@@ -218,6 +257,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	// that is slow to start contributes its tools to this turn when it can, and
 	// costs the turn nothing when it cannot.
 	mcp.Flush(ctx, row.Directory)
+	var activeRun *sessionRun
 
 	face := tools.Face{}
 	if turnTeam != nil {
@@ -226,6 +266,103 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	loadout := tools.Loadout(toolEnv, d.searchFace(face))
 	if turnTeam != nil {
 		loadout = append(loadout, delegationTool(turnTeam.Tool, toolEnv))
+	}
+	var savedPlanTools planToolSurface
+	var pendingRestoredTools []piagent.AgentTool
+	var planYoloHandoffSlug string
+	if planActive {
+		savedPlanTools, loadout = enterPlanToolSurface(loadout, toolEnv)
+	}
+
+	// The hand-off. Armed only for a session that can act at all and has not
+	// already spent its one: a session with no action tool would collect
+	// steering it cannot act on, and a session that already handed off would
+	// move a second time on its next edit.
+	prewalkConfig := agentConfig().Prewalk.Defaults()
+	currentThinking := prewalk.NormalizeThinking(modelSettings.ReasoningDefault)
+	toolNames := prewalkToolNames(loadout)
+	d.applyStartupPrewalk(sessionID, providers, prewalkConfig)
+	pState := d.Runs.prewalkState(sessionID)
+	pState.mu.Lock()
+	var manualArm *prewalk.Arm
+	if pState.manualArm != nil {
+		armCopy := *pState.manualArm
+		manualArm = &armCopy
+	}
+	startupDisabled := pState.startupDisabled
+	autoSuppressed := pState.autoSuppressed
+	pState.mu.Unlock()
+
+	var handoff *prewalk.Coordinator
+	// pendingHandoff is a fired hand-off waiting for the next turn boundary to
+	// be applied. It is set at the turn it fires on and taken by the next one.
+	var pendingHandoff *prewalk.Arm
+	if planActive && planModeConfig.Yolo && prewalk.HasTool(toolNames, "propose") {
+		target, level, err := resolvePrewalkTarget(providers, prewalkConfig.Into)
+		if err != nil {
+			log.Printf("plan-yolo target unavailable: %v", err)
+		} else {
+			yolo = true
+			arm := prewalk.Arm{Target: target, Thinking: level, Source: "plan-yolo"}
+			handoff = prewalk.NewWithTrigger(&arm, false, map[string]bool{"propose": true}, true)
+			publishPrewalkArmed(sessionID, arm)
+		}
+	}
+	if !planActive && handoff == nil && manualArm != nil {
+		switch {
+		case !prewalk.HasActionTool(toolNames):
+			log.Printf("prewalk not armed: session %s has no tool that edits", sessionID)
+		case prewalk.WouldBeNoop(currentModel, currentThinking, manualArm.Target, manualArm.Thinking):
+			pState.mu.Lock()
+			pState.manualArm = nil
+			pState.mu.Unlock()
+			publishPrewalkDisarmed(sessionID, *manualArm, "noop")
+		default:
+			armCopy := *manualArm
+			handoff = prewalk.New(&armCopy, prewalk.HasGateTool(toolNames))
+			publishPrewalkArmed(sessionID, armCopy)
+		}
+	}
+	if !planActive && handoff == nil && !startupDisabled && !autoSuppressed && prewalkConfig.Arms() && !prewalkSpent(db, sessionID) {
+		target, level, resolveErr := resolvePrewalkTarget(providers, prewalkConfig.Into)
+		switch {
+		case resolveErr != nil:
+			log.Printf("prewalk not armed: %v", resolveErr)
+		case !prewalk.HasActionTool(toolNames):
+			log.Printf("prewalk not armed: session %s has no tool that edits", sessionID)
+		case prewalk.WouldBeNoop(currentModel, currentThinking, target, level):
+			publishPrewalkDisarmed(sessionID, prewalk.Arm{Target: target, Thinking: level, Source: "configured"}, "noop")
+		default:
+			if warning := prewalkTargetWarning(providerRow, modelID, providers, prewalkConfig.Into); warning != "" {
+				log.Printf("prewalk target: %s", warning)
+			}
+			arm := prewalk.Arm{Target: target, Thinking: level, Source: "configured"}
+			handoff = prewalk.New(&arm, prewalk.HasGateTool(toolNames))
+			publishPrewalkArmed(sessionID, arm)
+		}
+	}
+
+	// Auto: a judge decides per task whether this one is worth a hand-off. It runs
+	// only when nothing already armed one, because a configured arm is never
+	// second-guessed, and it fails open: no judge, a slow judge or an answer that
+	// does not parse all leave the session exactly as it was.
+	if !planActive && !w.synthetic && handoff == nil && !autoSuppressed && prewalk.HasActionTool(toolNames) && prewalkConfig.Classifies() {
+		outcome := d.prepareAutoPrewalk(ctx, db, row, providers, prewalkConfig, currentModel, currentThinking, toolNames, initial, replayed)
+		handoff = outcome.handoff
+		if outcome.escalatedModel != nil && outcome.escalatedRow != nil {
+			providerRow = *outcome.escalatedRow
+			modelID = outcome.escalatedModel.ID
+			currentModel = *outcome.escalatedModel
+			currentThinking = outcome.escalatedThink
+			modelSettings, _ = agentConfig().ModelSettingsFor(modelReference(providerRow, modelID))
+			modelSettings = applySessionVariant(modelSettings, outcome.escalatedEncoded)
+			if escalatedProvider, buildErr := llm.NewProvider(providerInputFromRow(providerRow, modelID, modelSettings)); buildErr == nil {
+				streamProvider = escalatedProvider
+				resolver = newModelResolver(providers, outcome.escalatedEncoded)
+				resolver.seed(currentModel, streamProvider)
+				contextWindow, _ = effectiveWindow(modelSettings, providerRow, modelID)
+			}
+		}
 	}
 
 	// Three layers: the mode prompt every session gets, the seat's role block,
@@ -302,6 +439,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		})
 	}
 
+	var appendErrors []error
 	agent := piagent.NewAgent(piagent.AgentOptions{
 		SteeringSource: func() ([]piagent.AgentMessage, error) { return d.claimPrompts(db, sessionID, "steer") }, FollowUpSource: func() ([]piagent.AgentMessage, error) { return d.claimPrompts(db, sessionID, "input") },
 		SessionID: sessionID,
@@ -316,33 +454,74 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		// said it.
 		TransformContext: func(messages []piagent.AgentMessage) ([]piagent.AgentMessage, error) {
 			messages = agent.EvictResults(messages, evictionOptions())
-			return agent.InjectReminders(messages, turnReminders), nil
+			messages = agent.InjectReminders(messages, turnReminders)
+			if !planActive {
+				if planYoloHandoffSlug != "" {
+					messages = append(messages, piagent.SystemMessage{Content: agent.WrapSystemReminder(planmode.YoloHandoffPrompt(planYoloHandoffSlug))})
+				}
+				messages = injectPrewalkSteering(messages, handoff)
+			}
+			if planActive {
+				messages = append(messages, piagent.SystemMessage{Content: agent.WrapSystemReminder(planmode.Prompt)})
+			}
+			return messages, nil
 		},
 		// Between turns is where the context has just grown by a whole response
 		// and its tool results, so that is where the threshold is checked. A fold
 		// that cannot run never fails the turn.
 		PrepareNextTurn: func(ctx context.Context, turn piagent.AgentTurnContext) (*piagent.AgentLoopTurnUpdate, error) {
-			if !compactionEnabled {
-				return nil, nil
+			// The hand-off moves the session here, because a turn boundary is the
+			// only place it can: the turn's writes have landed and the next request
+			// has not been built yet.
+			update := takePrewalkUpdate(&pendingHandoff)
+			if len(pendingRestoredTools) > 0 {
+				restored := pendingRestoredTools
+				pendingRestoredTools = nil
+				if update == nil {
+					update = &piagent.AgentLoopTurnUpdate{}
+				}
+				ctxCopy := turn.Context
+				ctxCopy.Tools = restored
+				update.Context = &ctxCopy
 			}
 
-			return autoCompact(
-				ctx, db, sessionID, streamProvider, modelID,
-				contextWindow,
+			if !compactionEnabled {
+				return update, nil
+			}
+
+			// The turn's model, not the prompt's: a hand-off at the previous turn
+			// boundary moved both the endpoint and the window this measures against.
+			ref, provider, window, err := resolver.target()
+			if err != nil {
+				return nil, err
+			}
+
+			compacted, err := autoCompact(
+				ctx, db, sessionID, provider, ref.ID,
+				window,
 				agent.DefaultReserveTokens,
 				agent.DefaultThresholdPercent,
 				keepRecentTokens,
 				turn,
 			)
+			if err != nil {
+				return nil, err
+			}
+			return mergeTurnUpdates(update, compacted), nil
 		},
 		// A provider that refused the request as too large gets one fold and one
 		// retry. The tail is kept when it fits, so the exchange being answered
 		// survives the recovery.
 		RecoverOverflow: func(ctx context.Context, turn piagent.AgentTurnContext) (*piagent.AgentLoopTurnUpdate, error) {
-			if _, err := runCompaction(ctx, db, sessionID, streamProvider, compactionSettings{
+			ref, provider, _, err := resolver.target()
+			if err != nil {
+				return nil, err
+			}
+
+			if _, err := runCompaction(ctx, db, sessionID, provider, compactionSettings{
 				keepRecentTokens: keepRecentTokens,
 				force:            true,
-				model:            modelID,
+				model:            ref.ID,
 			}); err != nil {
 				return nil, err
 			}
@@ -359,6 +538,9 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		// Every call passes the reader once. Allowed actions run, denied ones come
 		// back to the model as a refusal, and the rest wait for an answer.
 		BeforeToolCall: func(ctx context.Context, call piagent.BeforeToolCallContext) (piagent.BeforeToolCallResult, error) {
+			if planActive && !planToolAllowed(call.ToolCall.Name, call.Context.Tools, toolEnv) {
+				return piagent.BeforeToolCallResult{Block: true, Reason: "This tool is unavailable while plan mode is active."}, nil
+			}
 			// An operator's hook answers before the reader is asked, and its refusal
 			// is final: a rule written in the deployment's config is exactly the kind
 			// of thing that must not be clickable away.
@@ -408,6 +590,64 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		// whose condition never clears would otherwise keep the session running
 		// until the reader closed the tab.
 		FinishTurn: func(ctx context.Context, turn piagent.AgentTurnContext) (*piagent.AgentTurnDecision, error) {
+			// The hand-off is recorded here rather than when it is applied: the loop
+			// may end on this very turn, and a session whose row still named the
+			// planning model would snap back on the next prompt. Observing before
+			// the Stop hook keeps a hook that forces another turn from costing the
+			// hand-off its trigger.
+			if len(appendErrors) == 0 && ctx.Err() == nil {
+				var approvedContent string
+				if planActive && proposal.slug != "" {
+					verifiedContent, err := proposal.verify(toolEnv.LocalDir)
+					if err != nil {
+						return nil, err
+					}
+					approvedContent = verifiedContent
+				}
+				if handoff != nil && activeRun != nil {
+					if err := activeRun.finishPrewalk(turn.ToolResults, func(arm prewalk.Arm) error {
+						if planActive && yolo && proposal.slug != "" {
+							return recordPrewalkHandoffArm(db, sessionID, arm, planApprovalEntry(proposal.slug))
+						}
+						return recordPrewalkHandoffArm(db, sessionID, arm)
+					}, func(arm prewalk.Arm) {
+						d.recordFiredPrewalk(sessionID, arm, prewalkModelSpec{Model: currentModel, Thinking: currentThinking})
+						resolver.setCurrent(arm.Target)
+						pendingHandoff = &arm
+					}); err != nil {
+						return nil, fmt.Errorf("persist prewalk handoff: %w", err)
+					}
+				}
+				if planActive && proposal.slug != "" {
+					if !yolo {
+						if err := session.Append(db, sessionID, planApprovalEntry(proposal.slug)); err != nil {
+							return nil, fmt.Errorf("persist plan approval: %w", err)
+						}
+					} else if pendingHandoff == nil {
+						// A manual model selection superseded the automatic handoff.
+						proposal.slug = ""
+						return nil, nil
+					}
+					if savedPath, saveErr := planmode.AutosaveApprovedPlan(planModeConfig.Autosave, planModeConfig.AutosaveDir, row.Directory, proposal.slug, approvedContent); saveErr != nil {
+						log.Printf("plan autosave failed: %v", saveErr)
+					} else if savedPath != "" {
+						log.Printf("plan autosaved to %s", savedPath)
+					}
+					if yolo {
+						planYoloHandoffSlug = proposal.slug
+					}
+					planActive = false
+					toolEnv.PlanMode = false
+					toolEnv.ProposePlan = nil
+					restored := savedPlanTools.restore()
+					pendingRestoredTools = restored
+					if activeRun != nil && activeRun.agent != nil {
+						activeRun.agent.SetTools(restored)
+					}
+					return &piagent.AgentTurnDecision{End: false}, nil
+				}
+			}
+
 			if turnHookSet.Empty() || stopHookContinued ||
 				turnHookSet.Count(hookspkg.EventStop) == 0 {
 				return nil, nil
@@ -430,20 +670,14 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 
 			return &piagent.AgentTurnDecision{End: false}, nil
 		},
-		// The adapter is handed the one provider this turn resolved to. Resolving
-		// per turn is what lets a session switch models without a restart.
-		StreamFn: piagentcoddy.NewStreamFn(func(piagent.ModelRef) (llm.Provider, error) {
-			return streamProvider, nil
-		}),
+		// The adapter resolves the provider from the reference it is handed, so a
+		// model change at a turn boundary moves the endpoint with it instead of
+		// only renaming the model on the wire.
+		StreamFn: piagentcoddy.NewStreamFn(resolver.Resolve),
 		InitialState: &piagent.AgentInitialState{
 			SystemPrompt: turnPrompt,
-			Model: piagent.ModelRef{
-				ID:       modelID,
-				Provider: providerRow.ID,
-				API:      providerRow.Type,
-				BaseURL:  providerRow.BaseURL,
-			},
-			Messages: replayed,
+			Model:        currentModel,
+			Messages:     replayed,
 		},
 	})
 	if w.kind == "wrapup" {
@@ -451,7 +685,6 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	}
 	agent.SetTools(loadout)
 
-	appendErrors := make([]error, 0, 1)
 	agent.Subscribe(func(_ context.Context, event piagent.AgentEvent) error {
 		switch event.Type {
 		case piagent.EventTurnEnd:
@@ -604,7 +837,8 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	run := d.Runs.begin(sessionID, agent, cancel)
+	run := d.Runs.begin(sessionID, agent, cancel, handoff, modelEpoch)
+	activeRun = run
 	defer d.Runs.end(sessionID)
 	if w.synthetic {
 		owned, err := d.ownsGoal(db, sessionID, w.state)

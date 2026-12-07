@@ -8,6 +8,7 @@ import (
 
 	"auth/api/contract"
 	"auth/internal/piagent"
+	"auth/internal/prewalk"
 )
 
 // runRegistry owns the live turn of every session.
@@ -29,15 +30,21 @@ type runRegistry struct {
 	admissions sync.Mutex
 	workers    map[string]bool
 	// After Stop, a new admission can reopen the drain. Until then a queue stays parked.
-	afterStop map[string]string
-	mu        sync.Mutex
-	runs      map[string]*sessionRun
-	gates     map[string]chan struct{}
+	afterStop       map[string]string
+	mu              sync.Mutex
+	runs            map[string]*sessionRun
+	gates           map[string]chan struct{}
+	modelSelections map[string]*modelSelection
+	prewalkSessions map[string]*prewalkSessionState
+	startupClaimed  bool
 }
 
 // sessionRun is the handle a second request needs to stop the first.
 type sessionRun struct {
 	agent *piagent.Agent
+	// handoffMu serializes a prewalk transition with a manual model selection.
+	handoffMu sync.Mutex
+	prewalk   *prewalk.Coordinator
 	// cancel ends the turn's context, which is what stops the provider stream.
 	cancel context.CancelFunc
 	// aborted records that Stop was pressed, so the turn reports `interrupted`
@@ -47,14 +54,64 @@ type sessionRun struct {
 	started time.Time
 }
 
+func (run *sessionRun) finishPrewalk(results []piagent.AgentMessage, persist func(prewalk.Arm) error, apply func(prewalk.Arm)) error {
+	run.handoffMu.Lock()
+	defer run.handoffMu.Unlock()
+	if run.prewalk == nil {
+		return nil
+	}
+	run.prewalk.Observe(results)
+	arm, ok := run.prewalk.Fire()
+	if !ok {
+		return nil
+	}
+	if err := persist(arm); err != nil {
+		return err
+	}
+	run.prewalk.Complete()
+	apply(arm)
+	return nil
+}
+
 func newRunRegistry() *runRegistry {
 	return &runRegistry{
 		shells:  make(map[string]*shellExecution),
 		watches: &fileWatches{leases: make(map[watchedPath]watchLease)},
 		workers: map[string]bool{}, afterStop: map[string]string{},
-		runs:  map[string]*sessionRun{},
-		gates: map[string]chan struct{}{},
+		runs:            map[string]*sessionRun{},
+		gates:           map[string]chan struct{}{},
+		modelSelections: map[string]*modelSelection{},
+		prewalkSessions: map[string]*prewalkSessionState{},
 	}
+}
+
+func (r *runRegistry) prewalkState(sessionID string) *prewalkSessionState {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	state := r.prewalkSessions[sessionID]
+	if state == nil {
+		state = &prewalkSessionState{warned: make(map[string]bool)}
+		r.prewalkSessions[sessionID] = state
+	}
+	return state
+}
+
+func (r *runRegistry) forgetPrewalk(sessionID string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.prewalkSessions, sessionID)
+}
+
+// claimStartupPrewalk returns true for the first session that claims startup
+// prewalk flags; subsequent sessions (including /new) follow saved config.
+func (r *runRegistry) claimStartupPrewalk() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.startupClaimed {
+		return false
+	}
+	r.startupClaimed = true
+	return true
 }
 
 // acquire takes the session's turn slot, waiting for a running turn to settle.
@@ -92,14 +149,47 @@ func (r *runRegistry) gateFor(sessionID string) chan struct{} {
 	return gate
 }
 
-// begin publishes the turn's agent as the one Stop can reach.
-func (r *runRegistry) begin(sessionID string, agent *piagent.Agent, cancel context.CancelFunc) *sessionRun {
-	run := &sessionRun{agent: agent, cancel: cancel, started: time.Now()}
+// modelSelection orders model persistence against run publication for one session.
+type modelSelection struct {
+	mu    sync.Mutex
+	epoch uint64
+}
 
+func (r *runRegistry) selectionFor(sessionID string) *modelSelection {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	selection := r.modelSelections[sessionID]
+	if selection == nil {
+		selection = &modelSelection{}
+		r.modelSelections[sessionID] = selection
+	}
+	return selection
+}
+
+func (r *runRegistry) modelEpoch(sessionID string) uint64 {
+	selection := r.selectionFor(sessionID)
+	selection.mu.Lock()
+	defer selection.mu.Unlock()
+	return selection.epoch
+}
+
+// begin publishes the turn's agent as the one Stop can reach.
+func (r *runRegistry) begin(sessionID string, agent *piagent.Agent, cancel context.CancelFunc, coordinator *prewalk.Coordinator, expectedEpoch uint64) *sessionRun {
+	selection := r.selectionFor(sessionID)
+	selection.mu.Lock()
+	defer selection.mu.Unlock()
+	run := &sessionRun{agent: agent, cancel: cancel, started: time.Now(), prewalk: coordinator}
+	if selection.epoch != expectedEpoch && coordinator != nil {
+		if arm, ok := coordinator.Arm(); ok {
+			coordinator.Disarm()
+			publishPrewalkDisarmed(sessionID, arm, "manual_selection")
+		} else {
+			coordinator.Disarm()
+		}
+	}
 	r.mu.Lock()
 	r.runs[sessionID] = run
 	r.mu.Unlock()
-
 	return run
 }
 
@@ -118,6 +208,49 @@ func (r *runRegistry) active(sessionID string) *sessionRun {
 	defer r.mu.Unlock()
 
 	return r.runs[sessionID]
+}
+
+func (r *runRegistry) selectModel(sessionID string, persist func() error) error {
+	selection := r.selectionFor(sessionID)
+	selection.mu.Lock()
+	defer selection.mu.Unlock()
+	run := r.active(sessionID)
+	if run != nil {
+		run.handoffMu.Lock()
+		defer run.handoffMu.Unlock()
+	}
+	if err := persist(); err != nil {
+		return err
+	}
+	selection.epoch++
+	if run != nil && run.prewalk != nil {
+		if arm, ok := run.prewalk.Arm(); ok {
+			run.prewalk.Disarm()
+			publishPrewalkDisarmed(sessionID, arm, "manual_selection")
+		} else {
+			run.prewalk.Disarm()
+		}
+	}
+	r.releasePrewalkHandoff(sessionID)
+	return nil
+}
+
+// releasePrewalkHandoff drops any pending auto-restore receipt and any pending
+// manual arm when the user explicitly selects a model or thinking level.
+func (r *runRegistry) releasePrewalkHandoff(sessionID string) {
+	state := r.prewalkState(sessionID)
+	state.mu.Lock()
+	var dropped *prewalk.Arm
+	if state.manualArm != nil {
+		arm := *state.manualArm
+		dropped = &arm
+		state.manualArm = nil
+	}
+	state.handoff = nil
+	state.mu.Unlock()
+	if dropped != nil {
+		publishPrewalkDisarmed(sessionID, *dropped, "manual_selection")
+	}
 }
 
 // interrupt stops the session's running turn and reports whether there was one.

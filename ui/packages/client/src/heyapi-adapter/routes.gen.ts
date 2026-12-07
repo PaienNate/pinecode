@@ -60,6 +60,8 @@ export type RouteKey =
 	| "personal.files.list"
 	| "personal.files.mkdir"
 	| "personal.files.upload"
+	| "prewalk.settings.get"
+	| "prewalk.settings.update"
 	| "project.list"
 	| "project.update"
 	| "provider.balance.list"
@@ -193,6 +195,8 @@ export const routes: Record<RouteKey, Route> = {
 	"personal.files.list": { op: "personalFilesList", path: [], query: ["path"], body: false, unwrap: false },
 	"personal.files.mkdir": { op: "personalFilesMkdir", path: [], query: ["path"], body: false, unwrap: false },
 	"personal.files.upload": { op: "personalFilesUpload", path: [], query: ["path"], body: true, unwrap: false, binaryInput: true },
+	"prewalk.settings.get": { op: "prewalkSettingsGet", path: [], query: [], body: false, unwrap: false },
+	"prewalk.settings.update": { op: "prewalkSettingsUpdate", path: [], query: [], body: true, unwrap: false },
 	"project.list": { op: "projectList", path: [], query: ["archived"], body: false, unwrap: false },
 	"project.update": { op: "projectUpdate", path: ["projectID"], query: [], body: true, unwrap: false },
 	"provider.balance.list": { op: "providerBalanceList", path: [], query: [], body: false, unwrap: false },
@@ -367,6 +371,12 @@ export type ContractApi = {
 			list: Operation<HeyApi.PersonalFilesListData, HeyApi.PersonalFilesListResponse>;
 			mkdir: Operation<HeyApi.PersonalFilesMkdirData, HeyApi.PersonalFilesMkdirResponse>;
 			upload: Operation<HeyApi.PersonalFilesUploadData, HeyApi.PersonalFilesUploadResponse>;
+		};
+	};
+	prewalk: {
+		settings: {
+			get: Operation<HeyApi.PrewalkSettingsGetData, HeyApi.PrewalkSettingsGetResponse>;
+			update: Operation<HeyApi.PrewalkSettingsUpdateData, HeyApi.PrewalkSettingsUpdateResponse>;
 		};
 	};
 	project: {

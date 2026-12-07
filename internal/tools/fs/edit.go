@@ -59,7 +59,13 @@ func executeEdit(_ context.Context, argsJSON string, env *tooling.Env) (string, 
 		return "", err
 	}
 
-	path := ResolvePath(args.Path, env.CWD)
+	path, err := ResolveToolPath(args.Path, env)
+	if err != nil {
+		return "", err
+	}
+	if err := CheckWritable(args.Path, env); err != nil {
+		return "", err
+	}
 
 	if args.OldString == args.NewString && args.OldString != "" {
 		return "", errors.New("edit: oldString and newString must differ")

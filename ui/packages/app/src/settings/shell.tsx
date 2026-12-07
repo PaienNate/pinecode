@@ -18,6 +18,7 @@ import { SettingsProviders } from "./providers/providers"
 import { SettingsModels } from "./models/models"
 import { SettingsPrompts } from "./prompts/prompts"
 import { SettingsTeams } from "./teams/teams"
+import { SettingsPrewalk } from "./prewalk/prewalk"
 import { SettingsWebSearch } from "./websearch/websearch"
 import { SettingsServerGeneral, SettingsServerList } from "./servers/servers"
 import { SettingsServerSwitcher } from "./servers/switcher"
@@ -48,6 +49,7 @@ const rootClientTabs = [
 
 const serverTabs = [
   { value: "websearch", icon: pageIcons.websearch, label: "settings.websearch.title" },
+  { value: "prewalk", icon: pageIcons.prewalk, label: "settings.prewalk.title" },
   { value: "providers", icon: pageIcons.providers, label: "settings.providers.title" },
 	{ value: "models", icon: pageIcons.models, label: "settings.models.title" },
   { value: "prompts", icon: pageIcons.prompts, label: "settings.prompts.title" },
@@ -60,6 +62,7 @@ const serverTabs = [
 // The heading of each per-server page, which its unreachable state keeps.
 const serverPages = {
   websearch: { title: "settings.websearch.title", description: "settings.websearch.description" },
+  prewalk: { title: "settings.prewalk.title", description: "settings.prewalk.description" },
   providers: { title: "settings.providers.title", description: "settings.providers.description" },
   models: { title: "settings.models.title", description: "settings.models.description" },
   prompts: { title: "settings.prompts.title", description: "settings.prompts.description" },
@@ -309,6 +312,11 @@ function RootSettings() {
             <SettingsPanel value="websearch">
               <Show when={surface.view().tab === "websearch"}>
                 <SettingsWebSearch headerAction={<SettingsServerSwitcher />} />
+              </Show>
+            </SettingsPanel>
+            <SettingsPanel value="prewalk">
+              <Show when={surface.view().tab === "prewalk"}>
+                <SettingsPrewalk headerAction={<SettingsServerSwitcher />} />
               </Show>
             </SettingsPanel>
             <SettingsPanel value="providers">

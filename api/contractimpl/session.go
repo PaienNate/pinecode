@@ -217,6 +217,7 @@ func (d Deps) sessionRemove(req *contract.SessionRemoveRequest) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	d.Runs.forgetPrewalk(id)
 	contract.PublishTypedEvent("session.deleted", map[string]any{"sessionID": id})
 
 	// SessionEnd is observational: the session is already gone, so a hook cannot

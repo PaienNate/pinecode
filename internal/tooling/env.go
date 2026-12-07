@@ -1,5 +1,7 @@
 package tooling
 
+import "context"
+
 // Env is what a tool call may read about the turn it runs in.
 //
 // Only CWD is always set. Every other field is optional and nil when the surface
@@ -20,6 +22,21 @@ type Env struct {
 	// persistence is on. Search tools hide its parent so another session's
 	// transcript cannot leak into this one's context.
 	SessionDir string
+
+	// LocalDir is the root `local://` names resolve under: the session's own
+	// scratch space, where planning artifacts live without touching the working
+	// tree. Empty means the scheme is unavailable and a local:// path is refused.
+	LocalDir string
+
+	// PlanMode is set for a turn that must not touch the working tree: only
+	// `local://` artifacts may be written. It is what makes a plan a plan
+	// instead of the first half of the change.
+	PlanMode bool
+
+	// ProposePlan submits the plan for approval and says what happens next. Nil
+	// where no client can approve, and `propose` then reports the block instead
+	// of pretending the plan was accepted.
+	ProposePlan func(ctx context.Context, slug string) (string, error)
 
 	// Confined is set for a turn whose reads stay inside CWD: a tool that walks
 	// the tree does not follow symbolic links out of it.

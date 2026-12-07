@@ -13,6 +13,7 @@ import (
 	"auth/api"
 	"auth/internal/apidump"
 	"auth/internal/mcp"
+	"auth/internal/prewalk"
 	"auth/internal/routegen"
 	"auth/model"
 	"auth/service/attachment"
@@ -33,16 +34,28 @@ func run() error {
 		return runTrayOpen(os.Args[2:])
 	}
 	var opts struct {
-		NoAuth      bool `long:"no-auth" description:"仅在回环地址禁用工作台登录（本地测试）"`
-		Install     bool `short:"i" long:"install" description:"安装为系统服务"`
-		Uninstall   bool `long:"uninstall" description:"删除系统服务"`
-		DumpOpenAPI bool `long:"dump-openapi" description:"导出服务端实际服务的 OpenAPI 文档到 ui/openapi.huma.json 后退出"`
-		GenAdapter  bool `long:"gen-adapter" description:"从 ui/openapi.huma.json 生成 UI 路由表后退出"`
+		NoAuth      bool   `long:"no-auth" description:"仅在回环地址禁用工作台登录（本地测试）"`
+		Install     bool   `short:"i" long:"install" description:"安装为系统服务"`
+		Uninstall   bool   `long:"uninstall" description:"删除系统服务"`
+		DumpOpenAPI bool   `long:"dump-openapi" description:"导出服务端实际服务的 OpenAPI 文档到 ui/openapi.huma.json 后退出"`
+		GenAdapter  bool   `long:"gen-adapter" description:"从 ui/openapi.huma.json 生成 UI 路由表后退出"`
+		Prewalk     bool   `long:"prewalk" description:"为启动会话武装 prewalk 交接"`
+		NoPrewalk   bool   `long:"no-prewalk" description:"为启动会话禁用 prewalk 与 auto-prewalk（直到 /new）"`
+		PrewalkInto string `long:"prewalk-into" description:"为启动会话武装 prewalk 并指定目标模型"`
 	}
 
 	_, err := flags.ParseArgs(&opts, os.Args)
 	if err != nil {
 		return nil
+	}
+
+	prewalkStartup := prewalk.StartupOptions{
+		Prewalk:     opts.Prewalk,
+		NoPrewalk:   opts.NoPrewalk,
+		PrewalkInto: opts.PrewalkInto,
+	}
+	if err := prewalkStartup.Validate(); err != nil {
+		return err
 	}
 
 	if opts.Install {
@@ -92,5 +105,5 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	return api.Init(ctx, config, opts.NoAuth || config.NoAuth)
+	return api.Init(ctx, config, opts.NoAuth || config.NoAuth, prewalkStartup)
 }

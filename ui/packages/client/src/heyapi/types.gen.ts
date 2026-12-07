@@ -936,6 +936,44 @@ export type PersonalFileListResponseBody = {
     data: Array<FileSystemEntry>;
 };
 
+export type PrewalkSettings = {
+    auto: 'off' | 'suggest' | 'on' | 'escalate';
+    autoTarget: string;
+    enabled: boolean;
+    escalateTimeoutMs: number;
+    from: string;
+    into: string;
+    judgeKeyConfigured: boolean;
+    judgeModel: string;
+    judgeTimeout: number;
+    judgeURL: string;
+    targets: Array<PrewalkTarget>;
+    threshold: number;
+    warning?: string;
+};
+
+export type PrewalkTarget = {
+    estimated?: boolean;
+    model: string;
+    netTokens: number;
+    price?: string;
+    priceInput?: number;
+};
+
+export type PrewalkUpdateRequestBody = {
+    auto?: 'off' | 'suggest' | 'on' | 'escalate';
+    autoTarget?: string;
+    enabled?: boolean;
+    escalateTimeoutMs?: number;
+    from?: string;
+    into?: string;
+    judgeKey?: string;
+    judgeModel?: string;
+    judgeTimeout?: number;
+    judgeURL?: string;
+    threshold?: number;
+};
+
 export type Project = {
     canonical: string;
     commands?: ProjectCommands;
@@ -3338,6 +3376,56 @@ export type PersonalFilesUploadResponses = {
 };
 
 export type PersonalFilesUploadResponse = PersonalFilesUploadResponses[keyof PersonalFilesUploadResponses];
+
+export type PrewalkSettingsGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/prewalk/settings';
+};
+
+export type PrewalkSettingsGetErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type PrewalkSettingsGetError = PrewalkSettingsGetErrors[keyof PrewalkSettingsGetErrors];
+
+export type PrewalkSettingsGetResponses = {
+    /**
+     * OK
+     */
+    200: PrewalkSettings;
+};
+
+export type PrewalkSettingsGetResponse = PrewalkSettingsGetResponses[keyof PrewalkSettingsGetResponses];
+
+export type PrewalkSettingsUpdateData = {
+    body: PrewalkUpdateRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/prewalk/settings';
+};
+
+export type PrewalkSettingsUpdateErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type PrewalkSettingsUpdateError = PrewalkSettingsUpdateErrors[keyof PrewalkSettingsUpdateErrors];
+
+export type PrewalkSettingsUpdateResponses = {
+    /**
+     * OK
+     */
+    200: PrewalkSettings;
+};
+
+export type PrewalkSettingsUpdateResponse = PrewalkSettingsUpdateResponses[keyof PrewalkSettingsUpdateResponses];
 
 export type ProjectListData = {
     body?: never;

@@ -1,7 +1,7 @@
 import { canHoldProjectRoute, type SettingsServerAvailability } from "./servers/machine"
 
 export type SettingsRootTab =
-  | "general"
+  | "prewalk" | "general"
   | "appearance"
   | "notifications"
   | "shortcuts"
@@ -57,6 +57,7 @@ const rootTabs: Record<SettingsRootTab, true> = {
   workspaces: true,
   providers: true,
   websearch: true,
+  prewalk: true,
   models: true,
   teams: true,
   prompts: true,

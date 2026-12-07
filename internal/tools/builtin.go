@@ -9,6 +9,7 @@ import (
 	"auth/internal/tooling"
 	"auth/internal/tools/canvastool"
 	"auth/internal/tools/fs"
+	"auth/internal/tools/plan"
 	"auth/internal/tools/question"
 	"auth/internal/tools/shell"
 	loadskills "auth/internal/tools/skills"
@@ -51,6 +52,10 @@ var builtinBuilders = []func() *tooling.Tool{
 	question.AskTool,
 }
 
+// planToolNames are offered only while plan mode is active, so ordinary
+// sessions do not carry a `propose` tool they cannot use.
+var planToolNames = []string{"propose"}
+
 // canvasToolNames are offered only to a session with a canvas, but they exist in
 // every build. A face may name them for a role that is never given a canvas
 // session: refusing the face would be rejecting a typo that is not one.
@@ -67,10 +72,11 @@ var delegatedToolNames = []string{subagent.ToolName}
 // answers "is that a real tool", which is the question a face validation asks,
 // and a session without a canvas still has the two canvas tools in the source.
 func KnownToolNames() []string {
-	names := make([]string, 0, len(builtinBuilders)+len(canvasToolNames)+len(delegatedToolNames))
+	names := make([]string, 0, len(builtinBuilders)+len(planToolNames)+len(canvasToolNames)+len(delegatedToolNames))
 	for _, build := range builtinBuilders {
 		names = append(names, build().Definition.Name)
 	}
+	names = append(names, planToolNames...)
 	names = append(names, canvasToolNames...)
 	names = append(names, delegatedToolNames...)
 	sort.Strings(names)
@@ -148,6 +154,10 @@ func Loadout(env *tooling.Env, face Face) []piagent.AgentTool {
 
 	if face.WebSearch != nil {
 		registry.Register(face.WebSearch)
+	}
+
+	if env != nil && env.PlanMode {
+		registry.Register(plan.ProposeTool())
 	}
 
 	if env != nil && env.CanvasSession != "" {

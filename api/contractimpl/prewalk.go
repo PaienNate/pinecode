@@ -1,0 +1,1067 @@
+package contractimpl
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log"
+	"strings"
+	"sync"
+	"time"
+
+	"gorm.io/gorm"
+
+	"auth/api/contract"
+	"auth/internal/agent"
+	"auth/internal/agentconfig"
+	"auth/internal/judge"
+	"auth/internal/llm/models"
+	"auth/internal/piagent"
+	"auth/internal/prewalk"
+	"auth/internal/statistics"
+	"auth/model"
+	"auth/service/provider"
+	"auth/service/session"
+)
+
+// prewalkModelSpec captures a model reference together with its explicit
+// thinking/variant level for hand-off restoration and noop checks.
+type prewalkModelSpec struct {
+	Model    piagent.ModelRef
+	Thinking string
+}
+
+// prewalkHandoffRecord records the last completed hand-off (or an escalate move
+// to the planner) so the next auto task or /new can return to RestoreTo unless
+// a manual selection took ownership.
+type prewalkHandoffRecord struct {
+	Target        piagent.ModelRef
+	TargetVariant string
+	Auto          bool
+	RestoreTo     prewalkModelSpec
+	Escalated     bool
+}
+
+// prewalkSessionState holds per-session prewalk lifecycle state across turns.
+type prewalkSessionState struct {
+	mu              sync.Mutex
+	manualArm       *prewalk.Arm
+	autoSuppressed  bool
+	startupDisabled bool
+	handoff         *prewalkHandoffRecord
+	warned          map[string]bool
+}
+
+func (s *prewalkSessionState) warnOnce(message string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.warned == nil {
+		s.warned = make(map[string]bool)
+	}
+	if s.warned[message] {
+		return
+	}
+	s.warned[message] = true
+	log.Print(message)
+}
+
+func publishPrewalkArmed(sessionID string, arm prewalk.Arm) {
+	payload := map[string]any{
+		"sessionID": sessionID,
+		"target": contract.ModelRef{
+			ID:         arm.Target.ID,
+			ProviderID: contract.ProviderID(arm.Target.Provider),
+			Variant:    variantPtr(arm.Thinking),
+		},
+		"auto": arm.Auto,
+	}
+	if arm.Source != "" {
+		payload["source"] = arm.Source
+	}
+	contract.PublishTypedEvent("session.prewalk.armed", payload)
+}
+
+func publishPrewalkDisarmed(sessionID string, arm prewalk.Arm, reason string) {
+	payload := map[string]any{
+		"sessionID": sessionID,
+		"reason":    reason,
+	}
+	if arm.Target.ID != "" {
+		payload["target"] = contract.ModelRef{
+			ID:         arm.Target.ID,
+			ProviderID: contract.ProviderID(arm.Target.Provider),
+			Variant:    variantPtr(arm.Thinking),
+		}
+	}
+	contract.PublishTypedEvent("session.prewalk.disarmed", payload)
+}
+
+// prewalkEntryType marks the log entry a hand-off leaves behind.
+//
+// It is not a "message", so the replay ignores it: it is state about the log,
+// not something the model reads. What reads it is the next prompt, which must
+// not arm a second hand-off for a session that already spent its one.
+const prewalkEntryType = "prewalk"
+
+// prewalkSpent reports whether this session already spent a non-auto hand-off.
+func prewalkSpent(db *gorm.DB, sessionID string) bool {
+	var rows []model.SessionEntryModel
+	if err := db.Where("session_id = ? AND type = ?", sessionID, prewalkEntryType).Find(&rows).Error; err != nil {
+		return false
+	}
+	for _, row := range rows {
+		var payload struct {
+			Auto bool `json:"auto"`
+		}
+		if err := json.Unmarshal([]byte(row.Data), &payload); err == nil && payload.Auto {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+// parsePrewalkSelector splits an optional `#variant` or `:thinking` suffix
+// from a model selector.
+func parsePrewalkSelector(ref string) (string, string) {
+	ref = strings.TrimSpace(ref)
+	if base, suffix, ok := strings.Cut(ref, "#"); ok {
+		return strings.TrimSpace(base), strings.TrimSpace(suffix)
+	}
+	if idx := strings.LastIndexByte(ref, ':'); idx > 0 {
+		candidate := strings.ToLower(strings.TrimSpace(ref[idx+1:]))
+		switch candidate {
+		case "off", "inherit", "minimal", "low", "medium", "high", "xhigh", "max":
+			return strings.TrimSpace(ref[:idx]), candidate
+		}
+	}
+	return ref, ""
+}
+
+// resolvePrewalkTarget turns the configured target (or comma-separated fallback
+// list) into the reference a hand-off moves to.
+//
+// Each candidate is a models[].model entry, optionally carrying `#variant` or
+// `:level`, and disabled providers are skipped so fallback candidates degrade
+// gracefully instead of aborting startup.
+func resolvePrewalkTarget(providers []model.ProviderModel, ref string) (piagent.ModelRef, string, error) {
+	candidates := strings.Split(ref, ",")
+	var lastErr error
+	for _, raw := range candidates {
+		candidate := strings.TrimSpace(raw)
+		if candidate == "" {
+			continue
+		}
+		base, explicitThinking := parsePrewalkSelector(candidate)
+		row, apiModel, err := resolveTeamModel(providers, base)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if !row.Enabled {
+			lastErr = fmt.Errorf("model %q: provider %q is disabled", base, row.Name)
+			continue
+		}
+		thinking := explicitThinking
+		if thinking == "" {
+			settings, _ := agentConfig().ModelSettingsFor(modelReference(row, apiModel))
+			thinking = prewalk.NormalizeThinking(settings.ReasoningDefault)
+		}
+		return piagent.ModelRef{
+			ID:       apiModel,
+			Provider: row.ID,
+			API:      row.Type,
+			BaseURL:  row.BaseURL,
+		}, thinking, nil
+	}
+	if lastErr != nil {
+		return piagent.ModelRef{}, "", lastErr
+	}
+	return piagent.ModelRef{}, "", fmt.Errorf("prewalk target is empty")
+}
+
+// prewalkTargetWarning says why a target is a poor choice, or "" when it is fine.
+//
+// The reference implementation has no price or window awareness at all: its
+// target is a role alias, and "cheaper" is whatever the reader declared. Here
+// the catalog is in hand, so the two ways a hand-off goes wrong are named
+// instead of discovered later. Neither refuses the hand-off: a reader may
+// deliberately move to a stronger model to finish.
+func prewalkTargetWarning(fromRow model.ProviderModel, fromModel string, providers []model.ProviderModel, targetRef string) string {
+	toRow, toModel, err := resolveTeamModel(providers, strings.TrimSpace(targetRef))
+	if err != nil {
+		return ""
+	}
+
+	fromSettings, _ := agentConfig().ModelSettingsFor(modelReference(fromRow, fromModel))
+	toSettings, _ := agentConfig().ModelSettingsFor(modelReference(toRow, toModel))
+
+	fromWindow, _ := effectiveWindow(fromSettings, fromRow, fromModel)
+	toWindow, _ := effectiveWindow(toSettings, toRow, toModel)
+	if toWindow > 0 && fromWindow > 0 && toWindow < fromWindow {
+		return fmt.Sprintf("target window %d is smaller than the session's %d; the hand-off folds sooner", toWindow, fromWindow)
+	}
+
+	fromPrice, fromPriced := modelPrice(fromModel)
+	toPrice, toPriced := modelPrice(toModel)
+	if fromPriced && toPriced && toPrice > fromPrice {
+		return fmt.Sprintf("target costs $%g/M against the session's $%g/M; this hand-off goes up-market", toPrice, fromPrice)
+	}
+
+	return ""
+}
+
+// recordPrewalkHandoff writes the hand-off down: the marker the next prompt
+// reads, the session's stored model, and the event the timeline renders.
+//
+// The stored model is what keeps a session on the target after the turn ends.
+// Without it the running loop would move and the next prompt would snap back to
+// the planning model, which is the one outcome a hand-off must not have.
+func recordPrewalkHandoff(db *gorm.DB, sessionID string, target piagent.ModelRef, entries ...session.Entry) error {
+	return recordPrewalkHandoffArm(db, sessionID, prewalk.Arm{Target: target}, entries...)
+}
+
+func recordPrewalkHandoffArm(db *gorm.DB, sessionID string, arm prewalk.Arm, entries ...session.Entry) error {
+	modelRef := contract.ModelRef{
+		ID:         arm.Target.ID,
+		ProviderID: contract.ProviderID(arm.Target.Provider),
+		Variant:    variantPtr(arm.Thinking),
+	}
+	encoded, err := json.Marshal(modelRef)
+	if err != nil {
+		return err
+	}
+	entryData := map[string]any{
+		"modelID":    arm.Target.ID,
+		"providerID": arm.Target.Provider,
+	}
+	if arm.Thinking != "" {
+		entryData["variant"] = arm.Thinking
+	}
+	if arm.Auto {
+		entryData["auto"] = true
+	}
+	// The team is cleared for the same reason a manual switch clears it: the
+	// session's seat is no longer the one the team resolved.
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		if err := session.Append(tx, sessionID, append(entries, session.Entry{
+			ID:   newMessageID(),
+			Type: prewalkEntryType,
+			Data: entryData,
+		})...); err != nil {
+			return err
+		}
+		return tx.Model(&model.SessionModel{}).Where("id = ?", sessionID).
+			Updates(map[string]any{"model": string(encoded), "team": ""}).Error
+	}); err != nil {
+		return err
+	}
+
+	contract.PublishTypedEvent("session.model.selected", map[string]any{
+		"sessionID": sessionID,
+		"model":     modelRef,
+		"prewalk":   true,
+	})
+	return nil
+}
+
+func persistSessionPrewalkModel(db *gorm.DB, sessionID string, spec prewalkModelSpec, extra map[string]any) (string, error) {
+	modelRef := contract.ModelRef{
+		ID:         spec.Model.ID,
+		ProviderID: contract.ProviderID(spec.Model.Provider),
+		Variant:    variantPtr(spec.Thinking),
+	}
+	encoded, err := json.Marshal(modelRef)
+	if err != nil {
+		return "", err
+	}
+	if err := db.Model(&model.SessionModel{}).Where("id = ?", sessionID).
+		Updates(map[string]any{"model": string(encoded), "team": ""}).Error; err != nil {
+		return "", err
+	}
+	payload := map[string]any{
+		"sessionID": sessionID,
+		"model":     modelRef,
+		"prewalk":   true,
+	}
+	for k, v := range extra {
+		payload[k] = v
+	}
+	contract.PublishTypedEvent("session.model.selected", payload)
+	return string(encoded), nil
+}
+
+// modelPrice is a model's input price per million tokens, and whether the
+// catalog knows it.
+func modelPrice(modelID string) (float64, bool) {
+	price, ok := models.LookupPrice(modelID)
+	if !ok || price.Input <= 0 {
+		return 0, false
+	}
+	return price.Input, true
+}
+
+// prewalkToolNames names the tools a loadout offers, which is how the
+// coordinator decides whether a session can act at all.
+func prewalkToolNames(loadout []piagent.AgentTool) []string {
+	names := make([]string, 0, len(loadout))
+	for _, tool := range loadout {
+		names = append(names, tool.Name())
+	}
+	return names
+}
+
+// injectPrewalkSteering appends the hand-off's steering to a request.
+//
+// It is a projection and never stored: the plan nudge belongs to the turn that
+// is still planning, and a replayed transcript that carried it would read as
+// something the reader had said.
+func injectPrewalkSteering(messages []piagent.AgentMessage, handoff *prewalk.Coordinator) []piagent.AgentMessage {
+	if handoff == nil {
+		return messages
+	}
+
+	body, ok := handoff.Nudge()
+	if !ok {
+		body, ok = handoff.Checklist()
+	}
+	if !ok {
+		return messages
+	}
+
+	return append(messages, piagent.SystemMessage{Content: agent.WrapSystemReminder(body)})
+}
+
+// takePrewalkUpdate turns a fired hand-off into the loop update that applies it,
+// and clears the slot so it is applied exactly once.
+func takePrewalkUpdate(pending **prewalk.Arm) *piagent.AgentLoopTurnUpdate {
+	arm := *pending
+	if arm == nil {
+		return nil
+	}
+	*pending = nil
+
+	target := arm.Target
+	update := &piagent.AgentLoopTurnUpdate{Model: &target}
+	if arm.Thinking != "" {
+		level := arm.Thinking
+		update.ThinkingLevel = &level
+	}
+	return update
+}
+
+// applyPrewalkHandoff persists a fired hand-off before exposing it to the loop.
+// A failed write must leave both the resolver and pending state untouched.
+func applyPrewalkHandoff(arm prewalk.Arm, persist func() error, setCurrent func(piagent.ModelRef), pending **prewalk.Arm) error {
+	if err := persist(); err != nil {
+		return err
+	}
+	setCurrent(arm.Target)
+	fired := arm
+	*pending = &fired
+	return nil
+}
+
+// mergeTurnUpdates folds a hand-off into whatever the fold path decided. Both
+// hooks steer the next turn, and neither may overwrite the other: the fold
+// carries the shortened context, the hand-off carries the model.
+func mergeTurnUpdates(handoff, compacted *piagent.AgentLoopTurnUpdate) *piagent.AgentLoopTurnUpdate {
+	switch {
+	case handoff == nil:
+		return compacted
+	case compacted == nil:
+		return handoff
+	}
+
+	if compacted.Context != nil {
+		if handoff.Context != nil && len(handoff.Context.Tools) > 0 {
+			mergedCtx := *compacted.Context
+			mergedCtx.Tools = handoff.Context.Tools
+			handoff.Context = &mergedCtx
+		} else {
+			handoff.Context = compacted.Context
+		}
+	}
+	handoff.Messages = append(handoff.Messages, compacted.Messages...)
+	return handoff
+}
+
+// classifyTask asks the judge whether this task is worth a hand-off.
+//
+// It fails open in every direction: no client, a judge error, a timeout or an
+// answer that does not parse all leave the session exactly as it was. The
+// feature is an optimization, and a turn must not wait on it to be correct.
+func classifyTask(ctx context.Context, prewalkConfig agentconfig.Prewalk, initial []piagent.AgentMessage) (prewalk.Decision, bool) {
+	return classifyTaskWithContext(ctx, nil, "", "", prewalkConfig, 0, initial, nil)
+}
+
+func classifyTaskWithContext(
+	ctx context.Context,
+	statsStore *statistics.Store,
+	sessionID, projectID string,
+	prewalkConfig agentconfig.Prewalk,
+	timeoutOverride time.Duration,
+	initial []piagent.AgentMessage,
+	replayed []piagent.AgentMessage,
+) (prewalk.Decision, bool) {
+	if strings.TrimSpace(prewalkConfig.JudgeURL) == "" {
+		return prewalk.Decision{}, false
+	}
+
+	timeout := time.Duration(prewalkConfig.JudgeTimeout) * time.Second
+	if timeoutOverride > 0 {
+		timeout = timeoutOverride
+	}
+	client, err := judge.New(judge.Config{
+		BaseURL: prewalkConfig.JudgeURL,
+		APIKey:  prewalkConfig.JudgeKey,
+		Model:   prewalkConfig.JudgeModel,
+		Timeout: timeout,
+	})
+	if err != nil {
+		log.Printf("prewalk judge: %v", err)
+		return prewalk.Decision{}, false
+	}
+
+	request := ""
+	for _, message := range initial {
+		if user, ok := message.(piagent.UserMessage); ok {
+			if text := userText(user); text != "" {
+				request = text
+				break
+			}
+		}
+	}
+	if request == "" {
+		return prewalk.Decision{}, false
+	}
+
+	prevRequest, lastReply := extractFollowUpContext(replayed)
+
+	judgeCtx, rec := statistics.Begin(ctx, statsStore, statistics.Event{
+		Session:  sessionID,
+		Project:  projectID,
+		Provider: "judge",
+		Model:    prewalkConfig.JudgeModel,
+		Source:   "prewalk-judge",
+		Requests: 1,
+	}, func(err error) { log.Printf("record prewalk-judge statistics: %v", err) })
+	defer rec.Finish()
+
+	probability, usage, err := client.ProbabilityWithUsage(judgeCtx, prewalk.State(request, prevRequest, lastReply), prewalk.Instructions(), nil)
+	if err != nil {
+		log.Printf("prewalk judge: %v", err)
+		return prewalk.Decision{}, false
+	}
+	var inPtr, outPtr *int64
+	if usage.InputTokens > 0 || usage.OutputTokens > 0 {
+		inVal, outVal := usage.InputTokens, usage.OutputTokens
+		inPtr, outPtr = &inVal, &outVal
+	}
+	statistics.RecordCall(judgeCtx, "judge", prewalkConfig.JudgeModel, "", inPtr, outPtr, nil)
+	return prewalk.Classify(probability, prewalkConfig.Threshold), true
+}
+
+func extractFollowUpContext(replayed []piagent.AgentMessage) (prevRequest, lastReply string) {
+	for i := len(replayed) - 1; i >= 0; i-- {
+		switch msg := replayed[i].(type) {
+		case piagent.AssistantMessage:
+			if lastReply == "" {
+				var b strings.Builder
+				for _, block := range msg.Content {
+					if text, ok := block.(piagent.TextContent); ok {
+						b.WriteString(text.Text)
+					}
+				}
+				lastReply = strings.TrimSpace(b.String())
+			}
+		case piagent.UserMessage:
+			if prevRequest == "" {
+				prevRequest = userText(msg)
+			}
+		}
+		if prevRequest != "" && lastReply != "" {
+			break
+		}
+	}
+	return prevRequest, lastReply
+}
+
+// beginAutoTask runs at the start of a new user prompt. An automatic hand-off
+// belongs to the task that armed it: the next task returns to RestoreTo unless
+// a manual selection replaced it.
+func (d Deps) beginAutoTask(db *gorm.DB, row *model.SessionModel, providers []model.ProviderModel) {
+	state := d.Runs.prewalkState(row.ID)
+	state.mu.Lock()
+	handoff := state.handoff
+	if handoff == nil || !handoff.Auto {
+		state.mu.Unlock()
+		return
+	}
+	state.handoff = nil
+	state.mu.Unlock()
+
+	if !sessionMatchesPrewalkSpec(providers, row.Model, prewalkModelSpec{Model: handoff.Target, Thinking: handoff.TargetVariant}) {
+		return
+	}
+	if !providerEnabled(providers, handoff.RestoreTo.Model.Provider) {
+		log.Printf("prewalk: could not restore %s/%s: provider unavailable", handoff.RestoreTo.Model.Provider, handoff.RestoreTo.Model.ID)
+		return
+	}
+	encoded, err := persistSessionPrewalkModel(db, row.ID, handoff.RestoreTo, map[string]any{"restored": true})
+	if err != nil {
+		log.Printf("prewalk: restore model failed: %v", err)
+		return
+	}
+	row.Model = encoded
+}
+
+// resetPrewalkForNewSession retires the outgoing cycle, clears session-local
+// opt-outs (--no-prewalk / /prewalk off), restores the planning model if a
+// handoff was still active and unreplaced, and prepares configured prewalk for
+// the fresh cycle.
+func (d Deps) resetPrewalkForNewSession(db *gorm.DB, sessionID string) error {
+	row, err := d.sessionAt(db, sessionID)
+	if err != nil {
+		return err
+	}
+	providers, err := provider.List(db)
+	if err != nil {
+		return err
+	}
+	cfg := agentConfig().Prewalk.Defaults()
+	state := d.Runs.prewalkState(sessionID)
+
+	state.mu.Lock()
+	handoff := state.handoff
+	droppedManual := state.manualArm
+	state.manualArm = nil
+	state.autoSuppressed = false
+	state.startupDisabled = false
+	state.handoff = nil
+	state.warned = make(map[string]bool)
+	state.mu.Unlock()
+
+	if droppedManual != nil {
+		publishPrewalkDisarmed(sessionID, *droppedManual, "new_session")
+	}
+	if run := d.Runs.active(sessionID); run != nil && run.prewalk != nil {
+		if arm, ok := run.prewalk.Arm(); ok {
+			run.prewalk.Disarm()
+			publishPrewalkDisarmed(sessionID, arm, "new_session")
+		}
+	}
+
+	if handoff != nil && (cfg.Enabled || handoff.Auto) &&
+		sessionMatchesPrewalkSpec(providers, row.Model, prewalkModelSpec{Model: handoff.Target, Thinking: handoff.TargetVariant}) {
+		if !providerEnabled(providers, handoff.RestoreTo.Model.Provider) {
+			log.Printf("prewalk: could not restore %s/%s on /new: provider unavailable", handoff.RestoreTo.Model.Provider, handoff.RestoreTo.Model.ID)
+		} else if encoded, err := persistSessionPrewalkModel(db, sessionID, handoff.RestoreTo, map[string]any{"restored": true}); err != nil {
+			log.Printf("prewalk: restore on /new failed: %v", err)
+		} else {
+			row.Model = encoded
+		}
+	}
+
+	if !cfg.Arms() {
+		return nil
+	}
+	target, level, err := resolvePrewalkTarget(providers, cfg.Into)
+	if err != nil {
+		log.Printf("prewalk: /new target unavailable: %v", err)
+		return nil
+	}
+	curProvider, curModelID, err := pickProviderModel(providers, row.Model)
+	if err == nil {
+		curRef := piagent.ModelRef{ID: curModelID, Provider: curProvider.ID, API: curProvider.Type, BaseURL: curProvider.BaseURL}
+		curSettings, _ := agentConfig().ModelSettingsFor(modelReference(curProvider, curModelID))
+		curSettings = applySessionVariant(curSettings, row.Model)
+		curThinking := prewalk.NormalizeThinking(curSettings.ReasoningDefault)
+		if prewalk.WouldBeNoop(curRef, curThinking, target, level) {
+			publishPrewalkDisarmed(sessionID, prewalk.Arm{Target: target, Thinking: level, Source: "configured"}, "noop")
+			return nil
+		}
+	}
+	arm := prewalk.Arm{Target: target, Thinking: level, Source: "configured"}
+	state.mu.Lock()
+	state.manualArm = &arm
+	state.mu.Unlock()
+	publishPrewalkArmed(sessionID, arm)
+	return nil
+}
+
+func sessionMatchesPrewalkSpec(providers []model.ProviderModel, sessionModel string, spec prewalkModelSpec) bool {
+	row, modelID, err := pickProviderModel(providers, sessionModel)
+	if err != nil {
+		return false
+	}
+	if row.ID != spec.Model.Provider || modelID != spec.Model.ID {
+		return false
+	}
+	currentVariant := sessionModelVariant(sessionModel)
+	if currentVariant == "" {
+		settings, _ := agentConfig().ModelSettingsFor(modelReference(row, modelID))
+		currentVariant = prewalk.NormalizeThinking(settings.ReasoningDefault)
+	}
+	return prewalk.WouldBeNoop(
+		piagent.ModelRef{ID: modelID, Provider: row.ID},
+		currentVariant,
+		spec.Model,
+		spec.Thinking,
+	)
+}
+
+func providerEnabled(providers []model.ProviderModel, providerID string) bool {
+	for _, row := range providers {
+		if row.ID == providerID {
+			return row.Enabled
+		}
+	}
+	return false
+}
+
+// prewalkPrefix matches `/prewalk` typed directly in the prompt box.
+func prewalkPrefix(text string) (string, bool) {
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "/prewalk" {
+		return "", true
+	}
+	if strings.HasPrefix(trimmed, "/prewalk ") || strings.HasPrefix(trimmed, "/prewalk\t") {
+		return strings.TrimSpace(trimmed[len("/prewalk"):]), true
+	}
+	return "", false
+}
+
+const prewalkCommandUsage = "Usage: /prewalk [into] | restart [from] [into] | off"
+
+// prewalkCommand runs the action slash commands `/prewalk [into]`,
+// `/prewalk restart [from] [into]`, and `/prewalk off`.
+func (d Deps) prewalkCommand(db *gorm.DB, sessionID, rawArgs string) (string, error) {
+	fields := strings.Fields(strings.TrimSpace(rawArgs))
+	var verb string
+	var args []string
+	if len(fields) > 0 {
+		switch strings.ToLower(fields[0]) {
+		case "restart", "off":
+			verb = strings.ToLower(fields[0])
+			args = fields[1:]
+		default:
+			args = fields
+		}
+	}
+
+	maxArgs := 1
+	if verb == "restart" {
+		maxArgs = 2
+	} else if verb == "off" {
+		maxArgs = 0
+	}
+	if len(args) > maxArgs {
+		return "", humaBadRequest(prewalkCommandUsage)
+	}
+
+	state := d.Runs.prewalkState(sessionID)
+
+	if verb == "off" {
+		wasArmed := false
+		var disarmedArm prewalk.Arm
+		state.mu.Lock()
+		state.autoSuppressed = true
+		if state.manualArm != nil {
+			wasArmed = true
+			disarmedArm = *state.manualArm
+			state.manualArm = nil
+		}
+		state.mu.Unlock()
+
+		if run := d.Runs.active(sessionID); run != nil {
+			run.handoffMu.Lock()
+			if run.prewalk != nil {
+				if arm, ok := run.prewalk.Arm(); ok {
+					wasArmed = true
+					disarmedArm = arm
+				}
+				run.prewalk.Disarm()
+			}
+			run.handoffMu.Unlock()
+		}
+		if wasArmed {
+			publishPrewalkDisarmed(sessionID, disarmedArm, "command_off")
+			return "Prewalk off: canceled this session's pending handoff; keeping the active model.", nil
+		}
+		return "Prewalk already off for this session; keeping the active model.", nil
+	}
+
+	row, err := d.sessionAt(db, sessionID)
+	if err != nil {
+		return "", err
+	}
+	providers, err := provider.List(db)
+	if err != nil {
+		return "", err
+	}
+	cfg := agentConfig().Prewalk.Defaults()
+
+	var intoSelector string
+	if verb == "restart" {
+		if len(args) >= 2 {
+			intoSelector = args[1]
+		} else {
+			intoSelector = cfg.Into
+		}
+	} else {
+		if len(args) >= 1 {
+			intoSelector = args[0]
+		} else {
+			intoSelector = cfg.Into
+		}
+	}
+	target, targetThinking, err := resolvePrewalkTarget(providers, intoSelector)
+	if err != nil {
+		return "", humaBadRequest(err.Error())
+	}
+
+	// Inspect any currently armed handoff (pending manualArm or active run coordinator).
+	currentArm := func() (*prewalk.Arm, *sessionRun) {
+		state.mu.Lock()
+		var existing *prewalk.Arm
+		if state.manualArm != nil {
+			c := *state.manualArm
+			existing = &c
+		}
+		state.mu.Unlock()
+		run := d.Runs.active(sessionID)
+		if existing == nil && run != nil && run.prewalk != nil {
+			if arm, ok := run.prewalk.Arm(); ok {
+				existing = &arm
+			}
+		}
+		return existing, run
+	}
+
+	if verb != "restart" {
+		if existing, run := currentArm(); existing != nil {
+			if existing.Target.ID == target.ID && existing.Target.Provider == target.Provider && existing.Thinking == targetThinking {
+				if run != nil && run.prewalk != nil {
+					run.prewalk.PromoteManual()
+				}
+				state.mu.Lock()
+				if state.manualArm != nil {
+					state.manualArm.Auto = false
+					state.manualArm.Source = "manual"
+				}
+				state.mu.Unlock()
+			}
+			return fmt.Sprintf("Prewalk: already armed for %s/%s, waiting for the first edit/write.", existing.Target.Provider, existing.Target.ID), nil
+		}
+
+		curProvider, curModelID, err := pickProviderModel(providers, row.Model)
+		if err == nil {
+			curRef := piagent.ModelRef{ID: curModelID, Provider: curProvider.ID, API: curProvider.Type, BaseURL: curProvider.BaseURL}
+			curSettings, _ := agentConfig().ModelSettingsFor(modelReference(curProvider, curModelID))
+			curSettings = applySessionVariant(curSettings, row.Model)
+			curThinking := prewalk.NormalizeThinking(curSettings.ReasoningDefault)
+			if prewalk.WouldBeNoop(curRef, curThinking, target, targetThinking) {
+				publishPrewalkDisarmed(sessionID, prewalk.Arm{Target: target, Thinking: targetThinking, Source: "manual"}, "noop")
+				return fmt.Sprintf("Prewalk: target %s/%s already matches the active model and thinking level; nothing to switch.", target.Provider, target.ID), nil
+			}
+		}
+
+		arm := prewalk.Arm{Target: target, Thinking: targetThinking, Source: "manual"}
+		state.mu.Lock()
+		state.manualArm = &arm
+		state.mu.Unlock()
+		publishPrewalkArmed(sessionID, arm)
+		return fmt.Sprintf("Prewalk on: switching to %s/%s at the next edit/write (todo-gated).", target.Provider, target.ID), nil
+	}
+
+	// `/prewalk restart [from] [into]`
+	fromSelector := cfg.From
+	if len(args) >= 1 {
+		fromSelector = args[0]
+	}
+	var source piagent.ModelRef
+	var sourceThinking string
+	if strings.TrimSpace(fromSelector) != "" {
+		source, sourceThinking, err = resolvePrewalkTarget(providers, fromSelector)
+		if err != nil {
+			return "", humaBadRequest(err.Error())
+		}
+	} else if def := agentConfig().Model; strings.TrimSpace(def.ID) != "" && strings.TrimSpace(def.ProviderID) != "" {
+		ref := def.ProviderID + "/" + def.ID
+		if def.Variant != "" {
+			ref += "#" + def.Variant
+		}
+		source, sourceThinking, err = resolvePrewalkTarget(providers, ref)
+		if err != nil {
+			return "", humaBadRequest(err.Error())
+		}
+	} else {
+		pRow, mID, pickErr := pickProviderModel(providers, "")
+		if pickErr != nil {
+			return "", humaBadRequest(pickErr.Error())
+		}
+		source = piagent.ModelRef{ID: mID, Provider: pRow.ID, API: pRow.Type, BaseURL: pRow.BaseURL}
+		settings, _ := agentConfig().ModelSettingsFor(modelReference(pRow, mID))
+		sourceThinking = prewalk.NormalizeThinking(settings.ReasoningDefault)
+	}
+
+	// Reject a conflicting active arm BEFORE changing the active model.
+	if existing, _ := currentArm(); existing != nil {
+		if existing.Target.ID != target.ID || existing.Target.Provider != target.Provider || existing.Thinking != targetThinking {
+			return "", humaBadRequest(fmt.Sprintf("Prewalk: already armed for %s/%s; run /prewalk off before switching target.", existing.Target.Provider, existing.Target.ID))
+		}
+	}
+
+	if _, err := persistSessionPrewalkModel(db, sessionID, prewalkModelSpec{Model: source, Thinking: sourceThinking}, map[string]any{"restarted": true}); err != nil {
+		return "", fmt.Errorf("restart prewalk model: %w", err)
+	}
+	state.mu.Lock()
+	state.handoff = nil
+	state.mu.Unlock()
+
+	if prewalk.WouldBeNoop(source, sourceThinking, target, targetThinking) {
+		state.mu.Lock()
+		state.manualArm = nil
+		state.mu.Unlock()
+		publishPrewalkDisarmed(sessionID, prewalk.Arm{Target: target, Thinking: targetThinking, Source: "manual"}, "noop")
+		return fmt.Sprintf("Prewalk reset: using %s/%s; target matches the same model and thinking level, so no handoff was armed.", source.Provider, source.ID), nil
+	}
+
+	arm := prewalk.Arm{Target: target, Thinking: targetThinking, Source: "manual"}
+	state.mu.Lock()
+	state.manualArm = &arm
+	state.mu.Unlock()
+	publishPrewalkArmed(sessionID, arm)
+	return fmt.Sprintf("Prewalk restarted: using %s/%s for planning, then switching to %s/%s at the next edit/write (todo-gated).", source.Provider, source.ID, target.Provider, target.ID), nil
+}
+
+// applyStartupPrewalk applies CLI startup flags (--prewalk, --no-prewalk,
+// --prewalk-into) once to the first session that runs.
+func (d Deps) applyStartupPrewalk(sessionID string, providers []model.ProviderModel, cfg agentconfig.Prewalk) {
+	if !d.PrewalkStartup.Active() || !d.Runs.claimStartupPrewalk() {
+		return
+	}
+	state := d.Runs.prewalkState(sessionID)
+	if d.PrewalkStartup.NoPrewalk {
+		state.mu.Lock()
+		state.startupDisabled = true
+		state.autoSuppressed = true
+		state.mu.Unlock()
+		return
+	}
+	selector := strings.TrimSpace(d.PrewalkStartup.PrewalkInto)
+	if selector == "" {
+		selector = cfg.Into
+	}
+	target, thinking, err := resolvePrewalkTarget(providers, selector)
+	if err != nil {
+		log.Printf("prewalk startup flag ignored: %v", err)
+		return
+	}
+	arm := prewalk.Arm{Target: target, Thinking: thinking, Source: "startup"}
+	state.mu.Lock()
+	if state.manualArm == nil {
+		state.manualArm = &arm
+	}
+	state.mu.Unlock()
+}
+
+// autoPrewalkOutcome is the result of evaluating auto-prewalk (suggest / on / escalate)
+// for one user task.
+type autoPrewalkOutcome struct {
+	handoff          *prewalk.Coordinator
+	escalatedModel   *piagent.ModelRef
+	escalatedRow     *model.ProviderModel
+	escalatedThink   string
+	escalatedEncoded string
+}
+
+// prepareAutoPrewalk runs the judge and handles suggest, on, and escalate modes.
+func (d Deps) prepareAutoPrewalk(
+	ctx context.Context,
+	db *gorm.DB,
+	row *model.SessionModel,
+	providers []model.ProviderModel,
+	cfg agentconfig.Prewalk,
+	currentModel piagent.ModelRef,
+	currentThinking string,
+	toolNames []string,
+	initial []piagent.AgentMessage,
+	replayed []piagent.AgentMessage,
+) autoPrewalkOutcome {
+	state := d.Runs.prewalkState(row.ID)
+	mode := cfg.Auto
+
+	var plannerTarget piagent.ModelRef
+	var plannerThinking string
+	var plannerRow model.ProviderModel
+	hasPlanner := false
+	if mode == agentconfig.PrewalkAutoEscalate {
+		if strings.TrimSpace(cfg.From) == "" {
+			state.warnOnce("Auto-prewalk: prewalk.from is not configured; staying on the active model.")
+		} else {
+			pTarget, pThink, err := resolvePrewalkTarget(providers, cfg.From)
+			if err != nil {
+				state.warnOnce(fmt.Sprintf("Auto-prewalk: %v; staying on the active model.", err))
+			} else if !prewalk.WouldBeNoop(currentModel, currentThinking, pTarget, pThink) {
+				if pRow, ok := providerByID(providers, pTarget.Provider); ok {
+					plannerTarget, plannerThinking, plannerRow, hasPlanner = pTarget, pThink, pRow, true
+				}
+			}
+		}
+	}
+
+	timeoutOverride := time.Duration(0)
+	if hasPlanner {
+		timeoutOverride = time.Duration(cfg.EscalateTimeoutMs) * time.Millisecond
+	}
+
+	decision, ok := classifyTaskWithContext(ctx, d.Statistics, row.ID, row.ProjectID, cfg, timeoutOverride, initial, replayed)
+	if !ok {
+		return autoPrewalkOutcome{}
+	}
+
+	reported := decision.Reported
+	if mode == agentconfig.PrewalkAutoSuggest && decision.Armed && strings.TrimSpace(cfg.From) != "" {
+		if pTarget, pThink, err := resolvePrewalkTarget(providers, cfg.From); err == nil &&
+			!prewalk.WouldBeNoop(currentModel, currentThinking, pTarget, pThink) {
+			reported += fmt.Sprintf("; escalate would plan on %s/%s", pTarget.Provider, pTarget.ID)
+		}
+	}
+
+	var outcome autoPrewalkOutcome
+	activeModel := currentModel
+	activeThinking := currentThinking
+	baseline := prewalkModelSpec{Model: currentModel, Thinking: currentThinking}
+	escalated := false
+
+	if mode == agentconfig.PrewalkAutoEscalate && decision.Armed && hasPlanner {
+		encoded, err := persistSessionPrewalkModel(db, row.ID, prewalkModelSpec{
+			Model:    plannerTarget,
+			Thinking: plannerThinking,
+		}, map[string]any{"escalated": true})
+		if err != nil {
+			state.warnOnce(fmt.Sprintf("Auto-prewalk: could not switch to %s/%s: %v; staying on the active model.", plannerTarget.Provider, plannerTarget.ID, err))
+		} else {
+			escalated = true
+			activeModel = plannerTarget
+			activeThinking = plannerThinking
+			row.Model = encoded
+			outcome.escalatedModel = &plannerTarget
+			pRowCopy := plannerRow
+			outcome.escalatedRow = &pRowCopy
+			outcome.escalatedThink = plannerThinking
+			outcome.escalatedEncoded = encoded
+			state.mu.Lock()
+			state.handoff = &prewalkHandoffRecord{
+				Target:        plannerTarget,
+				TargetVariant: plannerThinking,
+				Auto:          true,
+				RestoreTo:     baseline,
+				Escalated:     true,
+			}
+			state.mu.Unlock()
+		}
+	}
+
+	armed := false
+	if decision.Armed && (mode == agentconfig.PrewalkAutoOn || mode == agentconfig.PrewalkAutoEscalate) {
+		target, targetThinking, resolved := d.resolveAutoPrewalkTarget(state, providers, cfg, mode, escalated, baseline)
+		if resolved && !prewalk.WouldBeNoop(activeModel, activeThinking, target, targetThinking) {
+			source := "auto"
+			if escalated {
+				source = "escalate"
+			}
+			arm := prewalk.Arm{
+				Target:   target,
+				Thinking: targetThinking,
+				Auto:     true,
+				Source:   source,
+			}
+			outcome.handoff = prewalk.New(&arm, prewalk.HasGateTool(toolNames))
+			armed = true
+			publishPrewalkArmed(row.ID, arm)
+		}
+	}
+
+	contract.PublishTypedEvent("session.prewalk.decision", map[string]any{
+		"sessionID":   row.ID,
+		"route":       string(decision.Route),
+		"probability": decision.Probability,
+		"armed":       armed,
+		"reported":    reported,
+		"escalated":   escalated,
+	})
+	return outcome
+}
+
+func (d Deps) resolveAutoPrewalkTarget(
+	state *prewalkSessionState,
+	providers []model.ProviderModel,
+	cfg agentconfig.Prewalk,
+	mode string,
+	escalated bool,
+	baseline prewalkModelSpec,
+) (piagent.ModelRef, string, bool) {
+	selector := cfg.EffectiveAutoTarget()
+	if selector == agentconfig.PrewalkInitialTarget {
+		if escalated {
+			return baseline.Model, baseline.Thinking, true
+		}
+		if mode == agentconfig.PrewalkAutoEscalate {
+			return piagent.ModelRef{}, "", false
+		}
+		fallback := strings.TrimSpace(cfg.Into)
+		if fallback == "" || fallback == agentconfig.PrewalkInitialTarget {
+			state.warnOnce("Auto-prewalk: target @initial requires prewalk.auto: escalate.")
+			return piagent.ModelRef{}, "", false
+		}
+		state.warnOnce(fmt.Sprintf("Auto-prewalk: target @initial needs prewalk.auto: escalate; handing off to %s instead.", fallback))
+		selector = fallback
+	}
+	target, thinking, err := resolvePrewalkTarget(providers, selector)
+	if err != nil {
+		state.warnOnce(fmt.Sprintf("Auto-prewalk not armed: %v", err))
+		return piagent.ModelRef{}, "", false
+	}
+	return target, thinking, true
+}
+
+func (d Deps) recordFiredPrewalk(sessionID string, arm prewalk.Arm, source prewalkModelSpec) {
+	state := d.Runs.prewalkState(sessionID)
+	state.mu.Lock()
+	state.manualArm = nil
+	restoreTo := source
+	escalated := false
+	if arm.Auto && state.handoff != nil && state.handoff.Escalated {
+		restoreTo = state.handoff.RestoreTo
+		escalated = true
+	}
+	state.handoff = &prewalkHandoffRecord{
+		Target:        arm.Target,
+		TargetVariant: arm.Thinking,
+		Auto:          arm.Auto,
+		RestoreTo:     restoreTo,
+		Escalated:     escalated,
+	}
+	state.mu.Unlock()
+	publishPrewalkDisarmed(sessionID, arm, "fired")
+}
+
+// userText is a user message's text, which is all the judge is shown.
+func userText(message piagent.UserMessage) string {
+	switch content := message.Content.(type) {
+	case piagent.UserText:
+		return strings.TrimSpace(string(content))
+	case piagent.UserBlocks:
+		var b strings.Builder
+		for _, block := range content {
+			if text, ok := block.(piagent.TextContent); ok {
+				b.WriteString(text.Text)
+			}
+		}
+		return strings.TrimSpace(b.String())
+	}
+	return ""
+}
