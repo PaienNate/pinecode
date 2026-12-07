@@ -24,7 +24,7 @@ export function SettingsServerUnavailable(props: {
   const language = useLanguage()
   const dialog = useDialog()
   const global = useGlobal()
-  const [retryState, setRetryState] = createSignal(createServerRetryState(props.entry.key))
+  const [retryState, setRetryState] = createSignal(createServerRetryState(untrack(() => props.entry.key)))
   let timer: ReturnType<typeof setTimeout> | undefined
 
   const dispatch = (event: ServerRetryEvent) => {

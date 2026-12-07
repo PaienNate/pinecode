@@ -189,7 +189,7 @@ export const { use: useLanguage, provider: LanguageProvider } = createSimpleCont
   name: "Language",
   gate: false,
   init: (props: { locale?: Locale; onNativeTranslations?: (bundle: DesktopNativeBundle) => void }) => {
-    const initial = props.locale ?? readStoredLocale() ?? detectLocale()
+    const initial = untrack(() => props.locale) ?? readStoredLocale() ?? detectLocale()
 
     const [store, setStore, _, ready] = persisted({ ...Persist.global("language"), sync: true }, languageSchema, {
       locale: initial,
@@ -301,7 +301,7 @@ export const { use: useLanguage, provider: LanguageProvider } = createSimpleCont
 
     const activitySummary = (counts: { subagents: number; scripts?: number; shells: number }) =>
       activityGroups(counts).reduceRight(
-        (rest, group) => (rest ? t("session.activity.summary", { subagents: group, shells: rest }) : group),
+        (rest, group) => untrack(() => (rest ? t("session.activity.summary", { subagents: group, shells: rest }) : group)),
         "",
       )
 
@@ -327,7 +327,7 @@ export const { use: useLanguage, provider: LanguageProvider } = createSimpleCont
     ): JSX.Element =>
       activityGroups(counts).reduceRight<JSX.Element | undefined>(
         (rest, group) =>
-          rest ? rich("session.activity.summary", { subagents: render(group), shells: rest }) : render(group),
+          untrack(() => rest ? rich("session.activity.summary", { subagents: render(group), shells: rest }) : render(group)),
         undefined,
       ) ?? render("")
 

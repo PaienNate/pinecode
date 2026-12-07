@@ -1,7 +1,7 @@
 import { Popover } from "@kobalte/core/popover"
 import { MenuScroll } from "@opencode/ui/menu-scroll"
 import { createOverlayFocus } from "@opencode/ui/context/overlay-focus"
-import { For, Show, createSignal, onMount } from "solid-js"
+import { For, Show, createSignal, onMount, untrack } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
@@ -28,7 +28,7 @@ export function SessionTeamPill(props: { sessionID?: string; team?: string }) {
   const overlayFocus = createOverlayFocus()
 
   const [teams, setTeams] = createSignal<ReturnType<typeof readTeams>>([])
-  const [state, setState] = createStore({ open: false, current: props.team ?? "", busy: false })
+  const [state, setState] = createStore({ open: false, current: untrack(() => props.team) ?? "", busy: false })
 
   let trigger: HTMLButtonElement | undefined
 

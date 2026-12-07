@@ -19,8 +19,7 @@ import {
   type ComponentProps,
   type JSX,
   type ParentProps,
-  type ValidComponent,
-} from "solid-js"
+  type ValidComponent, untrack } from "solid-js"
 import {
   createMenuState,
   MENU_CLOSE_AUTOFOCUS,
@@ -491,7 +490,7 @@ export interface MenuProps extends ComponentProps<typeof DropdownMenu> {
 function MenuRoot(props: MenuProps) {
   const [local, rest] = splitProps(props, ["appearance", "children", "onOpenChange"])
   const appearance = () => local.appearance ?? "compact"
-  const initialOpen = !!props.open || (props.open === undefined && !!props.defaultOpen)
+  const initialOpen = !!untrack(() => props.open) || (untrack(() => props.open) === undefined && !!props.defaultOpen)
   const [menuState, setMenuState] = createSignal(createMenuState(initialOpen))
   const dispatch = (event: MenuEvent) => setMenuState((state) => transitionMenu(state, event))
 

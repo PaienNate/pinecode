@@ -1173,7 +1173,7 @@ export function createSessionTimelineRowRenderer(input: {
   // A run's messages sit as close as the iOS app's (4 px); the gap springs as a message joins or leaves.
   function TurnGap(props: { messageID: string }) {
     let element: HTMLDivElement | undefined
-    const joined = run(props.messageID)
+    const joined = run(untrack(() => props.messageID))
     springStyle(
       () => element,
       () => ({ height: joined()?.above ? 4 : 16 }),

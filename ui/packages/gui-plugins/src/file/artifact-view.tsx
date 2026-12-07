@@ -84,7 +84,7 @@ export default function ArtifactView(props: {
   const ctx = usePlugin()
   const locale = ctx.locale
   // The viewer state belongs to one loaded content: a reread file starts from the preview again.
-  const [viewerState, setViewerState] = createSignal(createArtifactViewerState(props.content))
+  const [viewerState, setViewerState] = createSignal(createArtifactViewerState(untrack(() => props.content)))
 
   const dispatchViewer = (event: ArtifactViewerEvent) => {
     const prev = untrack(viewerState)

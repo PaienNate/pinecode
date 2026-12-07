@@ -39,7 +39,7 @@ export function TextReveal(props: {
   growOnly?: boolean
   truncate?: boolean
 }) {
-  const [machine, setMachine] = createSignal(createTextRevealState(props.text))
+  const [machine, setMachine] = createSignal(createTextRevealState(untrack(() => props.text)))
   let inRef: HTMLSpanElement | undefined
   let outRef: HTMLSpanElement | undefined
   let rootRef: HTMLSpanElement | undefined
@@ -83,17 +83,17 @@ export function TextReveal(props: {
     }
 
     if (effect.type === "ready.frame") {
-      onFrame(() => dispatch({ type: "ready.settled", widthPx: win(), growOnly: growOnly() }))
+      onFrame(() => untrack(() => dispatch({ type: "ready.settled", widthPx: win(), growOnly: growOnly() })))
 
       return
     }
 
     if (effect.type === "swap.frame") {
-      onFrame(() => {
+      onFrame(() => untrack(() => {
         const widthPx = Math.max(win(), wout())
         void rootRef?.offsetHeight
         dispatch({ type: "swap.settled", attempt: effect.attempt, widthPx, growOnly: growOnly() })
-      })
+      }))
 
       return
     }

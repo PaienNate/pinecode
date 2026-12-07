@@ -350,7 +350,7 @@ export function createHomeSessionsController(home: HomeController) {
 
   function DeleteDialog(props: { server: ServerConnection.Key; session: SessionInfo }) {
     const name = () => sessionTitle(props.session.title) ?? language.t("command.session.new")
-    const [deleteState, setDeleteState] = createSignal(createSessionDeleteState(props.session.id))
+    const [deleteState, setDeleteState] = createSignal(createSessionDeleteState(untrack(() => props.session.id)))
     let timer: ReturnType<typeof setTimeout> | undefined
 
     const dispatch = (event: SessionDeleteEvent) => {
@@ -632,7 +632,7 @@ export function HomeSessionStatusController(props: {
     () => props.record.session,
   )
 
-  return props.render({
+  return untrack(() => props.render)({
     unread: avatar.unread,
     loading: avatar.loading,
     open: () => props.isOpenTab(props.record),

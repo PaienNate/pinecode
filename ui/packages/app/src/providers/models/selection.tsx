@@ -556,11 +556,11 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
       })
     }
 
-    onCleanup(serverSDK.event.on("session.model.selected", (event) => reconcile(event.data.sessionID)))
-    onCleanup(serverSDK.event.on("session.agent.selected", (event) => reconcile(event.data.sessionID)))
+    onCleanup(serverSDK.event.on("session.model.selected", (event) => untrack(() => reconcile(event.data.sessionID))))
+    onCleanup(serverSDK.event.on("session.agent.selected", (event) => untrack(() => reconcile(event.data.sessionID))))
     onCleanup(
       serverSDK.event.on("session.deleted", (event) =>
-        workspace().dispatch({ type: "session.deleted", sessionID: event.data.sessionID }),
+        untrack(() => workspace().dispatch({ type: "session.deleted", sessionID: event.data.sessionID })),
       ),
     )
 

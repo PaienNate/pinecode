@@ -1,7 +1,7 @@
 import { Dialog as Kobalte, useDialogContext } from "@kobalte/core/dialog"
 import { makeEventListener } from "@solid-primitives/event-listener"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
-import { createMemo, createSignal, onCleanup } from "solid-js"
+import { createMemo, createSignal, onCleanup, untrack } from "solid-js"
 import { useI18n } from "../context/i18n"
 import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
@@ -128,7 +128,9 @@ export function DiagramPreview(props: DiagramPreviewProps) {
   }
 
   // Pele sizes the inline diagram to its column; here the preview sizes it.
-  props.svg.style.maxWidth = "none"
+  untrack(() => {
+    props.svg.style.maxWidth = "none"
+  })
 
   createResizeObserver(() => viewport, measure)
 
@@ -170,7 +172,7 @@ export function DiagramPreview(props: DiagramPreviewProps) {
   makeEventListener(
     window,
     "wheel",
-    (event: WheelEvent) => {
+    (event: WheelEvent) => untrack(() => {
       const inside = event.target instanceof Node && viewport.contains(event.target)
       const zoom = event.ctrlKey || event.metaKey
 
@@ -200,7 +202,7 @@ export function DiagramPreview(props: DiagramPreviewProps) {
           bounds(),
         ),
       )
-    },
+    }),
     { passive: false, capture: true },
   )
 
@@ -208,7 +210,7 @@ export function DiagramPreview(props: DiagramPreviewProps) {
   makeEventListener(
     window,
     "keydown",
-    (event: KeyboardEvent) => {
+    (event: KeyboardEvent) => untrack(() => {
       const bare = !event.metaKey && !event.ctrlKey && !event.altKey
       const arrow = bare ? arrowDirection(event.key) : undefined
 
@@ -234,7 +236,7 @@ export function DiagramPreview(props: DiagramPreviewProps) {
 
       if (action === "fit") return ease(FIT_VIEW)
       step(action === "in" ? STEP : 1 / STEP)
-    },
+    }),
     { capture: true },
   )
 

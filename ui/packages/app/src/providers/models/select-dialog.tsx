@@ -113,9 +113,9 @@ const ModelList: Component<{
   const language = useLanguage()
 
   const controller = createModelSelectorController({
-    model: props.model,
+    model: untrack(() => props.model),
     provider: () => props.provider,
-    onSelect: props.onSelect,
+    onSelect: untrack(() => props.onSelect),
   })
 
   const [store, setStore] = createStore<{
@@ -180,11 +180,11 @@ const ModelList: Component<{
     const index = keys.indexOf(store.active)
     const start = index === -1 ? (delta > 0 ? -1 : 0) : index
     setStore("active", keys[(start + delta + keys.length) % keys.length])
-    queueMicrotask(() => {
+    queueMicrotask(() => untrack(() => {
       scrollRef
         ?.querySelector<HTMLElement>(`[data-option-key="${CSS.escape(store.active)}"]`)
         ?.scrollIntoView({ block: "nearest" })
-    })
+    }))
   }
 
   const selectActive = () => {
@@ -323,7 +323,7 @@ export function ModelSelectorDrawer(props: {
   const dialog = useDialog()
 
   const controller = createModelSelectorController({
-    model: props.model,
+    model: untrack(() => props.model),
     provider: () => props.provider,
     onSelect: () => props.onClose?.(),
   })
@@ -615,7 +615,7 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
   const language = useLanguage()
 
   const controller = createModelSelectorController({
-    model: props.model,
+    model: untrack(() => props.model),
     provider: () => props.provider,
     onSelect: () => {
       pendingPlace = undefined

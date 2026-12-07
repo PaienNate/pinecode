@@ -124,7 +124,7 @@ function ActiveTooltip(props: TooltipProps) {
   // Kobalte's tooltip costs dozens of computations and listeners per trigger, and most triggers (an action on every
   // timeline row, a copy button on every code block) are never hovered. It mounts on the first interaction that could
   // open it, or as soon as a caller controls it with forceOpen.
-  const [tooltip, setTooltip] = createSignal(createTooltipState(local.forceOpen, !!others.disabled))
+  const [tooltip, setTooltip] = createSignal(createTooltipState(untrack(() => local.forceOpen), !!untrack(() => others.disabled)))
 
   const dispatch = (event: TooltipEvent, source?: PointerEvent) => {
     const previous = untrack(tooltip)
@@ -198,7 +198,7 @@ function ActiveTooltip(props: TooltipProps) {
   // Kobalte's trigger takes over the element rendered below instead of rendering one, so mounting the tooltip leaves
   // the trigger and its children in place, with their focus and hover.
   const adopt = (triggerProps: TriggerHandlers) => {
-    handlers = triggerProps
+    handlers = untrack(() => triggerProps)
     kobalte = useTooltipContext()
 
     if (!ref) return null

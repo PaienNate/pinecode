@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createMemo, createUniqueId, onCleanup, onMount, type Component } from "solid-js"
+import { For, Show, createEffect, createMemo, createUniqueId, onCleanup, onMount, type Component, untrack } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Button } from "@opencode/ui/button"
 import { IconButton } from "@opencode/ui/icon-button"
@@ -78,7 +78,7 @@ function Option(props: {
       aria-keyshortcuts={props.number <= 9 ? String(props.number) : undefined}
       aria-disabled={props.disabled}
       tabindex={props.id ? undefined : props.disabled ? -1 : 0}
-      onFocus={props.onFocus}
+      onFocus={untrack(() => props.onFocus)}
       onPointerDown={(event) => (pointer = { x: event.clientX, y: event.clientY })}
       onClick={(event) => {
         const moved = pointer && (event.clientX !== pointer.x || event.clientY !== pointer.y)
@@ -151,9 +151,10 @@ export const SessionQuestionDockClassic: Component<{
   const command = useCommand()
   const settings = useSettings()
   const submitKey = settings.general.questionSubmitKey
+  const respond = untrack(() => props.respond)
 
   const form = createQuestionDock({
-    ...(props.respond ? { respond: props.respond } : { sdk: useServerSDK() }),
+    ...(respond ? { respond } : { sdk: useServerSDK() }),
     language,
     request: () => props.request,
     onSubmit: () => props.onSubmit?.(),

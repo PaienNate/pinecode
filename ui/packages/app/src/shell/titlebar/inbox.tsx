@@ -12,8 +12,7 @@ import {
   Show,
   useContext,
   type Accessor,
-  type JSX,
-} from "solid-js"
+  type JSX, untrack } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Button } from "@opencode/ui/button"
 import { ActivityRing } from "@opencode/ui/activity-ring"
@@ -275,7 +274,7 @@ export function SidebarInbox() {
   })
 
   onCleanup(
-    tabs.setRemovedSessionSuccessor((detail) => {
+    tabs.setRemovedSessionSuccessor((detail) => untrack(() => {
       const gone = (entry: InboxEntry) => entry.server === detail.server && detail.sessionIDs.includes(entry.session.id)
 
       if (!shown || !gone(shown.entry)) return false
@@ -295,7 +294,7 @@ export function SidebarInbox() {
       inbox.open(next)
 
       return true
-    }),
+    })),
   )
 
   // The inbox lists sessions, not tabs, so drafts get their own group: the open one and every other still holding
@@ -450,7 +449,7 @@ export function SidebarInbox() {
       get count() {
         return sections().needs.length
       },
-      rows: () => rows(() => sections().needs),
+      rows: () => rows(() => untrack(() => sections().needs)),
     },
     {
       id: "recent",
@@ -460,7 +459,7 @@ export function SidebarInbox() {
       get count() {
         return sections().recent.length
       },
-      rows: () => rows(() => sections().recent),
+      rows: () => rows(() => untrack(() => sections().recent)),
       more: () => (
         <Show when={sections().more}>
           <Button
@@ -523,7 +522,7 @@ export function SidebarInbox() {
         get count() {
           return sections().current.length
         },
-        rows: () => rows(() => sections().current),
+        rows: () => rows(() => untrack(() => sections().current)),
       }}
       sections={groups}
       working={{
@@ -656,7 +655,7 @@ export function InboxSessionList(props: {
   )
 
   return (
-    <InboxNavigation.Provider value={() => navigation.focused}>
+    <InboxNavigation.Provider value={() => untrack(() => navigation.focused)}>
       <Menu.Context modal={false}>
         <Menu.Context.Trigger as="div" disabled={!props.menu} class="flex min-h-0 flex-1 flex-col">
           <div

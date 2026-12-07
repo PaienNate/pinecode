@@ -143,7 +143,7 @@ export function HomeSessionsView(props: HomeSessionsViewProps) {
   // keyed by session ID.
   const [rowState, setRowState] = createSignal(INITIAL_HOME_SESSION_ROW_STATE)
   const [hover, setHover] = createStore<{ sessionID: string | undefined }>({ sessionID: undefined })
-  const showLocations = createAltHold(props.desktop, props.onRevealLocations)
+  const showLocations = createAltHold(untrack(() => props.desktop), untrack(() => props.onRevealLocations))
   let longPressTimer: ReturnType<typeof setTimeout> | undefined
   const renames = new Map<number, { controller: AbortController; timer: ReturnType<typeof setTimeout> }>()
 
@@ -241,7 +241,7 @@ export function HomeSessionsView(props: HomeSessionsViewProps) {
     >
       <div
         class="sticky top-0 z-30 shrink-0 bg-v2-background-bg-base pb-1 pt-6 md:pb-3 md:pt-12"
-        onWheel={props.onWheel}
+        onWheel={untrack(() => props.onWheel)}
       >
         <HomeSessionSearch
           {...props}
@@ -1000,7 +1000,7 @@ function HomeSessionLocation(props: {
   instantHide: boolean
   desktop: boolean
 }) {
-  if (!props.desktop) return null
+  if (!untrack(() => props.desktop)) return null
 
   return (
     <span

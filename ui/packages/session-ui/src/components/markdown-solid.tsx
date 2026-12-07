@@ -1,4 +1,4 @@
-import { createMemo, For, onMount } from "solid-js"
+import { createMemo, For, onMount, untrack } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
 import { Dynamic, render } from "solid-js/web"
 
@@ -35,7 +35,7 @@ export function createMarkdownRenderer(root: HTMLDivElement, source: ParentNode,
 }
 
 function MarkdownDomNode(props: { node: MarkdownNode; animate: () => boolean }) {
-  const node = props.node
+  const node = untrack(() => props.node)
 
   if (node.type === "text") return node.text
 

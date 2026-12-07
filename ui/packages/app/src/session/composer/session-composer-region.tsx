@@ -1,4 +1,4 @@
-import { createMemo, Show, type JSX } from "solid-js"
+import { createMemo, Show, type JSX, untrack } from "solid-js"
 import { SessionElicitationDock } from "@/session/requests/session-elicitation-dock"
 import { SessionPermissionDock } from "@/session/requests/session-permission-dock"
 import { SessionQuestionDock } from "@/session/requests/session-question-dock"
@@ -28,7 +28,7 @@ export function SessionComposerRegion(props: {
   composer: JSX.Element
   subagent: JSX.Element
 }) {
-  const controller = props.controller
+  const controller = untrack(() => props.controller)
 
   const face = createMemo(() => {
     const websearch = controller.state.websearch.request()

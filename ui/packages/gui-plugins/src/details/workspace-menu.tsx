@@ -51,7 +51,7 @@ export function SessionWorkspaceMenu(props: {
   children: JSX.Element
 }) {
   const ctx = usePlugin()
-  const move = useWorkspaceMoveController(props.moves, props.session, props.project.id)
+  const move = useWorkspaceMoveController(untrack(() => props.moves), untrack(() => props.session), untrack(() => props.project.id))
   const running = () => props.session.server.data.session.status(props.session.id) === "running"
   const view = createMemo(() => workspaceMenuView(move.state(), props.directory, props.project, running()))
 
@@ -109,7 +109,7 @@ export function SessionWorkspaceMenu(props: {
     </Menu.Group>
   )
 
-  if (props.sub)
+  if (untrack(() => props.sub))
     return (
       <Menu.Sub gutter={4} overflowPadding={24} onOpenChange={onOpenChange}>
         <Menu.SubTrigger

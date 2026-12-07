@@ -46,7 +46,7 @@ export function DetailsHeader(props: DetailsProps) {
 function DetailsPopover(props: DetailsProps) {
   const ctx = usePlugin()
   const keybinds = ctx.keybinds
-  const Panel = props.panel
+  const Panel = untrack(() => props.panel)
   const [popoverState, setPopoverState] = createSignal<DetailsPopoverState>(initialDetailsPopoverState)
   const open = () => detailsPopoverOpen(popoverState())
 
@@ -91,14 +91,14 @@ function DetailsPopover(props: DetailsProps) {
     toggle: () => dispatch({ type: "toggled", via: "keyboard" }),
   }
 
-  props.menus.add(self)
+  untrack(() => props.menus.add)(self)
   onCleanup(() => {
     props.menus.delete(self)
     dispatch({ type: "disposed" })
   })
 
   ctx.add(Command, (): Command | undefined =>
-    props.active
+    untrack(() => props.active
       ? {
           id: "toggle",
           title: ctx.t("command.toggle"),
@@ -108,7 +108,7 @@ function DetailsPopover(props: DetailsProps) {
           // A detached timeline can stay active, so the shortcut toggles the popover whose trigger is on screen.
           run: () => [...props.menus].find((menu) => menu.trigger()?.isConnected)?.toggle(),
         }
-      : undefined,
+      : undefined),
   )
 
   const keybind = () => [...keybinds.keybind(`${ctx.id}.toggle`)]

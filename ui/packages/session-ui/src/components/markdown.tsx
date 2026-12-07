@@ -914,7 +914,7 @@ export function Markdown(
   let decoratedMatch: MarkdownCodeBlockMatch | undefined | false = false
   // Every streamed delta dispatches a rendered event, so the driver reuses its events and the machine returns the same
   // state when nothing changed.
-  const [phase, setPhase] = createSignal(createMarkdownPhaseState(!!local.streaming))
+  const [phase, setPhase] = createSignal(createMarkdownPhaseState(!!untrack(() => local.streaming)))
   const mode = createMemo(() => markdownMode(phase()))
   const syncEvent = { type: "props.sync" as const, streaming: false }
   const renderedEvent = { type: "dom.rendered" as const, rendered: false, pendingChecks: 0, reused: false }
@@ -992,13 +992,13 @@ export function Markdown(
 
   const initial = {
     ...initialResult(
-      local.text,
-      local.cacheKey,
-      local.streaming ? pendingProjection(local.text) : completedProjection(local.text),
+      untrack(() => local.text),
+      untrack(() => local.cacheKey),
+      untrack(() => local.streaming) ? pendingProjection(untrack(() => local.text)) : completedProjection(untrack(() => local.text)),
       owner,
-      local.deferUntilReady,
+      untrack(() => local.deferUntilReady),
     ),
-    live: !!local.streaming,
+    live: !!untrack(() => local.streaming),
   }
 
   const [html] = createResource(

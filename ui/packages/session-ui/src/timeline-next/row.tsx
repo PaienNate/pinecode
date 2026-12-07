@@ -1248,7 +1248,7 @@ export function createNextTimelineRowRenderer(input: {
   // leaves.
   function TurnGap(props: { messageID: string; gap?: TimelineGap }) {
     let element: HTMLDivElement | undefined
-    const joined = run(props.messageID)
+    const joined = run(untrack(() => props.messageID))
     springStyle(
       () => element,
       () => ({ height: joined()?.above ? 4 : 0 }),

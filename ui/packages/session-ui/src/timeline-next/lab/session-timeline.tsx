@@ -1,4 +1,4 @@
-import { For, createMemo } from "solid-js"
+import { For, createMemo, untrack } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useData } from "../../context"
 import type { SessionDocument } from "../../document"
@@ -43,7 +43,7 @@ export function NextSessionTimeline(props: {
   const rowKeys = createMemo(() => projection.rows().map(TimelineRow.key))
 
   function Row(row: { rowKey: string }) {
-    const initial = projection.rowByKey().get(row.rowKey)!
+    const initial = projection.rowByKey().get(untrack(() => row.rowKey))!
     const current = createMemo(() => projection.rowByKey().get(row.rowKey) ?? initial)
 
     return <renderer.Row row={current} />

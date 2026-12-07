@@ -222,11 +222,11 @@ export function TabNavItem(
 
     if (!data || !sessionID) return
     onCleanup(
-      data.on("session.inbox.enqueued", (event) => {
+      data.on("session.inbox.enqueued", (event) => untrack(() => {
         if (props.active || event.data.item.type !== "user" || data.session.root(event.data.sessionID) !== sessionID)
           return
         setPromptPulse((count) => count + 1)
-      }),
+      })),
     )
   })
 

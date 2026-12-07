@@ -8,8 +8,7 @@ import {
   onMount,
   splitProps,
   Show,
-  useContext,
-} from "solid-js"
+  useContext, untrack } from "solid-js"
 import { motionTuning } from "../../motion-tuning"
 import { attachGeneratedAvatar } from "./animation"
 import { generateProjectIcon, GENERATED_PROJECT_ICON_STYLE, type GeneratedProjectIcon } from "./generated"
@@ -31,12 +30,12 @@ const avatarChoice = motionTuning.choice("projectAvatar.style", {
 const [avatarStyle, setAvatarStyle] = createSignal(avatarChoice())
 
 // A live switch crossfades the avatars through a view transition; nothing else on the page changes.
-motionTuning.subscribe(() => {
+motionTuning.subscribe(() => untrack(() => {
   if (avatarChoice() === avatarStyle()) return
 
   if (typeof document === "undefined" || !document.startViewTransition) return setAvatarStyle(avatarChoice())
   document.startViewTransition(() => setAvatarStyle(avatarChoice()))
-})
+}))
 
 const segmenter =
   typeof Intl !== "undefined" && "Segmenter" in Intl

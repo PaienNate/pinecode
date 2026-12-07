@@ -1,4 +1,4 @@
-import { lazy, Show, Suspense, type Component, type ComponentProps } from "solid-js"
+import { lazy, Show, Suspense, type Component, type ComponentProps, untrack } from "solid-js"
 import { Button } from "@opencode/ui/button"
 import { TextInput } from "@opencode/ui/text-input"
 import { Wordmark } from "@opencode/ui/wordmark"
@@ -22,7 +22,7 @@ export function ConnectServerForm(props: {
 }) {
   const language = useLanguage()
 
-  const form = props.form
+  const form = untrack(() => props.form)
 
   const view = form.view
 

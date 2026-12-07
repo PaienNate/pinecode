@@ -1,5 +1,5 @@
 import { Button } from "@opencode/ui/button"
-import { For, Show, createSignal, onCleanup, onMount, type JSX } from "solid-js"
+import { For, Show, createSignal, onCleanup, onMount, type JSX, untrack } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
 
@@ -42,7 +42,7 @@ export function SettingsWebSearch(props: { headerAction?: JSX.Element }) {
     ;[next[i], next[j]] = [next[j], next[i]]
     change({ engines: next })
   }
-  const save = () => run(async () => {
+  const save = () => run(async () => untrack(async () => {
     const current = settings()
     if (!current) return
     const { enabled, engines, searxngURL, engineTimeout, totalTimeout, maxConcurrent } = current
@@ -50,7 +50,7 @@ export function SettingsWebSearch(props: { headerAction?: JSX.Element }) {
     setKeys({})
     setReports({})
     setNotice("saved")
-  })
+  }))
   const probe = (engine?: string) => run(async () => {
     const next = await api.test(engine ? { engine } : {}, options())
     setReports((old) => ({ ...(engine ? old : {}), ...Object.fromEntries(next.map((report) => [report.engine, report])) }))

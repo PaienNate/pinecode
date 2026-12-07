@@ -33,16 +33,16 @@ export default function NewSessionPage(props: { draftId: string }) {
     },
   })
 
-  const start = tabs.state(tabs.draft(props.draftId), "new-session-start", createNewSessionStartStore)
+  const start = tabs.state(tabs.draft(untrack(() => props.draftId)), "new-session-start", createNewSessionStartStore)
 
   const mcp = createDraftMcpControls({
-    draftID: props.draftId,
+    draftID: untrack(() => props.draftId),
     worktree: workspace.selection.value,
     preparing: () => start.view().preparingMcp,
   })
 
   const composer = createNewSessionComposerAdapter({
-    draftID: props.draftId,
+    draftID: untrack(() => props.draftId),
     draftTeam: { team: () => draftTab()?.team, setTeam: (team) => tabs.updateDraft(props.draftId, {team}) },
     worktree: workspace.selection.value,
     root: workspace.project.root,

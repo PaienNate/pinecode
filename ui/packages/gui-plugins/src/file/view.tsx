@@ -243,9 +243,9 @@ export function SessionFileView(props: { session: MountedSession; screen: Sessio
   const layout = ctx.layout
   const shared = useShared()
   const fileComponent = useFileComponent()
-  const file = props.screen.file
-  const comment = props.screen.comment
-  const composer = props.screen.composer
+  const file = untrack(() => props.screen.file)
+  const comment = untrack(() => props.screen.comment)
+  const composer = untrack(() => props.screen.composer)
   // The stored side tab key doubles as the scroll key, as it did before plugins.
   const key = () => `file:${props.id}`
   const active = () => shared.active(props.session, props.id)
@@ -289,7 +289,7 @@ export function SessionFileView(props: { session: MountedSession; screen: Sessio
   })
 
   // The sessions the view showed last, so a session switch still stores the offset the user left the previous one at.
-  const shown: ShownSessions = { current: props.session }
+  const shown: ShownSessions = { current: untrack(() => props.session) }
 
   const scrollSync = createScrollSync({
     context: () => {
@@ -447,7 +447,7 @@ export function SessionFileView(props: { session: MountedSession; screen: Sessio
   makeEventListener(
     window,
     "keydown",
-    (event: KeyboardEvent) => {
+    (event: KeyboardEvent) => untrack(() => {
       if (!active()) return
 
       if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return
@@ -461,7 +461,7 @@ export function SessionFileView(props: { session: MountedSession; screen: Sessio
       // Find scrolls to its matches; the stored scroll must not pull the view back.
       scrollSync.interacted()
       state.find?.focus()
-    },
+    }),
     { capture: true },
   )
 

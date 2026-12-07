@@ -16,7 +16,7 @@ import { Tooltip } from "@opencode/ui/tooltip"
 import { createTypeahead } from "@opencode/ui/typeahead"
 import { createEventListener } from "@solid-primitives/event-listener"
 import { getFilename, sameDirectory } from "@opencode/util/path"
-import { createEffect, createMemo, createResource, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
+import { createEffect, createMemo, createResource, createSignal, For, Match, onCleanup, Show, Switch, untrack } from "solid-js"
 import type { PromptProject, PromptProjectController, PromptServer } from "@/new-session/project/selector"
 import type { NewSessionWorkspaceController } from "@/new-session/workspace/controller"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -102,7 +102,7 @@ function NewSessionLocationDialog(props: {
   const servers = useServers()
   const serverSDK = useServerSDK()
 
-  const [step, setStep] = createSignal(createLocationDialogState(props.drilled, !props.project))
+  const [step, setStep] = createSignal(createLocationDialogState(untrack(() => props.drilled), !untrack(() => props.project)))
   const view = createMemo(() => locationDialogView(step()))
   const drilled = createMemo(() => view().drilled)
 
@@ -147,9 +147,9 @@ function NewSessionLocationDialog(props: {
   }
 
   onCleanup(
-    serverSDK.event.listen((event) => {
+    serverSDK.event.listen((event) => untrack(() => {
       if (event.type === "worktree.updated" && event.data.projectID === drilled()?.id) void listedActions.refetch()
-    }),
+    })),
   )
 
   const matches = (...values: (string | undefined)[]) => {
@@ -253,7 +253,7 @@ function NewSessionLocationDialog(props: {
   const choosesServer = () => (props.project?.servers().length ?? 0) > 1
 
   // A dialog that only lists one project's worktrees has no projects to open one from, so it leaves Mod+O to the app.
-  if (props.project) {
+  if (untrack(() => props.project)) {
     command.register("new-session-location", () => [
       {
         id: "project.open",

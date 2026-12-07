@@ -1,4 +1,4 @@
-import { For, createEffect, createMemo, on, onCleanup } from "solid-js"
+import { For, createEffect, createMemo, on, onCleanup, untrack } from "solid-js"
 import { frameLoop, prefersReducedMotion, Spring, type DurationOptions } from "../motion"
 
 const settle: DurationOptions = { duration: 0.375, bounce: 0 }
@@ -68,7 +68,7 @@ function Digit(props: { digit: string; dir: number; spring: DurationOptions }) {
     return false
   }
 
-  let last = props.digit
+  let last = untrack(() => props.digit)
 
   createEffect(
     on(

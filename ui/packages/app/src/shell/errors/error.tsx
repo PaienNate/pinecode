@@ -338,13 +338,13 @@ export const ErrorPage: Component<ErrorPageProps> = (props) => {
 
   function record(attempt: number) {
     const pending = Promise.try(() =>
-      platform.recordFatalRendererError?.({
+      untrack(() => platform.recordFatalRendererError?.({
         error: formattedError(),
         url: location.href,
         version: platform.version,
         platform: platform.platform,
         os: platform.os,
-      }),
+      })),
     ).then(
       () => true,
       () => false,

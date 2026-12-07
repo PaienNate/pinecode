@@ -138,9 +138,9 @@ export const LineCommentAnchor = (props: LineCommentAnchorProps) => {
             [props.popoverClass ?? ""]: !!props.popoverClass,
           }}
           onMouseDown={(event) => event.stopPropagation()}
-          onClick={props.onClick}
-          onMouseEnter={props.onMouseEnter}
-          onFocusOut={props.onPopoverFocusOut}
+          onClick={untrack(() => props.onClick)}
+          onMouseEnter={untrack(() => props.onMouseEnter)}
+          onFocusOut={untrack(() => props.onPopoverFocusOut)}
         >
           {props.children}
         </div>

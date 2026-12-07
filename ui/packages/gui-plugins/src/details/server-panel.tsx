@@ -153,7 +153,7 @@ function ServiceMenu(props: ServiceProps & { mobile?: boolean; name: string; mcp
   }>({ heights: {}, overflow: {} })
 
   const sources: Record<Service, ServiceSource> = {
-    mcp: useMcp(props, props.mcp, () => dispatch({ type: "close", focusRow: false })),
+    mcp: useMcp(props, untrack(() => props.mcp), () => dispatch({ type: "close", focusRow: false })),
     plugins: usePlugins(props),
     skills: useSkills(props),
   }
@@ -396,7 +396,7 @@ function ServiceMenu(props: ServiceProps & { mobile?: boolean; name: string; mcp
 
   onCleanup(() => observer.disconnect())
 
-  if (props.mobile && drawer) {
+  if (untrack(() => props.mobile) && drawer) {
     return (
       <section class="session-summary-card" data-section="server">
         <ServerHeading name={props.name} />
@@ -931,7 +931,7 @@ function ServiceConfigLink(props: { owner: ServiceProps; service: Service }) {
   const local = () => props.owner.session.server.local
   const label = () => ctx.t(local() ? "configure" : "copyConfigPath")
 
-  const action = useConfigAction(props.owner, async (signal) => {
+  const action = useConfigAction(untrack(() => props.owner), async (signal) => {
     const session = props.owner.session
 
     const entries = await session.server.client.config.get(
@@ -989,7 +989,7 @@ function ServiceConfigLink(props: { owner: ServiceProps; service: Service }) {
 function ServiceSetup(props: { owner: ServiceProps; service: Service }) {
   const ctx = usePlugin()
 
-  const action = useConfigAction(props.owner, async (signal) => {
+  const action = useConfigAction(untrack(() => props.owner), async (signal) => {
     const session = props.owner.session
 
     const entries = await session.server.client.config.get(
@@ -1534,8 +1534,8 @@ function McpSignInDialog(props: {
 
   // Reads the server's client on every call, so a restarted server's new client answers.
   const signIn = createMcpSignIn({
-    url: props.url,
-    lifetime: props.lifetime,
+    url: untrack(() => props.url),
+    lifetime: untrack(() => props.lifetime),
     status: (signal) =>
       props.server.client.integration.oauth
         .status(attempt(), { signal })
@@ -1545,9 +1545,9 @@ function McpSignInDialog(props: {
         ),
     complete: (code, signal) => props.server.client.integration.oauth.complete({ ...attempt(), code }, { signal }),
     cancel: () => props.server.client.integration.oauth.cancel(attempt()),
-    sync: props.onSync,
+    sync: untrack(() => props.onSync),
     openExternal: (url) => ctx.system.openExternal(url),
-    close: props.onClose,
+    close: untrack(() => props.onClose),
     message: (error) => error.message,
   })
 

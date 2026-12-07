@@ -54,7 +54,7 @@ export function DialogUsage(props: {
   const key = (location: LocationRef) => JSON.stringify([location.directory, location.workspaceID ?? null])
 
   const start = startUsageDialog({
-    key: key(props.location),
+    key: key(untrack(() => props.location)),
     cached: untrack(() => data.location.usage.limits(props.location)),
   })
 

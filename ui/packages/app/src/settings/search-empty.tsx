@@ -1,11 +1,11 @@
-import { createEffect, onMount } from "solid-js"
+import { createEffect, onMount, untrack } from "solid-js"
 import { createStore } from "solid-js/store"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { useLanguage } from "@/runtime/i18n/language"
 
 export function SettingsSearchEmpty(props: { query: string }) {
   const language = useLanguage()
-  const [state, setState] = createStore({ query: props.query })
+  const [state, setState] = createStore({ query: untrack(() => props.query) })
   let container: HTMLDivElement | undefined
   let measure: HTMLSpanElement | undefined
   const text = (query: string) => language.t("settings.search.empty.query", { query })

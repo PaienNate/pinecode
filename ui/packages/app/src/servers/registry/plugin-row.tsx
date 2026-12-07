@@ -19,7 +19,7 @@ export function PluginServerRow(props: { server: ServerConnection.Key; controlle
   const source = untrack(() => servers.entry(props.server))
 
   const row: ServerRow = {
-    key: props.server,
+    key: untrack(() => props.server),
     health: () => toPluginHealth(props.controller.collection.health()[props.server]),
     Indicator: (indicator) => <ServerHealthIndicator health={fromPluginIndicator(indicator)} />,
     remove: () => props.controller.connection.remove(props.server),

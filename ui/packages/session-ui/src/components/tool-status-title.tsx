@@ -53,7 +53,7 @@ export function ToolStatusTitle(props: {
   const text = createMemo(() => (props.active ? activeTail() : doneTail()))
 
   const [machine, setMachine] = createSignal(
-    createToolStatusTitleState({ active: props.active, mode: untrack(mode), text: untrack(text) }),
+    createToolStatusTitleState({ active: untrack(() => props.active), mode: untrack(mode), text: untrack(text) }),
   )
 
   const view = createMemo(() => viewToolStatusTitle(machine()))

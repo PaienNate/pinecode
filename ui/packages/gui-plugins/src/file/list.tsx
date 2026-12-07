@@ -1,5 +1,5 @@
 import { createFileTreeIconResolver, getBuiltInSpriteSheet } from "@pierre/trees"
-import { createMemo, createSignal, For, Show } from "solid-js"
+import { createMemo, createSignal, For, Show, untrack } from "solid-js"
 import { createVirtualizer, defaultRangeExtractor } from "@tanstack/solid-virtual"
 import { getDirectory, getFilename } from "@opencode/util/path"
 import type { ChangeKind } from "@opencode/plugin/gui/review"
@@ -66,7 +66,7 @@ export default function SessionFileList(props: {
 }) {
   const ctx = usePlugin()
 
-  const openIn = ctx.desktop ? useOpenInApp({ session: props.session, path: () => props.screen.file.root }) : undefined
+  const openIn = ctx.desktop ? useOpenInApp({ session: untrack(() => props.session), path: () => props.screen.file.root }) : undefined
 
   const active = () => normalizeFileTreeV2Path(props.active ?? "")
   const highlighted = () => normalizeFileTreeV2Path(props.highlighted ?? "")

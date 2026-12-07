@@ -83,9 +83,9 @@ const isDragging = (sortable: ReturnType<typeof useSortable>, props: { customDra
   props.customDrag ? !!props.dragSource : sortable.isDragSource()
 
 const isActive = (props: { active: boolean; highlightActive?: boolean }) =>
-  props.active && props.highlightActive !== false
+  untrack(() => props.active) && untrack(() => props.highlightActive) !== false
 
-const dragSourceAttr = (props: { dragSource?: boolean }) => (props.dragSource ? "true" : undefined)
+const dragSourceAttr = (props: { dragSource?: boolean }) => (untrack(() => props.dragSource) ? "true" : undefined)
 
 function SessionTabSlot(
   props: TabCloseActions & {
@@ -954,7 +954,7 @@ export function TitlebarTabStrip(props: {
     const id = tabKey(tab)
 
     const group = section ? `tab:${section.key}` : undefined
-    const menuExtra = props.tabContextMenu ? () => props.tabContextMenu!(tab) : undefined
+    const menuExtra = props.tabContextMenu ? () => untrack(() => props.tabContextMenu!(tab)) : undefined
     let ref!: HTMLDivElement
     const visibleIndex = () => visibleTabs().findIndex((item) => tabKey(item) === id)
 

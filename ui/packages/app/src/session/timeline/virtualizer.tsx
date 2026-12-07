@@ -201,7 +201,7 @@ export function createTimelineVirtualizer(input: Input) {
     equals: (previous, next) => previous.length === next.length && previous.every((key, index) => key === next[index]),
   })
 
-  const knownKeys = new Set(rowKeys())
+  const knownKeys = new Set(untrack(() => rowKeys()))
   const addedKeys = new Set<string>()
 
   const getItemKey = createMemo(() => {
@@ -233,12 +233,12 @@ export function createTimelineVirtualizer(input: Input) {
             .slice(start, range.count)
             .findLastIndex(
               (row) =>
-                !(
+                untrack(() => !(
                   Predicate.isTagged(row, "AssistantPart") &&
                   row.group.type === "context" &&
                   row.group.refs.length <= 64 &&
                   !toolOpen[`context:${row.group.key}`]
-                ) && !input.canRenderImmediately?.(row, toolOpen),
+                ) && !input.canRenderImmediately?.(row, toolOpen)),
             )
         : -1
 
@@ -269,7 +269,7 @@ export function createTimelineVirtualizer(input: Input) {
   // edge where it was.
   holdLandingWidth(
     () => rowLayer,
-    () => {
+    () => untrack(() => {
       const top = listRoot()?.getBoundingClientRect().top ?? 0
 
       return [
@@ -277,7 +277,7 @@ export function createTimelineVirtualizer(input: Input) {
           '[data-timeline-key] [data-timeline-row]:not([data-timeline-row="TurnGap"])',
         ) ?? []),
       ].find((row) => row.getBoundingClientRect().bottom > top)
-    },
+    }),
   )
   let scrollTop = 0
   // Reused for every scroll: the transition only reads it, so a scroll allocates nothing.
@@ -300,7 +300,7 @@ export function createTimelineVirtualizer(input: Input) {
     // The viewport runs on under the composer region. The virtualizer sees only the part above it, which the
     // inset spacer below the rows keeps consistent with the native scroll range.
     observeElementRect: (instance, callback) => {
-      reportRect = (rect) => {
+      reportRect = (rect) => untrack(() => {
         const root = listRoot()
         batch(() => {
           // The container-responsive header can be 48px or 80px.
@@ -309,7 +309,7 @@ export function createTimelineVirtualizer(input: Input) {
           )
           callback({ width: rect.width, height: Math.max(0, rect.height - bottomInset()) })
         })
-      }
+      })
 
       return observeElementRect(instance, (rect) => {
         if (active()) reportRect?.(rect)
@@ -317,7 +317,7 @@ export function createTimelineVirtualizer(input: Input) {
     },
     // Route navigation detaches and reattaches the scroll element, which drops its offset.
     observeElementOffset: (instance, callback) => {
-      reportOffset = (offset, scrolling) => {
+      reportOffset = (offset, scrolling) => untrack(() => {
         if (!active()) return
         // Rows and the sizer use the opposite translation while native touch
         // scrolling keeps its own offset. Range selection uses the logical offset.
@@ -344,7 +344,7 @@ export function createTimelineVirtualizer(input: Input) {
           )
         })
         dispatchCold(CHECK_REQUESTED)
-      }
+      })
 
       return observeElementOffsetReconnectAware(instance, reportOffset, () => {
         if (!active()) return
@@ -450,7 +450,7 @@ export function createTimelineVirtualizer(input: Input) {
 
     if (resizeScheduled) return
     resizeScheduled = true
-    queueMicrotask(() => {
+    queueMicrotask(() => untrack(() => {
       resizeScheduled = false
 
       if (!pendingSizes.size) return
@@ -509,7 +509,7 @@ export function createTimelineVirtualizer(input: Input) {
 
       // Reopening a settled scroll-to-end operation can fight subsequent keyboard scrolling.
       if (root && !atReachableEnd(root)) virtualizer.scrollToEnd()
-    })
+    }))
   }
 
   onCleanup(() => pendingSizes.clear())
@@ -704,7 +704,7 @@ export function createTimelineVirtualizer(input: Input) {
       prepareNavigation()
       virtualizer.scrollToIndex(index, { align: partIndex >= 0 ? "center" : "start" })
     })
-    input.setScrollToEnd?.((behavior) => {
+    input.setScrollToEnd?.((behavior) => untrack(() => {
       const root = listRoot()
 
       if (!active() || !root?.isConnected) return
@@ -715,8 +715,8 @@ export function createTimelineVirtualizer(input: Input) {
       if (behavior === "smooth")
         virtualizer.scrollToOffset(Math.max(root.scrollTop, root.scrollHeight - root.clientHeight * 2))
       virtualizer.scrollToEnd({ behavior })
-    })
-    input.setPage?.((direction) => {
+    }))
+    input.setPage?.((direction) => untrack(() => {
       const root = listRoot()
 
       if (!active() || !root?.isConnected) return
@@ -726,7 +726,7 @@ export function createTimelineVirtualizer(input: Input) {
       // Like the timeline's own PageUp: 80% of a page, measured above the composer that covers its bottom. The scroll
       // event then pins at the end or loads older history near the top, as a wheel scroll does.
       virtualizer.scrollToOffset(root.scrollTop + direction * (visibleArea()?.clientHeight || root.clientHeight) * 0.8)
-    })
+    }))
   })
 
   createEffect(
@@ -1101,7 +1101,7 @@ export function createTimelineVirtualizer(input: Input) {
     // `mounted` only ever holds this row's own key, up to the update that unmounts it.
     function VirtualRow(rowProps: { mounted: Accessor<MountedRow> }) {
       let element: HTMLDivElement
-      const initial = rowProps.mounted()
+      const initial = untrack(() => rowProps.mounted)()
       const item = createMemo(() => rowProps.mounted().item)
       const row = createMemo(() => rowProps.mounted().row)
       const [ready, setReady] = createSignal(initial.item.size <= fallbackItemSize || !props.deferred(initial.row))

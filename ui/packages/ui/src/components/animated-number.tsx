@@ -27,7 +27,7 @@ const ROLL_ENDED: AnimatedDigitEvent = { type: "roll.ended" }
 const RESIZE_ENDED: AnimatedNumberEvent = { type: "resize.ended" }
 
 function Digit(props: { value: number; direction: 1 | -1 }) {
-  const [digit, setDigit] = createSignal(createAnimatedDigitState(props.value))
+  const [digit, setDigit] = createSignal(createAnimatedDigitState(untrack(() => props.value)))
   let strip: HTMLSpanElement | undefined
 
   const fallback = createFallback(

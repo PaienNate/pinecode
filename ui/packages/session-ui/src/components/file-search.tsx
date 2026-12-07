@@ -1,3 +1,4 @@
+import { untrack } from "solid-js"
 import { Portal } from "solid-js/web"
 import { useI18n } from "@opencode/ui/context/i18n"
 import { Icon } from "@opencode/ui/icon"
@@ -34,7 +35,7 @@ export function FileSearchBar(props: {
           value={props.query}
           class="w-40 bg-transparent outline-none text-14-regular text-v2-text-text-base placeholder:text-v2-text-text-faint"
           onInput={(e) => props.onInput(e.currentTarget.value)}
-          onKeyDown={props.onKeyDown}
+          onKeyDown={untrack(() => props.onKeyDown)}
         />
         <div class="shrink-0 text-12-regular text-v2-text-text-faint tabular-nums text-right" style={{ width: "10ch" }}>
           {props.count ? `${props.index + 1}/${props.count}` : "0/0"}
@@ -45,7 +46,7 @@ export function FileSearchBar(props: {
             class="size-6 grid place-items-center rounded text-v2-icon-icon-muted hover:bg-surface-base-hover hover:text-v2-icon-icon-base disabled:opacity-40 disabled:pointer-events-none"
             disabled={props.count === 0}
             aria-label={i18n.t("ui.fileSearch.previousMatch")}
-            onClick={props.onPrev}
+            onClick={untrack(() => props.onPrev)}
           >
             <Icon name="chevron-down" class="rotate-180" />
           </button>
@@ -54,7 +55,7 @@ export function FileSearchBar(props: {
             class="size-6 grid place-items-center rounded text-v2-icon-icon-muted hover:bg-surface-base-hover hover:text-v2-icon-icon-base disabled:opacity-40 disabled:pointer-events-none"
             disabled={props.count === 0}
             aria-label={i18n.t("ui.fileSearch.nextMatch")}
-            onClick={props.onNext}
+            onClick={untrack(() => props.onNext)}
           >
             <Icon name="chevron-down" />
           </button>
@@ -63,7 +64,7 @@ export function FileSearchBar(props: {
           type="button"
           class="size-6 grid place-items-center rounded text-v2-icon-icon-muted hover:bg-surface-base-hover hover:text-v2-icon-icon-base"
           aria-label={i18n.t("ui.fileSearch.close")}
-          onClick={props.onClose}
+          onClick={untrack(() => props.onClose)}
         >
           <Icon name="close" />
         </button>

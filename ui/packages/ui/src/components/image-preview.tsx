@@ -629,23 +629,24 @@ export function ImagePreview(props: ImagePreviewProps) {
   const release = (event: PointerEvent) => dispatchZoom({ type: "pointer.up", pointerId: event.pointerId })
   const cancel = (event: PointerEvent) => dispatchZoom({ type: "pointer.cancel", pointerId: event.pointerId })
 
-  if (props.video) {
-    const video = props.video
+  const video = untrack(() => props.video)
+
+  if (video) {
     makeEventListener(video, "pointerdown", (event: PointerEvent) => {
       if (event.clientY < video.getBoundingClientRect().bottom - CONTROLS) press(event, "video", false)
     })
-    makeEventListener(video, "pointermove", pan)
+    untrack(() => makeEventListener(video, "pointermove", pan))
     makeEventListener(video, "pointerup", release)
     makeEventListener(video, "pointercancel", cancel)
     makeEventListener(video, "lostpointercapture", cancel)
-    makeEventListener(video, "dblclick", detail)
+    untrack(() => makeEventListener(video, "dblclick", detail))
   }
 
   // The preview owns zoom gestures while it is open: the page behind must neither scroll nor zoom the whole window.
   makeEventListener(
     window,
     "wheel",
-    (event: WheelEvent) => {
+    (event: WheelEvent) => untrack(() => {
       if (!interactive()) return
       const inside = event.target instanceof Node && (viewport.contains(event.target) || event.target === props.video)
 
@@ -663,7 +664,7 @@ export function ImagePreview(props: ImagePreviewProps) {
         : panBy(current, wheelPan(event), bounds)
 
       follow(next.scale, next.x, next.y)
-    },
+    }),
     { passive: false, capture: true },
   )
 
@@ -671,7 +672,7 @@ export function ImagePreview(props: ImagePreviewProps) {
   makeEventListener(
     window,
     "keydown",
-    (event: KeyboardEvent) => {
+    (event: KeyboardEvent) => untrack(() => {
       if (!interactive()) return
       const bare = !event.metaKey && !event.ctrlKey && !event.altKey
 
@@ -692,7 +693,7 @@ export function ImagePreview(props: ImagePreviewProps) {
 
       if (action === "fit") return ease(FIT_VIEW)
       step(action === "in" ? STEP : 1 / STEP)
-    },
+    }),
     { capture: true },
   )
 

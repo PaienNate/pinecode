@@ -358,7 +358,7 @@ export const { use: useFile, provider: FileProvider, context: FileContext } = cr
     }
 
     createEffect(() => {
-      const stop = serverSDK.event.on("server.connected", () => attachment.files.opened().forEach(watch))
+      const stop = serverSDK.event.on("server.connected", () => untrack(() => attachment.files.opened().forEach(watch)))
 
       onCleanup(stop)
     })
@@ -377,14 +377,14 @@ export const { use: useFile, provider: FileProvider, context: FileContext } = cr
       return action(path.normalize(input))
     }
 
-    const scrollTop = (input: string) => withPath(input, (file) => view().scrollTop(file))
-    const scrollLeft = (input: string) => withPath(input, (file) => view().scrollLeft(file))
-    const selectedLines = (input: string) => withPath(input, (file) => view().selectedLines(file))
-    const setScrollTop = (input: string, top: number) => withPath(input, (file) => view().setScrollTop(file, top))
-    const setScrollLeft = (input: string, left: number) => withPath(input, (file) => view().setScrollLeft(file, left))
+    const scrollTop = (input: string) => withPath(input, (file) => untrack(() => view().scrollTop(file)))
+    const scrollLeft = (input: string) => withPath(input, (file) => untrack(() => view().scrollLeft(file)))
+    const selectedLines = (input: string) => withPath(input, (file) => untrack(() => view().selectedLines(file)))
+    const setScrollTop = (input: string, top: number) => withPath(input, (file) => untrack(() => view().setScrollTop(file, top)))
+    const setScrollLeft = (input: string, left: number) => withPath(input, (file) => untrack(() => view().setScrollLeft(file, left)))
 
     const setSelectedLines = (input: string, range: SelectedLineRange | null) =>
-      withPath(input, (file) => view().setSelectedLines(file, range))
+      withPath(input, (file) => untrack(() => view().setSelectedLines(file, range)))
 
     onCleanup(() => {
       dispatch({ type: "disposed" })

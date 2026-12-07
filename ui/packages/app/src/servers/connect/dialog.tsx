@@ -31,11 +31,11 @@ export function DialogServer(props: {
 }) {
   const language = useLanguage()
   const dialog = useDialog()
-  const Scanner = props.scanner ?? PairingScanner
+  const Scanner = untrack(() => props.scanner) ?? PairingScanner
 
   const createForm =
-    props.createForm ??
-    ((dialog: DialogLifecycle) => createRegistryForm(dialog, props.mode === "edit" ? props.server : undefined))
+    untrack(() => props.createForm) ??
+    ((dialog: DialogLifecycle) => untrack(() => createRegistryForm(dialog, props.mode === "edit" ? props.server : undefined)))
 
   const form = createForm({
     surface: "dialog",

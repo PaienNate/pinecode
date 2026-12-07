@@ -309,7 +309,7 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
       untrack(() => {
         while (queue[0]) {
           const head = queue[0]
-          void Promise.try(() => step(head(state()))).catch((cause: unknown) => console.error(cause))
+          void Promise.try(() => untrack(() => step(head(state())))).catch((cause: unknown) => console.error(cause))
           queue.shift()
         }
       })
@@ -426,7 +426,7 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
       // Bundled and registered themes in one list, alphabetical by name.
       ids: () =>
         [...themeIDs(), ...Object.keys(state().themes).filter((id) => !knownThemes().has(id))].toSorted((a, b) =>
-          name(a).localeCompare(name(b), undefined, { sensitivity: "base" }),
+          untrack(() => name(a).localeCompare(name(b), undefined, { sensitivity: "base" })),
         ),
       name,
       /** Loads every bundled theme; resolves once each import has loaded, failed or timed out. */

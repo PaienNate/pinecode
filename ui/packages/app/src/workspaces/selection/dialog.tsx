@@ -82,7 +82,7 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
   const sdk = serverCtx.sdk
   const dialog = useDialog()
   const language = useLanguage()
-  const policy = pickerMode(props.mode ?? "directory", props.start)
+  const policy = pickerMode(untrack(() => props.mode) ?? "directory", untrack(() => props.start))
 
   const action = {
     file: language.t("dialog.directory.action.selectFile"),
@@ -256,7 +256,7 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
       const failed = { type: "dir.failed" as const, dir: effect.dir, attempt: effect.attempt }
 
       void loads
-        .schedule(String(effect.attempt), effect.priority, (signal) => {
+        .schedule(String(effect.attempt), effect.priority, (signal) => untrack(() => {
           const current = location()
 
           if (!current) return Promise.reject(new Error("The picker has no server location"))
@@ -275,7 +275,7 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
             clearTimeout(timer)
             treeTimers.delete(timer)
           })
-        })
+        }))
         .then(
           (nodes) =>
             dispatchTree(nodes ? { type: "dir.loaded", dir: effect.dir, attempt: effect.attempt, nodes } : failed),

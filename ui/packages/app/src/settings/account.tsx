@@ -1,4 +1,4 @@
-import { For, Show, createResource, createSignal, onCleanup } from "solid-js"
+import { For, Show, createResource, createSignal, onCleanup, untrack } from "solid-js"
 import { Button } from "@opencode/ui/button"
 import { useLanguage } from "@/runtime/i18n/language"
 import { withBasePath } from "@/runtime/platform/base-path"
@@ -45,7 +45,7 @@ export function AccountSettings() {
     event.preventDefault()
     const form = event.currentTarget
     const fields = Object.fromEntries(new FormData(form))
-    void action(path, "POST", fields, () => { form.reset(); if (panel() === "admin") void refetch() })
+    void action(path, "POST", fields, () => untrack(() => { form.reset(); if (panel() === "admin") void refetch() }))
   }
   const operate = (op: string, user: User, body?: unknown) => {
     if (window.confirm(language.t("auth.confirm"))) {

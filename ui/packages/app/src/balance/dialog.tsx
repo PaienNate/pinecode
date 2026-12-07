@@ -1,4 +1,4 @@
-import { For, Show } from "solid-js"
+import { For, Show, untrack } from "solid-js"
 import { Button } from "@opencode/ui/button"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { Loader } from "@opencode/ui/loader"
@@ -22,7 +22,7 @@ export function BalanceDialog(props: { sdk: () => ServerSDK | undefined; name: s
   const language = useLanguage()
   const platform = usePlatform()
   const openSettings = useSettingsDialog("providers")
-  const controller = createBalanceController(props.sdk, platform.fetch)
+  const controller = createBalanceController(untrack(() => props.sdk), platform.fetch)
   const state = controller.state
   const time = (value?: string) => value && !Number.isNaN(Date.parse(value)) ? new Intl.DateTimeFormat(language.intl(), { dateStyle: "medium", timeStyle: "short" }).format(new Date(value)) : language.t("balance.unknown")
   const status = (row: ProviderBalance) => row.error ? language.t(`balance.error.${row.error}` as "balance.error.unavailable") : language.t(`balance.state.${row.state}` as "balance.state.ready")

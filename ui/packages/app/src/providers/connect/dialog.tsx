@@ -9,7 +9,7 @@ import { Field } from "@opencode/ui/field"
 import { DialogBody, DialogHeader, DialogTitle, DialogTitleGroup, Dialog } from "@opencode/ui/dialog"
 import { RedirectPasteForm } from "@opencode/ui/redirect-paste"
 import { TextInput } from "@opencode/ui/text-input"
-import { type Component, createMemo, createUniqueId, For, type JSX, Match, onMount, Show, Switch } from "solid-js"
+import { type Component, createMemo, createUniqueId, For, type JSX, Match, onMount, Show, Switch, untrack } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useParams } from "@solidjs/router"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -71,7 +71,7 @@ export const DialogConnectProvider: Component<{
   onConnected?: (provider: string) => void
 }> = (props) => {
   const fallback = useProviderConnectController()
-  const external = props.controller ?? fallback
+  const external = untrack(() => props.controller) ?? fallback
   const language = useLanguage()
   const dialog = useDialog()
   const params = useParams()
@@ -84,12 +84,12 @@ export const DialogConnectProvider: Component<{
 
   const controller = createProviderDialogController({
     // A sign-in belongs to the Location where it began, even if the route changes underneath it.
-    directory: props.defaultLocation ? undefined : (props.directory ?? decode64(params.dir)),
-    standalone: !!props.standalone,
-    accounts: !!props.accounts,
+    directory: props.defaultLocation ? undefined : (untrack(() => props.directory) ?? decode64(params.dir)),
+    standalone: !!untrack(() => props.standalone),
+    accounts: !!untrack(() => props.accounts),
     selected: external.selected,
     onSelect: external.select,
-    selection: props.selection,
+    selection: untrack(() => props.selection),
     onConnected: (provider) => props.onConnected?.(provider),
   })
 
@@ -490,9 +490,9 @@ function ProviderSteps(props: { provider: string; controller: ProviderDialogCont
   const language = useLanguage()
   const platform = usePlatform()
   const sdk = useServerSDK()
-  const isConsole = props.provider === CONSOLE_INTEGRATION
+  const isConsole = untrack(() => props.provider) === CONSOLE_INTEGRATION
   const onRemote = authServerName(sdk.server) !== undefined
-  const view = props.controller.view
+  const view = untrack(() => props.controller.view)
   const connect = () => view().connect ?? NO_CONNECT
   const body = createMemo(() => view().body)
 
@@ -511,7 +511,7 @@ function ProviderSteps(props: { provider: string; controller: ProviderDialogCont
     showToast({ variant: "error", title: language.t("provider.connect.copyFailed") })
   }
 
-  const name = props.controller.providerName
+  const name = untrack(() => props.controller.providerName)
 
   const code = createMemo(() => {
     const authorization = connect().authorization

@@ -1,4 +1,4 @@
-import { createMemo } from "solid-js"
+import { createMemo, untrack } from "solid-js"
 import { BuiltinCommand } from "@opencode/plugin/gui/builtin"
 import { useCommand, type CommandSource } from "@/shell/commands/command"
 import { useSettings } from "@/settings/model"
@@ -15,7 +15,7 @@ export function PluginCommands() {
   const order = (plugin: string) => rank().get(plugin) ?? rank().size
   command.register("plugins", () =>
     pluginCommandItems(host.items(BuiltinCommand))
-      .toSorted((a, b) => order(a.plugin) - order(b.plugin))
+      .toSorted((a, b) => untrack(() => order(a.plugin) - order(b.plugin)))
       .map((item) => ({
         id: `${item.plugin}.${item.value.id}`,
         plugin: item.plugin,

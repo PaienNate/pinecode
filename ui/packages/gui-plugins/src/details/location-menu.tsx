@@ -1,7 +1,7 @@
 import { DiffChanges } from "@opencode/ui/diff-changes"
 import { Icon } from "@opencode/ui/icon"
 import { Menu } from "@opencode/ui/menu"
-import { createMemo, Match, onCleanup, Show, Switch } from "solid-js"
+import { createMemo, Match, onCleanup, Show, Switch, untrack } from "solid-js"
 import { createKeyed, usePlugin, type MountedSession, type SessionScreen } from "@opencode/plugin/gui"
 import type Details from "./index"
 import { Changes } from "@opencode/plugin/gui/review"
@@ -35,7 +35,7 @@ export default function SessionLocationMenu(props: { session: MountedSession; sc
   // A failed load is never a clean working tree: the row says so, and picking it loads again in place. The menu reads
   // `closeOnSelect` after this returns, so the retry starts after that read, while the row still keeps the menu open.
   const select = () => {
-    if (status() === "error") return queueMicrotask(() => service()?.retry(props.session))
+    if (status() === "error") return queueMicrotask(() => untrack(() => service()?.retry(props.session)))
 
     review()?.open(props.session)
   }

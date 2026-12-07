@@ -1615,7 +1615,7 @@ export function ToolDisplay(
   const data = useData()
   const i18n = useI18n()
 
-  if (props.tool === "todowrite") return null
+  if (untrack(() => props.tool) === "todowrite") return null
   const hideQuestion = () => props.tool === "question" && (props.status === "streaming" || props.status === "running")
 
   const taskId = createMemo(() => {
@@ -1740,9 +1740,9 @@ export function toolErrorSubtitle(props: ToolProps, i18n: UiI18n) {
 
 export function toolDisplayError(props: ToolProps & { error?: string }) {
   // Code Mode failures render inline in the execution's call list.
-  if (props.tool === "execute") return undefined
+  if (untrack(() => props.tool) === "execute") return undefined
 
-  if (props.status === "error") return props.error
+  if (untrack(() => props.status) === "error") return untrack(() => props.error)
 
   return undefined
 }
@@ -2239,7 +2239,7 @@ ToolRegistry.register({
       if (hidden() === 0) list?.querySelector<HTMLElement>('[data-slot="execute-tool-call"][tabindex]')?.focus()
     }
 
-    const sawPending = pending()
+    const sawPending = untrack(() => pending())
     // A shimmer is six elements; a group opens dozens of finished scripts, so only one that ran while shown gets it.
     const shimmered = createMemo((was: boolean) => was || pending(), false)
 

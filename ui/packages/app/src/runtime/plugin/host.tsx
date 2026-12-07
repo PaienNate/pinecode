@@ -701,7 +701,7 @@ function createHost(input: HostInput) {
 
       if (existing) return existing
 
-      const read = liveAccessor(token.kind === "contract" ? () => contractLive(token, plugin, controller.signal) : () => ipcLive(token))
+      const read = liveAccessor(token.kind === "contract" ? () => untrack(() => contractLive(token, plugin, controller.signal)) : () => untrack(() => ipcLive(token)))
 
       lives.set(token.id, read)
 

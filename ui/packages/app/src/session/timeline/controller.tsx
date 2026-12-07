@@ -338,7 +338,7 @@ export function createTimelineController(input: {
       () => sessionTitle(data.session.get(props.sessionID)?.title) ?? language.t("session.tab.session"),
     )
 
-    const [deleteState, setDeleteState] = createSignal(createSessionDeleteState(props.sessionID))
+    const [deleteState, setDeleteState] = createSignal(createSessionDeleteState(untrack(() => props.sessionID)))
     let timer: ReturnType<typeof setTimeout> | undefined
 
     const dispatch = (event: SessionDeleteEvent) => {

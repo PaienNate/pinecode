@@ -86,7 +86,7 @@ export function Typeahead<T>(props: {
     )
   }
 
-  created.effects.forEach(run)
+  untrack(() => created.effects.forEach(run))
 
   createEffect(
     on(

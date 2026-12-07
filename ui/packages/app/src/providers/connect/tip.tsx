@@ -2,7 +2,7 @@ import { useDialog } from "@opencode/ui/context/dialog"
 import { Icon } from "@opencode/ui/icon"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { Schema } from "effect"
-import { createMemo, createSignal, Show, type Accessor } from "solid-js"
+import { createMemo, createSignal, Show, type Accessor, untrack } from "solid-js"
 import { useProviders } from "@/providers/catalog/providers"
 import type { ModelSelection } from "@/providers/models/selection"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -43,7 +43,7 @@ export function ProviderTip(props: {
   const [ref, setRef] = createSignal<HTMLDivElement>()
 
   const presence = createPresence({
-    show: props.tip.visible,
+    show: untrack(() => props.tip.visible),
     element: () => ref() ?? null,
   })
 

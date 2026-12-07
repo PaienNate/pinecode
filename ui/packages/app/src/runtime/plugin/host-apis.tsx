@@ -943,7 +943,7 @@ export function createPluginAttachment(apis: HostApis) {
     if (view && tab && currentScreen) item?.value.close?.({ tab, session: view, screen: currentScreen })
   }
 
-  const close = (key: string, session: SessionRef) => withLocated(session, (value) => closeAt(key, session, value))
+  const close = (key: string, session: SessionRef) => withLocated(session, (value) => untrack(() => closeAt(key, session, value)))
 
   // The routed session's side region, which knows the fallback selection the stored state lacks.
   const [region, setRegion] = createSignal<Region>()
@@ -974,11 +974,11 @@ export function createPluginAttachment(apis: HostApis) {
   }
 
   const hide = (key: string, session: SessionRef) =>
-    withLocated(session, (value) => {
+    withLocated(session, (value) => untrack(() => {
       if (state(key, session) !== "visible") return
       const pane = mountedSession(session) ? region()?.paneOf(key) : sessionTabPane(layout.panel.state(value), key)
       tabs.setRegion(shellTab(session), pane === "bottom" ? "bottom" : "side", false)
-    })
+    }))
 
   // An open-project request waits until its server is listed (e.g. an SSH server that just connected), for at most
   // `PROJECT_REQUEST_TTL_MS`; a newer request replaces it.
@@ -1033,7 +1033,7 @@ export function createPluginAttachment(apis: HostApis) {
     })
 
   const toggle = (key: string, session: SessionRef) =>
-    withLocated(session, (value) => {
+    withLocated(session, (value) => untrack(() => {
       if (state(key, session) !== "visible") return openAt(key, session, value, undefined, "toggle")
 
       batch(() => {
@@ -1045,7 +1045,7 @@ export function createPluginAttachment(apis: HostApis) {
           empty: layout.panel.state(value).all.length === 0,
         })
       })
-    })
+    }))
 
   const setScroll = (session: SessionRef, key: string, next: { readonly x: number; readonly y: number }) =>
     withLocated(session, (value) => layout.panel.setScroll(value, key, next))

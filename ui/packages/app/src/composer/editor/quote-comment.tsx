@@ -42,7 +42,7 @@ export function QuoteCommentEditor(props: {
   const language = useLanguage()
 
   const [state, setState] = createStore({
-    rect: bounds(props.anchor),
+    rect: bounds(untrack(() => props.anchor)),
     viewport: window.innerWidth,
     viewportHeight: window.innerHeight,
     revision: 0,

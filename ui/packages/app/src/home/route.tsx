@@ -1,6 +1,6 @@
 import { ScrollView } from "@opencode/ui/scroll-view"
 import { createMediaQuery } from "@solid-primitives/media"
-import { createMemo, onMount, Show } from "solid-js"
+import { createMemo, onMount, Show, untrack } from "solid-js"
 import { useLayout } from "@/shell/state/layout"
 import { useSettings } from "@/settings/model"
 import { useProjectNavigation } from "@/shell/project-navigation"
@@ -75,7 +75,7 @@ export function HomeView(props: {
   const tablet = createMediaQuery("(min-width: 768px) and (max-width: 1023px)")
   const scoped = () => props.projectScope || tablet()
 
-  const scroll = createHomeScrollController(props.search.result.groups)
+  const scroll = createHomeScrollController(untrack(() => props.search.result.groups))
 
   return (
     <div

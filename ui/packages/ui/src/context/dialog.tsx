@@ -312,7 +312,7 @@ function returnFocus(focus: FocusReturn | undefined, layer: HTMLElement | undefi
  * page around it stays usable. The element must be a containing block for fixed positioning (e.g. `contain: layout`).
  */
 export function DialogProvider(props: ParentProps<{ container?: HTMLElement }>) {
-  const ctx = init(() => props.container)
+  const ctx = init(() => untrack(() => props.container))
 
   return (
     <Context.Provider value={ctx}>

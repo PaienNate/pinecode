@@ -904,8 +904,8 @@ function ViewerShell(props: {
       }}
       ref={(el) => (props.viewer.wrapper = el)}
       tabIndex={-1}
-      onPointerDown={props.viewer.find.onPointerDown}
-      onFocus={props.viewer.find.onFocus}
+      onPointerDown={untrack(() => props.viewer.find.onPointerDown)}
+      onFocus={untrack(() => props.viewer.find.onFocus)}
     >
       <Show when={props.viewer.find.open()}>
         <FileSearchBar
@@ -1296,9 +1296,12 @@ function DiffViewer<T>(props: DiffFileProps<T>) {
 // ---------------------------------------------------------------------------
 
 export function File<T>(props: FileProps<T>) {
-  if (props.mode === "text") {
-    return <FileMedia media={props.media} fallback={() => TextViewer(props)} />
-  }
+  // Read inside `untrack` so the discriminant still narrows `props` for the two viewers.
+  return untrack(() => {
+    if (props.mode === "text") {
+      return <FileMedia media={props.media} fallback={() => TextViewer(props)} />
+    }
 
-  return <FileMedia media={props.media} fallback={() => DiffViewer(props)} />
+    return <FileMedia media={props.media} fallback={() => DiffViewer(props)} />
+  })
 }

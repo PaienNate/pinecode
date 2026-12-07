@@ -10,7 +10,7 @@
 // pressed, or when it is typed in by hand. Only the user's list feeds the model
 // picker.
 
-import { For, Show, createSignal, onCleanup, type Component } from "solid-js"
+import { For, Show, createSignal, onCleanup, type Component, untrack } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Button } from "@opencode/ui/button"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
@@ -117,7 +117,7 @@ const Info: Component<{ hint: string }> = (props) => (
 export const AddProviderDialog: Component<{ onDone?: () => void; onViewModels?: (id: string) => void; provider?: ProviderDraft }> = (props) => {
   const language = useLanguage()
   const { api } = useServerSDK()
-  const [balance, setBalance] = createStore(balanceDraft(props.provider?.balance))
+  const [balance, setBalance] = createStore(balanceDraft(untrack(() => props.provider?.balance)))
   const dialog = useDialog()
 
   const editing = () => props.provider !== undefined
@@ -136,20 +136,20 @@ export const AddProviderDialog: Component<{ onDone?: () => void; onViewModels?: 
   onCleanup(() => stopProbe({ type: "dispose" }))
   const [advanced, setAdvanced] = createSignal(false)
   const [list, setList] = createStore<ModelLists>({
-    kept: props.provider?.models ?? [],
+    kept: untrack(() => props.provider?.models) ?? [],
     manual: "",
     // Editing comes with the row's own list, so a save may write it back.
-    picked: props.provider !== undefined,
+    picked: untrack(() => props.provider) !== undefined,
   })
   const [draft, updateDraft] = createStore<Store>({
-    name: props.provider?.name ?? "",
-    displayName: props.provider?.displayName ?? "",
-    type: props.provider?.type ?? "openai",
-    baseURL: props.provider?.baseURL ?? "",
+    name: untrack(() => props.provider?.name) ?? "",
+    displayName: untrack(() => props.provider?.displayName) ?? "",
+    type: untrack(() => props.provider?.type) ?? "openai",
+    baseURL: untrack(() => props.provider?.baseURL) ?? "",
     apiKey: "",
-    defaultModel: props.provider?.defaultModel ?? "",
-    wireAPI: props.provider?.wireAPI ?? "chat",
-    headers: formatHeaders(props.provider?.headers),
+    defaultModel: untrack(() => props.provider?.defaultModel) ?? "",
+    wireAPI: untrack(() => props.provider?.wireAPI) ?? "chat",
+    headers: formatHeaders(untrack(() => props.provider?.headers)),
   })
 
   const setDraft = (key: keyof Store, value: string) => {

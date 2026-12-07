@@ -1,4 +1,4 @@
-import { createMemo, createSignal, lazy, onCleanup, Show, Suspense, type ParentProps } from "solid-js"
+import { createMemo, createSignal, lazy, onCleanup, Show, Suspense, type ParentProps, untrack } from "solid-js"
 import { runsOn, type Bridge, type Entry } from "@opencode/plugin/gui/host"
 import { builtins } from "./builtins"
 import { PluginGuiLoader, type PluginGui } from "./plugins"
@@ -135,7 +135,7 @@ export function PluginAttachment(props: ParentProps) {
  * while plugins set up wait until then.
  */
 function MountedInterface(props: { attach: () => () => void }) {
-  onCleanup(props.attach())
+  onCleanup(untrack(() => props.attach)())
 
   return null
 }

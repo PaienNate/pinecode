@@ -57,7 +57,7 @@ const isText = (value: unknown): value is string | number | boolean | bigint | s
 
 export function SessionScreenView(props: { session: SessionModel }) {
   // Link handling for the rest of the screen; each cached timeline provides its own for its session.
-  const mounted = createMountedSession(props.session)
+  const mounted = createMountedSession(untrack(() => props.session))
   createWebLinks(mounted.view)
 
   return (
@@ -81,7 +81,7 @@ function SessionScreenContent(props: {
   bindBackground: (tasks: () => readonly BackgroundTask[]) => void
   bindPrompt: (prompt: ScreenPrompt) => void
 }) {
-  const session = props.session
+  const session = untrack(() => props.session)
   const language = useLanguage()
   const attachment = usePluginAttachment()
   const settings = useSettings()
@@ -92,8 +92,8 @@ function SessionScreenContent(props: {
 
   const region = createRegion({
     region: "side",
-    view: props.view,
-    screen: props.screen,
+    view: untrack(() => props.view),
+    screen: untrack(() => props.screen),
     tabs: session.layout.tabs,
     closed: attachment.closed,
     open: (key) => attachment.openTab(key, props.view()),
@@ -245,8 +245,8 @@ function SessionScreenContent(props: {
     visible: conversationVisible,
   })
 
-  props.bindBackground(composer.requests.background.tasks)
-  props.bindPrompt({
+  untrack(() => props.bindBackground)(composer.requests.background.tasks)
+  untrack(() => props.bindPrompt)({
     quotable: composer.quote.available,
     focus: composer.quote.focus,
     focused: composer.focused,

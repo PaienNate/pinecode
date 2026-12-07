@@ -11,8 +11,7 @@ import {
   Show,
   Suspense,
   lazy,
-  type JSX,
-} from "solid-js"
+  type JSX, untrack } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Portal } from "solid-js/web"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
@@ -113,8 +112,8 @@ export function ComposerEditor(props: ComposerEditorProps) {
   const i18n = useI18n()
   const markdown = useMarkdown()
   const platform = usePlatform()
-  const state = props.controller.state
-  const view = props.controller.view
+  const state = untrack(() => props.controller.state)
+  const view = untrack(() => props.controller.view)
   const suggestionsID = createUniqueId()
 
   // Command and mention suggestions keep focus in the editor, which points at the active row; history has its own input.
@@ -1315,7 +1314,7 @@ function ComposerEditorPopover(props: {
   onSelect: (item: ComposerSuggestion) => void
 }) {
   const i18n = useI18n()
-  const listID = props.id ?? createUniqueId()
+  const listID = untrack(() => props.id) ?? createUniqueId()
   const active = createSelector(() => props.activeID)
   let container: HTMLDivElement | undefined
   const [store, setStore] = createStore({ maxHeight: COMPOSER_SUGGESTION_MAX_HEIGHT })
@@ -1529,7 +1528,7 @@ function ComposerEditorAlternateDelivery(props: {
   firstLabel?: string
 }) {
   const i18n = useI18n()
-  const view = props.controller.view
+  const view = untrack(() => props.controller.view)
 
   const action = createMemo(() => {
     const queue = view.submit.queue
@@ -1647,7 +1646,7 @@ const STOP_AFTER_SEND_MS = 400
 // keyboard while one is open. Buttons keep the editor focused so the keyboard stays open.
 function ComposerEditorTouchBar(props: { controller: ComposerEditorModel; docked?: boolean }) {
   const i18n = useI18n()
-  const view = props.controller.view
+  const view = untrack(() => props.controller.view)
   const keep = (event: MouseEvent) => event.preventDefault()
 
   // Docked, the bar is the bottom edge and pads itself for the home indicator, so the shell's main area and a bottom
@@ -1804,13 +1803,13 @@ function ComposerEditorTouchBar(props: { controller: ComposerEditorModel; docked
 }
 
 function ComposerSuggestionIcon(props: { item: ComposerSuggestion }) {
-  if (props.item.kind === "session") return <Icon name="comment" class="shrink-0" />
+  if (untrack(() => props.item.kind) === "session") return <Icon name="comment" class="shrink-0" />
 
-  if (props.item.kind === "agent") return <Icon name="brain" size="small" class="shrink-0 text-icon-info-active" />
+  if (untrack(() => props.item.kind) === "agent") return <Icon name="brain" size="small" class="shrink-0 text-icon-info-active" />
 
-  if (props.item.kind === "skill") return <Icon name="post-skill" class="shrink-0" />
+  if (untrack(() => props.item.kind) === "skill") return <Icon name="post-skill" class="shrink-0" />
 
-  if (props.item.kind === "command") return null
+  if (untrack(() => props.item.kind) === "command") return null
 
   return (
     <FileIcon

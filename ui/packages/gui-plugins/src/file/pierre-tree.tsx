@@ -160,8 +160,8 @@ export default function PierreFileTree(props: {
   onFileDoubleClick?: (file: FileNode) => void
 }) {
   const ctx = usePlugin()
-  const file = props.screen.file
-  const openIn = ctx.desktop ? useOpenInApp({ session: props.session, path: () => file.root }) : undefined
+  const file = untrack(() => props.screen.file)
+  const openIn = ctx.desktop ? useOpenInApp({ session: untrack(() => props.session), path: () => file.root }) : undefined
   const live = () => props.allowed === undefined
   const draggable = () => props.draggable ?? true
   const active = () => normalizeFileTreeV2Path(props.active ?? "")

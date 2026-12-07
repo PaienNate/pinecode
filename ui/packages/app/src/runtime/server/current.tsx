@@ -1,4 +1,4 @@
-import { Show, type JSX, type ParentProps } from "solid-js"
+import { Show, type JSX, type ParentProps, untrack } from "solid-js"
 import { createSimpleContext } from "@opencode/ui/context"
 import { ServerConnection } from "./registry"
 import { useGlobal, type ServerCtx } from "./runtime"
@@ -6,7 +6,7 @@ import { useGlobal, type ServerCtx } from "./runtime"
 const context = createSimpleContext({
   name: "Server",
   init: (props: { conn: ServerConnection.Any; ctx: ServerCtx }) => {
-    const conn = props.conn
+    const conn = untrack(() => props.conn)
     const key = ServerConnection.key(conn)
 
     const global = useGlobal()
@@ -17,7 +17,7 @@ const context = createSimpleContext({
       get isLocal() {
         return props.ctx.isLocal
       },
-      ctx: props.ctx,
+      ctx: untrack(() => props.ctx),
       get health() {
         return global.servers.health[key]
       },
@@ -31,7 +31,7 @@ export const useServer = context.use
 // and they mount again with the controller its new credentials start.
 export function ServerProvider(props: ParentProps<{ conn: ServerConnection.Any; signedOut?: JSX.Element }>) {
   const global = useGlobal()
-  const key = ServerConnection.key(props.conn)
+  const key = ServerConnection.key(untrack(() => props.conn))
 
   return (
     <Show

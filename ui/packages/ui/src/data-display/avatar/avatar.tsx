@@ -1,4 +1,4 @@
-import { type ComponentProps, splitProps, Show } from "solid-js"
+import { type ComponentProps, splitProps, Show, untrack } from "solid-js"
 import "./avatar.css"
 
 const segmenter =
@@ -36,7 +36,7 @@ export function Avatar(props: AvatarProps) {
     "style",
   ])
 
-  const src = split.src // did this so i can zero it out to test fallback
+  const src = untrack(() => split.src) // did this so i can zero it out to test fallback
 
   return (
     <div

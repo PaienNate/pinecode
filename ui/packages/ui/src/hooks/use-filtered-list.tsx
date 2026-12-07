@@ -27,7 +27,7 @@ export interface FilteredListProps<T> {
 }
 
 export function useFilteredList<T>(props: FilteredListProps<T>) {
-  const [state, setState] = createSignal(createListState<T>(props.filter))
+  const [state, setState] = createSignal(createListState<T>(untrack(() => props.filter)))
   let loadTimer: ReturnType<typeof setTimeout> | undefined
 
   const dispatch = (event: ListEvent<T>, keyboard?: KeyboardEvent) => {
@@ -56,11 +56,11 @@ export function useFilteredList<T>(props: FilteredListProps<T>) {
 
   const load = (attempt: number, query: string) => {
     clearTimeout(loadTimer)
-    track(() => {
+    track(() => untrack(() => {
       // oxlint-disable-next-line anti-slop/no-runtime-typeof -- `items` is either a list or a loader for one
       const items = typeof props.items === "function" ? props.items(query) : props.items
       untrack(() => settle(attempt, items))
-    })
+    }))
   }
 
   const settle = (attempt: number, items: T[] | Promise<T[]>) => {
@@ -83,7 +83,7 @@ export function useFilteredList<T>(props: FilteredListProps<T>) {
 
   onCleanup(() => dispatch({ type: "disposed" }))
 
-  dispatch({ type: "items.reload" })
+  untrack(() => dispatch({ type: "items.reload" }))
 
   const groups = createMemo(() => state().groups)
   const loading = createMemo(() => selectListLoading(state()))

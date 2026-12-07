@@ -9,8 +9,7 @@ import {
   onCleanup,
   onMount,
   Show,
-  useContext,
-} from "solid-js"
+  useContext, untrack } from "solid-js"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { Icon } from "@opencode/ui/icon"
 import { MenuScroll } from "../../components/menu-scroll"
@@ -126,7 +125,7 @@ export function SearchList<T>(props: {
     items: rows,
     key: (item) => props.key(item),
     onSelect: (item) => props.onSelect(item),
-    onClose: props.onClose && (() => props.onClose?.()),
+    onClose: untrack(() => props.onClose) && (() => props.onClose?.()),
   })
 
   const activeKey = createMemo(() => {
@@ -228,7 +227,7 @@ export function SearchList<T>(props: {
 
   // A new query starts from the top. Results that arrive later for the same query bring a chosen row back into view,
   // but leave the list where the wheel put it while the first row is still the default or the pointer took the row.
-  let revealed = props.query
+  let revealed = untrack(() => props.query)
   let pointed: string | undefined
 
   createEffect(
@@ -251,7 +250,7 @@ export function SearchList<T>(props: {
     typeahead.setActive(key)
   }
 
-  props.ref?.({ active: typeahead.activeItem, setActive: choose })
+  untrack(() => props.ref)?.({ active: typeahead.activeItem, setActive: choose })
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.isComposing) return
@@ -408,7 +407,7 @@ export function SearchList<T>(props: {
                           // A row that is leaving keeps its last item until it is removed.
                           const item = createMemo<T>((previous) => byKey().get(key) ?? previous, byKey().get(key)!)
 
-                          return props.children(item, row(key, item))
+                          return untrack(() => props.children(item, untrack(() => row(key, item))))
                         }}
                       </For>
                     </div>

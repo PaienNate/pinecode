@@ -59,7 +59,7 @@ export function PairingScanner(props: {
         const attempt = effect.attempt
         const data = effect.data
         redeemTimer = setTimeout(() => dispatch({ type: "redeem.timed-out", attempt }), effect.timeoutMs)
-        void Promise.try(() => props.redeem(data)).then(
+        void Promise.try(() => untrack(() => props.redeem(data))).then(
           (redeemed) => {
             if (redeemed && "pairing" in redeemed) {
               // A QR code carries {"code","urls"} JSON; the form shows the link for the address that paired instead.
