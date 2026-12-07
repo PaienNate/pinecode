@@ -11,6 +11,11 @@ type Env struct {
 	// CWD is the session working directory. Relative tool paths resolve here.
 	CWD string
 
+	// SessionID names the session this call belongs to. Tools that keep state
+	// across calls — the hashline snapshot store — key on it, because a tool
+	// call itself carries nothing between turns.
+	SessionID string
+
 	// CanvasSession is set only for the session workspace.
 	CanvasSession string
 

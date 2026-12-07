@@ -42,9 +42,11 @@ require (
 	gorm.io/gorm v1.31.1
 )
 
-require github.com/earthboundkid/versioninfo/v2 v2.24.1
-
-require github.com/klauspost/compress v1.20.5 // indirect
+require (
+	github.com/earthboundkid/versioninfo/v2 v2.24.1
+	github.com/klauspost/compress v1.20.5
+	github.com/odvcencio/gotreesitter v0.59.0
+)
 
 require (
 	github.com/BurntSushi/toml v1.3.2 // indirect

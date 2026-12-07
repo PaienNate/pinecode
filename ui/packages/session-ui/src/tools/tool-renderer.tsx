@@ -157,6 +157,7 @@ export const toolInput = Schema.decodeUnknownSync(
     code: optional(Schema.String),
     oldString: optional(Schema.String),
     newString: optional(Schema.String),
+    input: optional(Schema.String),
     content: optional(Schema.String),
     id: optional(Schema.String),
     name: optional(Schema.String),
@@ -986,6 +987,25 @@ export function CurrentFileToolGroup(props: {
             },
           },
         ]
+      }
+
+      // A hashline payload is a patch language, not old/new text. The counters come
+      // from the payload itself; the expanded view shows the new side, because the
+      // removed text is not in the call and the renderer has no file to read.
+      if (tool.name === "edit" && typeof input.input === "string" && input.input.trim() !== "") {
+        const sections = hashlineSections(input.input)
+        if (sections.length === 0) return []
+        return sections.map((section, index) => ({
+          key: `${tool.id}:${index}`,
+          toolID: tool.id,
+          value: {
+            file: section.path,
+            patch: createTwoFilesPatch(section.path, section.path, "", section.body.join("\n")),
+            additions: section.additions,
+            deletions: section.deletions,
+            status: "modified" as const,
+          },
+        }))
       }
 
       if (tool.name !== "write" || !input.content) return []
@@ -3042,3 +3062,44 @@ ToolRegistry.register({
     )
   },
 })
+
+/** One section of a hashline payload, as much of it as a preview needs. */
+type HashlineSection = { path: string; additions: number; deletions: number; body: string[] }
+
+/**
+ * hashlineSections reads `[path#TAG]` sections out of a payload.
+ *
+ * It counts what a collapsed diff row shows — added body rows and removed line
+ * ranges — without resolving block anchors, which would need the file.
+ */
+function hashlineSections(payload: string): HashlineSection[] {
+  const sections: HashlineSection[] = []
+  let current: HashlineSection | undefined
+  for (const raw of payload.split("\n")) {
+    const row = raw.trimEnd()
+    const trimmed = row.trim()
+    if (trimmed === "" || trimmed === "*** Begin Patch" || trimmed === "*** End Patch") continue
+    if (trimmed.startsWith("[")) {
+      const inner = trimmed.slice(1, trimmed.lastIndexOf("]"))
+      const hash = inner.lastIndexOf("#")
+      const path = hash >= 0 && /^[0-9A-F]{4}$/.test(inner.slice(hash + 1)) ? inner.slice(0, hash) : inner
+      current = { path, additions: 0, deletions: 0, body: [] }
+      sections.push(current)
+      continue
+    }
+    if (!current) continue
+    if (trimmed.startsWith("+")) {
+      current.additions += 1
+      current.body.push(trimmed.replace(/^\+(?=[+-])/, "").slice(1))
+      continue
+    }
+    const range = /^(?:PUT|CUT)\s+(\d+)\.=(\d+)/.exec(trimmed)
+    if (range) {
+      current.deletions += Number(range[2]) - Number(range[1]) + 1
+      continue
+    }
+    // A block op removes an unknown number of lines; one is the honest floor.
+    if (/^(?:PUT|CUT)\s+\d+\*/.test(trimmed)) current.deletions += 1
+  }
+  return sections
+}

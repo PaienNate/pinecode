@@ -122,7 +122,7 @@ func executeGrepWithRunner(ctx context.Context, argsJSON string, env *tooling.En
 			case exitCode == 0:
 				// --max-count caps per file; enforce the documented total here.
 				output = dropStoreLines(output, storeRoot)
-				return grepResultOrEmpty(limitSearchLines(output, maxResults)), nil
+				return grepResultOrEmpty(anchorGrepOutput(limitSearchLines(output, maxResults), sessionID(env))), nil
 			case exitCode == 1:
 				return "no matches found", nil
 			default:
@@ -139,7 +139,7 @@ func executeGrepWithRunner(ctx context.Context, argsJSON string, env *tooling.En
 	if err != nil {
 		return "", fmt.Errorf("grep: %w", err)
 	}
-	return grepResultOrEmpty(output), nil
+	return grepResultOrEmpty(anchorGrepOutput(output, sessionID(env))), nil
 }
 
 // compileGrepMatcher compiles the pattern for the built-in engine. Go RE2

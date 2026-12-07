@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"auth/internal/hashline"
 	"auth/internal/textenc"
 	"auth/internal/tooling"
 )
@@ -124,22 +125,28 @@ func executeRead(_ context.Context, argsJSON string, env *tooling.Env) (string, 
 		return "", fmt.Errorf("read: %s %w (%s, %d bytes); read shows text files only",
 			args.Path, err, sniffKind(data), len(data))
 	}
-	startLine := args.Offset
-	if startLine < 1 {
-		startLine = 1
-	}
-	endLine := 0
-	if args.Limit > 0 {
-		endLine = startLine + args.Limit - 1
-	}
-	if startLine > 1 || endLine > 0 {
-		content, err = sliceLines(content, startLine, endLine)
-		if err != nil {
-			return "", fmt.Errorf("read: %w", err)
-		}
+	// The snapshot hashes the whole file; the window is what the model is shown
+	// and therefore what it may later edit. Recording the window is what makes
+	// "you never read that line" a checkable claim rather than a nag.
+	full := content
+	lines := hashline.SplitLines(full)
+	window := hashline.Window(len(lines), args.Offset, args.Limit)
+	if args.Offset > max(1, len(lines)) {
+		return "", fmt.Errorf("read: offset %d is beyond end of file (%d lines)", window.Start, len(lines))
 	}
 
-	return content, nil
+	store := hashline.ForSession(env.SessionID)
+	key, err := canonicalPath(path)
+	if err != nil {
+		return "", fmt.Errorf("read: canonicalize path: %w", err)
+	}
+	tag := store.Record(key, full, []hashline.Span{window})
+
+	if len(lines) == 0 {
+		return hashline.Header(args.Path, tag), nil
+	}
+	shown := lines[window.Start-1 : window.End]
+	return hashline.Header(args.Path, tag) + "\n" + hashline.NumberLines(shown, window.Start), nil
 }
 
 // binarySniffLen is how much of a file decodeText looks for a NUL byte in,

@@ -209,7 +209,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	// relative path points, so the tools carry this session's environment.
 	// The shell comes from the agent's configuration, so a reader who picks one
 	// in the settings runs the commands they expect.
-	toolEnv := &tooling.Env{CWD: row.Directory, Shell: agentConfig().Shell.Command}
+	toolEnv := &tooling.Env{SessionID: sessionID, CWD: row.Directory, Shell: agentConfig().Shell.Command}
 
 	// Plan mode: a read-only phase that ends when a plan is approved. Its local
 	// root is per session, so two sessions planning at once cannot overwrite each

@@ -259,7 +259,7 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 	if err != nil {
 		return subagent.Result{Status: "blocked", Blocked: err.Error(), TranscriptID: in.child.ID}
 	}
-	toolEnv := &tooling.Env{CWD: in.directory, CanvasSession: in.canvasSession, Shell: agentConfig().Shell.Command}
+	toolEnv := &tooling.Env{SessionID: in.child.ID, CWD: in.directory, CanvasSession: in.canvasSession, Shell: agentConfig().Shell.Command}
 
 	// The member's clearance: its own tool face, its own skills, its own MCP
 	// tools. A skill the group did not name is not offered at all.

@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm"
 
 	"auth/api/contract"
+	"auth/internal/hashline"
 	hookspkg "auth/internal/hooks"
 	"auth/model"
 	"auth/service/session"
@@ -217,6 +218,7 @@ func (d Deps) sessionRemove(req *contract.SessionRemoveRequest) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	hashline.Forget(id)
 	d.Runs.forgetPrewalk(id)
 	contract.PublishTypedEvent("session.deleted", map[string]any{"sessionID": id})
 

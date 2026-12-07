@@ -37,8 +37,15 @@ func EditTool() *tooling.Tool {
 						"type":        "boolean",
 						"description": "Replace every occurrence of oldString (default: false)",
 					},
+					"input": map[string]interface{}{
+						"type":        "string",
+						"description": "A hashline patch payload. When supplied, it takes precedence over oldString/newString.",
+					},
 				},
-				"required": []string{"path", "newString"},
+				"anyOf": []map[string]interface{}{
+					{"required": []string{"path", "newString"}},
+					{"required": []string{"input"}},
+				},
 			},
 		},
 		RequiresPermission: false,
@@ -51,12 +58,19 @@ type editArgs struct {
 	OldString  string `json:"oldString"`
 	NewString  string `json:"newString"`
 	ReplaceAll *bool  `json:"replaceAll"`
+
+	// Input is a hashline payload. When it is set it wins over old/new: one call
+	// speaks one language, and the model picks which by what it sends.
+	Input string `json:"input"`
 }
 
 func executeEdit(_ context.Context, argsJSON string, env *tooling.Env) (string, error) {
 	args, err := tooling.ParseArgs[editArgs](argsJSON)
 	if err != nil {
 		return "", err
+	}
+	if strings.TrimSpace(args.Input) != "" {
+		return executeHashline(args, env)
 	}
 
 	path, err := ResolveToolPath(args.Path, env)
