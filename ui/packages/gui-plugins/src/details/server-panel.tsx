@@ -1319,12 +1319,14 @@ function createMcpController(server: ServerRef, directory: string, release: () =
           url={signIn.url}
           lifetime={signIn.lifetime}
           directory={directory}
-          onSync={async () => {
-            const latest = server.data
-            latest.location.mcp.server.invalidate(ref)
-            latest.location.mcp.resource.invalidate(ref)
-            await Promise.all([latest.location.mcp.server.sync(ref), latest.location.mcp.resource.sync(ref)])
-          }}
+          onSync={() =>
+            untrack(async () => {
+              const latest = server.data
+              latest.location.mcp.server.invalidate(ref)
+              latest.location.mcp.resource.invalidate(ref)
+              await Promise.all([latest.location.mcp.server.sync(ref), latest.location.mcp.resource.sync(ref)])
+            })
+          }
           onClose={() => dialog.close()}
         />
       ))

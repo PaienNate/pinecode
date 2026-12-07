@@ -1009,7 +1009,9 @@ function createHost(input: HostInput) {
   const fail = (id: string, cause: unknown) => dispatch({ type: "render.failed", id, cause })
 
   // A memo, so every disabled status publishes before render effects read it.
-  createMemo(() => dispatch({ type: "reconcile", definitions: all(), disabled: disabled() }))
+  const reconcile = createMemo(() => dispatch({ type: "reconcile", definitions: all(), disabled: disabled() }))
+  // The memo's own value is unused; the read keeps it from being reported as dead.
+  void reconcile
 
   // Tells the startup gate as each plugin it waits for settles.
   createRenderEffect(() => {

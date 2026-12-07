@@ -205,15 +205,15 @@ export function createTimelineVirtualizer(input: Input) {
   const addedKeys = new Set<string>()
 
   const getItemKey = createMemo(() => {
-    const keys = rowKeys()
-    keys
+    const initialKeys = rowKeys()
+    initialKeys
       .filter((key) => !knownKeys.has(key))
       .forEach((key) => {
         knownKeys.add(key)
         addedKeys.add(key)
       })
 
-    return (index: number) => keys[index] ?? `removed:${index}`
+    return (index: number) => initialKeys[index] ?? `removed:${index}`
   })
 
   const rangeExtractor = createMemo(() => {
@@ -221,7 +221,7 @@ export function createTimelineVirtualizer(input: Input) {
     const active = id ? (input.projection.messageLastRowIndex().get(id) ?? -1) : -1
     const initialTail = coldTailOnly() && input.follow.following()
     const anchor = input.follow.anchor()
-    const anchored = anchor ? rowKeys().indexOf(anchor.key) : -1
+    const initialAnchored = anchor ? rowKeys().indexOf(anchor.key) : -1
 
     return (range: Range) => {
       // Batch a bounded cheap suffix, but stop before unknown/large content.
@@ -249,7 +249,7 @@ export function createTimelineVirtualizer(input: Input) {
         : defaultRangeExtractor({ ...range, overscan: 2 })
 
       return filterVirtualIndexes(
-        [...new Set([...indexes, ...[active, anchored].filter((index) => index >= 0)])].sort((a, b) => a - b),
+        [...new Set([...indexes, ...[active, initialAnchored].filter((index) => index >= 0)])].sort((a, b) => a - b),
         range.count,
       )
     }

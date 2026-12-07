@@ -115,7 +115,7 @@ export function PluginGuiLoader(props: {
   }
 
   onCleanup(
-    untrack(() => props.bridge.on)((message) => {
+    untrack(() => props.bridge.on.bind(props.bridge))((message) => {
       if (message.type === "pluginGuis")
         dispatch({ type: "pushed", guis: { plugins: message.plugins, reserved: message.reserved } })
     }),

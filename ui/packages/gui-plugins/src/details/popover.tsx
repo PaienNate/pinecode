@@ -91,7 +91,7 @@ function DetailsPopover(props: DetailsProps) {
     toggle: () => dispatch({ type: "toggled", via: "keyboard" }),
   }
 
-  untrack(() => props.menus.add)(self)
+  untrack(() => props.menus.add.bind(props.menus))(self)
   onCleanup(() => {
     props.menus.delete(self)
     dispatch({ type: "disposed" })

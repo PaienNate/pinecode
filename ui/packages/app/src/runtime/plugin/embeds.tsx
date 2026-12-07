@@ -631,7 +631,7 @@ function EmbedView(props: EmbedProps & { input: Input; bridge: Bridge }) {
   // Stills follow the window's focus as main reports it: focus inside an embed blurs this document but not the window.
   createEventListener(window, "focus", () => dispatchStill(FOCUSED_STILL_EVENT))
   onCleanup(
-    untrack(() => props.bridge.on)((message) => {
+    untrack(() => props.bridge.on.bind(props.bridge))((message) => {
       if (message.type === "focus") dispatchStill(message.focused ? FOCUSED_STILL_EVENT : BLURRED_STILL_EVENT)
     }),
   )

@@ -70,9 +70,11 @@ function PersonalDirectory(props: { server: ServerConnection.HttpBase }) {
           <Button size="small" onClick={() => refresh(folder())}>{t("personalFiles.refresh")}</Button>
           <FileUpload folder={folder()} disabled={!current()?.data} refresh={refresh}
             labels={{ upload: t("personalFiles.upload"), cancel: t("personalFiles.cancel"), done: t("personalFiles.done"), cancelled: t("personalFiles.cancelled"), target: t("personalFiles.target") }}
-            upload={async (folder, file, progress, signal) => {
-              await createApiForServer({ server: props.server, fetch: progressFetch(progress) }).personal.files.upload({ path: join(folder, file.name), payload: file }, { signal })
-            }} />
+            upload={(folder, file, progress, signal) =>
+              untrack(async () => {
+                await createApiForServer({ server: props.server, fetch: progressFetch(progress) }).personal.files.upload({ path: join(folder, file.name), payload: file }, { signal })
+              })
+            } />
         </div>
         <form class="flex flex-wrap gap-2" onSubmit={(event) => {
           event.preventDefault()

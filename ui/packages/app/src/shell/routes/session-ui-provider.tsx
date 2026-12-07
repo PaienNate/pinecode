@@ -47,9 +47,9 @@ export function SessionUIProvider(
   const directory = () => props.directory
 
   const readImage = createMemo<ReadMarkdownImage>(() => {
-    const dir = directory()
+    const initialDir = directory()
 
-    return (path, signal) => readLocalImage(serverSDK.api, dir, path, signal)
+    return (path, signal) => readLocalImage(serverSDK.api, initialDir, path, signal)
   })
 
   const href = (sessionID: string) => sessionHref(props.server, sessionID)
@@ -232,12 +232,12 @@ export function SessionUIProvider(
   })
 
   const turnDiff = createMemo(() => {
-    const cache = turnDiffCache()
+    const initialCache = turnDiffCache()
 
     return {
-      state: cache.state,
+      state: initialCache.state,
       load: (input: TurnDiffInput) =>
-        cache.load(input, (signal) =>
+        initialCache.load(input, (signal) =>
           serverSDK.api.session.diff(input, { signal }).then((response) => response.data),
         ),
     }

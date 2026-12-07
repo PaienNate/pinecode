@@ -734,8 +734,8 @@ export function MobilePanel(props: {
         placement: () => "mobile",
         reserve: () => false,
         animate: () => true,
-        sidebar: props.sidebar,
-        open: props.open,
+        sidebar: untrack(() => props.sidebar),
+        open: untrack(() => props.open),
       }}
     >
       <Contribution plugin={props.entry.plugin}>

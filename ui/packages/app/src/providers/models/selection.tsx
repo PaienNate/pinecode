@@ -615,9 +615,9 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
         },
       },
       trackSessionCommit(sessionID: string, selection: { agent: string; model: ModelKey; variant?: string }) {
-        const target = workspace()
+        const initialTarget = workspace()
 
-        const next = target.dispatch({
+        const next = initialTarget.dispatch({
           type: "commit.tracked",
           sessionID,
           target: {
@@ -625,14 +625,14 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
             model: { providerID: selection.model.providerID, modelID: selection.model.modelID },
             variant: selection.variant,
           },
-          visible: target.visible(sessionID),
+          visible: initialTarget.visible(sessionID),
           durable: data.session.get(sessionID),
         })
 
         const attempt = next.status === "disposed" ? 0 : next.attempt
 
         return () => {
-          target.dispatch({ type: "commit.cancelled", sessionID, attempt })
+          initialTarget.dispatch({ type: "commit.cancelled", sessionID, attempt })
         }
       },
       cycle(direction: 1 | -1) {

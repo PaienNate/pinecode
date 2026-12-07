@@ -708,7 +708,7 @@ function UserMessageFold(props: {
 }) {
   const i18n = useI18n()
   // Hard line breaks are a floor on the laid-out lines, so most long messages fold before the row is first measured.
-  const [lines, setLines] = createSignal(untrack(() => props.text.trimEnd)().split("\n").length)
+  const [lines, setLines] = createSignal(untrack(() => props.text.trimEnd.bind(props.text))().split("\n").length)
   const long = () => lines() > USER_MESSAGE_FOLD.over
   const folded = () => long() && !props.expanded
 
@@ -1169,7 +1169,7 @@ export function AssistantTextContent(props: {
 
   const meta = createMemo<MetaItem[]>(() => {
     const dur = duration()
-    const at = sentAt()
+    const initialAt = sentAt()
 
     return [
       ...(mobile() ? [] : labels()),
@@ -1177,7 +1177,7 @@ export function AssistantTextContent(props: {
         ? [
             {
               label: dur,
-              tooltip: at !== undefined ? () => <SentTimeTooltip timestamp={at} /> : undefined,
+              tooltip: initialAt !== undefined ? () => <SentTimeTooltip timestamp={initialAt} /> : undefined,
             },
           ]
         : []),
