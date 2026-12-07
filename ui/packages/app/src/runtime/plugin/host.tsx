@@ -1026,10 +1026,12 @@ function createHost(input: HostInput) {
 
   onCleanup(() => dispatch({ type: "disposed" }))
 
+  const hostReady = createMemo(() => selectHostReady(startup.state()))
+
   return {
     state,
     /** The app interface renders. Once open it stays open, so enabling or reloading a plugin never unmounts it. */
-    ready: createMemo(() => selectHostReady(startup.state())),
+    ready: hostReady,
     /** The contributed servers are known too, which the desktop app waits for. */
     serversReady: createMemo(() => selectServersReady(startup.state())),
     /** The plugins main lists; empty on the web and until main answers. */
