@@ -266,14 +266,14 @@ export function SessionFileBrowserTab(props: {
       toolbarEnd={openInShown() ? openInButton() : undefined}
       sidebarCollapsed={!sidebarOpened()}
       sidebarSide={props.mobile ? undefined : props.state.side()}
-      onSidebarSideChange={props.mobile ? undefined : props.state.move}
+      onSidebarSideChange={props.mobile ? undefined : (side) => props.state.move(side)}
       sidebarToggleGap={10}
       sidebarToggle={
         props.mobile ? undefined : (
           <SessionReviewV2SidebarToggle
             opened={sidebarOpened()}
             disabled={props.placeholder}
-            onToggle={props.state.toggle}
+            onToggle={() => props.state.toggle()}
           />
         )
       }
@@ -292,8 +292,9 @@ export function SessionFileBrowserTab(props: {
           filterActiveDescendant={highlighted() ? optionID(highlighted()!) : undefined}
           filterExpanded={query().length > 0 && files().length > 0}
           width={props.state.width()}
-          onWidthChange={props.mobile ? undefined : props.state.resize}
+          onWidthChange={props.mobile ? undefined : (width) => props.state.resize(width)}
         >
+          {/* eslint-disable-next-line @typescript-eslint/unbound-method -- the value is passed on, not called here */}
           <Show when={file.upload} keyed>{(upload) => (
             <div class="p-2">
               <FileUpload folder={uploadFolder()} upload={upload} refresh={(folder) => void file.tree.sync(folder, { force: true })}

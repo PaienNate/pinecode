@@ -268,7 +268,7 @@ export function evaluatePluginBundle(code: string, host: PluginBundleHost): Plug
     module: BundleModule,
     exports: BundleModule["exports"],
   ) => void
-  evaluate(host.require, module, module.exports)
+  evaluate((name: string) => host.require(name), module, module.exports)
   // `export default` compiles to `exports.default`, or to `module.exports` itself in a bundler's default mode.
   const plugin = Predicate.hasProperty(module.exports, "default") ? module.exports.default : module.exports
 

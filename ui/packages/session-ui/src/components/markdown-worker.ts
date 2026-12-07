@@ -235,16 +235,17 @@ const client = createMarkdownWorkerClient(
   () => new Worker(new URL("./markdown.worker.ts", import.meta.url), { type: "module" }),
 )
 
-export const parseMarkdown = client.parseMarkdown
+export const parseMarkdown = (text: string, signal?: AbortSignal) => client.parseMarkdown(text, signal)
 
 export const startParseMarkdown = client.startParse
 
 export const abortParseMarkdown = client.abortParse
 
-export const projectMarkdown = client.projectMarkdown
+export const projectMarkdown = (key: string, text: string, live: boolean) => client.projectMarkdown(key, text, live)
 
-export const disposeMarkdownProjection = client.disposeMarkdownProjection
+export const disposeMarkdownProjection = (key: string) => client.disposeMarkdownProjection(key)
 
-export const highlightStreamingCode = client.highlightStreamingCode
+export const highlightStreamingCode = (key: string, text: string, language: string, complete?: boolean) =>
+  client.highlightStreamingCode(key, text, language, complete)
 
-export const disposeStreamingCode = client.disposeStreamingCode
+export const disposeStreamingCode = (key: string) => client.disposeStreamingCode(key)

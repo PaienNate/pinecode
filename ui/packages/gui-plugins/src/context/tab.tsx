@@ -418,7 +418,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
           <Accordion multiple>
             <For each={messages()}>
               {(message) => (
-                <RawMessage message={message} onRendered={() => dispatchScroll(contentChanged)} time={formatter().time} />
+                <RawMessage message={message} onRendered={() => dispatchScroll(contentChanged)} time={(value) => formatter().time(value)} />
               )}
             </For>
           </Accordion>

@@ -197,7 +197,7 @@ function CopyButton(props: { text?: string; label: string; copiedLabel: string }
     <Show when={props.text} keyed>
       {(text) => {
         const copy = createCopyFeedback({
-          write: system.copy,
+          write: (text: string) => system.copy(text),
           onError: () => showToast({ title: ctx.t("common.requestFailed") }),
         })
 

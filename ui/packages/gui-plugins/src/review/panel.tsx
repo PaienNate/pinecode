@@ -154,7 +154,14 @@ function ReviewPanel(props: ReviewPanelProps) {
 
   const openInButton = () => (
     <Show when={openIn()}>
-      {(openIn) => <Dynamic component={openIn().Button} screen={props.screen} session={props.session} />}
+      {(openIn) => (
+        <Dynamic
+          // eslint-disable-next-line @typescript-eslint/unbound-method -- a component reference, never called with a receiver
+          component={openIn().Button}
+          screen={props.screen}
+          session={props.session}
+        />
+      )}
     </Show>
   )
 
@@ -320,9 +327,9 @@ function ReviewPanel(props: ReviewPanelProps) {
       empty={props.empty}
       sidebarOpen={props.state.sidebar.opened()}
       sidebarSide={props.state.sidebar.side()}
-      onSidebarSideChange={props.state.sidebar.move}
+      onSidebarSideChange={(side) => props.state.sidebar.move(side)}
       sidebarToggle={
-        <SessionReviewV2SidebarToggle opened={props.state.sidebar.opened()} onToggle={props.state.sidebar.toggle} />
+        <SessionReviewV2SidebarToggle opened={props.state.sidebar.opened()} onToggle={() => props.state.sidebar.toggle()} />
       }
       toolbarAction={openInButton()}
       sidebar={
@@ -443,7 +450,7 @@ function ReviewPanelSidebar(props: {
       onFilterChange={props.state.setFilter}
       onFilterKeyDown={onFilterKeyDown}
       width={props.state.sidebar.width()}
-      onWidthChange={props.state.sidebar.resize}
+      onWidthChange={(width) => props.state.sidebar.resize(width)}
       minWidth={SESSION_REVIEW_V2_SIDEBAR_WIDTH_MIN}
       maxWidth={SESSION_REVIEW_V2_SIDEBAR_WIDTH_MAX}
     >
@@ -473,6 +480,7 @@ function ReviewPanelSidebar(props: {
               <Show when={views()}>
                 {(views) => (
                   <Dynamic
+                    // eslint-disable-next-line @typescript-eslint/unbound-method -- a component reference, never called with a receiver
                     component={views().Tree}
                     screen={props.screen}
                     session={props.session}
@@ -493,6 +501,7 @@ function ReviewPanelSidebar(props: {
               <Show when={views()}>
                 {(views) => (
                   <Dynamic
+                    // eslint-disable-next-line @typescript-eslint/unbound-method -- a component reference, never called with a receiver
                     component={views().List}
                     screen={props.screen}
                     session={props.session}

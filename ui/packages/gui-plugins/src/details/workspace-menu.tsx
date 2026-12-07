@@ -332,7 +332,7 @@ function createWorkspaceMoveController(
     ctx.toast.show({
       variant: "error",
       title: ctx.t(effect.kind === "move" ? "move.failed" : "move.removeFailed"),
-      description: reasonText(ctx.t, effect.reason),
+      description: reasonText((key) => ctx.t(key), effect.reason),
     })
   }
 
@@ -464,7 +464,7 @@ function WorkspaceMoveDialog(props: {
                 description={
                   <>
                     {ctx.t("move.recovery.description", { name: getFilename(current().directory) })}
-                    <Show when={!error()}> {reasonText(ctx.t, current().reason)}</Show>
+                    <Show when={!error()}> {reasonText((key) => ctx.t(key), current().reason)}</Show>
                   </>
                 }
               />
