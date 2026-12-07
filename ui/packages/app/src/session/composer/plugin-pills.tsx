@@ -6,6 +6,7 @@ import { createMemo, For, Match, Show, Switch, untrack, type Accessor, type JSX 
 import { createStore } from "solid-js/store"
 import {
   ComposerPill,
+  type ComposerPillMenuProps,
   type ComposerPillProps,
   type ComposerPillTone,
   type ComposerPillView,
@@ -94,7 +95,8 @@ function PluginPill(props: { pill: ComposerPill; input: ComposerPillProps; align
             </button>
           }
         >
-          <Match when={props.pill.menu}>
+          {/* Wrapped so the child's `menu()` returns a function that still has its receiver. */}
+          <Match when={props.pill.menu ? (input: ComposerPillMenuProps) => props.pill.menu!(input) : undefined}>
             {(menu) => (
               <Popover
                 open={state.open}

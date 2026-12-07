@@ -60,7 +60,7 @@ export function PluginServerCover(props: ParentProps) {
       <Show when={covered()} keyed>
         {(key) => {
           const source = servers.entry(key)
-          const cover = source?.entry.cover
+          const cover = source ? (input: { readonly tab: string }) => source.entry.cover!(input) : undefined
 
           if (!source || !cover) return null
 

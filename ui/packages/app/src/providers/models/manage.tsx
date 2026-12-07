@@ -12,7 +12,7 @@ import { isFreeModel } from "@/providers/models/models"
 import { popularProviders } from "@/providers/catalog/providers"
 import { useLanguage } from "@/runtime/i18n/language"
 import { consoleModelGroup, ProviderModelSections } from "@/providers/models/provider-group"
-import { createModelPaint, modelPaintKey } from "./paint"
+import { createModelPaint, modelPaintKey, type ModelPaintKey } from "./paint"
 import "@/settings/settings.css"
 import "@/shell/search-list.css"
 import "./manage.css"
@@ -66,8 +66,8 @@ export const DialogManageModels: Component = () => {
   const expanded = (key: string) => searching() || !store.collapsed[key]
 
   const paint = createModelPaint({
-    visible: local.model.visible,
-    setVisibility: local.model.setVisibility,
+    visible: (key: ModelPaintKey) => local.model.visible(key),
+    setVisibility: (key: ModelPaintKey, visible: boolean) => local.model.setVisibility(key, visible),
   })
 
   function ModelRows(props: { items: ModelItem[] }) {
