@@ -367,7 +367,13 @@ function initial(field: FormField, index: number): ProviderFormStep {
     kind: "text",
     index,
     field,
-    text: isText(field.default) ? String(field.default) : "",
+    // A string default is its own text; a number or boolean stringifies; undefined, null and objects start empty.
+    text:
+      typeof field.default === "string"
+        ? field.default
+        : typeof field.default === "number" || typeof field.default === "boolean"
+          ? String(field.default)
+          : "",
     error: undefined,
   }
 }

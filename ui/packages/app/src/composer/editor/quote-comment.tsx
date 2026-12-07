@@ -1,4 +1,4 @@
-import { createMemo, onCleanup, Show } from "solid-js"
+import { createMemo, onCleanup, Show, untrack } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Portal } from "solid-js/web"
 import { makeEventListener } from "@solid-primitives/event-listener"
@@ -85,13 +85,19 @@ export function QuoteCommentEditor(props: {
   makeEventListener(window, "resize", schedule)
   makeEventListener(document, "scroll", schedule, { capture: true, passive: true })
   createResizeObserver(() => props.anchor.parentElement, schedule)
-  makeEventListener(document, "pointerdown", (event) => {
-    const target = event.target
+  makeEventListener(
+    document,
+    "pointerdown",
+    // An event handler runs untracked, so the props it reads are stated as such.
+    (event) =>
+      untrack(() => {
+        const target = event.target
 
-    if (target instanceof Node && (element?.contains(target) || props.anchor.contains(target))) return
+        if (target instanceof Node && (element?.contains(target) || props.anchor.contains(target))) return
 
-    if (props.view.canDismissOutside) props.onClose()
-  })
+        if (props.view.canDismissOutside) props.onClose()
+      }),
+  )
 
   const left = () => Math.min(Math.max(source()?.left ?? state.rect.left, GAP), state.viewport - width() - GAP)
 
