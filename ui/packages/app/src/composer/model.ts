@@ -499,8 +499,9 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
       return () => void command.trigger(selected.id, "slash")
     },
     attachments: {
-      // `!` keeps the original behaviour: calling a missing picker threw.
-      picker: (options, onFile) => platform.openAttachmentPickerDialog!(options, onFile),
+      // `bind` keeps both the receiver and the optionality: a platform without the capability
+      // leaves the property undefined, which the callers' `?.` and `if (!input.picker)` rely on.
+      picker: platform.openAttachmentPickerDialog?.bind(platform),
       directory: () => sdk().directory,
       destination: useAttachmentDestination(adapter.controls),
       isDialogActive: () => !!dialog.active,
@@ -518,10 +519,10 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
           title: language.t("common.requestFailed"),
           description: error instanceof Error ? error.message : String(error),
         }),
-      readClipboardImage: () => platform.readClipboardImage!(),
-      getPathForFile: (file) => platform.getPathForFile!(file),
-      onDragCancel: (callback) => platform.onDragCancel!(callback),
-      store: (file) => platform.draftStore!.putBlob(file),
+      readClipboardImage: platform.readClipboardImage?.bind(platform),
+      getPathForFile: platform.getPathForFile?.bind(platform),
+      onDragCancel: platform.onDragCancel?.bind(platform),
+      store: platform.draftStore?.putBlob.bind(platform.draftStore),
     },
     view: {
       placeholder,
