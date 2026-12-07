@@ -338,8 +338,10 @@ export function createTimelineQuote(input: {
   })
   onCleanup(() => dispatch(DISPOSED_QUOTE_EVENT))
 
+  const toolbar = createMemo(() => quoteToolbarView(quoteState()))
+
   return {
-    toolbar: createMemo(() => quoteToolbarView(quoteState())),
+    toolbar,
     // Alt skips the optional comment. Otherwise the editor replaces the selection toolbar.
     add: (skip: boolean) => {
       const quote = activeQuote(current)

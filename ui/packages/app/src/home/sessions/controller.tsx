@@ -451,6 +451,8 @@ export function createHomeSessionsController(home: HomeController) {
     )
   }
 
+  const listView = createMemo(() => selectHomeSessionsListView(load(), groups().length > 0))
+
   return {
     copy: {
       language,
@@ -458,7 +460,7 @@ export function createHomeSessionsController(home: HomeController) {
     data: {
       records,
       groups,
-      listView: createMemo(() => selectHomeSessionsListView(load(), groups().length > 0)),
+      listView,
       loading: () => selectHomeSessionsSearchLoading(load()),
       retry: () => dispatchLoad({ type: "retry" }),
       searchRecords: allRecords,

@@ -405,14 +405,22 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
 
     const name = (id: string) => state().themes[id]?.name ?? names.get(id) ?? id
 
+    const mode = createMemo(() => selectMode(state()))
+
+    const colorScheme = createMemo(() => selectColorScheme(state()))
+
+    const committedThemeId = createMemo(() => selectCommittedThemeId(state(), knownThemes()))
+
+    const themeId = createMemo(() => selectThemeId(state(), knownThemes()))
+
     return {
       /** The theme the window shows: a previewed one, the selected one, or the default while that one is not coming. */
-      themeId: createMemo(() => selectThemeId(state(), knownThemes())),
+      themeId,
       /** The committed theme ID (never changes during previewTheme). */
-      committedThemeId: createMemo(() => selectCommittedThemeId(state(), knownThemes())),
-      colorScheme: createMemo(() => selectColorScheme(state())),
+      committedThemeId,
+      colorScheme,
       /** The mode the window shows, a previewed scheme included. */
-      mode: createMemo(() => selectMode(state())),
+      mode,
       swatch: (id: string, targetMode?: ResolvedMode): ThemeSwatchColors | undefined => {
         const m = targetMode ?? selectMode(state())
         const bundled = getBundledThemeSwatch(id, m)

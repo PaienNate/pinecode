@@ -89,6 +89,12 @@ export function useFilteredList<T>(props: FilteredListProps<T>) {
   const loading = createMemo(() => selectListLoading(state()))
   const failed = createMemo(() => selectListFailed(state()))
 
+  const active = createMemo(() => state().highlight.activeKey)
+
+  const flat = createMemo(() => state().rows)
+
+  const filter = createMemo(() => state().filter.query)
+
   return {
     state,
     dispatch,
@@ -105,9 +111,9 @@ export function useFilteredList<T>(props: FilteredListProps<T>) {
         return failed() ? "errored" : "ready"
       },
     },
-    filter: createMemo(() => state().filter.query),
-    flat: createMemo(() => state().rows),
-    active: createMemo(() => state().highlight.activeKey),
+    filter,
+    flat,
+    active,
     reset: () => dispatch({ type: "active.reset" }),
     refetch: () => dispatch({ type: "items.reload" }),
     clear: () => dispatch({ type: "query.change", value: "" }),

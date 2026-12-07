@@ -155,13 +155,15 @@ function SessionScreenContent(props: {
 
   const sideVisible = createMemo(() => isDesktop() && screen.side.open())
 
-  const location = {
-    directory: () => session.data.info()?.location.directory,
-    project: createMemo(() => {
+  const project = createMemo(() => {
       const info = session.data.info()
 
       return info ? server.ctx.projects.forSession(info) : undefined
-    }),
+    })
+
+  const location = {
+    directory: () => session.data.info()?.location.directory,
+    project,
   }
 
   // The chat keeps its open width as the far end of a close's travel.

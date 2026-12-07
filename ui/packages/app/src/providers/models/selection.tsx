@@ -733,8 +733,10 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
       },
     }
 
+    const slug = createMemo(() => base64Encode(sdk().directory))
+
     const result = {
-      slug: createMemo(() => base64Encode(sdk().directory)),
+      slug,
       model,
       agent,
       session: {

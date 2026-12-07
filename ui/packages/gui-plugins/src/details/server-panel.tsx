@@ -1088,8 +1088,10 @@ function useServiceLoad<T>(
   )
   onCleanup(() => dispatch({ type: "disposed" }))
 
+  const view = createMemo(() => serviceLoadView(loadState()))
+
   return {
-    view: createMemo(() => serviceLoadView(loadState())),
+    view,
     refresh: () => dispatch({ type: "refresh.requested" }),
     retry: () => dispatch({ type: "retry.requested" }),
     invalidate: () => dispatch({ type: "invalidated" }),

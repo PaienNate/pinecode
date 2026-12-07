@@ -303,16 +303,22 @@ export function createRegion(input: {
       ][0]?.key
     })
 
-    return {
-      id: pane,
-      entries: createMemo(() => entries().filter((entry) => paneOf(entry) === pane)),
-      keys: createMemo(() => drawn().map((entry) => entry.key), [], { equals: same }),
-      active: paneActive,
-      selected: createMemo(() => {
+    const selected = createMemo(() => {
         const key = paneActive()
 
         return key ? byKey().get(key) : undefined
-      }),
+      })
+
+    const keys = createMemo(() => drawn().map((entry) => entry.key), [], { equals: same })
+
+    const paneEntries = createMemo(() => entries().filter((entry) => paneOf(entry) === pane))
+
+    return {
+      id: pane,
+      entries: paneEntries,
+      keys,
+      active: paneActive,
+      selected,
       openFor: (plugin: string) =>
         stored().flatMap((key) =>
           key.startsWith(`${plugin}:`) && sessionTabPane(input.tabs().tabs(), key) === pane
@@ -396,6 +402,20 @@ export function createRegion(input: {
   // Closing the last New tab of a strip with no tabs closes the region, as closing its last tab does.
   const dismissNewTab = (id: string) => batch(() => dispatchNewTabs({ type: "dismiss", id, empty: untrack(empty) }))
 
+  const recent = createMemo(() => {
+      const open = new Set(stored())
+
+      return input.closed.list(input.view()).filter((entry) => !!entry.file && !open.has(entry.key))
+    })
+
+  const wide = createMemo(() => providers().some((item) => item.value.wide))
+
+  const selected = createMemo(() => {
+      const key = active()
+
+      return key ? byKey().get(key) : undefined
+    })
+
   return {
     /** Whether a key event belongs to the side region rather than the session around it. */
     focus: createSideFocus(),
@@ -406,14 +426,10 @@ export function createRegion(input: {
     empty,
     entry: (key: string) => byKey().get(key),
     active,
-    selected: createMemo(() => {
-      const key = active()
-
-      return key ? byKey().get(key) : undefined
-    }),
+    selected,
     pane: (pane: SessionPane) => panes[pane],
     paneOf: paneOfKey,
-    wide: createMemo(() => providers().some((item) => item.value.wide)),
+    wide,
     /** A plugin's tab ids in the stored strip. */
     openFor: (plugin: string) =>
       stored().flatMap((key) => (key.startsWith(`${plugin}:`) ? [key.slice(plugin.length + 1)] : [])),
@@ -522,11 +538,7 @@ export function createRegion(input: {
      * The session's closed files that are not open again, newest first, as "Recently closed" lists them. ⌘⇧T still
      * reopens the newest closed tab of any kind.
      */
-    recent: createMemo(() => {
-      const open = new Set(stored())
-
-      return input.closed.list(input.view()).filter((entry) => !!entry.file && !open.has(entry.key))
-    }),
+    recent,
     /** When the tab `reopen()` brings back closed. */
     lastClosedTime: () => input.closed.list(input.view())[0]?.closed,
     /** Brings back the closed tab under `key`, or the newest one, where it closed or in `pane`. */

@@ -425,6 +425,8 @@ export function createTimelineController(input: {
     ),
   )
 
+  const view = createMemo(() => selectSessionHeaderTitleView(titleState()))
+
   return {
     data: {
       sessionKey: input.session.identity.sessionKey,
@@ -443,7 +445,7 @@ export function createTimelineController(input: {
       editToolPartsExpanded,
     },
     title: {
-      view: createMemo(() => selectSessionHeaderTitleView(titleState())),
+      view,
       setInput: (element: HTMLInputElement) => {
         titleInput = element
       },

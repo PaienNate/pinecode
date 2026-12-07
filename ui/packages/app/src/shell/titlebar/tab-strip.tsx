@@ -398,9 +398,11 @@ function createSessionTabTracker(input: {
     })
   })
 
+  const unread = createMemo(() => status.unread() && !status.loading() && !input.muted())
+
   return {
     // A busy session shows its progress indicator instead of the unread dot; a muted one shows neither.
-    unread: createMemo(() => status.unread() && !status.loading() && !input.muted()),
+    unread,
     attention: status.attention,
     loading: status.loading,
   }
