@@ -1,6 +1,12 @@
 packages:
   - packages/*
 
+# `@pierre/trees` reads `onExpansionChange` and `middleTruncate` from its options at runtime, but
+# 1.0.0-beta.6 destructures a fixed option list and swallows the rest, so the file tree never learns
+# that the user expanded a folder and never lists it. The patch adds both options and the callback.
+patchedDependencies:
+  "@pierre/trees@1.0.0-beta.6": patches/@pierre%2Ftrees@1.0.0-beta.6.patch
+
 # The Web app only imports the core, universal addons, and HTML entrypoints.
 # The terminal adapters are unused and pull in Bun FFI and native binaries.
 overrides:
