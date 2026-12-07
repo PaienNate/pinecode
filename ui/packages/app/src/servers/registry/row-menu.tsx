@@ -1,7 +1,7 @@
 import { Icon } from "@opencode/ui/icon"
 import { IconButton } from "@opencode/ui/icon-button"
 import { Menu } from "@opencode/ui/menu"
-import { type Component, createMemo, For, Show, untrack } from "solid-js"
+import { type Component, createMemo, For, Show } from "solid-js"
 import type { ServerActionsController } from "@/servers/registry/controller"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ServerConnection } from "@/runtime/server/registry"
@@ -18,7 +18,7 @@ export const ServerRowMenu: Component<{
   onOpenChange?: (open: boolean) => void
 }> = (props) => {
   const language = useLanguage()
-  const key = ServerConnection.key(untrack(() => props.server))
+  const key = ServerConnection.key(props.server)
 
   return (
     <ServerRowMenuView

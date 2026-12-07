@@ -6,7 +6,7 @@ import { ProviderModelIcon } from "@/providers/models/provider-group"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { useTheme } from "@opencode/ui/theme"
-import { createMemo, onCleanup, onMount, type Component, For, Show, untrack } from "solid-js"
+import { createMemo, onCleanup, onMount, type Component, For, Show } from "solid-js"
 import { useLocal, type ModelSelection } from "@/providers/models/selection"
 import { isFreeModel } from "@/providers/models/models"
 import { useIntegrations } from "@/providers/catalog/integrations"
@@ -22,7 +22,7 @@ const displayModelName = (name: string) => name.replace(/\s+(?:\(free\)|free)$/i
 
 export const DialogSelectModelUnpaid: Component<{ model?: ModelState }> = (props) => {
   const local = useLocal()
-  const model = untrack(() => props.model) ?? local.model
+  const model = props.model ?? local.model
   const dialog = useDialog()
   const theme = useTheme()
   const directory = () => decode64(local.slug())

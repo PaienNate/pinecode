@@ -2,7 +2,7 @@ import { Toaster, toast, type ToasterProps } from "solid-sonner"
 import { boundToastDescription } from "./description"
 import { isRTL } from "@kobalte/core/i18n"
 import type { ComponentProps, JSX } from "solid-js"
-import { createContext, onCleanup, splitProps, untrack, useContext } from "solid-js"
+import { createContext, onCleanup, splitProps, useContext } from "solid-js"
 import { Portal } from "solid-js/web"
 import { useI18n } from "../../context/i18n"
 import "../../actions/button/button.css"
@@ -77,7 +77,7 @@ export interface ToastRootComponentProps {
 }
 
 function ToastRoot(props: ToastRootComponentProps) {
-  return <ToastContext.Provider value={untrack(() => props.toastId)}>{props.children}</ToastContext.Provider>
+  return <ToastContext.Provider value={props.toastId}>{props.children}</ToastContext.Provider>
 }
 
 function ToastIcon(props: ComponentProps<"div">) {

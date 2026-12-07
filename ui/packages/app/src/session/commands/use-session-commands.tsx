@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, createUniqueId, on, onCleanup, type JSX, untrack } from "solid-js"
+import { createEffect, createMemo, createSignal, createUniqueId, on, onCleanup, type JSX } from "solid-js"
 import { createEventListener } from "@solid-primitives/event-listener"
 import { useCommand, type CommandOption } from "@/shell/commands/command"
 import { adjacentTabKey } from "@/shell/titlebar/tab-order"
@@ -799,7 +799,7 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
     }),
   ]
 
-  command.register("session", () => untrack(() => [
+  command.register("session", () => [
     ...sessionCmds(),
     ...projectCmds(),
     ...fileCmds(),
@@ -808,5 +808,5 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
     ...messageCmds(),
     ...mcpCmds(),
     ...permissionsCmds(),
-  ]))
+  ])
 }

@@ -87,8 +87,8 @@ function EmbedView(props: EmbedProps & { input: Input; bridge: Bridge }) {
     documentVisible: typeof document === "undefined" || document.visibilityState === "visible",
     snapshot: INITIAL_SNAPSHOT_STATE,
     still: createEmbedStillState({
-      id: untrack(() => props.id),
-      page: untrack(() => props.page),
+      id: props.id,
+      page: props.page,
       focused: document.hasFocus(),
       reducedMotion: prefersReducedMotion(),
     }),
@@ -151,7 +151,7 @@ function EmbedView(props: EmbedProps & { input: Input; bridge: Bridge }) {
 
   const runSnapshot = (effect: EmbedSnapshotEffect) => {
     if (effect.type === "capture")
-      return void Promise.try(() => untrack(() => props.bridge.capture(effect.id)))
+      return void Promise.try(() => props.bridge.capture(effect.id))
         .catch(() => undefined)
         .then(decode)
         .then((image) => dispatchSnapshot({ type: "capture.settled", attempt: effect.attempt, url: image?.src }))
@@ -189,7 +189,7 @@ function EmbedView(props: EmbedProps & { input: Input; bridge: Bridge }) {
   const runStill = (effect: EmbedStillEffect) => {
     // Main captures before the view hides, so the capture goes out in the same task as the motion that starts it.
     if (effect.type === "capture")
-      return void Promise.try(() => untrack(() => props.bridge.capture(effect.id)))
+      return void Promise.try(() => props.bridge.capture(effect.id))
         .catch(() => undefined)
         .then(async (data) => {
           if (!data?.length) return dispatchStill({ type: "capture.failed", attempt: effect.attempt })
@@ -427,7 +427,7 @@ function EmbedView(props: EmbedProps & { input: Input; bridge: Bridge }) {
   }
 
   const schedule = () => {
-    frame ??= frameLoop.addMeasured(() => untrack(() => { measured = measure() }), tick)
+    frame ??= frameLoop.addMeasured(() => { measured = measure() }, tick)
   }
 
   // A navigation or reload makes the kept still another page's, as does another embed taking the box.
@@ -439,9 +439,9 @@ function EmbedView(props: EmbedProps & { input: Input; bridge: Bridge }) {
   createEffect(
     on(
       [
-        untrack(() => props.input.zoom),
-        untrack(() => props.input.dialog),
-        untrack(() => props.input.moving),
+        props.input.zoom,
+        props.input.dialog,
+        props.input.moving,
         documentVisible,
         () => props.visible,
         () => props.id,
@@ -631,7 +631,7 @@ function EmbedView(props: EmbedProps & { input: Input; bridge: Bridge }) {
   // Stills follow the window's focus as main reports it: focus inside an embed blurs this document but not the window.
   createEventListener(window, "focus", () => dispatchStill(FOCUSED_STILL_EVENT))
   onCleanup(
-    untrack(() => props.bridge.on.bind(props.bridge))((message) => {
+    props.bridge.on((message) => {
       if (message.type === "focus") dispatchStill(message.focused ? FOCUSED_STILL_EVENT : BLURRED_STILL_EVENT)
     }),
   )

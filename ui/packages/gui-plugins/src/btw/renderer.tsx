@@ -1,4 +1,4 @@
-import { createMemo, lazy, onCleanup, Show, Suspense, untrack } from "solid-js"
+import { createMemo, lazy, onCleanup, Show, Suspense } from "solid-js"
 import { Icon } from "@opencode/ui/icon"
 import { Command, createKeyed, usePanel, type PanelTab, type Plugin } from "@opencode/plugin/gui"
 import { BuiltinPanel, onIdle } from "@opencode/plugin/gui/builtin"
@@ -38,7 +38,7 @@ const setup: Plugin.Setup<typeof Btw> = (ctx) => {
 
   ctx.add(
     Command,
-    (): Command => untrack(() => ({
+    (): Command => ({
       id: "ask",
       title: ctx.t("command.title"),
       description: ctx.t("command.description"),
@@ -49,7 +49,7 @@ const setup: Plugin.Setup<typeof Btw> = (ctx) => {
       // Offered only while a session is open in a desktop-width window.
       enabled: !layout.narrow() && mounted(),
       run: (input) => btw.ask(input),
-    })),
+    }),
   )
 
   ctx.add(BuiltinPanel, {

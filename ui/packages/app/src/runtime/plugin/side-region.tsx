@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createMemo, createRenderEffect, createSignal, onCleanup, type Accessor, type JSX, untrack } from "solid-js"
+import { For, Show, createEffect, createMemo, createRenderEffect, createSignal, onCleanup, type Accessor, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
 import { createMediaQuery } from "@solid-primitives/media"
 import { createEventListener } from "@solid-primitives/event-listener"
@@ -253,11 +253,11 @@ export function PaneTabs(props: {
     const field = newTabField()
 
     if (!field || current() === undefined || !props.region.newTabFocus(props.pane.id)) return
-    props.region.settled(() => untrack(() => {
+    props.region.settled(() => {
       if (newTabField() !== field || !props.region.newTabFocus(props.pane.id)) return
       field.focus()
       props.region.newTabFocused()
-    }))
+    })
   })
 
   // What the New tab view's plugin slots get: a tab a plugin opens from there lands in this pane.

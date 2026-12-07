@@ -1,4 +1,4 @@
-import { createSignal, Show, untrack } from "solid-js"
+import { createSignal, Show } from "solid-js"
 import type { SiteIconMode } from "./experiment"
 
 // The project avatar colours, so a site's tile reads like the rest of the app's letter tiles in light and dark.
@@ -9,7 +9,7 @@ const failed = new Set<string>()
 
 /** A site's letter tile, or with `site` its own favicon over the tile, falling back to the letter if that fails. */
 export function SiteIcon(props: { site: string; host: string; mode: SiteIconMode }) {
-  const [state, setState] = createSignal<"loading" | "loaded" | "failed">(failed.has(untrack(() => props.host)) ? "failed" : "loading")
+  const [state, setState] = createSignal<"loading" | "loaded" | "failed">(failed.has(props.host) ? "failed" : "loading")
   const favicon = () => props.mode === "site" && state() !== "failed"
 
   return (

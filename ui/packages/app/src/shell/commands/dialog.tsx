@@ -5,7 +5,7 @@ import { Dialog, DialogBody } from "@opencode/ui/dialog"
 import { Keybind } from "@opencode/ui/keybind"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { SearchHighlight, SearchList, type SearchListRow } from "@opencode/ui/search-list"
-import { createMemo, Match, Show, Switch, untrack } from "solid-js"
+import { createMemo, Match, Show, Switch } from "solid-js"
 import { createStore } from "solid-js/store"
 import { formatKeybindParts } from "@/shell/commands/command"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -91,8 +91,8 @@ export function CommandPaletteView(props: {
 
   const search = createCommandPaletteSearch({
     query: () => store.query,
-    items: untrack(() => props.items),
-    sources: untrack(() => props.sources),
+    items: props.items,
+    sources: props.sources,
     open: sessionOpen,
   })
 

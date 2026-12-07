@@ -845,13 +845,13 @@ export const { use: useTabGroups, provider: TabGroupsProvider } = createSimpleCo
       window.addEventListener("blur", cancelDrag)
       window.addEventListener("keydown", onKeyDown, true)
 
-      cleanupListeners = () => untrack(() => {
+      cleanupListeners = () => {
         window.removeEventListener("pointermove", onMove)
         window.removeEventListener("pointerup", onUp)
         window.removeEventListener("pointercancel", cancelDrag)
         window.removeEventListener("blur", cancelDrag)
         window.removeEventListener("keydown", onKeyDown, true)
-      })
+      }
     }
 
     const onScroll = (listEl: HTMLDivElement) => {

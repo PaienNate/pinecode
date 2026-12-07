@@ -1,5 +1,5 @@
 import { type FilteredListProps, useFilteredList } from "@opencode/ui/hooks"
-import { createEffect, createMemo, createSignal, For, type JSX, on, Show, untrack } from "solid-js"
+import { createEffect, createMemo, createSignal, For, type JSX, on, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import { makeEventListener } from "@solid-primitives/event-listener"
 import { useI18n } from "../context/i18n"
@@ -111,7 +111,7 @@ export function List<T>(props: ListProps<T> & { ref?: (ref: ListRef) => void }) 
     list.onKeyDown(e, { search: !!props.search, claimed: e.key === "Escape" || e.defaultPrevented })
   }
 
-  untrack(() => props.ref)?.({
+  props.ref?.({
     onKeyDown: handleKey,
     setScrollRef,
     // Forces a reload even when the value is unchanged, for programmatic changes like Tab completion.

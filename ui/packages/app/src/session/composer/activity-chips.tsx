@@ -134,8 +134,8 @@ export function SessionActivityChips(props: {
     subagents: () => props.subagents,
     shells: () => props.shells,
     scripts: () => props.scripts ?? [],
-    stop: untrack(() => props.onStop),
-    ended: untrack(() => props.shell.ended),
+    stop: props.onStop,
+    ended: props.shell.ended,
     focus: {
       // Opening a shell moves focus to its back arrow.
       back: () => back?.focus(),
@@ -455,7 +455,7 @@ function ShellTail(props: {
     id: () => props.id,
     directory: () => props.directory,
     running: () => props.running,
-    load: untrack(() => props.load),
+    load: props.load,
   })
 
   const tail = createMemo(() =>

@@ -190,7 +190,11 @@ export function createAutoTabSections(input: {
 
   const headerByKey = createMemo(() => new Map(headers()))
 
-  const vertical = createMemo(() =>
+  return {
+    horizontal: createMemo(() =>
+      topGroups()?.map((value, index): TabStripSection => ({ key: value.key, tabs: value.tabs, separator: index > 0 })),
+    ),
+    vertical: createMemo(() =>
       groups()?.map(
         (value, index): TabStripSection => ({
           key: value.key,
@@ -200,14 +204,6 @@ export function createAutoTabSections(input: {
           separator: index > 0 && value.kind === "other",
         }),
       ),
-    )
-
-  const horizontal = createMemo(() =>
-      topGroups()?.map((value, index): TabStripSection => ({ key: value.key, tabs: value.tabs, separator: index > 0 })),
-    )
-
-  return {
-    horizontal,
-    vertical,
+    ),
   }
 }

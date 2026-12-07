@@ -1,4 +1,4 @@
-import { For, Match, Show, Switch as Branch, untrack } from "solid-js"
+import { For, Match, Show, Switch as Branch } from "solid-js"
 import { Option, Schema } from "effect"
 import type { FormInfo, FormStringField, LocationRef } from "@opencode/client/promise"
 import { Button } from "@opencode/ui/button"
@@ -36,7 +36,7 @@ export function SessionElicitationDock(props: {
     forms: useData().session.form,
     language,
     request: () => props.request,
-    onSubmit: untrack(() => props.onSubmit),
+    onSubmit: props.onSubmit,
   })
 
   const message = () => Option.getOrUndefined(decodeMessage(props.request.metadata?.message))

@@ -462,7 +462,7 @@ export function createServerNotificationState(input: {
     })
   }
 
-  const unsub = input.sdk.event.listen((event) => untrack(() => {
+  const unsub = input.sdk.event.listen((event) => {
     if (event.type === "session.deleted") {
       updateManual(event.data.sessionID, false)
 
@@ -492,7 +492,7 @@ export function createServerNotificationState(input: {
     }
 
     if (event.type === "session.execution.succeeded") handleSessionIdle(event.data.sessionID, event.id)
-  }))
+  })
 
   onCleanup(() => {
     disposed.value = true

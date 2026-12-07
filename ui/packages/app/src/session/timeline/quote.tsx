@@ -338,10 +338,8 @@ export function createTimelineQuote(input: {
   })
   onCleanup(() => dispatch(DISPOSED_QUOTE_EVENT))
 
-  const toolbar = createMemo(() => quoteToolbarView(quoteState()))
-
   return {
-    toolbar,
+    toolbar: createMemo(() => quoteToolbarView(quoteState())),
     // Alt skips the optional comment. Otherwise the editor replaces the selection toolbar.
     add: (skip: boolean) => {
       const quote = activeQuote(current)
@@ -405,7 +403,7 @@ export type TimelineQuoteController = ReturnType<typeof createTimelineQuote>
 
 export function TimelineQuote(props: { controller: Pick<TimelineQuoteController, "toolbar" | "setElement" | "add"> }) {
   const language = useLanguage()
-  const quote = untrack(() => props.controller)
+  const quote = props.controller
   // Touch screens show their own menu over the selection.
   const docked = createMediaQuery("(hover: none)")
   const [size, setSize] = createStore({ width: 0, height: 0 })

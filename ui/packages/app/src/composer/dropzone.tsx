@@ -1,5 +1,5 @@
 import { Icon } from "@opencode/ui/icon"
-import { Show, createMemo, untrack } from "solid-js"
+import { Show, createMemo } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLanguage } from "@/runtime/i18n/language"
 import { createAnimatedPresence } from "@/runtime/animated-presence"
@@ -25,7 +25,7 @@ export function ComposerDropzone(props: {
   const presence = createAnimatedPresence(
     () => (props.active ? label() : undefined),
     () => elements.dropzone ?? null,
-    untrack(() => props.identity),
+    props.identity,
   )
 
   return (

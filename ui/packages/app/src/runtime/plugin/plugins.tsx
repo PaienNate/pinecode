@@ -80,7 +80,7 @@ export function PluginGuiLoader(props: {
 
   const run = (effect: PluginGuiEffect) => {
     if (effect.type === "fetch.initial")
-      return void Promise.try(() => untrack(() => props.bridge.pluginGuis())).then(
+      return void Promise.try(() => props.bridge.pluginGuis()).then(
         (guis) => dispatch({ type: "initial.resolved", attempt: effect.attempt, guis }),
         (cause: unknown) => dispatch({ type: "initial.failed", attempt: effect.attempt, cause }),
       )
@@ -115,13 +115,13 @@ export function PluginGuiLoader(props: {
   }
 
   onCleanup(
-    untrack(() => props.bridge.on.bind(props.bridge))((message) => {
+    props.bridge.on((message) => {
       if (message.type === "pluginGuis")
         dispatch({ type: "pushed", guis: { plugins: message.plugins, reserved: message.reserved } })
     }),
   )
   onCleanup(() => dispatch({ type: "disposed" }))
-  untrack(() => initial.effects.forEach(run))
+  initial.effects.forEach(run)
 
   return null
 }

@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, on, onCleanup, Show, untrack } from "solid-js"
+import { createEffect, createMemo, createSignal, on, onCleanup, Show } from "solid-js"
 import { Option, Schema } from "effect"
 import type { SessionStepFailed } from "@opencode/client/promise"
 import { Button } from "@opencode/ui/button"
@@ -56,19 +56,19 @@ export function SessionGoLimitTray(props: {
   createEffect(on(model, () => setLimit(undefined), { defer: true }))
 
   onCleanup(
-    location().event.on("session.step.failed", (event) => untrack(() => {
+    location().event.on("session.step.failed", (event) => {
       if (!props.sessionID || event.data.sessionID !== props.sessionID) return
 
       if (event.data.error.type === "provider.go-limit")
         setLimit(goLimit(language.locale(), event as unknown as SessionStepFailed))
-    })),
+    }),
   )
 
   // The next step means the user found a way to keep going, so the tray has done its job.
   onCleanup(
-    location().event.on("session.step.started", (event) => untrack(() => {
+    location().event.on("session.step.started", (event) => {
       if (event.data.sessionID === props.sessionID) setLimit(undefined)
-    })),
+    }),
   )
 
   const title = () => {

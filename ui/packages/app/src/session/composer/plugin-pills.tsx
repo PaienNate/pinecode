@@ -36,7 +36,7 @@ export function SessionPluginPills(props: {
   alignment: Accessor<Alignment>
 }) {
   const host = usePluginHost()
-  const alignment = untrack(() => props.alignment)
+  const alignment = props.alignment
 
   const input: ComposerPillProps = {
     get session() {
@@ -71,7 +71,7 @@ export function SessionPluginPills(props: {
 }
 
 function PluginPill(props: { pill: ComposerPill; input: ComposerPillProps; alignment: Accessor<Alignment> }) {
-  const alignment = untrack(() => props.alignment)
+  const alignment = props.alignment
   const view = createMemo(() => props.pill.show(props.input))
   const [state, setState] = createStore({ open: false })
 

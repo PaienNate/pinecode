@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, onCleanup, Show, type JSX, type ParentProps, untrack } from "solid-js"
+import { createMemo, createSignal, For, onCleanup, Show, type JSX, type ParentProps } from "solid-js"
 import { AppIcon } from "@opencode/ui/app-icon"
 import { Icon } from "@opencode/ui/icon"
 import { Menu } from "@opencode/ui/menu"
@@ -183,7 +183,7 @@ export function OpenInAppMenuItem(props: { session: MountedSession }) {
 export default function OpenInAppButton(props: { session: MountedSession; screen: SessionScreen }) {
   const ctx = usePlugin()
   const directory = () => props.screen.file.root
-  const state = useOpenInApp({ session: untrack(() => props.session), path: directory })
+  const state = useOpenInApp({ session: props.session, path: directory })
   const [menu, setMenu] = createSignal(false)
 
   return (
@@ -317,9 +317,9 @@ export function OpenInAppContextMenuV2(
     fit?: boolean
   }>,
 ) {
-  const state = untrack(() => props.state)
+  const state = props.state
 
-  if (!state) return untrack(() => props.children)
+  if (!state) return props.children
   const [open, setOpen] = createSignal(false)
   const [path, setPath] = createSignal("")
   let hoveredRow: HTMLElement | undefined

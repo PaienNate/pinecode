@@ -350,7 +350,7 @@ export function createHomeSessionsController(home: HomeController) {
 
   function DeleteDialog(props: { server: ServerConnection.Key; session: SessionInfo }) {
     const name = () => sessionTitle(props.session.title) ?? language.t("command.session.new")
-    const [deleteState, setDeleteState] = createSignal(createSessionDeleteState(untrack(() => props.session.id)))
+    const [deleteState, setDeleteState] = createSignal(createSessionDeleteState(props.session.id))
     let timer: ReturnType<typeof setTimeout> | undefined
 
     const dispatch = (event: SessionDeleteEvent) => {
@@ -451,8 +451,6 @@ export function createHomeSessionsController(home: HomeController) {
     )
   }
 
-  const listView = createMemo(() => selectHomeSessionsListView(load(), groups().length > 0))
-
   return {
     copy: {
       language,
@@ -460,7 +458,7 @@ export function createHomeSessionsController(home: HomeController) {
     data: {
       records,
       groups,
-      listView,
+      listView: createMemo(() => selectHomeSessionsListView(load(), groups().length > 0)),
       loading: () => selectHomeSessionsSearchLoading(load()),
       retry: () => dispatchLoad({ type: "retry" }),
       searchRecords: allRecords,
@@ -634,7 +632,7 @@ export function HomeSessionStatusController(props: {
     () => props.record.session,
   )
 
-  return untrack(() => props.render)({
+  return props.render({
     unread: avatar.unread,
     loading: avatar.loading,
     open: () => props.isOpenTab(props.record),

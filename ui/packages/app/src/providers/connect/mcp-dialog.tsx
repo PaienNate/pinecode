@@ -133,7 +133,7 @@ export function McpDialog(props: {
   const initial = untrack(() => props.server)
 
   if (initial)
-    untrack(() => props.mcp.dispatch)({
+    props.mcp.dispatch({
       type: "detail.opened",
       name: initial,
       loaded: untrack(() => props.servers) !== undefined,

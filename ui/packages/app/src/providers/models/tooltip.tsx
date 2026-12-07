@@ -1,4 +1,4 @@
-import { Show, type Component, type JSX, untrack } from "solid-js"
+import { Show, type Component, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 
 type InputKey = "text" | "image" | "audio" | "video" | "pdf"
@@ -121,7 +121,7 @@ export const ModelTooltip: Component<{ model: ModelInfo; latest?: boolean; free?
   const context = () => language.t("model.tooltip.context", { limit: props.model.limit.context.toLocaleString() })
   const contextLimit = () => props.model.limit.context.toLocaleString(language.intl())
 
-  if (untrack(() => props.v2)) {
+  if (props.v2) {
     return (
       <div class="flex w-[180px] flex-col gap-2">
         <ModelTooltipRow name={language.t("model.tooltip.model")} value={name()} />

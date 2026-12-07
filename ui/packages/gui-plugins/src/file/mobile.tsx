@@ -1,4 +1,4 @@
-import { createMemo, For, untrack } from "solid-js"
+import { createMemo, For } from "solid-js"
 import { Button } from "@opencode/ui/button"
 import { Tabs } from "@opencode/ui/tabs"
 import { getFilename } from "@opencode/util/path"
@@ -15,7 +15,7 @@ export default function SessionMobileFiles(props: { session: MountedSession; scr
   const layout = ctx.layout
   const shared = useShared()
   const panel = usePanel()
-  const file = untrack(() => props.screen.file)
+  const file = props.screen.file
   const opened = createMemo(() => panel.open().filter(isFileTab))
   // The selected side tab when it is a file tab. A gone selection falls back to the first file tab.
   const activeFileTab = createMemo(() => opened().find((id) => shared.active(props.session, id)))

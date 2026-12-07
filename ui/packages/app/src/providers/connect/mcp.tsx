@@ -185,14 +185,12 @@ function createMcpController(
             url={signIn.url}
             lifetime={signIn.lifetime}
             location={ref}
-            onSync={() =>
-              untrack(async () => {
-                const data = input.ctx.data
-                data.location.mcp.server.invalidate(ref)
-                data.location.mcp.resource.invalidate(ref)
-                await Promise.all([data.location.mcp.server.sync(ref), data.location.mcp.resource.sync(ref)])
-              })
-            }
+            onSync={async () => {
+              const data = input.ctx.data
+              data.location.mcp.server.invalidate(ref)
+              data.location.mcp.resource.invalidate(ref)
+              await Promise.all([data.location.mcp.server.sync(ref), data.location.mcp.resource.sync(ref)])
+            }}
             onClose={() => input.dialog.close(dialogID)}
           />
         ),

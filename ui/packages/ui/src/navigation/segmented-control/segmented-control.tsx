@@ -239,7 +239,7 @@ export function SegmentedControl(props: SegmentedControlProps) {
     <SegmentedControlContext.Provider value={ctx}>
       <div
         {...rest}
-        ref={untrack(() => assignRef)}
+        ref={assignRef}
         role="group"
         data-component="segmented-control-v2"
         data-slot="segmented-control-v2"
@@ -377,7 +377,7 @@ export function SegmentedControlItem(props: SegmentedControlItemProps) {
   return (
     <button
       {...rest}
-      ref={untrack(() => assignRef)}
+      ref={assignRef}
       type="button"
       data-slot="segmented-control-v2-item"
       data-pressed={pressed() ? "" : undefined}

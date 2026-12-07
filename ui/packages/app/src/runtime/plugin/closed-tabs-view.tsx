@@ -233,7 +233,7 @@ export function NewTabButton(props: {
   onNewTab: () => void
 }) {
   const language = useLanguage()
-  const modifier = untrack(() => props.modifier)
+  const modifier = props.modifier
   const global = closedTabsSwap() === "global"
   const held = createModifierHeld(modifier)
   const label = MODIFIER_LABEL[/(Mac|iPhone|iPad)/.test(navigator.platform) ? "mac" : "other"][modifier]

@@ -1,4 +1,4 @@
-import { createSignal, For, Show, untrack } from "solid-js"
+import { createSignal, For, Show } from "solid-js"
 import { Feedback, PointerActivationConstraints } from "@dnd-kit/dom"
 import { DragDropProvider, PointerSensor, useDraggable, useDroppable } from "@dnd-kit/solid"
 import { Button } from "@opencode/ui/button"
@@ -88,7 +88,7 @@ export function NavigationLayoutDialog(props: { layout: RowLayout; onSave: (layo
 
   const dialog = useDialog()
 
-  const [layout, setLayout] = createSignal(untrack(() => props.layout))
+  const [layout, setLayout] = createSignal(props.layout)
 
   const [dragging, setDragging] = createSignal<RowItem>()
 

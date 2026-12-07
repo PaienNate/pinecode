@@ -1,4 +1,4 @@
-import { createMemo, createSignal, on, onCleanup, For, Show, untrack } from "solid-js"
+import { createMemo, createSignal, on, onCleanup, For, Show } from "solid-js"
 import type { JSX } from "solid-js"
 import { makeEventListener } from "@solid-primitives/event-listener"
 import { checksum } from "@opencode/util/encode"
@@ -90,7 +90,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
   const system = ctx.system
   const i18n = useI18n()
   const data = () => props.session.server.data
-  syncCatalog(() => untrack(() => props.session))
+  syncCatalog(() => props.session)
 
   const info = createMemo(() => (props.session.id ? data().session.get(props.session.id) : undefined))
 

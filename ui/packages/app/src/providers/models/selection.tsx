@@ -556,11 +556,11 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
       })
     }
 
-    onCleanup(serverSDK.event.on("session.model.selected", (event) => untrack(() => reconcile(event.data.sessionID))))
-    onCleanup(serverSDK.event.on("session.agent.selected", (event) => untrack(() => reconcile(event.data.sessionID))))
+    onCleanup(serverSDK.event.on("session.model.selected", (event) => reconcile(event.data.sessionID)))
+    onCleanup(serverSDK.event.on("session.agent.selected", (event) => reconcile(event.data.sessionID)))
     onCleanup(
       serverSDK.event.on("session.deleted", (event) =>
-        untrack(() => workspace().dispatch({ type: "session.deleted", sessionID: event.data.sessionID })),
+        workspace().dispatch({ type: "session.deleted", sessionID: event.data.sessionID }),
       ),
     )
 
@@ -615,9 +615,9 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
         },
       },
       trackSessionCommit(sessionID: string, selection: { agent: string; model: ModelKey; variant?: string }) {
-        const initialTarget = workspace()
+        const target = workspace()
 
-        const next = initialTarget.dispatch({
+        const next = target.dispatch({
           type: "commit.tracked",
           sessionID,
           target: {
@@ -625,14 +625,14 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
             model: { providerID: selection.model.providerID, modelID: selection.model.modelID },
             variant: selection.variant,
           },
-          visible: initialTarget.visible(sessionID),
+          visible: target.visible(sessionID),
           durable: data.session.get(sessionID),
         })
 
         const attempt = next.status === "disposed" ? 0 : next.attempt
 
         return () => {
-          initialTarget.dispatch({ type: "commit.cancelled", sessionID, attempt })
+          target.dispatch({ type: "commit.cancelled", sessionID, attempt })
         }
       },
       cycle(direction: 1 | -1) {
@@ -733,10 +733,8 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
       },
     }
 
-    const slug = createMemo(() => base64Encode(sdk().directory))
-
     const result = {
-      slug,
+      slug: createMemo(() => base64Encode(sdk().directory)),
       model,
       agent,
       session: {

@@ -487,15 +487,13 @@ export const SessionReview = (props: SessionReviewProps) => {
                     const isDeleted = () =>
                       diff().status === "deleted" || (afterText().length === 0 && beforeText().length > 0)
 
-                    const mode = createMemo(() => reviewFileCommentMode(commentModes(), file))
-
                     const commentsUi = createLineCommentController<SessionReviewComment>({
                       comments,
                       label: i18n.t("ui.lineComment.submit"),
                       draftKey: () => file,
                       mention: props.lineCommentMention,
                       machine: {
-                        mode,
+                        mode: createMemo(() => reviewFileCommentMode(commentModes(), file)),
                         dispatch: (event) => dispatchComment(file, event),
                       },
                       getSide: selectionSide,

@@ -701,7 +701,7 @@ function createHost(input: HostInput) {
 
       if (existing) return existing
 
-      const read = liveAccessor(token.kind === "contract" ? () => untrack(() => contractLive(token, plugin, controller.signal)) : () => untrack(() => ipcLive(token)))
+      const read = liveAccessor(token.kind === "contract" ? () => contractLive(token, plugin, controller.signal) : () => ipcLive(token))
 
       lives.set(token.id, read)
 
@@ -1009,9 +1009,7 @@ function createHost(input: HostInput) {
   const fail = (id: string, cause: unknown) => dispatch({ type: "render.failed", id, cause })
 
   // A memo, so every disabled status publishes before render effects read it.
-  const reconcile = createMemo(() => dispatch({ type: "reconcile", definitions: all(), disabled: disabled() }))
-  // The memo's own value is unused; the read keeps it from being reported as dead.
-  void reconcile
+  createMemo(() => dispatch({ type: "reconcile", definitions: all(), disabled: disabled() }))
 
   // Tells the startup gate as each plugin it waits for settles.
   createRenderEffect(() => {
@@ -1030,18 +1028,14 @@ function createHost(input: HostInput) {
 
   const hostReady = createMemo(() => selectHostReady(startup.state()))
 
-  const installed = createMemo(() => selectInstalled(startup.state()))
-
-  const serversReady = createMemo(() => selectServersReady(startup.state()))
-
   return {
     state,
     /** The app interface renders. Once open it stays open, so enabling or reloading a plugin never unmounts it. */
     ready: hostReady,
     /** The contributed servers are known too, which the desktop app waits for. */
-    serversReady,
+    serversReady: createMemo(() => selectServersReady(startup.state())),
     /** The plugins main lists; empty on the web and until main answers. */
-    installed,
+    installed: createMemo(() => selectInstalled(startup.state())),
     /** Whether the plugin ships with the app. What only built-ins may contribute is read through it. */
     builtin: (id: string) => input.builtins?.has(id) ?? false,
     /** A plugin's main entry cannot answer. Reactive. */

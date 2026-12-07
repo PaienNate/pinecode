@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, onCleanup, Show, type Accessor, type JSX, untrack } from "solid-js"
+import { createEffect, createMemo, createSignal, onCleanup, Show, type Accessor, type JSX } from "solid-js"
 import { Predicate } from "effect"
 import { abort } from "@opencode/util/abort"
 import { createAnimatedPresence } from "@/runtime/animated-presence"
@@ -124,14 +124,14 @@ function MountedTimeline(props: MessageTimelineProps & { next: boolean; flattenC
   const data = useData()
 
   const controller = createTimelineController({
-    session: untrack(() => props.session),
+    session: props.session,
     active: () => props.active !== false,
-    next: untrack(() => props.next),
+    next: props.next,
     scriptDiffs: () => data.flag("full_codemode"),
     flattenCodeMode: () => props.flattenCodeMode,
   })
 
-  const tail = untrack(() => props.follow.following)() ? controller.data.projection.rows().at(-1) : undefined
+  const tail = props.follow.following() ? controller.data.projection.rows().at(-1) : undefined
 
   if (tail?._tag === "AssistantPart" && tail.group.type === "part") {
     const message = controller.data.projection.messageByID().get(tail.group.ref.messageID)
@@ -166,14 +166,14 @@ function MessageTimelineView(
   const server = useServer()
   const data = server.ctx.data
   const sdk = useWorkspaceLocation()
-  const sessionID = untrack(() => props.data.sessionID)
-  const sessionStatus = untrack(() => props.data.status)
-  const parentID = untrack(() => props.data.parentID)
+  const sessionID = props.data.sessionID
+  const sessionStatus = props.data.status
+  const parentID = props.data.parentID
 
   let titleButton: HTMLButtonElement | undefined
-  const parentTitle = untrack(() => props.data.parentTitle)
-  const childTitle = untrack(() => props.data.childTitle)
-  const projection = untrack(() => props.data.projection)
+  const parentTitle = props.data.parentTitle
+  const childTitle = props.data.childTitle
+  const projection = props.data.projection
   const sessionDirectory = createMemo(() => props.session.data.info()?.location.directory ?? sdk().directory)
 
   const project = createMemo(() => {
@@ -224,22 +224,22 @@ function MessageTimelineView(
     // Each timeline measures and opens its own rows, so they keep separate caches.
     presentationKey: () =>
       `${props.next ? (props.flattenCodeMode ? "next-cm:" : "next:") : ""}${JSON.stringify(props.data.timelineDetail())}`,
-    keepsDisclosure: untrack(() => props.next),
+    keepsDisclosure: props.next,
     projection,
     showHeader,
-    follow: untrack(() => props.follow),
+    follow: props.follow,
     scroll: () => props.scroll,
-    onResumeScroll: untrack(() => props.onResumeScroll),
-    focusComposer: untrack(() => props.focusComposer),
-    setScrollRef: untrack(() => props.setScrollRef),
-    onContentResize: untrack(() => props.onContentResize),
+    onResumeScroll: props.onResumeScroll,
+    focusComposer: props.focusComposer,
+    setScrollRef: props.setScrollRef,
+    onContentResize: props.onContentResize,
     bottomInset: () => props.bottomInset ?? 0,
     // The status line's gap above it (--timeline-gap-* in timeline-next.css) past the old lane's 16px.
     tailExtra: () => ({ s: 0, m: 4, l: 16 })[laneSpacing() ?? "s"],
-    setVisibleRef: untrack(() => props.setVisibleRef),
-    onScheduleScrollState: untrack(() => props.onScheduleScrollState),
-    onUserScroll: untrack(() => props.onUserScroll),
-    onHistoryScroll: untrack(() => props.onHistoryScroll),
+    setVisibleRef: props.setVisibleRef,
+    onScheduleScrollState: props.onScheduleScrollState,
+    onUserScroll: props.onUserScroll,
+    onHistoryScroll: props.onHistoryScroll,
     canRenderImmediately: (row, disclosure) => {
       if (
         Predicate.isTagged(row, "TurnGap") ||
@@ -294,18 +294,18 @@ function MessageTimelineView(
         !!getReadyMarkdown({ raw: content.text, src: content.text }, `${row.group.ref.partID}:0:full`)
       )
     },
-    setRevealMessage: untrack(() => props.setRevealMessage),
-    setScrollToEnd: untrack(() => props.setScrollToEnd),
-    setPage: untrack(() => props.setPage),
-    reveal: untrack(() => props.reveal),
+    setRevealMessage: props.setRevealMessage,
+    setScrollToEnd: props.setScrollToEnd,
+    setPage: props.setPage,
+    reveal: props.reveal,
   })
 
   const VirtualizedTimeline = virtualized.View
 
-  const title = untrack(() => props.title.view)
+  const title = props.title.view
 
   command.register(() =>
-    untrack(() => props.active === false || props.hideHeader
+    props.active === false || props.hideHeader
       ? []
       : [
           {
@@ -339,7 +339,7 @@ function MessageTimelineView(
               if (id) void props.action.showDelete(id)
             },
           },
-        ]),
+        ],
   )
 
   const settings = useSettings()
@@ -361,16 +361,16 @@ function MessageTimelineView(
         voice: !!voice,
       }
     },
-    actions: untrack(() => props.actions),
-    timelineDetail: untrack(() => props.data.timelineDetail),
+    actions: props.actions,
+    timelineDetail: props.data.timelineDetail,
     disclosure: virtualized.disclosure,
     centered: () => props.centered,
     padding: turnPadding,
-    anchor: untrack(() => props.anchor),
+    anchor: props.anchor,
     revealPart: virtualized.revealPart,
   }
 
-  const nextRenderer = untrack(() => props.next)
+  const nextRenderer = props.next
     ? createNextTimelineRowRenderer({
         ...rowInput,
         flattenCodeMode: () => props.flattenCodeMode,
@@ -381,9 +381,9 @@ function MessageTimelineView(
     nextRenderer ??
     createSessionTimelineRowRenderer({
       ...rowInput,
-      reasoningMode: untrack(() => props.data.reasoningMode),
-      shellToolDefaultOpen: untrack(() => props.data.shellToolPartsExpanded),
-      editToolDefaultOpen: untrack(() => props.data.editToolPartsExpanded),
+      reasoningMode: props.data.reasoningMode,
+      shellToolDefaultOpen: props.data.shellToolPartsExpanded,
+      editToolDefaultOpen: props.data.editToolPartsExpanded,
     })
 
   const blockingPartID = createMemo(() => {

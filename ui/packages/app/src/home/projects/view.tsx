@@ -1,4 +1,4 @@
-import { createMemo, For, type JSX, onCleanup, Show, splitProps, untrack } from "solid-js"
+import { createMemo, For, type JSX, onCleanup, Show, splitProps } from "solid-js"
 import { createStore } from "solid-js/store"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { Popover } from "@kobalte/core/popover"
@@ -610,7 +610,7 @@ function HomeProjectList(props: HomeProjectListProps) {
 }
 
 function HomeProjectSlot(props: HomeProjectListProps & { worktree: string }) {
-  const initial = untrack(() => props.items.find)((item) => item.worktree === untrack(() => props.worktree))
+  const initial = props.items.find((item) => item.worktree === props.worktree)
 
   if (!initial) return
 

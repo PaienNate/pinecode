@@ -245,7 +245,7 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
     const commitPromotion = async (event: () => TabPromotionCommit, update?: () => void) => {
       const after: TabPromotionEffect[] = []
 
-      await startTransition(() => untrack(() => {
+      await startTransition(() => {
         update?.()
         const previous = promotion()
         const result = transitionTabPromotion(previous, event())
@@ -261,7 +261,7 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
 
           runPromotionEffect(effect)
         })
-      }))
+      })
       after.forEach(runPromotionEffect)
     }
 
@@ -530,7 +530,7 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
       },
       closePreview() {
         if (!preview.current()) return
-        void startTransition(() => untrack(() => {
+        void startTransition(() => {
           preview.clear()
           const visible = visibleTabs()
           const next = visible.find((tab) => tabKey(tab) === recentKey()) ?? visible.at(-1)
@@ -542,7 +542,7 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
           }
 
           navigate("/")
-        }))
+        })
       },
       sessionTab(server: ServerConnection.Key, sessionID: string) {
         const current = preview.current()
@@ -676,7 +676,7 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
         const composer = createMemoryComposerState()
         let attempt = 0
 
-        const ready = startTransition(() => untrack(() => {
+        const ready = startTransition(() => {
           dispatchPromotion({ type: "prepare", key, session: next, pending: { draft, ...preview, composer } })
           const state = promotion()
           attempt = state.status === "active" ? state.attempt : 0
@@ -698,7 +698,7 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
           if (recentKey() === tabKey(draft)) setRecentKey(key)
 
           if (active) navigateTab(next)
-        }))
+        })
 
         return {
           ready,
@@ -838,7 +838,7 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
 
         void commitPromotion(
           () => ({ type: "abandon", keys: abandon }),
-          () => untrack(() => {
+          () => {
             let moved: { next: Tab | undefined } | undefined
 
             setStore(
@@ -883,7 +883,7 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
             }
 
             if (removed.some((key) => key === recentKey())) setRecentKey(undefined)
-          }),
+          },
         )
 
         for (const key of removed) memory.remove(key)

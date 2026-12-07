@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, mapArray, Show, type JSX, untrack } from "solid-js"
+import { createMemo, createSignal, For, mapArray, Show, type JSX } from "solid-js"
 import { Schema } from "effect"
 import { Icon } from "@opencode/ui/icon"
 import { IconButton } from "@opencode/ui/icon-button"
@@ -37,7 +37,7 @@ export function NavigationTabs(props: {
   const pins = usePins()
   const language = useLanguage()
 
-  const groups = untrack(() => props.groups) ?? createNavigationGroups()
+  const groups = props.groups ?? createNavigationGroups()
 
   const [view, setView] = persisted(Persist.window("navigation.tabs"), TabsViewSchema, { collapsed: {} })
 

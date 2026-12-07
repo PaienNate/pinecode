@@ -206,7 +206,7 @@ function NewSessionLocation(props: {
   const command = useCommand()
   const [layout, setLayout] = createStore({ width: 0, font: "" })
 
-  command.register("new-session-worktree", () => untrack(() => [
+  command.register("new-session-worktree", () => [
     {
       id: "session.location.select",
       title: language.t("session.location.worktree"),
@@ -215,7 +215,7 @@ function NewSessionLocation(props: {
       disabled: !props.onWorktree,
       onSelect: props.onWorktree,
     },
-  ]))
+  ])
 
   const [checkoutLabel, setCheckoutLabel] = createSignal(INITIAL_CHECKOUT_LABEL_STATE)
 
@@ -292,7 +292,7 @@ function NewSessionLocation(props: {
               aria-haspopup="dialog"
               aria-description={language.t("session.new.project.trigger.tooltip")}
               class={`${TRIGGER} min-w-0`}
-              onClick={untrack(() => props.onProjects)}
+              onClick={props.onProjects}
             >
               <ProjectAvatar
                 class="shrink-0"

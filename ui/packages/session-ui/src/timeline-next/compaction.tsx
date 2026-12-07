@@ -139,7 +139,7 @@ function QuietCompaction(props: { id: string; created: number; running: boolean;
   const [open, setOpen] = createSignal(false)
   // A new one waits out the grace before showing Compacting; one that ends inside it, as a precomputed summary does,
   // only fades in as Compacted. One already running or finished when the history loads shows without an entrance.
-  const initial = createCompactionEntranceState({ ageMs: Date.now() - untrack(() => props.created), running: untrack(() => props.running) })
+  const initial = createCompactionEntranceState({ ageMs: Date.now() - props.created, running: props.running })
   const [entrance, setEntrance] = createSignal(initial.state)
   const enter = createMemo(() => selectCompactionEnter(entrance()))
   let graceTimer: ReturnType<typeof setTimeout> | undefined

@@ -1,11 +1,11 @@
 import { Icon } from "@opencode/ui/icon"
 import "@opencode/ui/text-input.css"
-import { For, Show, untrack } from "solid-js"
+import { For, Show } from "solid-js"
 import type { TimelineSearchController } from "./search-controller"
 import "./search-bar.css"
 
 export function TimelineSearchBar(props: { controller: TimelineSearchController }) {
-  const c = untrack(() => props.controller)
+  const c = props.controller
 
   return (
     <Show when={c.visible()}>

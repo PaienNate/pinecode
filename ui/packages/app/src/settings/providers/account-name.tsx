@@ -1,4 +1,3 @@
-import { untrack } from "solid-js"
 import { InlineInput } from "@opencode/ui/inline-input"
 import { useLanguage } from "@/runtime/i18n/language"
 import { showToast } from "@/shell/notifications/toast"
@@ -15,7 +14,7 @@ export function AccountNameInput(props: {
 
   // Like session title editing, clicking away keeps the typed name.
   const rename = createInlineRename({
-    open: untrack(() => props.value),
+    open: props.value,
     blurPolicy: "submit",
     current: () => props.value,
     input: () => input,

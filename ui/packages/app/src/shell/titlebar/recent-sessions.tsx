@@ -528,20 +528,20 @@ export function RecentSessions(
       }
 
       onCleanup(
-        item.ctx.data.on("session.archived", (event) => untrack(() => {
+        item.ctx.data.on("session.archived", (event) => {
           update(event.data.sessionID, event.created)
           forget(item.server, event.data.sessionID)
-        })),
+        }),
       )
       onCleanup(
-        item.ctx.data.on("session.unarchived", (event) => untrack(() => {
+        item.ctx.data.on("session.unarchived", (event) => {
           update(event.data.sessionID, undefined)
 
           // Hydrated pins have no live record to leave the archived state behind.
           if (!item.ctx.data.session.get(event.data.sessionID)) {
             void item.ctx.data.session.sync(event.data.sessionID).catch(() => undefined)
           }
-        })),
+        }),
       )
     })
   })
@@ -1203,7 +1203,7 @@ function GroupHeader(props: {
           id={props.id}
           aria-expanded={!props.collapsed}
           class="group/toggle flex h-6 min-w-0 flex-1 items-center gap-1 rounded-[6px] ps-2 pe-8 text-start text-[13px] leading-4 font-medium text-v2-text-text-muted hover:text-v2-text-text-base focus-visible:-outline-offset-2"
-          onClick={untrack(() => props.onToggle)}
+          onClick={props.onToggle}
         >
           <span class="min-w-0 truncate">{props.label}</span>
           <Show when={props.count !== undefined}>

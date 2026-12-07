@@ -249,7 +249,7 @@ export function SessionReviewV2(props: SessionReviewV2Props) {
 
   // Keep the advertised arrow keys working while the
   // pane is mounted, but never while typing in an input or comment editor.
-  makeEventListener(document, "keydown", (event) => untrack(() => {
+  makeEventListener(document, "keydown", (event) => {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return
 
     if (event.key !== previousKey() && event.key !== nextKey()) return
@@ -269,7 +269,7 @@ export function SessionReviewV2(props: SessionReviewV2Props) {
 
     if (active !== previousButton && active !== nextButton) return
     ;(previous ? previousButton : nextButton)?.focus({ preventScroll: true })
-  }))
+  })
 
   const toolbarStart = () => (
     <>

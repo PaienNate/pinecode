@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { createEffect, createMemo, For, onCleanup, Show, type JSX, untrack } from "solid-js"
+import { createEffect, createMemo, For, onCleanup, Show, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useQueries } from "@tanstack/solid-query"
 import type { SessionInfo } from "@opencode/client/promise"
@@ -537,7 +537,7 @@ export function SidebarCustomized(props: {
       equals: sameList,
     })
 
-    if (!untrack(() => children())) return
+    if (!children()) return
 
     return <For each={children()}>{(key) => <SessionRowItem rowKey={key} />}</For>
   }

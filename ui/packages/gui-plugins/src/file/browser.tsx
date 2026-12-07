@@ -65,7 +65,7 @@ export function SessionFileBrowserTab(props: {
 }) {
   const ctx = usePlugin()
   const shared = useShared()
-  const file = untrack(() => props.screen.file)
+  const file = props.screen.file
   const [uploadFolder, setUploadFolder] = createSignal("")
   const [html, setHTML] = createSignal<string>()
   const [showing, setShowing] = createSignal(false)

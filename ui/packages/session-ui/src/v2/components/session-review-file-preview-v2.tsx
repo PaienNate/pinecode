@@ -8,7 +8,7 @@ import { mediaKindFromPath } from "../../pierre/media"
 import { previewSelectedLines } from "../../pierre/selection-bridge"
 import type { FileDiffInfo } from "@opencode/client/promise"
 import type { PresentationFileContent, PresentationFileDiff } from "../../file-presentation"
-import { children, createMemo, Show, type JSX, untrack } from "solid-js"
+import { children, createMemo, Show, type JSX } from "solid-js"
 import { Dynamic } from "solid-js/web"
 import { normalize, text, type ViewDiff } from "../../components/session-diff"
 import type {
@@ -151,8 +151,8 @@ export function SessionReviewFilePreviewV2(props: SessionReviewFilePreviewV2Prop
         file: props.file,
       })
     },
-    editSubmitLabel: untrack(() => props.lineCommentActions?.saveLabel),
-    renderCommentActions: untrack(() => props.lineCommentActions)
+    editSubmitLabel: props.lineCommentActions?.saveLabel,
+    renderCommentActions: props.lineCommentActions
       ? (comment, controls) => (
           <ReviewCommentMenu labels={props.lineCommentActions!} onEdit={controls.edit} onDelete={controls.remove} />
         )

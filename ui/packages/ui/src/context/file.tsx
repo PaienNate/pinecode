@@ -1,10 +1,9 @@
-import { untrack } from "solid-js"
 import type { ValidComponent } from "solid-js"
 import { createSimpleContext } from "./helper"
 
 const ctx = createSimpleContext<ValidComponent, { component: ValidComponent }>({
   name: "FileComponent",
-  init: (props) => untrack(() => props.component),
+  init: (props) => props.component,
 })
 
 export const FileComponentProvider = ctx.provider

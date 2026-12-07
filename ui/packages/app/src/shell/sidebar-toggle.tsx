@@ -1,4 +1,4 @@
-import { createEffect, onCleanup, Show, untrack } from "solid-js"
+import { createEffect, onCleanup, Show } from "solid-js"
 import { createMediaQuery } from "@solid-primitives/media"
 import { Icon } from "@opencode/ui/icon"
 import { IconButton } from "@opencode/ui/icon-button"
@@ -62,7 +62,7 @@ export function SidebarToggle(props: { handoff?: "out" | "in" }) {
   const language = useLanguage()
   const settings = useSettings()
   const keybind = () => command.keybindParts("sidebar.toggle")
-  const side = untrack(() => props.handoff)
+  const side = props.handoff
   let full: SVGSVGElement | undefined
   let outline: HTMLSpanElement | undefined
   const unread = () => !settings.appearance.sidebarOpen() && sidebarUnread()
@@ -245,7 +245,7 @@ export function CollapsedSidebarToggle() {
 // the space begins, in pixels from the content area's start edge, so every header's contents line up after the toggle.
 export function CollapsedSidebarToggleSpace(props: { start?: number; class?: string }) {
   const slot = useCollapsedSlot()
-  const ref = slotRef(() => untrack(() => slot.width() + contentStart - (props.start ?? contentStart)))
+  const ref = slotRef(() => slot.width() + contentStart - (props.start ?? contentStart))
 
   return (
     <Show when={slot.visible()}>

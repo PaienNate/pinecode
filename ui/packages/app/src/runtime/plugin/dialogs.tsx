@@ -1,4 +1,4 @@
-import { createMemo, Show, untrack } from "solid-js"
+import { createMemo, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import fuzzysort from "fuzzysort"
 import type { AlertOptions, ConfirmOptions, PromptOptions, SelectOptions } from "@opencode/plugin/gui"
@@ -58,7 +58,7 @@ export function PluginAlertDialog(props: { options: AlertOptions; done: () => vo
 /** `Dialogs.prompt`: one text field. Submitting needs a value, so the dialog never answers with "". */
 export function PluginPromptDialog(props: { options: PromptOptions; done: (value: string | undefined) => void }) {
   const language = useLanguage()
-  const [store, setStore] = createStore({ value: untrack(() => props.options.value) ?? "", selected: false })
+  const [store, setStore] = createStore({ value: props.options.value ?? "", selected: false })
 
   return (
     <Dialog fit>

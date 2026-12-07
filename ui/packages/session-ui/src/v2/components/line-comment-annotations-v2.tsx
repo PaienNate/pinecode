@@ -1,5 +1,5 @@
 import { type SelectedLineRange } from "@pierre/diffs"
-import { Show, type Accessor, type JSX, untrack } from "solid-js"
+import { Show, type Accessor, type JSX } from "solid-js"
 import {
   createLineCommentAnnotations,
   createLineCommentDriver,
@@ -122,12 +122,12 @@ export function createLineCommentControllerV2<T extends SavedLineComment>(props:
   }
 
   const annotations = createLineCommentAnnotations({
-    comments: untrack(() => props.comments),
+    comments: props.comments,
     getCommentId: (comment) => comment.id,
     getCommentSelection: (comment) => comment.selection,
     draftRange: () => driver.view().draftRange,
-    draftKey: untrack(() => props.draftKey),
-    getSide: untrack(() => props.getSide),
+    draftKey: props.draftKey,
+    getSide: props.getSide,
   })
 
   const { renderAnnotation } = createManagedLineCommentAnnotationRenderer<T, CommentProps, DraftProps>({
@@ -200,7 +200,7 @@ export function createLineCommentControllerV2<T extends SavedLineComment>(props:
     annotations,
     renderAnnotation,
     renderGutterUtility: createLineCommentGutterRenderer({
-      label: untrack(() => props.label),
+      label: props.label,
       getSelectedRange: () => driver.view().gutterSelected,
       onOpenDraft: (range) => driver.send({ type: "draft.opened", range }),
     }),

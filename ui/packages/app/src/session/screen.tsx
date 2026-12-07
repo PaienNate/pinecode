@@ -57,7 +57,7 @@ const isText = (value: unknown): value is string | number | boolean | bigint | s
 
 export function SessionScreenView(props: { session: SessionModel }) {
   // Link handling for the rest of the screen; each cached timeline provides its own for its session.
-  const mounted = createMountedSession(untrack(() => props.session))
+  const mounted = createMountedSession(props.session)
   createWebLinks(mounted.view)
 
   return (
@@ -81,7 +81,7 @@ function SessionScreenContent(props: {
   bindBackground: (tasks: () => readonly BackgroundTask[]) => void
   bindPrompt: (prompt: ScreenPrompt) => void
 }) {
-  const session = untrack(() => props.session)
+  const session = props.session
   const language = useLanguage()
   const attachment = usePluginAttachment()
   const settings = useSettings()
@@ -92,8 +92,8 @@ function SessionScreenContent(props: {
 
   const region = createRegion({
     region: "side",
-    view: untrack(() => props.view),
-    screen: untrack(() => props.screen),
+    view: props.view,
+    screen: props.screen,
     tabs: session.layout.tabs,
     closed: attachment.closed,
     open: (key) => attachment.openTab(key, props.view()),
@@ -155,15 +155,13 @@ function SessionScreenContent(props: {
 
   const sideVisible = createMemo(() => isDesktop() && screen.side.open())
 
-  const project = createMemo(() => {
+  const location = {
+    directory: () => session.data.info()?.location.directory,
+    project: createMemo(() => {
       const info = session.data.info()
 
       return info ? server.ctx.projects.forSession(info) : undefined
-    })
-
-  const location = {
-    directory: () => session.data.info()?.location.directory,
-    project,
+    }),
   }
 
   // The chat keeps its open width as the far end of a close's travel.
@@ -247,8 +245,8 @@ function SessionScreenContent(props: {
     visible: conversationVisible,
   })
 
-  untrack(() => props.bindBackground)(composer.requests.background.tasks)
-  untrack(() => props.bindPrompt)({
+  props.bindBackground(composer.requests.background.tasks)
+  props.bindPrompt({
     quotable: composer.quote.available,
     focus: composer.quote.focus,
     focused: composer.focused,

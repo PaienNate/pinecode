@@ -221,14 +221,14 @@ const setup: Plugin.Setup<typeof Review> = (ctx) => {
     closed: (): ClosedPanelTab => ({ title: ctx.t("tab.title"), icon: "review" }),
     render: (props) => {
       const frame = usePanel()
-      const id = screenID(untrack(() => props.screen))
+      const id = screenID(props.screen)
       ids.lease += 1
       const panelID = ids.lease
 
       // The panel holds its screen's model, so a screen it renders before the route publishes it has one at once.
       dispatchScreen(
         { type: "panel.mounted", screenID: id, panelID },
-        { screen: untrack(() => props.screen), session: untrack(() => props.session) },
+        { screen: props.screen, session: untrack(() => props.session) },
       )
       onCleanup(() => dispatchScreen({ type: "panel.unmounted", screenID: id, panelID }))
 
@@ -300,7 +300,7 @@ const setup: Plugin.Setup<typeof Review> = (ctx) => {
     }),
   )
 
-  ctx.add(MenuItem, (): MenuItem | undefined => untrack(() => {
+  ctx.add(MenuItem, (): MenuItem | undefined => {
     const session = sessions.current()
 
     if (!session?.project || layout.narrow()) return undefined
@@ -316,7 +316,7 @@ const setup: Plugin.Setup<typeof Review> = (ctx) => {
       order: 10,
       run: show,
     }
-  }))
+  })
 
   // A review comment in the composer reveals its diff.
   ctx.add(LinkHandler, {

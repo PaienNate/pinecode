@@ -309,7 +309,7 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
       untrack(() => {
         while (queue[0]) {
           const head = queue[0]
-          void Promise.try(() => untrack(() => step(head(state())))).catch((cause: unknown) => console.error(cause))
+          void Promise.try(() => step(head(state()))).catch((cause: unknown) => console.error(cause))
           queue.shift()
         }
       })
@@ -405,22 +405,14 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
 
     const name = (id: string) => state().themes[id]?.name ?? names.get(id) ?? id
 
-    const mode = createMemo(() => selectMode(state()))
-
-    const colorScheme = createMemo(() => selectColorScheme(state()))
-
-    const committedThemeId = createMemo(() => selectCommittedThemeId(state(), knownThemes()))
-
-    const themeId = createMemo(() => selectThemeId(state(), knownThemes()))
-
     return {
       /** The theme the window shows: a previewed one, the selected one, or the default while that one is not coming. */
-      themeId,
+      themeId: createMemo(() => selectThemeId(state(), knownThemes())),
       /** The committed theme ID (never changes during previewTheme). */
-      committedThemeId,
-      colorScheme,
+      committedThemeId: createMemo(() => selectCommittedThemeId(state(), knownThemes())),
+      colorScheme: createMemo(() => selectColorScheme(state())),
       /** The mode the window shows, a previewed scheme included. */
-      mode,
+      mode: createMemo(() => selectMode(state())),
       swatch: (id: string, targetMode?: ResolvedMode): ThemeSwatchColors | undefined => {
         const m = targetMode ?? selectMode(state())
         const bundled = getBundledThemeSwatch(id, m)
@@ -434,7 +426,7 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
       // Bundled and registered themes in one list, alphabetical by name.
       ids: () =>
         [...themeIDs(), ...Object.keys(state().themes).filter((id) => !knownThemes().has(id))].toSorted((a, b) =>
-          untrack(() => name(a).localeCompare(name(b), undefined, { sensitivity: "base" })),
+          name(a).localeCompare(name(b), undefined, { sensitivity: "base" }),
         ),
       name,
       /** Loads every bundled theme; resolves once each import has loaded, failed or timed out. */

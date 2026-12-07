@@ -338,7 +338,7 @@ export function createTimelineController(input: {
       () => sessionTitle(data.session.get(props.sessionID)?.title) ?? language.t("session.tab.session"),
     )
 
-    const [deleteState, setDeleteState] = createSignal(createSessionDeleteState(untrack(() => props.sessionID)))
+    const [deleteState, setDeleteState] = createSignal(createSessionDeleteState(props.sessionID))
     let timer: ReturnType<typeof setTimeout> | undefined
 
     const dispatch = (event: SessionDeleteEvent) => {
@@ -425,8 +425,6 @@ export function createTimelineController(input: {
     ),
   )
 
-  const view = createMemo(() => selectSessionHeaderTitleView(titleState()))
-
   return {
     data: {
       sessionKey: input.session.identity.sessionKey,
@@ -445,7 +443,7 @@ export function createTimelineController(input: {
       editToolPartsExpanded,
     },
     title: {
-      view,
+      view: createMemo(() => selectSessionHeaderTitleView(titleState())),
       setInput: (element: HTMLInputElement) => {
         titleInput = element
       },

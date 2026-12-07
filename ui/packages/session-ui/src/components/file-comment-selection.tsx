@@ -87,10 +87,10 @@ export function FileCommentSelection(props: {
 
   const inside = (target: EventTarget | null) => target instanceof Node && !!element?.contains(target)
 
-  makeEventListener(document, "pointerdown", (event) => untrack(() => {
+  makeEventListener(document, "pointerdown", (event) => {
     if (inside(event.target)) return
     dispatch({ type: "pointer.down", button: event.button, inside: event.composedPath().includes(props.wrapper) })
-  }))
+  })
   // A cancelled touch, a long-press or Ctrl+click menu, or leaving the window can end a press without `pointerup`.
   makeEventListener(document, "pointerup", () => dispatch(RELEASED))
   makeEventListener(document, "pointercancel", () => dispatch(RELEASED))

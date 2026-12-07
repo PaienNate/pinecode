@@ -126,7 +126,7 @@ export function Popover<T extends ValidComponent = "div">(props: PopoverProps<T>
 
   const id = ++nextLayerID
   const parentId = useContext(PopoverParentContext)
-  const [popover, setPopover] = createSignal(createPopoverState(untrack(() => local.open), local.defaultOpen))
+  const [popover, setPopover] = createSignal(createPopoverState(local.open, local.defaultOpen))
   let triggerRef: HTMLElement | undefined
   let contentRef: HTMLElement | undefined
 

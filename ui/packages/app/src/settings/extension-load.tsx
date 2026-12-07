@@ -65,10 +65,8 @@ export function createExtensionLoad<T, K>(input: { key: () => K; task: (key: K, 
 
   onCleanup(() => dispatch({ type: "disposed" }))
 
-  const view = createMemo(() => extensionLoadView(loadState(), input.key()))
-
   return {
-    view,
+    view: createMemo(() => extensionLoadView(loadState(), input.key())),
     retry: () => dispatch({ type: "retry.requested" }),
     invalidate: () => dispatch({ type: "invalidated" }),
   }

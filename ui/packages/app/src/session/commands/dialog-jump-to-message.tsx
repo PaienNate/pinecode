@@ -1,6 +1,6 @@
 import type { SessionMessageUser } from "@opencode/client/promise"
 import { useDialog } from "@opencode/ui/context/dialog"
-import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js"
+import { createEffect, createMemo, createSignal, onCleanup } from "solid-js"
 import { readPromptPresentation } from "@/composer/comment-note"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
@@ -57,8 +57,8 @@ export function DialogJumpToMessage(props: {
   const language = useLanguage()
   const data = useData()
   const sdk = useServerSDK()
-  const key = untrack(() => props.session.identity.sessionKey)()
-  const id = untrack(() => props.session.identity.params.id)
+  const key = props.session.identity.sessionKey()
+  const id = props.session.identity.params.id
 
   if (!id) return void dialog.close()
   let controller: AbortController | undefined
@@ -148,7 +148,7 @@ export function DialogJumpToMessage(props: {
       throw new Error("Message unavailable")
   }
 
-  untrack(() => start.effects.forEach(run))
+  start.effects.forEach(run)
   onCleanup(() => dispatch({ type: "disposed" }))
   createEffect(() => {
     if (key !== props.session.identity.sessionKey() || dialog.closing) dispatch({ type: "disposed" })

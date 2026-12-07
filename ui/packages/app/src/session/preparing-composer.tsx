@@ -1,4 +1,4 @@
-import { createEffect, createSignal, on, onCleanup, untrack } from "solid-js"
+import { createEffect, createSignal, on, onCleanup } from "solid-js"
 import { makeEventListener } from "@solid-primitives/event-listener"
 import { ComposerEditor } from "@/composer/editor/editor"
 import { getCursorPosition } from "@/composer/editor/dom"
@@ -8,7 +8,7 @@ import type { PendingSession } from "@/shell/tabs/tabs"
 import { isTitlebarTabLink, useComposerFocus } from "./composer/focus"
 
 export function PreparingComposer(props: { sessionID: string; pending: PendingSession }) {
-  const focus = useComposerFocus(untrack(() => props.sessionID))
+  const focus = useComposerFocus(props.sessionID)
   const [element, setElement] = createSignal<HTMLElement>()
 
   const editor = createComposerEditor({

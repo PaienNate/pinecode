@@ -119,7 +119,7 @@ export function createLineCommentAnnotationRenderer<T, C, D>(props: {
     host.setAttribute("data-prevent-autofocus", "")
     const [current, setCurrent] = createSignal(meta)
 
-    const dispose = renderSolid(() => untrack(() => {
+    const dispose = renderSolid(() => {
       const active = current()
 
       if (active.kind === "comment") {
@@ -131,7 +131,7 @@ export function createLineCommentAnnotationRenderer<T, C, D>(props: {
           return props.renderComment(next.comment)
         })
 
-        return untrack(() => props.commentElement(view))
+        return props.commentElement(view)
       }
 
       const view = createMemo(() => {
@@ -142,8 +142,8 @@ export function createLineCommentAnnotationRenderer<T, C, D>(props: {
         return props.renderDraft(next.range)
       })
 
-      return untrack(() => props.draftElement(view))
-    }), host)
+      return props.draftElement(view)
+    }, host)
 
     const node = { host, dispose, setMeta: setCurrent }
     nodes.set(meta.key, node)
@@ -232,7 +232,7 @@ function lineCommentDraftElement(view: Accessor<DraftProps>) {
 
 // Runs a line-comment machine and turns its effects into the controller's callbacks.
 export function createLineCommentDriver<T extends SavedLineComment>(props: LineCommentDriverProps<T>) {
-  const machine = untrack(() => props.machine) ?? createLocalLineCommentMachine()
+  const machine = props.machine ?? createLocalLineCommentMachine()
 
   const send = (event: LineCommentEvent, comment?: T) => {
     for (const effect of machine.dispatch(event)) {
@@ -305,19 +305,19 @@ export function createLineCommentController<T extends SavedLineComment>(
   const annotations =
     "getSide" in props
       ? createLineCommentAnnotations({
-          comments: untrack(() => props.comments),
+          comments: props.comments,
           getCommentId: (comment) => comment.id,
           getCommentSelection: (comment) => comment.selection,
           draftRange,
-          draftKey: untrack(() => props.draftKey),
-          getSide: untrack(() => props.getSide),
+          draftKey: props.draftKey,
+          getSide: props.getSide,
         })
       : createLineCommentAnnotations({
-          comments: untrack(() => props.comments),
+          comments: props.comments,
           getCommentId: (comment) => comment.id,
           getCommentSelection: (comment) => comment.selection,
           draftRange,
-          draftKey: untrack(() => props.draftKey),
+          draftKey: props.draftKey,
         })
 
   const { renderAnnotation } = createManagedLineCommentAnnotationRenderer<T, CommentProps, DraftProps>({
@@ -383,7 +383,7 @@ export function createLineCommentController<T extends SavedLineComment>(
     annotations,
     renderAnnotation,
     renderGutterUtility: createLineCommentGutterRenderer({
-      label: untrack(() => props.label),
+      label: props.label,
       getSelectedRange: () => driver.view().gutterSelected,
       onOpenDraft: (range) => driver.send({ type: "draft.opened", range }),
     }),
@@ -516,10 +516,10 @@ export function createManagedLineCommentAnnotationRenderer<T, C, D>(props: {
   draftElement: (view: Accessor<D>) => JSX.Element
 }) {
   const renderer = createLineCommentAnnotationRenderer<T, C, D>({
-    renderComment: untrack(() => props.renderComment),
-    renderDraft: untrack(() => props.renderDraft),
-    commentElement: untrack(() => props.commentElement),
-    draftElement: untrack(() => props.draftElement),
+    renderComment: props.renderComment,
+    renderDraft: props.renderDraft,
+    commentElement: props.commentElement,
+    draftElement: props.draftElement,
   })
 
   createEffect(() => {

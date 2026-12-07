@@ -1,4 +1,4 @@
-import { onCleanup, Show, untrack } from "solid-js"
+import { onCleanup, Show } from "solid-js"
 import { makeEventListener } from "@solid-primitives/event-listener"
 import { SessionReview } from "@opencode/session-ui/session-review"
 import { createKeyed, usePlugin, type MountedSession } from "@opencode/plugin/gui"
@@ -32,7 +32,7 @@ function SessionReviewTab(props: {
   overflow: "wrap" | "scroll"
   onViewFile: (file: string) => void
 }) {
-  const review = untrack(() => props.review)
+  const review = props.review
 
   // Restores the stored scroll again when the list or its wrapping changes; the machine waits for the layout.
   createKeyed(

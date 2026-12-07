@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, onCleanup, Show, startTransition, type JSX, untrack } from "solid-js"
+import { createEffect, createMemo, createSignal, onCleanup, Show, startTransition, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Schema } from "effect"
 import { Menu } from "@opencode/ui/menu"
@@ -103,8 +103,8 @@ export function NavigationSessions(props: {
   const language = useLanguage()
   const tabs = useTabs()
   const pins = usePins()
-  const source = untrack(() => props.navigation.source)
-  const entryOf = untrack(() => props.navigation.entryOf)
+  const source = props.navigation.source
+  const entryOf = props.navigation.entryOf
 
   const [state, setState] = persisted(Persist.window("navigation.sessions"), SessionsViewSchema, {
     collapsed: {},
@@ -161,7 +161,7 @@ export function NavigationSessions(props: {
     entryOf,
     view,
     select: (key) => open(key),
-    announce: untrack(() => props.navigation.announce),
+    announce: props.navigation.announce,
   })
 
   const titleOf = (key: NavigationKey) => source.sessions().find((session) => session.key === key)?.title ?? ""

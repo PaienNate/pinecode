@@ -1,4 +1,3 @@
-import { untrack } from "solid-js"
 import type {
   FileDiffInfo,
   SessionInfo,
@@ -113,16 +112,16 @@ export const {
       flag(key: string) {
         return props.flags?.[key] === true
       },
-      navigateToSession: untrack(() => props.onNavigateToSession),
-      sessionHref: untrack(() => props.onSessionHref),
-      shellRunning: untrack(() => props.shellRunning),
-      shellOutput: untrack(() => props.shellOutput),
+      navigateToSession: props.onNavigateToSession,
+      sessionHref: props.onSessionHref,
+      shellRunning: props.shellRunning,
+      shellOutput: props.shellOutput,
       get turnDiff() {
         return props.turnDiff
       },
-      readMedia: untrack(() => props.readMedia),
-      peekMedia: untrack(() => props.peekMedia),
-      toolFile: untrack(() => props.toolFile),
+      readMedia: props.readMedia,
+      peekMedia: props.peekMedia,
+      toolFile: props.toolFile,
     }
   },
 })

@@ -113,7 +113,7 @@ export function ComposerMorph<T extends { key: string }>(props: {
   children: (face: Accessor<T>) => JSX.Element
 }) {
   const born = performance.now()
-  let current = createMorphState(untrack(() => props.face))
+  let current = createMorphState(props.face)
   const [state, setState] = createSignal(current)
   const faceElements = new Map<number, HTMLDivElement>()
   const frame = { type: "frame" as const, attempt: 0, dt: 0, reduced: false, dpr: 1 }
@@ -355,8 +355,8 @@ export function Grow<T>(props: {
   children: JSX.Element | ((item: NonNullable<T>) => JSX.Element)
 }) {
   // Read once, on mount: a row that grows in when it is added does not grow again when it changes.
-  const appear = !!untrack(() => props.when) && !!untrack(() => props.appear)
-  let current = createGrowState(!!untrack(() => props.when))
+  const appear = !!props.when && !!props.appear
+  let current = createGrowState(!!props.when)
   const [state, setState] = createSignal(current)
   // SAFETY: a truthy `when` is neither null nor undefined.
   const item = createMemo((prev?: NonNullable<T>) => (props.when ? (props.when) : prev))
@@ -434,7 +434,7 @@ export function Grow<T>(props: {
       })
     }
 
-    stopFrame = frameLoop.add((dt) => untrack(() => {
+    stopFrame = frameLoop.add((dt) => {
       if (!target.isConnected) {
         dispatch({ type: "detached", attempt })
 
@@ -450,7 +450,7 @@ export function Grow<T>(props: {
       paintGrow(target, current, prefersReducedMotion())
 
       return true
-    }), measure)
+    }, measure)
   }
 
   createEffect(
@@ -476,7 +476,7 @@ export function Grow<T>(props: {
     }),
   )
 
-  onCleanup(observeReducedMotion(() => untrack(() => prefersReducedMotion() && dispatch(REDUCED_GROW_EVENT))))
+  onCleanup(observeReducedMotion(() => prefersReducedMotion() && dispatch(REDUCED_GROW_EVENT)))
   onCleanup(() => dispatch(DISPOSED_GROW_EVENT))
 
   const mounted = createMemo(() => isGrowMounted(state()))

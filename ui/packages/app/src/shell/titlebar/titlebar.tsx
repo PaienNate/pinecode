@@ -110,7 +110,7 @@ function SidebarAction(props: {
       aria-label={props.label}
       aria-pressed={props.pressed}
       aria-current={props.current ? "page" : undefined}
-      onClick={untrack(() => props.onClick)}
+      onClick={props.onClick}
     >
       <Icon name={props.icon} class="shrink-0" />
       <span class="min-w-0 truncate">{props.label}</span>
@@ -544,7 +544,7 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
               </Show>
             )
 
-            command.register("titlebar-home", () => untrack(() => [
+            command.register("titlebar-home", () => [
               {
                 id: "home.toggle",
                 title: language.t(projectNavigation() ? "project.browse.title" : "home.title"),
@@ -575,7 +575,7 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                   void dialog.show(() => <DialogSessionSearch />)
                 },
               },
-            ]))
+            ])
 
             command.register("tabs", () => {
               // The Inbox lists sessions in place of tabs, so the shortcuts that close or reopen tabs do nothing there.

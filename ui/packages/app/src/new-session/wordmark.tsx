@@ -1,6 +1,6 @@
 import { Logo } from "@opencode/ui/logo"
 import { prefersReducedMotion } from "@opencode/ui/motion"
-import { type Accessor, createEffect, For, onCleanup, onMount, Show, untrack } from "solid-js"
+import { type Accessor, createEffect, For, onCleanup, onMount, Show } from "solid-js"
 import { PinSound } from "./pin-sound"
 import {
   LODGER_POP,
@@ -160,7 +160,7 @@ export function NewSessionWordmark(props: {
   sound?: () => boolean
 }) {
   // Read once: the lodger stays mounted after handing over to the pin board, and can be dragged back into the hole.
-  const lodger = selectWordmarkLodger(untrack(() => props.state)())
+  const lodger = selectWordmarkLodger(props.state())
   let box!: HTMLDivElement
 
   return (

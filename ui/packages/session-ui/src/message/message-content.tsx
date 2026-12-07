@@ -365,7 +365,7 @@ export function CurrentUserMessageDisplay(props: {
   const restingPose = untrack(runPose)
 
   let root: HTMLDivElement | undefined
-  untrack(() => springStyle(
+  springStyle(
     () => root,
     runPose,
     (el, value) => {
@@ -377,7 +377,7 @@ export function CurrentUserMessageDisplay(props: {
     // Folding a meta line away is instant while the next message grows in to take its place; otherwise it springs in step
     // with the line that replaces it.
     { ...userRunSpring, snap: () => folded() && (props.runSnaps?.() ?? true) },
-  ))
+  )
 
   // Delivery drops the Pending footer at once rather than fading it like the hover reveal.
   createEffect(
@@ -421,7 +421,7 @@ export function CurrentUserMessageDisplay(props: {
     setAction(next.state)
     next.effects.forEach((effect) => {
       // The executor turns a synchronous throw into a rejection, so every outcome settles the attempt.
-      void new Promise<void>((resolve) => untrack(() => resolve(runAction(effect.action)))).then(
+      void new Promise<void>((resolve) => resolve(runAction(effect.action))).then(
         () => dispatch({ type: "succeeded", attempt: effect.attempt }),
         () => dispatch({ type: "failed", attempt: effect.attempt }),
       )
@@ -708,7 +708,7 @@ function UserMessageFold(props: {
 }) {
   const i18n = useI18n()
   // Hard line breaks are a floor on the laid-out lines, so most long messages fold before the row is first measured.
-  const [lines, setLines] = createSignal(untrack(() => props.text.trimEnd.bind(props.text))().split("\n").length)
+  const [lines, setLines] = createSignal(props.text.trimEnd().split("\n").length)
   const long = () => lines() > USER_MESSAGE_FOLD.over
   const folded = () => long() && !props.expanded
 
@@ -1010,7 +1010,7 @@ function QuietCompaction(props: { id: string; created: number; running: boolean;
   const [open, setOpen] = createSignal(false)
   // A new one waits out the grace before showing Compacting; one that ends inside it, as a precomputed summary does,
   // only fades in as Compacted. One already running or finished when the history loads shows without an entrance.
-  const initial = createCompactionEntranceState({ ageMs: Date.now() - untrack(() => props.created), running: untrack(() => props.running) })
+  const initial = createCompactionEntranceState({ ageMs: Date.now() - props.created, running: props.running })
   const [entrance, setEntrance] = createSignal(initial.state)
   const enter = createMemo(() => selectCompactionEnter(entrance()))
   let graceTimer: ReturnType<typeof setTimeout> | undefined
@@ -1169,7 +1169,7 @@ export function AssistantTextContent(props: {
 
   const meta = createMemo<MetaItem[]>(() => {
     const dur = duration()
-    const initialAt = sentAt()
+    const at = sentAt()
 
     return [
       ...(mobile() ? [] : labels()),
@@ -1177,7 +1177,7 @@ export function AssistantTextContent(props: {
         ? [
             {
               label: dur,
-              tooltip: initialAt !== undefined ? () => <SentTimeTooltip timestamp={initialAt} /> : undefined,
+              tooltip: at !== undefined ? () => <SentTimeTooltip timestamp={at} /> : undefined,
             },
           ]
         : []),

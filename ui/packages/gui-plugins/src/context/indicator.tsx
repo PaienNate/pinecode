@@ -1,4 +1,4 @@
-import { Show, createMemo, type ComponentProps, type JSX, untrack } from "solid-js"
+import { Show, createMemo, type ComponentProps, type JSX } from "solid-js"
 import { ProgressCircle } from "@opencode/ui/progress-circle"
 import { Button } from "@opencode/ui/button"
 import { Menu } from "@opencode/ui/menu"
@@ -22,8 +22,8 @@ export function SessionContextUsage(props: {
   const i18n = useI18n()
 
   const catalog = syncCatalog(
-    () => untrack(() => props.session),
-    () => untrack(() => props.active !== false),
+    () => props.session,
+    () => props.active !== false,
   )
 
   const variant = createMemo(() => props.variant ?? "button")

@@ -519,17 +519,11 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
       })
     })
 
-    const opened = createMemo(() => store.mobileSidebar?.opened ?? false)
-
-    const width = createMemo(() => store.session?.width ?? DEFAULT_SESSION_WIDTH)
-
-    const selection = createMemo(() => store.home.selection)
-
     return {
       route,
       ready,
       home: {
-        selection,
+        selection: createMemo(() => store.home.selection),
         setSelection(selection: HomeProjectSelection) {
           setStore("home", "selection", reconcile(selection))
         },
@@ -561,7 +555,7 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
         },
       },
       session: {
-        width,
+        width: createMemo(() => store.session?.width ?? DEFAULT_SESSION_WIDTH),
         resize(width: number) {
           if (!store.session) {
             setStore("session", { width })
@@ -589,7 +583,7 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
         },
       },
       mobileSidebar: {
-        opened,
+        opened: createMemo(() => store.mobileSidebar?.opened ?? false),
         hide() {
           setStore("mobileSidebar", "opened", false)
         },
@@ -600,14 +594,6 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
       /** The side region of a shell tab, and the session panel width beside it. */
       view(sessionKey: string | Accessor<string>, regions: TabRegions) {
         const key = createSessionKeyReader(sessionKey, ensureKey)
-
-        const resized = createMemo(() => regions.sessionWidth() !== undefined)
-
-        const width = createMemo(() => regions.sessionWidth() ?? DEFAULT_SESSION_WIDTH)
-
-        const ratio = createMemo(() => regions.splitRatio() ?? 0.5)
-
-        const height = createMemo(() => regions.bottomHeight() ?? DEFAULT_DOCK_HEIGHT)
 
         return {
           scroll(tab: string) {
@@ -626,18 +612,18 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
           bottom: {
             opened: regions.bottomOpened,
             setOpened: (value: boolean) => regions.setBottomOpened(value),
-            height,
+            height: createMemo(() => regions.bottomHeight() ?? DEFAULT_DOCK_HEIGHT),
             resize: (value: number) => regions.setBottomHeight(value),
           },
           /** The share of the side region's height the side pane takes while a pane is split below it. */
           split: {
-            ratio,
+            ratio: createMemo(() => regions.splitRatio() ?? 0.5),
             resize: (value: number) => regions.setSplitRatio(value),
           },
           session: {
-            width,
+            width: createMemo(() => regions.sessionWidth() ?? DEFAULT_SESSION_WIDTH),
             /** The user has dragged the divider, so the width is theirs rather than the default. */
-            resized,
+            resized: createMemo(() => regions.sessionWidth() !== undefined),
             resize: (value: number) => regions.setSessionWidth(value),
           },
         }
@@ -721,17 +707,11 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
         const key = createSessionKeyReader(sessionKey, ensureKey)
         const tabs = createMemo(() => store.sessionTabs[key()] ?? { all: [] })
 
-        const preview = createMemo(() => ephemeral.sessionTabPreview[key()])
-
-        const all = createMemo(() => tabs().all)
-
-        const active = createMemo(() => tabs().active)
-
         return {
           tabs,
-          active,
-          all,
-          preview,
+          active: createMemo(() => tabs().active),
+          all: createMemo(() => tabs().all),
+          preview: createMemo(() => ephemeral.sessionTabPreview[key()]),
           setActive(tab: string | undefined) {
             const session = key()
             writeTabs(session, { ...(store.sessionTabs[session] ?? { all: [] }), active: tab })

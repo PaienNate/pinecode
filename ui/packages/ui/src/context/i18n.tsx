@@ -1,4 +1,4 @@
-import { createContext, useContext, type Accessor, type ParentProps, untrack } from "solid-js"
+import { createContext, useContext, type Accessor, type ParentProps } from "solid-js"
 import { I18nProvider } from "@kobalte/core/i18n"
 import { dict as en } from "../i18n/en"
 import type { Key, LocaleKey, PluralCategory, PluralKey, PluralLookupKey } from "../i18n/en"
@@ -130,7 +130,7 @@ const fallback = createUiI18n(fallbackSource)
 const Context = createContext<UiI18n>(fallback)
 
 function UiI18nProvider(props: ParentProps<{ value: UiI18nSource }>) {
-  const value = createUiI18n(untrack(() => props.value))
+  const value = createUiI18n(props.value)
 
   return (
     <I18nProvider locale={(value.layoutLocale ?? value.locale)()}>

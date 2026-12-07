@@ -183,16 +183,14 @@ export function BaseBranchPicker(props: { workspace: NewSessionWorkspaceControll
                   placeholder={language.t("session.new.workspace.branch.search.placeholder")}
                   emptyLabel={language.t("palette.empty")}
                   retryLabel={language.t("common.retry")}
-                  source={(query, signal) =>
-                    untrack(async () => {
-                      const directory = props.workspace.project.root()
-                      const items = await props.workspace.branches(query, signal)
+                  source={async (query, signal) => {
+                    const directory = props.workspace.project.root()
+                    const items = await props.workspace.branches(query, signal)
 
-                      if (!query) dispatch({ type: "branches.synced", directory, items })
+                    if (!query) dispatch({ type: "branches.synced", directory, items })
 
-                      return items
-                    })
-                  }
+                    return items
+                  }}
                   match={(item, query) => item !== MAIN_CHECKOUT && item.toLowerCase().includes(query.toLowerCase())}
                   delay={100}
                   key={(item) => (item === MAIN_CHECKOUT ? "checkout" : `branch:${item}`)}

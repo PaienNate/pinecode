@@ -1,5 +1,5 @@
 import { attachSpring, motionValue, type SpringOptions } from "@kitlangton/solid-motion"
-import { createComputed, createEffect, createSignal, onCleanup, untrack } from "solid-js"
+import { createComputed, createEffect, createSignal, onCleanup } from "solid-js"
 
 type Opt = Partial<Pick<SpringOptions, "visualDuration" | "bounce" | "stiffness" | "damping" | "mass" | "velocity">>
 
@@ -14,8 +14,8 @@ const eq = (a: Opt | undefined, b: Opt | undefined) =>
 export function useSpring<K>(target: () => number, options?: Opt | (() => Opt), snapKey?: () => K) {
   const read = () => (options instanceof Function ? options() : options)
   const [value, setValue] = createSignal(target())
-  const source = motionValue(untrack(() => value()))
-  const spring = motionValue(untrack(() => value()))
+  const source = motionValue(value())
+  const spring = motionValue(value())
   let config = read()
   let snapValue = snapKey?.()
   let stop = attachSpring(spring, source, config)

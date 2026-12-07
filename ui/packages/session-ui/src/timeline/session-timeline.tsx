@@ -1,4 +1,4 @@
-import { For, createMemo, untrack } from "solid-js"
+import { For, createMemo } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { SessionDocument } from "../document"
 import type { SessionUserActions } from "../actions"
@@ -30,7 +30,7 @@ export function SessionTimeline(props: SessionTimelineProps) {
     reasoningMode: () => props.reasoningMode ?? "compact",
     shellToolDefaultOpen: () => props.shellToolDefaultOpen ?? false,
     editToolDefaultOpen: () => props.editToolDefaultOpen ?? false,
-    timelineDetail: untrack(() => props.timelineDetail) && (() => props.timelineDetail!),
+    timelineDetail: props.timelineDetail && (() => props.timelineDetail!),
     turnDiffs: () => props.turnDiffs ?? false,
     scriptDiffs: () => data.flag("full_codemode"),
   })
@@ -42,11 +42,11 @@ export function SessionTimeline(props: SessionTimelineProps) {
     status: () => props.document.status,
     projection,
     presentation: (message) => props.presentation?.[message.id],
-    actions: untrack(() => props.actions),
+    actions: props.actions,
     reasoningMode: () => props.reasoningMode ?? "compact",
     shellToolDefaultOpen: () => props.shellToolDefaultOpen ?? false,
     editToolDefaultOpen: () => props.editToolDefaultOpen ?? false,
-    timelineDetail: untrack(() => props.timelineDetail) && (() => props.timelineDetail!),
+    timelineDetail: props.timelineDetail && (() => props.timelineDetail!),
     disclosure: {
       value: (key) => toolOpen[key],
       set: (key, open) => setToolOpen(key, open),
@@ -56,7 +56,7 @@ export function SessionTimeline(props: SessionTimelineProps) {
   const rowKeys = createMemo(() => projection.rows().map(TimelineRow.key))
 
   function Row(props: { rowKey: string }) {
-    const initial = projection.rowByKey().get(untrack(() => props.rowKey))!
+    const initial = projection.rowByKey().get(props.rowKey)!
     const row = createMemo(() => projection.rowByKey().get(props.rowKey) ?? initial)
 
     return <renderer.Row row={row} />

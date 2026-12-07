@@ -47,11 +47,11 @@ export function PanelTrigger(props: {
   const label = createMemo(() => props.tab.label)
 
   const rendered = createMemo(() => {
-    const initialRender = label()
+    const render = label()
 
-    if (!initialRender) return
+    if (!render) return
 
-    return <Contribution plugin={props.plugin}>{() => untrack(() => initialRender(state))}</Contribution>
+    return <Contribution plugin={props.plugin}>{() => untrack(() => render(state))}</Contribution>
   })
 
   const content = () => rendered() ?? props.tab.title

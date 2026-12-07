@@ -246,7 +246,7 @@ export function RenameDialog(props: { title: string; onRename: (title: string) =
 
   const layer = useDialogLayer()
 
-  const [renameState, setRenameState] = createSignal(createSessionRenameDialogState(untrack(() => props.title)))
+  const [renameState, setRenameState] = createSignal(createSessionRenameDialogState(props.title))
 
   const view = createMemo(() => selectSessionRenameDialogView(renameState()))
 
@@ -292,7 +292,7 @@ export function RenameDialog(props: { title: string; onRename: (title: string) =
       effect.attempt,
       setTimeout(() => dispatch({ type: "save.timed-out", attempt: effect.attempt }), effect.timeoutMs),
     )
-    void Promise.try(() => untrack(() => props.onRename(effect.title))).then(
+    void Promise.try(() => props.onRename(effect.title)).then(
       () => dispatch({ type: "save.succeeded", attempt: effect.attempt, title: effect.title }),
       (error) => dispatch({ type: "save.failed", attempt: effect.attempt, error }),
     )

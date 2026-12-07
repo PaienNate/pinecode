@@ -27,7 +27,7 @@ export interface FilteredListProps<T> {
 }
 
 export function useFilteredList<T>(props: FilteredListProps<T>) {
-  const [state, setState] = createSignal(createListState<T>(untrack(() => props.filter)))
+  const [state, setState] = createSignal(createListState<T>(props.filter))
   let loadTimer: ReturnType<typeof setTimeout> | undefined
 
   const dispatch = (event: ListEvent<T>, keyboard?: KeyboardEvent) => {
@@ -56,11 +56,11 @@ export function useFilteredList<T>(props: FilteredListProps<T>) {
 
   const load = (attempt: number, query: string) => {
     clearTimeout(loadTimer)
-    track(() => untrack(() => {
+    track(() => {
       // oxlint-disable-next-line anti-slop/no-runtime-typeof -- `items` is either a list or a loader for one
       const items = typeof props.items === "function" ? props.items(query) : props.items
       untrack(() => settle(attempt, items))
-    }))
+    })
   }
 
   const settle = (attempt: number, items: T[] | Promise<T[]>) => {
@@ -83,17 +83,11 @@ export function useFilteredList<T>(props: FilteredListProps<T>) {
 
   onCleanup(() => dispatch({ type: "disposed" }))
 
-  untrack(() => dispatch({ type: "items.reload" }))
+  dispatch({ type: "items.reload" })
 
   const groups = createMemo(() => state().groups)
   const loading = createMemo(() => selectListLoading(state()))
   const failed = createMemo(() => selectListFailed(state()))
-
-  const active = createMemo(() => state().highlight.activeKey)
-
-  const flat = createMemo(() => state().rows)
-
-  const filter = createMemo(() => state().filter.query)
 
   return {
     state,
@@ -111,9 +105,9 @@ export function useFilteredList<T>(props: FilteredListProps<T>) {
         return failed() ? "errored" : "ready"
       },
     },
-    filter,
-    flat,
-    active,
+    filter: createMemo(() => state().filter.query),
+    flat: createMemo(() => state().rows),
+    active: createMemo(() => state().highlight.activeKey),
     reset: () => dispatch({ type: "active.reset" }),
     refetch: () => dispatch({ type: "items.reload" }),
     clear: () => dispatch({ type: "query.change", value: "" }),

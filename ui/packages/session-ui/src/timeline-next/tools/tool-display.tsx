@@ -1,6 +1,6 @@
 import type { SessionMessageAssistantTool } from "@opencode/client/promise"
 import { useI18n } from "@opencode/ui/context/i18n"
-import { createMemo, Match, Show, splitProps, Switch, type Component, untrack } from "solid-js"
+import { createMemo, Match, Show, splitProps, Switch, type Component } from "solid-js"
 import { Dynamic } from "solid-js/web"
 import { GenericTool } from "../../components/basic-tool"
 import { useData } from "../../context"
@@ -58,7 +58,7 @@ export function ToolDisplay(
   const data = useData()
   const i18n = useI18n()
 
-  if (untrack(() => toolProps.tool) === "todowrite") return null
+  if (toolProps.tool === "todowrite") return null
 
   const hideQuestion = () =>
     toolProps.tool === "question" && (toolProps.status === "streaming" || toolProps.status === "running")
