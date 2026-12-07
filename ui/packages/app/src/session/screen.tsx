@@ -330,7 +330,7 @@ function SessionScreenContent(props: {
                 onClick={hideTimelineScrollbar}
               >
                 <SessionReviewToggle
-                  onToggle={region.toggle}
+                  onToggle={() => region.toggle()}
                   glyph={(fill) => {
                     sideGlyph = fill
                     paintSideGlyph(sideMotion.closed())
@@ -370,7 +370,7 @@ function SessionScreenContent(props: {
           current={mobileView()}
           session={props.view()}
           sidebar={sidebar}
-          onSelect={attachment.mobile.select}
+          onSelect={(value) => attachment.mobile.select(value)}
         />
       )}
     </Show>
@@ -552,7 +552,7 @@ function SessionScreenContent(props: {
                           onPointerDown={hideTimelineScrollbar}
                           onClick={hideTimelineScrollbar}
                         >
-                          <SessionReviewToggle onToggle={region.toggle} />
+                          <SessionReviewToggle onToggle={() => region.toggle()} />
                         </div>
                       }
                     />

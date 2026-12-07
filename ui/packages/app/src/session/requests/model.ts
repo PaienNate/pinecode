@@ -82,7 +82,7 @@ export function createSessionRequestModel() {
   })
 
   const formRequest = createMemo((): FormInfo | undefined => {
-    return sessionFormRequest(data.session.list(), data.session.form.list, params.id)
+    return sessionFormRequest(data.session.list(), (sessionID: string) => data.session.form.list(sessionID), params.id)
   })
 
   // MCP elicitations are owned by the Location rather than a Session, so they are listed per Location.
@@ -149,7 +149,7 @@ export function createSessionRequestModel() {
 
     return sessionPermissionRequest(
       data.session.list(),
-      data.session.permission.list,
+      (filter) => data.session.permission.list(filter),
       id,
       (item) =>
         needsUser(autoApprove.state(item.id), enabled && item.metadata?.required !== true) &&
@@ -216,9 +216,9 @@ export function createSessionRequestModel() {
 
   const running = createSessionBackground({
     sessionID: () => params.id,
-    messages: data.session.message.list,
+    messages: (filter) => data.session.message.list(filter),
     sessions: data.session.list,
-    status: data.session.status,
+    status: (filter) => data.session.status(filter),
     shells: () => data.shell.list({ directory: sdk().directory }),
     jobs: runningJobs,
   })

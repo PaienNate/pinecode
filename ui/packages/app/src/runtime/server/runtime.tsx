@@ -217,7 +217,7 @@ function createServerController(
     api: () => sdk.api,
     initialMessageLimit: () => (timelinePreset(settings.general.timelineDetail())?.id === "compact" ? 40 : 20),
     event: {
-      on: sdk.event.on,
+      on: (event, handler) => sdk.event.on(event, handler),
       listen: (handler) => sdk.event.listen((event) => handler({ name: event.type, details: event })),
     },
     connection: sdk.connection,

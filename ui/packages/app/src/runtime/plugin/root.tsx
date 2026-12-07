@@ -46,7 +46,7 @@ export function PluginRoot(props: ParentProps) {
   const bridge = platform.plugins
   const menubar = createMenubarItems(bridge)
   const ipcs = createIpcClients(bridge)
-  onCleanup(ipcs.dispose)
+  onCleanup(() => ipcs.dispose())
 
   const os = platform.platform === "desktop" ? platform.os : undefined
 

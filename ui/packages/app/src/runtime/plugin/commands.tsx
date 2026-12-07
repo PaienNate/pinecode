@@ -59,7 +59,8 @@ export function usePluginClaims() {
   const host = usePluginHost()
   const command = useCommand()
 
-  return (event: KeyboardEvent) => pluginClaims(host.items(BuiltinCommand), command.matches, event)
+  return (event: KeyboardEvent) =>
+    pluginClaims(host.items(BuiltinCommand), (id: string, event: KeyboardEvent) => command.matches(id, event), event)
 }
 
 export function pluginClaims(

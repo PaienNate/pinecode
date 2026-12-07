@@ -432,7 +432,7 @@ export const SettingsGeneral: Component = () => {
             <div class="border-b-[0.5px] border-v2-border-border-base py-5">
               <TimelineDetailControl
                 value={settings.general.timelineDetail()}
-                onChange={settings.general.setTimelineDetail}
+                onChange={(value) => settings.general.setTimelineDetail(value)}
               />
             </div>
             <TimelineWidthSetting />

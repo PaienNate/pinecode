@@ -33,7 +33,7 @@ export function DialogCommandSearch() {
       items={(query) => entries().filter((entry) => matchesCommandPaletteEntry(entry, query))}
       sources={[]}
       bare
-      highlight={preview.highlight}
+      highlight={(value) => preview.highlight(value)}
       select={select}
       close={() => dialog.close()}
     />

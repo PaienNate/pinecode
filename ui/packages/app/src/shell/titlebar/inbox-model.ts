@@ -493,10 +493,15 @@ export function createSessionInbox(options: { archived?: boolean } = {}) {
       entry.ctx.data.location.vcs.info(entry.session.location)?.branch.current ?? undefined,
     inWorktree: inboxInWorktree,
     permission: (entry: InboxEntry) =>
-      sessionPermissionRequest(family(entry), entry.ctx.data.session.permission.list, entry.session.id),
-    form: (entry: InboxEntry) => sessionFormRequest(family(entry), entry.ctx.data.session.form.list, entry.session.id),
+      sessionPermissionRequest(family(entry), (filter) => entry.ctx.data.session.permission.list(filter), entry.session.id),
+    form: (entry: InboxEntry) =>
+      sessionFormRequest(family(entry), (sessionID: string) => entry.ctx.data.session.form.list(sessionID), entry.session.id),
     decide: (entry: InboxEntry, decision: "once" | "always" | "reject") => {
-      const request = sessionPermissionRequest(family(entry), entry.ctx.data.session.permission.list, entry.session.id)
+      const request = sessionPermissionRequest(
+      family(entry),
+      (filter: string) => entry.ctx.data.session.permission.list(filter),
+      entry.session.id,
+    )
 
       if (!request) return
       // The data store's reply drops the request at once, so the row leaves Needs you without waiting for an event.

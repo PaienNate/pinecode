@@ -546,7 +546,7 @@ function createHost(input: HostInput) {
 
     if (effect.type === "prepare")
       // Global stores load in their storage namespace's one read before setup, so setup reads them as plain values.
-      return void Promise.try(effect.instance.prepare).then(
+      return void Promise.try(() => effect.instance.prepare()).then(
         () => dispatch({ type: "prepared", id: effect.id, attempt: effect.attempt }),
         (cause: unknown) => dispatch({ type: "failed", id: effect.id, attempt: effect.attempt, cause }),
       )
@@ -976,7 +976,7 @@ function createHost(input: HostInput) {
             sessions: typed.sessions,
           })
 
-          stores[name] = store.get
+          stores[name] = (session: SessionRef) => store.get(session)
           sessions.push(store)
 
           return []

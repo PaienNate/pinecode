@@ -611,20 +611,20 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
           /** The pane under the session and the side region, shown while it holds tabs and the user has not hidden it. */
           bottom: {
             opened: regions.bottomOpened,
-            setOpened: regions.setBottomOpened,
+            setOpened: (value: boolean) => regions.setBottomOpened(value),
             height: createMemo(() => regions.bottomHeight() ?? DEFAULT_DOCK_HEIGHT),
-            resize: regions.setBottomHeight,
+            resize: (value: number) => regions.setBottomHeight(value),
           },
           /** The share of the side region's height the side pane takes while a pane is split below it. */
           split: {
             ratio: createMemo(() => regions.splitRatio() ?? 0.5),
-            resize: regions.setSplitRatio,
+            resize: (value: number) => regions.setSplitRatio(value),
           },
           session: {
             width: createMemo(() => regions.sessionWidth() ?? DEFAULT_SESSION_WIDTH),
             /** The user has dragged the divider, so the width is theirs rather than the default. */
             resized: createMemo(() => regions.sessionWidth() !== undefined),
-            resize: regions.setSessionWidth,
+            resize: (value: number) => regions.setSessionWidth(value),
           },
         }
       },

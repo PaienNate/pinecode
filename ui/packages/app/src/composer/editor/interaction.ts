@@ -1,4 +1,3 @@
-import { Predicate } from "effect"
 import { createEffect, createMemo, createSignal, on, onCleanup, untrack, type Accessor } from "solid-js"
 import { unwrap } from "solid-js/store"
 import { useFilteredList } from "@opencode/ui/hooks"
@@ -779,7 +778,7 @@ export function createComposerEditor(input: {
         : normalized
 
       if (
-        Predicate.isFunction(document.execCommand) &&
+        typeof document.execCommand === "function" &&
         document.execCommand(multiline ? "insertHTML" : "insertText", false, value)
       )
         return

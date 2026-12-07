@@ -62,10 +62,10 @@ export function sessionRequests(ctx: ServerCtx, sessionId: string, root: boolean
     : data.session.list()
 
   return {
-    permission: sessionPermissionRequest(sessions, data.session.permission.list, sessionId, (item) =>
+    permission: sessionPermissionRequest(sessions, (filter) => data.session.permission.list(filter), sessionId, (item) =>
       needsUser(ctx.autoApprove.state(item.id), autoApprove && item.metadata?.required !== true),
     ),
-    form: sessionFormRequest(sessions, data.session.form.list, sessionId),
+    form: sessionFormRequest(sessions, (sessionID: string) => data.session.form.list(sessionID), sessionId),
   }
 }
 

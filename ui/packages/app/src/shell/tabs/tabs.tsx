@@ -315,7 +315,7 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
       removeDraftPersisted(effect.draft.draftID)
     }
 
-    onCleanup(memory.dispose)
+    onCleanup(() => memory.dispose())
     onCleanup(() => dispatchPromotion({ type: "dispose" }))
 
     // A contributed server that is unlisted or whose plugin is down is still known: only its removal drops its tabs.

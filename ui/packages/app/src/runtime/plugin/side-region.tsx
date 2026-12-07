@@ -439,7 +439,7 @@ export function PaneTabs(props: {
               >
                 {language.t("session.tab.closeOthers")}
               </Menu.Item>
-              <Menu.Item disabled={after().length === 0} onSelect={() => after().forEach(props.region.close)}>
+              <Menu.Item disabled={after().length === 0} onSelect={() => after().forEach((key) => props.region.close(key))}>
                 {language.t(language.direction() === "rtl" ? "common.closeTabsToLeft" : "common.closeTabsToRight")}
               </Menu.Item>
             </Menu.Content>

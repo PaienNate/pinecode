@@ -66,7 +66,7 @@ export function createAppKeymap(input: { blocked: () => boolean; editable: (targ
   registerEscapeClearsPendingSequence(keymap)
   registerBackspacePopsPendingSequence(keymap)
 
-  return { keymap, destroy: host.destroy }
+  return { keymap, destroy: () => host.destroy() }
 }
 
 /**

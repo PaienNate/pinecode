@@ -343,8 +343,8 @@ export function createSessionStore<T extends object>(input: {
         key: session.key,
         value: created,
         // Listed already, it closes with its tab.
-        listed: untrack(input.sessions.list).some((item) => item.key === session.key),
-        routed: untrack(input.sessions.current)?.key,
+        listed: untrack(() => input.sessions.list()).some((item) => item.key === session.key),
+        routed: untrack(() => input.sessions.current())?.key,
       })
 
       return created.handle

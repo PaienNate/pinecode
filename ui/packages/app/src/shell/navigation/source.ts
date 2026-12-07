@@ -208,11 +208,11 @@ function navSession(
 ): NavSession {
   const project = ctx.projects.forSession(session)
 
-  const permission = sessionPermissionRequest([], ctx.data.session.permission.list, session.id, (item) =>
+  const permission = sessionPermissionRequest([], (filter) => ctx.data.session.permission.list(filter), session.id, (item) =>
     needsUser(ctx.autoApprove.state(item.id), state.autoApprove),
   )
 
-  const form = permission ? undefined : sessionFormRequest([], ctx.data.session.form.list, session.id)
+  const form = permission ? undefined : sessionFormRequest([], (sessionID: string) => ctx.data.session.form.list(sessionID), session.id)
 
   const request = permission ?? form
 

@@ -1,6 +1,10 @@
 export * as Tool from "./tool.js"
 
 import { Effect, Exit, type JsonSchema, Schema } from "effect"
+
+/* `any` is deliberate throughout this file: it is the "any" branch of the AnyDetection conditional and the loosest
+   default for a tool's input, where `unknown` would reject valid callers. */
+/* eslint-disable @typescript-eslint/no-explicit-any -- see above */
 import type { StandardSchemaV1 } from "@standard-schema/spec"
 import type { Agent } from "./agent.js"
 import type { Automation } from "./automation.js"

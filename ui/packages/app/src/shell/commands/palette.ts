@@ -207,7 +207,7 @@ export function createCommandPaletteModel() {
     recentFileEntries,
     sessions,
     settings,
-    highlight: preview.highlight,
+    highlight: (entry: CommandPaletteEntry | undefined) => preview.highlight(entry),
     select,
     close: () => dialog.close(),
   }

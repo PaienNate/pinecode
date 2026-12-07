@@ -86,7 +86,7 @@ export function SessionElicitationDock(props: {
               {language.t("ui.common.dismiss")}
             </Button>
             <div data-slot="question-footer-actions">
-              <Button variant="submit" size="large" disabled={dock.busy()} onClick={dock.reply}>
+              <Button variant="submit" size="large" disabled={dock.busy()} onClick={() => dock.reply()}>
                 {language.t("ui.common.submit")}
               </Button>
             </div>
