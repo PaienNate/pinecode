@@ -13,7 +13,6 @@
     "test": "pnpm -w exec vitest run --project gui-plugins"
   },
   "dependencies": {
-    "@effect/platform-node": "catalog:",
     "@kobalte/core": "catalog:",
     "@opencode/client": "workspace:*",
     "@opencode/plugin": "workspace:*",

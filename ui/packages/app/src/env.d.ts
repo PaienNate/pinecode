@@ -1,3 +1,5 @@
+/// <reference types="vite/client" />
+
 // `export declare module` below makes this file a module, so the Vite globals
 // need `declare global` to reach `import.meta.env`.
 declare global {
