@@ -64,7 +64,12 @@ const sentry =
       })
     : false
 
-const build: UserConfig["build"] = { assetsDir: "_assets", target: "esnext", sourcemap: true }
+// Embedded web builds skip sourcemaps by default (~58 MB saved); set PINECODE_SOURCEMAP=1 (or Sentry upload env) to emit them.
+const build: UserConfig["build"] = {
+  assetsDir: "_assets",
+  target: "esnext",
+  sourcemap: process.env.PINECODE_SOURCEMAP === "1" || Boolean(sentry),
+}
 
 export default defineConfig({
   plugins: [basePath, bundleNestedWorkerDeps, ...tailwind, solid(), sentry] as PluginOption[],

@@ -42,6 +42,7 @@ embed:
 	@mkdir -p "$(UI_EMBED_DIR)"
 	@find "$(UI_EMBED_DIR)" -mindepth 1 ! -name .gitkeep -exec rm -rf {} +
 	@cp -R "$(UI_DIST)/." "$(UI_EMBED_DIR)/"
+	@find "$(UI_EMBED_DIR)" -name '*.map' -delete
 	@echo "embedded $(UI_DIST) -> $(UI_EMBED_DIR)"
 
 backend:
