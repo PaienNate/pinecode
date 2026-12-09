@@ -36,10 +36,13 @@ export function createMobileViews() {
       .filter((entry) => kinds.includes(entry.mobile.kind))
       .toSorted((a, b) => a.mobile.order - b.mobile.order)
 
+  const tabs = createMemo(() => sorted(["tab"]))
+  const menu = createMemo(() => sorted(["menu", "drawer"]))
+
   return {
     entries,
-    tabs: createMemo(() => sorted(["tab"])),
-    menu: createMemo(() => sorted(["menu", "drawer"])),
+    tabs,
+    menu,
     find: (key: string) => entries().find((entry) => entry.key === key),
   }
 }

@@ -24,11 +24,13 @@ export function createProviderTip(directory: Accessor<string | undefined>) {
     dismissedAt: 0,
   })
 
+  const visible = createMemo(
+    () => ready() && providers.anyConnection() === false && Date.now() - state.dismissedAt >= dismissalDuration,
+  )
+
   return {
     directory,
-    visible: createMemo(
-      () => ready() && providers.anyConnection() === false && Date.now() - state.dismissedAt >= dismissalDuration,
-    ),
+    visible,
     dismiss: () => setState("dismissedAt", Date.now()),
   }
 }
@@ -43,7 +45,7 @@ export function ProviderTip(props: {
   const [ref, setRef] = createSignal<HTMLDivElement>()
 
   const presence = createPresence({
-    show: props.tip.visible,
+    show: () => props.tip.visible(),
     element: () => ref() ?? null,
   })
 

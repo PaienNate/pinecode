@@ -305,19 +305,19 @@ export function createLineCommentController<T extends SavedLineComment>(
   const annotations =
     "getSide" in props
       ? createLineCommentAnnotations({
-          comments: props.comments,
+          comments: () => props.comments(),
           getCommentId: (comment) => comment.id,
           getCommentSelection: (comment) => comment.selection,
           draftRange,
-          draftKey: props.draftKey,
-          getSide: props.getSide,
+          draftKey: () => props.draftKey(),
+          getSide: (range) => props.getSide(range),
         })
       : createLineCommentAnnotations({
-          comments: props.comments,
+          comments: () => props.comments(),
           getCommentId: (comment) => comment.id,
           getCommentSelection: (comment) => comment.selection,
           draftRange,
-          draftKey: props.draftKey,
+          draftKey: () => props.draftKey(),
         })
 
   const { renderAnnotation } = createManagedLineCommentAnnotationRenderer<T, CommentProps, DraftProps>({
@@ -383,7 +383,9 @@ export function createLineCommentController<T extends SavedLineComment>(
     annotations,
     renderAnnotation,
     renderGutterUtility: createLineCommentGutterRenderer({
-      label: props.label,
+      get label() {
+        return props.label
+      },
       getSelectedRange: () => driver.view().gutterSelected,
       onOpenDraft: (range) => driver.send({ type: "draft.opened", range }),
     }),
@@ -515,12 +517,7 @@ export function createManagedLineCommentAnnotationRenderer<T, C, D>(props: {
   commentElement: (view: Accessor<C>) => JSX.Element
   draftElement: (view: Accessor<D>) => JSX.Element
 }) {
-  const renderer = createLineCommentAnnotationRenderer<T, C, D>({
-    renderComment: props.renderComment,
-    renderDraft: props.renderDraft,
-    commentElement: props.commentElement,
-    draftElement: props.draftElement,
-  })
+  const renderer = createLineCommentAnnotationRenderer<T, C, D>(props)
 
   createEffect(() => {
     renderer.reconcile(props.annotations())

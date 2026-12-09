@@ -122,12 +122,12 @@ export function createLineCommentControllerV2<T extends SavedLineComment>(props:
   }
 
   const annotations = createLineCommentAnnotations({
-    comments: props.comments,
+    comments: () => props.comments(),
     getCommentId: (comment) => comment.id,
     getCommentSelection: (comment) => comment.selection,
     draftRange: () => driver.view().draftRange,
-    draftKey: props.draftKey,
-    getSide: props.getSide,
+    draftKey: () => props.draftKey(),
+    getSide: (range) => props.getSide(range),
   })
 
   const { renderAnnotation } = createManagedLineCommentAnnotationRenderer<T, CommentProps, DraftProps>({
@@ -200,7 +200,9 @@ export function createLineCommentControllerV2<T extends SavedLineComment>(props:
     annotations,
     renderAnnotation,
     renderGutterUtility: createLineCommentGutterRenderer({
-      label: props.label,
+      get label() {
+        return props.label
+      },
       getSelectedRange: () => driver.view().gutterSelected,
       onOpenDraft: (range) => driver.send({ type: "draft.opened", range }),
     }),

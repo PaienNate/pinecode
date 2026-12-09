@@ -517,6 +517,38 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
     const autoApproveOverride = (project: ScopedKey | undefined) =>
       project ? store.permissions?.autoApproveProjects?.[project] : undefined
 
+    const effectiveTabGroups = createMemo(() => !newNavigation() && tabGroups())
+
+    const tabLayout = createMemo((): TabLayout => {
+      const stored = store.appearance?.tabLayout ?? defaultSettings.appearance.tabLayout
+      const prototype = sidebarOrganize() === "consolidated"
+
+      // New navigation places itself: Tabs at the top use the titlebar row, everything else the sidebar.
+      if (newNavigation()) {
+        return navigation().mode === "tabs" && navigation().tabPosition === "top" ? "horizontal" : "vertical"
+      }
+
+      if (prototype && (store.appearance?.navigation === "list" || stored === "inbox")) return "vertical"
+
+      return stored
+    })
+
+    const tabPosition = createMemo(() => (store.appearance?.tabLayout === "horizontal" ? "horizontal" : "vertical"))
+
+    const navigationPrototype = createMemo(() => sidebarOrganize() === "consolidated")
+
+    const homeSearch = createMemo(
+      () => sidebarOrganize() === "consolidated" || (newNavigation() && navigation().mode === "sessions"),
+    )
+
+    const appearanceNavigation = createMemo(() =>
+      sidebarOrganize() === "consolidated" && store.appearance?.navigation === "list" ? "list" : "tabs",
+    )
+
+    const tabGrouping = createMemo(() =>
+      sidebarOrganize() === "consolidated" ? (store.appearance?.tabGrouping ?? "none") : "none",
+    )
+
     return {
       ready,
       get current() {
@@ -562,7 +594,7 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         setNewCodeModeTimeline(value: boolean) {
           setStore("general", "newCodeModeTimeline", value)
         },
-        tabGroups: createMemo(() => !newNavigation() && tabGroups()),
+        tabGroups: effectiveTabGroups,
         setTabGroups(value: boolean) {
           setStore("general", "tabGroups", value)
         },
@@ -635,39 +667,21 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
           setStore("appearance", "terminal", value.trim() ? value : "")
         },
         // The List layout always uses the sidebar, and the prototype has no Inbox, so both read as side tabs.
-        tabLayout: createMemo((): TabLayout => {
-          const stored = store.appearance?.tabLayout ?? defaultSettings.appearance.tabLayout
-          const prototype = sidebarOrganize() === "consolidated"
-
-          // New navigation places itself: Tabs at the top use the titlebar row, everything else the sidebar.
-          if (newNavigation()) {
-            return navigation().mode === "tabs" && navigation().tabPosition === "top" ? "horizontal" : "vertical"
-          }
-
-          if (prototype && (store.appearance?.navigation === "list" || stored === "inbox")) return "vertical"
-
-          return stored
-        }),
+        tabLayout,
         /** Where tabs go when the prototype's Tabs layout is chosen, whatever the List layout forces meanwhile. */
-        tabPosition: createMemo(() => (store.appearance?.tabLayout === "horizontal" ? "horizontal" : "vertical")),
+        tabPosition,
         setTabLayout(value: TabLayout) {
           setStore("appearance", "tabLayout", value)
         },
         /** The navigation prototype (Experimental → Consolidated): pinned sessions and groups, and Tabs or List. */
-        navigationPrototype: createMemo(() => sidebarOrganize() === "consolidated"),
+        navigationPrototype,
         /** Search lives on Home and the sidebar has no Search button: the prototype, and New navigation's Sessions. */
-        homeSearch: createMemo(
-          () => sidebarOrganize() === "consolidated" || (newNavigation() && navigation().mode === "sessions"),
-        ),
-        navigation: createMemo(() =>
-          sidebarOrganize() === "consolidated" && store.appearance?.navigation === "list" ? "list" : "tabs",
-        ),
+        homeSearch,
+        navigation: appearanceNavigation,
         setNavigation(value: "tabs" | "list") {
           setStore("appearance", "navigation", value)
         },
-        tabGrouping: createMemo(() =>
-          sidebarOrganize() === "consolidated" ? (store.appearance?.tabGrouping ?? "none") : "none",
-        ),
+        tabGrouping,
         setTabGrouping(value: "none" | "project" | "server") {
           setStore("appearance", "tabGrouping", value)
         },
