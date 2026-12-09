@@ -904,8 +904,8 @@ function ViewerShell(props: {
       }}
       ref={(el) => (props.viewer.wrapper = el)}
       tabIndex={-1}
-      onPointerDown={props.viewer.find.onPointerDown}
-      onFocus={props.viewer.find.onFocus}
+      onPointerDown={() => props.viewer.find.onPointerDown()}
+      onFocus={() => props.viewer.find.onFocus()}
     >
       <Show when={props.viewer.find.open()}>
         <FileSearchBar

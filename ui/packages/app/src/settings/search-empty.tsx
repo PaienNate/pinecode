@@ -1,11 +1,10 @@
-import { createEffect, onMount } from "solid-js"
-import { createStore } from "solid-js/store"
+import { createEffect, createSignal, onMount } from "solid-js"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { useLanguage } from "@/runtime/i18n/language"
 
 export function SettingsSearchEmpty(props: { query: string }) {
   const language = useLanguage()
-  const [state, setState] = createStore({ query: props.query })
+  const [truncated, setTruncated] = createSignal<string>()
   let container: HTMLDivElement | undefined
   let measure: HTMLSpanElement | undefined
   const text = (query: string) => language.t("settings.search.empty.query", { query })
@@ -29,7 +28,7 @@ export function SettingsSearchEmpty(props: { query: string }) {
     }
 
     if (fits(props.query)) {
-      setState("query", props.query)
+      setTruncated(undefined)
 
       return
     }
@@ -53,7 +52,7 @@ export function SettingsSearchEmpty(props: { query: string }) {
       end = middle - 1
     }
 
-    setState("query", `${characters.slice(0, start).join("").trimEnd()}…`)
+    setTruncated(`${characters.slice(0, start).join("").trimEnd()}…`)
   }
 
   createEffect(update)
@@ -74,7 +73,7 @@ export function SettingsSearchEmpty(props: { query: string }) {
         {language.rich("settings.search.empty", {
           query: (
             <span class="settings-search-empty-quoted">
-              <bdi dir="auto">{text(state.query)}</bdi>
+              <bdi dir="auto">{text(truncated() ?? props.query)}</bdi>
             </span>
           ),
         })}

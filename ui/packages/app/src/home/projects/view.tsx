@@ -610,25 +610,26 @@ function HomeProjectList(props: HomeProjectListProps) {
 }
 
 function HomeProjectSlot(props: HomeProjectListProps & { worktree: string }) {
-  const initial = props.items.find((item) => item.worktree === props.worktree)
-
-  if (!initial) return
-
-  const project = createMemo<LocalProject>(
-    (previous) => props.items.find((item) => item.worktree === props.worktree) ?? previous,
-    initial,
-  )
+  const project = createMemo<LocalProject | undefined>((previous) => {
+    const found = props.items.find((item) => item.worktree === props.worktree)
+    if (found) return found
+    return previous?.worktree === props.worktree ? previous : undefined
+  })
 
   return (
-    <HomeProjectRow
-      {...props}
-      project={project()}
-      server={props.server}
-      selected={
-        props.selection.server === ServerConnection.key(props.server) && props.selection.directory === props.worktree
-      }
-      unread={props.hasUnread(props.server, project())}
-    />
+    <Show when={project()}>
+      {(current) => (
+        <HomeProjectRow
+          {...props}
+          project={current()}
+          server={props.server}
+          selected={
+            props.selection.server === ServerConnection.key(props.server) && props.selection.directory === props.worktree
+          }
+          unread={props.hasUnread(props.server, current())}
+        />
+      )}
+    </Show>
   )
 }
 

@@ -610,12 +610,12 @@ export function ScrollView(props: ScrollViewProps) {
             forward(events.onWheel, e)
           },
         }}
-        onTouchStart={events.onTouchStart}
-        onTouchMove={events.onTouchMove}
-        onTouchEnd={events.onTouchEnd}
-        onTouchCancel={events.onTouchCancel}
-        onPointerDown={events.onPointerDown}
-        onClick={events.onClick}
+        onTouchStart={(event) => forward(events.onTouchStart, event)}
+        onTouchMove={(event) => forward(events.onTouchMove, event)}
+        onTouchEnd={(event) => forward(events.onTouchEnd, event)}
+        onTouchCancel={(event) => forward(events.onTouchCancel, event)}
+        onPointerDown={(event) => forward(events.onPointerDown, event)}
+        onClick={(event) => forward(events.onClick, event)}
         tabIndex={-1}
         role="region"
         aria-label={i18n.t("ui.scrollView.ariaLabel")}

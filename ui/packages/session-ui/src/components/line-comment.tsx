@@ -106,8 +106,8 @@ export const LineCommentAnchor = (props: LineCommentAnchorProps) => {
               data-slot="line-comment-button"
               onMouseDown={(event) => event.stopPropagation()}
               onMouseUp={(event) => event.stopPropagation()}
-              onClick={props.onClick}
-              onMouseEnter={props.onMouseEnter}
+              onClick={(event) => props.onClick?.(event)}
+              onMouseEnter={(event) => props.onMouseEnter?.(event)}
             >
               <Show
                 when={props.inline}
@@ -123,7 +123,7 @@ export const LineCommentAnchor = (props: LineCommentAnchorProps) => {
                   [props.popoverClass ?? ""]: !!props.popoverClass,
                 }}
                 onMouseDown={(event) => event.stopPropagation()}
-                onFocusOut={props.onPopoverFocusOut}
+                onFocusOut={(event) => props.onPopoverFocusOut?.(event)}
               >
                 {props.children}
               </div>
@@ -138,9 +138,9 @@ export const LineCommentAnchor = (props: LineCommentAnchorProps) => {
             [props.popoverClass ?? ""]: !!props.popoverClass,
           }}
           onMouseDown={(event) => event.stopPropagation()}
-          onClick={props.onClick}
-          onMouseEnter={props.onMouseEnter}
-          onFocusOut={props.onPopoverFocusOut}
+          onClick={(event) => props.onClick?.(event)}
+          onMouseEnter={(event) => props.onMouseEnter?.(event)}
+          onFocusOut={(event) => props.onPopoverFocusOut?.(event)}
         >
           {props.children}
         </div>

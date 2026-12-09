@@ -292,7 +292,7 @@ function NewSessionLocation(props: {
               aria-haspopup="dialog"
               aria-description={language.t("session.new.project.trigger.tooltip")}
               class={`${TRIGGER} min-w-0`}
-              onClick={props.onProjects}
+              onClick={() => props.onProjects()}
             >
               <ProjectAvatar
                 class="shrink-0"

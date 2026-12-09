@@ -126,7 +126,9 @@ export function SearchList<T>(props: {
     items: rows,
     key: (item) => props.key(item),
     onSelect: (item) => props.onSelect(item),
-    onClose: props.onClose && (() => props.onClose?.()),
+    get onClose() {
+      return props.onClose
+    },
   })
 
   const activeKey = createMemo(() => {

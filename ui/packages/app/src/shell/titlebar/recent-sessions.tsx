@@ -1203,7 +1203,7 @@ function GroupHeader(props: {
           id={props.id}
           aria-expanded={!props.collapsed}
           class="group/toggle flex h-6 min-w-0 flex-1 items-center gap-1 rounded-[6px] ps-2 pe-8 text-start text-[13px] leading-4 font-medium text-v2-text-text-muted hover:text-v2-text-text-base focus-visible:-outline-offset-2"
-          onClick={props.onToggle}
+          onClick={() => props.onToggle()}
         >
           <span class="min-w-0 truncate">{props.label}</span>
           <Show when={props.count !== undefined}>

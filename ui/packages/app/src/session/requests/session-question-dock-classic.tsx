@@ -78,7 +78,7 @@ function Option(props: {
       aria-keyshortcuts={props.number <= 9 ? String(props.number) : undefined}
       aria-disabled={props.disabled}
       tabindex={props.id ? undefined : props.disabled ? -1 : 0}
-      onFocus={props.onFocus}
+      onFocus={() => props.onFocus?.()}
       onPointerDown={(event) => (pointer = { x: event.clientX, y: event.clientY })}
       onClick={(event) => {
         const moved = pointer && (event.clientX !== pointer.x || event.clientY !== pointer.y)

@@ -75,7 +75,7 @@ export function HomeView(props: {
   const tablet = createMediaQuery("(min-width: 768px) and (max-width: 1023px)")
   const scoped = () => props.projectScope || tablet()
 
-  const scroll = createHomeScrollController(props.search.result.groups)
+  const scroll = createHomeScrollController(() => props.search.result.groups())
 
   return (
     <div

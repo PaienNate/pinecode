@@ -36,7 +36,6 @@ export function SessionPluginPills(props: {
   alignment: Accessor<Alignment>
 }) {
   const host = usePluginHost()
-  const alignment = props.alignment
 
   const input: ComposerPillProps = {
     get session() {
@@ -56,12 +55,12 @@ export function SessionPluginPills(props: {
       <div
         data-component="session-plugin-pills"
         class="flex min-w-0 shrink items-center gap-2 [&:not(:has(*))]:hidden"
-        classList={{ "-order-2": alignment() === "end", "order-2": alignment() !== "end" }}
+        classList={{ "-order-2": props.alignment() === "end", "order-2": props.alignment() !== "end" }}
       >
         <For each={items()}>
           {(item) => (
             <Contribution plugin={item.plugin}>
-              {() => <PluginPill pill={item.value} input={input} alignment={alignment} />}
+              {() => <PluginPill pill={item.value} input={input} alignment={props.alignment} />}
             </Contribution>
           )}
         </For>
@@ -71,7 +70,6 @@ export function SessionPluginPills(props: {
 }
 
 function PluginPill(props: { pill: ComposerPill; input: ComposerPillProps; alignment: Accessor<Alignment> }) {
-  const alignment = props.alignment
   const view = createMemo(() => props.pill.show(props.input))
   const [state, setState] = createStore({ open: false })
 
@@ -104,7 +102,7 @@ function PluginPill(props: { pill: ComposerPill; input: ComposerPillProps; align
                   overlayFocus.openChanged(open)
                   setState("open", open)
                 }}
-                placement={composerLanePlacement(alignment())}
+                placement={composerLanePlacement(props.alignment())}
                 gutter={8}
               >
                 <Popover.Trigger
@@ -144,7 +142,7 @@ function PluginPill(props: { pill: ComposerPill; input: ComposerPillProps; align
           </Match>
           <Match when={current().rows}>
             {(rows) => (
-              <Menu gutter={8} placement={composerLanePlacement(alignment())}>
+              <Menu gutter={8} placement={composerLanePlacement(props.alignment())}>
                 <Menu.Trigger
                   as="button"
                   type="button"

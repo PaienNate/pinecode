@@ -110,7 +110,7 @@ function SidebarAction(props: {
       aria-label={props.label}
       aria-pressed={props.pressed}
       aria-current={props.current ? "page" : undefined}
-      onClick={props.onClick}
+      onClick={() => props.onClick()}
     >
       <Icon name={props.icon} class="shrink-0" />
       <span class="min-w-0 truncate">{props.label}</span>

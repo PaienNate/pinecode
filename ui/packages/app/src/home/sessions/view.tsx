@@ -241,7 +241,7 @@ export function HomeSessionsView(props: HomeSessionsViewProps) {
     >
       <div
         class="sticky top-0 z-30 shrink-0 bg-v2-background-bg-base pb-1 pt-6 md:pb-3 md:pt-12"
-        onWheel={props.onWheel}
+        onWheel={(event) => props.onWheel(event)}
       >
         <HomeSessionSearch
           {...props}
