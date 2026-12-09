@@ -131,6 +131,108 @@ pi 原版有两种摘要机制：压缩（本仓已实现）和**分支摘要**�
 
 实现和操作说明见 [Web 搜索与服务托盘](docs/websearch-and-serve-tray.md)。搜索适配器的实网表现从部署所在地检测；Windows 交互及系统服务模式需要在 Windows 单独验收。
 
+## 8. UI `solid/reactivity` 告警收尾（进行中，未完成）
+
+**目标**：把 `ui` 全量 ESLint 的 `solid/reactivity` 告警修到 0，且**不改规则**——
+`ui/eslint.config.js:80` 保持 `"solid/reactivity": "warn"`（`eslint --print-config` 实测仍是 `[1]`），
+不恢复 `82c5bc4` 回滚掉的 `untrack` 类 codemod（在 effect/memo/JSX 里加 `untrack` 会切断依赖）。
+
+**进展**
+
+- 首轮 127 条高价值修复（含复审调整与 6 个回归测试）已拆分为独立提交并合并至 `master`（告警从 457 降至 330）
+- 同期完成面向 Web-only + 嵌入式单二进制的技术债清理（默认跳过嵌入 sourcemap、按需加载 Sentry、清理 `@opencode/util` 纯 Node 遗留与 157 个无用 npm 包）
+
+**当前实测（`--max-warnings 0` 仍失败，仅因还有 warning，不是 ESLint 报错）**
+
+```
+zsh -lic 'cd ui && pnpm lint --cache --cache-location /tmp/pine-react-wt-eslint-cache \
+  --format json --output-file /tmp/pine-mcp-lint.json --max-warnings 0'
+→ exit 1：0 errors / 330 warnings，分布在 124 个文件
+（基线：主仓 457 warnings / 0 errors，净减 127）
+```
+
+按规则分布：
+
+| 规则 messageId | 条数 | 含义 |
+| --- | --- | --- |
+| `untrackedReactive` | 212 | 把 `props.x` 读进常量后，才在 effect/memo/JSX/回调里消费 |
+| `badUnnamedDerivedSignal` | 86 | 未具名派生值（memo/回调表达式） |
+| `shouldAssign` | 11 | 对象属性上直接写 `createMemo(...)` |
+| `expectedFunctionGotExpression` | 8 | 事件/注册位点收到函数表达式，语义待逐个核对 |
+| `staleCapture` | 7 | effect 捕获了会变化的值 |
+| `noAsyncTrackedScope` | 4 | 传给组件的 `async` 回调 |
+| `badSignal` | 2 | 未细分 |
+
+告警最密文件（继续从这里下手）：
+
+```
+32 app/src/session/timeline/message-timeline.tsx
+11 app/src/session/timeline/virtualizer.tsx
+ 9 app/src/runtime/plugin/embeds.tsx
+ 9 app/src/composer/editor/editor.tsx
+ 8 session-ui/src/components/markdown.tsx
+ 8 app/src/providers/connect/dialog.tsx
+ 7 app/src/workspaces/files/model.tsx
+ 7 app/src/session/screen.tsx
+ 6 ui/src/components/image-preview.tsx
+ 6 session-ui/src/message/message-content.tsx
+ 6 gui-plugins/src/details/server-panel.tsx
+ 6 app/src/session/composer/spring-height.tsx
+```
+
+**已完成并验证的批次**（都在上面那棵树里）
+
+- 事件转发类：`session-ui/components/file-search.tsx`（新增 `file-search.test.tsx`，修复前失败）、
+  `line-comment.tsx`、`ui/components/scroll-view.tsx` 六个 viewport 事件走既有 `forward()`、
+  `dock-prompt.tsx` 元组 `JSX.EventHandlerUnion` 分派，以及 sessions/new-session/team-dialog/titlebar/file 等十处绑定
+- context/提供者类：`DataProvider` 改 getter、`theme/context.tsx`、`ui/context/i18n.tsx`（`createMemo` 缓存 `createUiI18n` 后再交 `mergeProps` 代理，避免高频读 `i18n.t` 重复分配，
+  新增 `i18n-provider.test.tsx` 红→绿并校验只构建一次）、`toast.tsx`（provider 持有 `props` 而不是取一次 id，
+  新增 `close-button.test.tsx` 红→绿）、`runtime/plugin/panels.tsx`（8 条清零，含 `MobilePanel` 的 `sidebar`/`open`）
+- 派生值具名：`settings/model.tsx`、`shell/state/layout.tsx`、`extension-load.tsx`、`auto-tab-sections.tsx`、
+  `line-comment-annotations{,-v2}.tsx`、`home/sessions`、`home/projects/view.tsx`（`HomeProjectSlot` 仅对同 worktree 复用 `previous`）、`use-filtered-list.tsx` 等
+- 初始化快照（仅此处用 `untrack`）：`add-dialog.tsx`、`team-dialog.tsx` 草稿种子、
+  `animated-number.tsx`/`motion-spring.tsx` 初值（补全 `untrack` 防止外层误订阅）；`rolling-number.tsx` 改用 `on()` 前值并在 `prev === undefined` 时同步首帧文本（新增测试）
+- 显示逻辑：`avatar.tsx`（新增 `avatar.test.tsx`）、`site-icon.tsx` 按 `mode === "site"` + `host` 派生加载态并按 host 保存失败状态
+  （新增 `site-icon.test.tsx` 红→绿，修复换站点串站与切换 `mode` 后状态残留）、
+  `settings/search-empty.tsx` 只在截短时存文本、`account-name.tsx` 的初始 `open` 用 `untrack(() => props.value)`、
+  `search-list.tsx` 的 `onClose` 用 getter（保留 `createTypeahead` 只有存在回调时才拦截 Escape 的语义）
+- MCP 登录两端：`providers/connect/mcp-sign-in.tsx` 保持原 props 签名并以 `attempt()` 函数按次读取（不再改 `mcp.tsx`），
+  只初始化读一次的 `url`/`lifetime` 显式用 `untrack`，`sync`/`close` 延迟到调用时；`gui-plugins/details/server-panel.tsx` 同改
+
+验证证据（最新复审后）：
+
+- 类型检查：`pnpm -r typecheck` 全 10 包通过（0 errors）
+- 构建：`pnpm build` 通过
+- 测试：受影响包与模块全量单测通过（`ui`/`session-ui`/`gui-plugins` 161 文件 / 1855 tests，`app` 改动域 215 文件 / 2102 tests，含全部 6 个新增回归测试）
+
+**还没做**
+
+1. 继续把 330 条修完，重点：
+   - `message-timeline.tsx`（32）：`props.data`/`title` 是同一个 controller 拆出来的访问器；
+     滚动 ref 注册、`setPage`/`setRevealMessage` 等注册与 cleanup 必须成对，**不能**统一包 `untrack`
+   - `virtualizer.tsx`（11）：约 668–724 行注册 ref/方法、1301–1304 行 cleanup，同属注册语义
+   - `embeds.tsx`（9）、`host.tsx`、`plugins.tsx`、`root.tsx` 的 `expectedFunctionGotExpression`：先确认是「注册」还是「事件」
+   - `staleCapture`：`search-bar.tsx` 的 `const c = props.controller`（控制器持有输入框 ref，换控制器要定旧 ref 所有权）、
+     `selection.tsx` 的 `workspace()`、`panel-trigger.tsx` 的 `label()`
+   - `dropzone.tsx` 的 `props.identity`：`runtime/animated-presence.ts` 用 `identity !== undefined` 判断，别改成永真函数
+   - `editor.tsx`（9）、`spring-height.tsx`（6，状态机初始化 + frame/listener）、`image-preview.tsx`（6，媒体元素监听）
+   - `noAsyncTrackedScope`（4）：`workspace/selector.tsx`、`personal-files/route.tsx`、
+     `connect/mcp.tsx`、`server-panel.tsx` 的 async 回调，需确认是否真在 tracked scope（可能需保持现状）
+2. 补前几批欠的行为验证：Home 同一 worktree 保持行不重挂、scroll-view 元组转发、
+   表单上游变化不覆盖草稿、context 缺失/替换时的兜底
+3. 最终树重跑：全量严格 lint（`--max-warnings 0` 必须真的 0）、`pnpm test`、
+   `pnpm typecheck`、`pnpm build`
+4. 更新 `docs/superpowers/plans/2026-12-07-ui-reactivity.md` 的 ledger（目前只有 Task 1 记录），再做 review；
+   **不要**主动 merge / push（收尾由用户选）
+
+**约束**
+
+- 不改 `ui/eslint.config.js`，不用 `eslint-disable` 批量压告警
+- 不删/跳过测试、不改断言预期来「通过」
+- 前端验证用工作树自己的产物和临时端口，**不要重启现有 app / server**（`ui/packages/app/AGENTS.md`）
+
+---
+
 ## 顺带记录（不一定要做）
 
 - `read` 工具读图片时走 `Env.AttachImage`，我们这里是 `nil`，所以图片按二进制拒绝。要支持多模态，需要把图片放进 `AgentToolResult.Content` 的 `ImageContent`，这块要动契约与客户端渲染。
