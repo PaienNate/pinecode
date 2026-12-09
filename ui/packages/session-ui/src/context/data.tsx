@@ -112,16 +112,30 @@ export const {
       flag(key: string) {
         return props.flags?.[key] === true
       },
-      navigateToSession: props.onNavigateToSession,
-      sessionHref: props.onSessionHref,
-      shellRunning: props.shellRunning,
-      shellOutput: props.shellOutput,
+      get navigateToSession() {
+        return props.onNavigateToSession
+      },
+      get sessionHref() {
+        return props.onSessionHref
+      },
+      get shellRunning() {
+        return props.shellRunning
+      },
+      get shellOutput() {
+        return props.shellOutput
+      },
       get turnDiff() {
         return props.turnDiff
       },
-      readMedia: props.readMedia,
-      peekMedia: props.peekMedia,
-      toolFile: props.toolFile,
+      get readMedia() {
+        return props.readMedia
+      },
+      get peekMedia() {
+        return props.peekMedia
+      },
+      get toolFile() {
+        return props.toolFile
+      },
     }
   },
 })

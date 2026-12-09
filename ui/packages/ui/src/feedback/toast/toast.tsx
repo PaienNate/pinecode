@@ -69,7 +69,7 @@ function ToastRegion(props: ToastRegionProps) {
   )
 }
 
-const ToastContext = createContext<number>()
+const ToastContext = createContext<{ readonly toastId: number }>()
 
 export interface ToastRootComponentProps {
   toastId: number
@@ -77,7 +77,7 @@ export interface ToastRootComponentProps {
 }
 
 function ToastRoot(props: ToastRootComponentProps) {
-  return <ToastContext.Provider value={props.toastId}>{props.children}</ToastContext.Provider>
+  return <ToastContext.Provider value={props}>{props.children}</ToastContext.Provider>
 }
 
 function ToastIcon(props: ComponentProps<"div">) {
@@ -102,7 +102,7 @@ function ToastActions(props: ComponentProps<"div">) {
 
 function ToastCloseButton(props: ComponentProps<"button">) {
   const i18n = useI18n()
-  const toastId = useContext(ToastContext)
+  const current = useContext(ToastContext)
   const [local, rest] = splitProps(props, ["children", "onClick"])
 
   return (
@@ -114,7 +114,7 @@ function ToastCloseButton(props: ComponentProps<"button">) {
       onClick={(event) => {
         if (local.onClick instanceof Function) local.onClick(event)
 
-        if (!event.defaultPrevented && toastId !== undefined) toaster.dismiss(toastId)
+        if (!event.defaultPrevented && current) toaster.dismiss(current.toastId)
       }}
     >
       {local.children ?? <CloseIcon />}

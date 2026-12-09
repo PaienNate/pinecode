@@ -68,16 +68,17 @@ function Digit(props: { digit: string; dir: number; spring: DurationOptions }) {
     return false
   }
 
-  let last = props.digit
-
   createEffect(
     on(
       () => props.digit,
-      (next) => {
-        const prev = last
-        last = next
+      (next, prev) => {
+        if (!incoming || !outgoing) return
+        if (prev === undefined) {
+          incoming.textContent = next
 
-        if (!incoming || !outgoing || next === prev) return
+          return
+        }
+        if (next === prev) return
 
         if (prefersReducedMotion() || !incoming.isConnected) {
           incoming.textContent = next
@@ -106,7 +107,6 @@ function Digit(props: { digit: string; dir: number; spring: DurationOptions }) {
         paint()
         stop ??= frameLoop.add(tick)
       },
-      { defer: true },
     ),
   )
 

@@ -1,4 +1,4 @@
-import { Show } from "solid-js"
+import { Show, untrack } from "solid-js"
 import { Button } from "@opencode/ui/button"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { Loader } from "@opencode/ui/loader"
@@ -28,20 +28,26 @@ export function DialogMcpSignIn(props: {
   const language = useLanguage()
   const platform = usePlatform()
   const serverSDK = useServerSDK()
-  const attempt = { integrationID: props.integrationID, attemptID: props.attemptID, location: props.location }
 
+  const attempt = () => ({
+    integrationID: props.integrationID,
+    attemptID: props.attemptID,
+    location: props.location,
+  })
+
+  // `url` and `lifetime` seed the sign-in machine once when the dialog opens.
   const signIn = createMcpSignIn({
-    url: props.url,
-    lifetime: props.lifetime,
+    url: untrack(() => props.url),
+    lifetime: untrack(() => props.lifetime),
     status: (signal) =>
       serverSDK.api.integration.oauth
-        .status(attempt, { signal })
+        .status(attempt(), { signal })
         .then((response) => response.data as McpSignInAttemptStatus),
-    complete: (code, signal) => serverSDK.api.integration.oauth.complete({ ...attempt, code }, { signal }),
-    cancel: () => serverSDK.api.integration.oauth.cancel(attempt),
-    sync: props.onSync,
+    complete: (code, signal) => serverSDK.api.integration.oauth.complete({ ...attempt(), code }, { signal }),
+    cancel: () => serverSDK.api.integration.oauth.cancel(attempt()),
+    sync: () => props.onSync(),
     openExternal: (url) => platform.openExternal(url),
-    close: props.onClose,
+    close: () => props.onClose(),
     message: (error) => formatServerError(error, language.t),
   })
 

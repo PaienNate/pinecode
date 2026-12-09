@@ -1532,10 +1532,10 @@ function McpSignInDialog(props: {
     location: { directory: props.directory },
   })
 
-  // Reads the server's client on every call, so a restarted server's new client answers.
+  // `url` and `lifetime` seed the sign-in machine once; server calls read `props.server` on each invocation.
   const signIn = createMcpSignIn({
-    url: props.url,
-    lifetime: props.lifetime,
+    url: untrack(() => props.url),
+    lifetime: untrack(() => props.lifetime),
     status: (signal) =>
       props.server.client.integration.oauth
         .status(attempt(), { signal })
@@ -1545,9 +1545,9 @@ function McpSignInDialog(props: {
         ),
     complete: (code, signal) => props.server.client.integration.oauth.complete({ ...attempt(), code }, { signal }),
     cancel: () => props.server.client.integration.oauth.cancel(attempt()),
-    sync: props.onSync,
+    sync: () => props.onSync(),
     openExternal: (url) => ctx.system.openExternal(url),
-    close: props.onClose,
+    close: () => props.onClose(),
     message: (error) => error.message,
   })
 

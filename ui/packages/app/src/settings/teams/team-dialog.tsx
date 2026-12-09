@@ -4,7 +4,7 @@ import { Button } from "@opencode/ui/button"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Icon } from "@opencode/ui/icon"
-import { For, Show, createEffect, createSignal, createUniqueId, onCleanup, onMount, type JSX } from "solid-js"
+import { For, Show, createEffect, createSignal, createUniqueId, onCleanup, onMount, untrack, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
@@ -69,16 +69,18 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
   const sdk = useServerSDK()
   const dialog = useDialog()
 
+  // This team seeds the local draft; updates from the catalog do not reset it.
+  const initial = untrack(() => props.team)
   const [state, setState] = createStore<TeamDialogState>({
     draft: {
-      name: props.team.name,
+      name: initial.name,
       leadership: {
-        members: props.team.leadership.members.length ? props.team.leadership.members.map((seat) => ({ ...seat })) : [{ model: "", net_tokens: 0 }],
-        scope: { skills: props.team.leadership.scope.skills, mcp: props.team.leadership.scope.mcp },
+        members: initial.leadership.members.length ? initial.leadership.members.map((seat) => ({ ...seat })) : [{ model: "", net_tokens: 0 }],
+        scope: { skills: initial.leadership.scope.skills, mcp: initial.leadership.scope.mcp },
       },
       staff: {
-        members: props.team.staff.members.map((seat) => ({ ...seat })),
-        scope: { skills: props.team.staff.scope.skills, mcp: props.team.staff.scope.mcp },
+        members: initial.staff.members.map((seat) => ({ ...seat })),
+        scope: { skills: initial.staff.scope.skills, mcp: initial.staff.scope.mcp },
       },
     },
     tools: {},
@@ -373,13 +375,13 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
     const action = "rounded px-2 py-0.5 text-12-regular text-v2-text-text-accent hover:bg-v2-overlay-simple-overlay-hover"
     return (
       <div class="flex items-center gap-1">
-        <button type="button" class={action} onClick={props.onAll}>
+        <button type="button" class={action} onClick={() => props.onAll()}>
           {language.t("settings.teams.selectAll")}
         </button>
-        <button type="button" class={action} onClick={props.onInvert}>
+        <button type="button" class={action} onClick={() => props.onInvert()}>
           {language.t("settings.teams.invert")}
         </button>
-        <button type="button" class={action} onClick={props.onClear}>
+        <button type="button" class={action} onClick={() => props.onClear()}>
           {language.t("settings.teams.clear")}
         </button>
       </div>
