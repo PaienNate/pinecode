@@ -13,6 +13,7 @@ import {
   untrack,
   type Accessor,
 } from "solid-js"
+import { useSearchParams } from "@solidjs/router"
 import { createStore } from "solid-js/store"
 import { ResizeHandle } from "@opencode/ui/resize-handle"
 import type { BackgroundTask, MountedSession, SessionScreen } from "@opencode/plugin/gui"
@@ -45,7 +46,7 @@ import { ActiveSessionComposerRegion, createActiveSessionRegion } from "./compos
 import { SessionIdentityHeader, SessionLocation } from "./session-identity-header"
 import { SessionHeaderDrag, windowDragEnabled } from "./header/drag-area"
 import { usePlatform } from "@/runtime/platform/platform"
-import { useServer } from "@/runtime/server/current"
+import { useData, useServer } from "@/runtime/server/current"
 import { reviewGlyphFill, SessionReviewToggle } from "./header/session-header-actions"
 import { createTimelineCache } from "./timeline/cache"
 import { createPanelMotion, holdLandingWidth, panelOpacity, setPanelResizing } from "@/shell/panel-motion"
@@ -141,6 +142,75 @@ function SessionScreenContent(props: {
     scrollRef: timeline.scroller,
     revealMessage: timeline.actions.revealMessage,
     pauseAutoScroll: () => timeline.follow.dispatch({ type: "detach" }),
+  })
+
+  // Support cross-session deep links from global search (?message=<turnMessageID>):
+  // load older history pages if needed, scroll to the turn, and flash a brief highlight.
+  const data = useData()
+  const [searchParams, setSearchParams] = useSearchParams()
+  createEffect(() => {
+    const raw = searchParams.message
+    const targetID = Array.isArray(raw) ? raw[0] : raw
+    const sessionID = session.identity.sessionID()
+    if (!targetID || !sessionID || !timeline.ready()) return
+
+    const controller = new AbortController()
+    let highlightTimer: number | undefined
+    let fadeTimer: number | undefined
+    let frameID: number | undefined
+    onCleanup(() => {
+      controller.abort()
+      if (highlightTimer !== undefined) window.clearTimeout(highlightTimer)
+      if (fadeTimer !== undefined) window.clearTimeout(fadeTimer)
+      if (frameID !== undefined) window.cancelAnimationFrame(frameID)
+    })
+
+    const flashHighlight = (attemptsLeft: number) => {
+      if (controller.signal.aborted) return
+      const root = timeline.scroller()
+      const el = root?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(targetID)}"]`)
+      if (!el) {
+        if (attemptsLeft > 0) frameID = window.requestAnimationFrame(() => flashHighlight(attemptsLeft - 1))
+        return
+      }
+      const prevOutline = el.style.outline
+      const prevOffset = el.style.outlineOffset
+      const prevRadius = el.style.borderRadius
+      const prevBg = el.style.backgroundColor
+      const prevTransition = el.style.transition
+      el.style.transition = "outline-color 450ms ease, background-color 450ms ease"
+      el.style.outline = "2px solid rgba(245, 158, 11, 0.9)"
+      el.style.outlineOffset = "4px"
+      el.style.borderRadius = "10px"
+      el.style.backgroundColor = "rgba(245, 158, 11, 0.12)"
+      fadeTimer = window.setTimeout(() => {
+        el.style.outlineColor = "transparent"
+        el.style.backgroundColor = "transparent"
+        highlightTimer = window.setTimeout(() => {
+          el.style.outline = prevOutline
+          el.style.outlineOffset = prevOffset
+          el.style.borderRadius = prevRadius
+          el.style.backgroundColor = prevBg
+          el.style.transition = prevTransition
+        }, 500)
+      }, 2200)
+    }
+
+    void (async () => {
+      try {
+        await data.session.message.sync(sessionID)
+        while (!controller.signal.aborted && !data.session.message.get(sessionID, targetID)) {
+          if (!data.session.message.more(sessionID)) break
+          await data.session.message.loadMore(sessionID, { signal: controller.signal })
+        }
+        if (controller.signal.aborted) return
+        timeline.actions.jumpToMessage(targetID)
+        setSearchParams({ message: undefined }, { replace: true })
+        frameID = window.requestAnimationFrame(() => flashHighlight(12))
+      } catch {
+        // Ignore aborts or unavailable messages cleanly.
+      }
+    })()
   })
 
   const messagesReady = timeline.ready

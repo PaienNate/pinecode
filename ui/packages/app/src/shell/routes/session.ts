@@ -2,8 +2,10 @@ import { base64Encode } from "@opencode/util/encode"
 import { ServerConnection } from "@/runtime/server/registry"
 import { decode64 } from "@/runtime/persistence/base64"
 
-export function sessionHref(server: ServerConnection.Key, sessionID: string) {
-  return `/server/${base64Encode(server)}/session/${sessionID}`
+export function sessionHref(server: ServerConnection.Key, sessionID: string, options?: { messageID?: string }) {
+  const base = `/server/${base64Encode(server)}/session/${sessionID}`
+  if (!options?.messageID) return base
+  return `${base}?message=${encodeURIComponent(options.messageID)}`
 }
 
 export function requireServerKey(segment: string | undefined) {
