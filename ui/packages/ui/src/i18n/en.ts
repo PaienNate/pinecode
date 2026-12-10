@@ -326,6 +326,13 @@ const source = {
   "ui.tool.agent.default": "Agent",
   "ui.tool.agent.delegating": "Delegating agent…",
   "ui.tool.skill": "Skill",
+  "ui.tool.acpTask": "Background task",
+  "ui.tool.acpSchedule": "Schedule",
+  "ui.tool.acpMessage": "Agent message",
+  "ui.tool.acpSubagentManage": "Manage subagents",
+  "ui.tool.acpWorkflow": "Workflow",
+  "ui.tool.acpSwarm": "Swarm",
+  "ui.tool.acpMode": "Switch mode",
   "ui.tool.other": "Tool",
 
   "ui.basicTool.called": "Called `{{tool}}`",

@@ -16,31 +16,31 @@ import {
 } from "./wordmark-machine"
 import "./wordmark.css"
 
-// Each letter in the 234×42 logo viewBox, with its counter shadow, stem, and bottom-centre pivot.
+// Each letter in the 234×42 pinecode logo viewBox, with its counter shadow, stem, and bottom-centre pivot.
 const LETTERS = [
   {
     cx: 12,
     weak: "M18 30H6V18H18V30Z",
     fill: "var(--icon-base)",
-    stem: "M18 12H6V30H18V12ZM24 36H0V6H24V36Z",
+    stem: "M6 30H18V12H6V30ZM24 36H6V42H0V6H24V36Z",
   },
   {
     cx: 42,
-    weak: "M48 30H36V18H48V30Z",
+    weak: "M51 30H45V18H51V30Z",
     fill: "var(--icon-base)",
-    stem: "M36 30H48V12H36V30ZM54 36H36V42H30V6H54V36Z",
+    stem: "M45 6H39V0H45V6ZM45 12V30H51V36H33V30H39V18H33V12H45Z",
   },
   {
     cx: 72,
-    weak: "M84 24V30H66V24H84Z",
+    weak: "M78 36H66V18H78V36Z",
     fill: "var(--icon-base)",
-    stem: "M84 24H66V30H84V36H60V6H84V24ZM66 18H78V12H66V18Z",
+    stem: "M78 12H66V36H60V6H78V12ZM84 36H78V12H84V36Z",
   },
   {
     cx: 102,
-    weak: "M108 36H96V18H108V36Z",
+    weak: "M114 24V30H96V24H114Z",
     fill: "var(--icon-base)",
-    stem: "M108 12H96V36H90V6H108V12ZM114 36H108V12H114V36Z",
+    stem: "M114 24H96V30H114V36H90V6H114V24ZM96 18H108V12H96V18Z",
   },
   {
     cx: 132,

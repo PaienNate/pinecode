@@ -172,6 +172,10 @@
   color: var(--icon-success-base);
 }
 
+.mcp-status-dot[data-status="ready"] {
+  color: var(--v2-icon-icon-muted);
+}
+
 .mcp-status-dot[data-status="failed"] {
   color: var(--icon-critical-base);
 }

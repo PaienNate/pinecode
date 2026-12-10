@@ -56,7 +56,7 @@ function ToastRegion(props: ToastRegionProps) {
         duration={5000}
         swipeDirections={["bottom"]}
         class={["toast-v2-region", local.className, local.class].filter(Boolean).join(" ")}
-        style={{ "--width": "320px", ...local.style }}
+        style={{ "--width": "380px", ...local.style }}
         toastOptions={{
           ...local.toastOptions,
           unstyled: true,

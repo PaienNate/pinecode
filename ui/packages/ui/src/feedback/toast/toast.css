@@ -1,6 +1,6 @@
 .toast-v2-region {
   z-index: 1000;
-  max-width: min(320px, calc(100vw - 64px));
+  max-width: min(380px, calc(100vw - 64px));
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
@@ -11,7 +11,7 @@
   grid-template-columns: minmax(0, 1fr) 20px;
   column-gap: 12px;
   row-gap: 12px;
-  width: 320px;
+  width: 380px;
   max-width: 100%;
   padding: 12px;
   max-height: min(420px, calc(100dvh - 96px));
@@ -72,7 +72,9 @@
     flex-direction: column;
     gap: 4px;
     min-width: 0;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
+    max-height: min(360px, calc(100dvh - 140px));
   }
 
   &:has(> [data-icon]) > [data-content] {
@@ -139,9 +141,12 @@
   [data-title],
   [data-slot="toast-v2-title"] {
     color: var(--v2-text-text-base);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: normal;
+    text-wrap-style: pretty;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    user-select: text;
+    -webkit-user-select: text;
     font-size: 13px;
     font-style: normal;
     font-weight: 530;
@@ -157,6 +162,8 @@
     text-wrap-style: pretty;
     overflow-wrap: anywhere;
     word-break: break-word;
+    user-select: text;
+    -webkit-user-select: text;
     font-size: 13px;
     font-style: normal;
     font-weight: 440;

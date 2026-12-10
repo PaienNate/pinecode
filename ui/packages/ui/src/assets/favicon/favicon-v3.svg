@@ -1,7 +1,97 @@
-<svg xmlns="http://www.w3.org/2000/svg" version="1.1" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512"><svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
-<rect width="512" height="512" fill="#131010"></rect>
-<path d="M320 224V352H192V224H320Z" fill="#5A5858"></path>
-<path fill-rule="evenodd" clip-rule="evenodd" d="M384 416H128V96H384V416ZM320 160H192V352H320V160Z" fill="white"></path>
-</svg><style>@media (prefers-color-scheme: light) { :root { filter: none; } }
-@media (prefers-color-scheme: dark) { :root { filter: none; } }
-</style></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <radialGradient id="sky" cx="38%" cy="30%" r="78%">
+      <stop offset="0%" stop-color="#1E4B80" />
+      <stop offset="55%" stop-color="#13335A" />
+      <stop offset="100%" stop-color="#0B203B" />
+    </radialGradient>
+    <linearGradient id="gold" x1="110" y1="88" x2="424" y2="432" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFF0A0" />
+      <stop offset="45%" stop-color="#F7C948" />
+      <stop offset="100%" stop-color="#E5A223" />
+    </linearGradient>
+    <filter id="glow" x="-15%" y="-15%" width="130%" height="130%">
+      <feGaussianBlur stdDeviation="5" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Celestial midnight-blue rounded badge -->
+  <rect width="512" height="512" rx="108" fill="url(#sky)" />
+
+  <!-- Subtle distant starlight -->
+  <g fill="#FFE8A3" opacity="0.45">
+    <circle cx="84" cy="112" r="4" />
+    <circle cx="426" cy="96" r="3.5" />
+    <circle cx="446" cy="222" r="3" />
+    <circle cx="88" cy="410" r="3.5" />
+    <circle cx="430" cy="426" r="4" />
+    <circle cx="290" cy="64" r="3" />
+    <circle cx="102" cy="236" r="2.5" />
+  </g>
+
+  <!-- Delicate constellation guide lines -->
+  <g stroke="#FFE58F" stroke-linecap="round" opacity="0.62">
+    <line x1="162" y1="168" x2="342" y2="132" stroke-width="2.5" stroke-dasharray="6 8" />
+    <line x1="292" y1="204" x2="250" y2="284" stroke-width="2.5" />
+    <line x1="152" y1="286" x2="244" y2="284" stroke-width="2" stroke-dasharray="4 7" opacity="0.65" />
+    <line x1="250" y1="290" x2="246" y2="384" stroke-width="2.5" />
+    <line x1="254" y1="382" x2="404" y2="334" stroke-width="2.5" stroke-dasharray="5 7" />
+  </g>
+
+  <!-- Constellation pinecone strokes -->
+  <g
+    stroke="url(#gold)"
+    stroke-width="14"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    fill="none"
+    filter="url(#glow)"
+  >
+    <!-- Top stem loop -->
+    <path d="M180 144 C168 112 184 90 210 96 C222 99 224 114 218 134" />
+
+    <!-- Crown dome & upper-right scale -->
+    <path d="M174 162 C218 122 276 110 326 122" />
+    <path d="M358 142 C402 174 416 206 392 220 C366 234 328 218 310 212" />
+
+    <!-- Left outer sweep into lower-left lobe -->
+    <path d="M144 196 C106 248 106 322 142 350 C172 372 204 324 220 282 C230 294 240 294 248 288" />
+
+    <!-- Middle-center overlapping scale -->
+    <path d="M312 216 C318 264 294 298 262 296" />
+
+    <!-- Right-middle protruding scale -->
+    <path d="M396 226 C428 258 438 296 416 312 C394 326 364 316 348 318 C342 358 296 376 254 360" />
+
+    <!-- Bottom-left & bottom-center rounded scales -->
+    <path d="M156 356 C168 394 192 414 214 406" />
+    <path d="M226 408 C258 442 296 446 318 424 C324 414 326 394 326 382" />
+
+    <!-- Bottom-right terminal scale -->
+    <path d="M328 380 L388 378 C396 396 390 420 374 434 C354 446 334 436 322 422" />
+  </g>
+
+  <!-- Glowing constellation stars -->
+  <g fill="#FFE770" filter="url(#glow)">
+    <!-- Upper-left star -->
+    <path d="M158 148 L164 163 L180 164 L167 174 L172 189 L158 180 L144 189 L149 174 L136 164 L152 163 Z" />
+    <!-- Upper-right star -->
+    <path d="M342 119 L346 129 L357 130 L349 137 L352 147 L342 141 L332 147 L335 137 L327 130 L338 129 Z" />
+    <!-- Center-upper star -->
+    <path d="M292 184 L298 199 L314 200 L301 210 L306 225 L292 216 L278 225 L283 210 L270 200 L286 199 Z" />
+    <!-- Left-middle 4-point sparkle -->
+    <path d="M148 269 L153 281 L165 286 L153 291 L148 303 L143 291 L131 286 L143 281 Z" />
+    <!-- Center heart star -->
+    <path d="M250 264 L256 279 L272 280 L259 290 L264 305 L250 296 L236 305 L241 290 L228 280 L244 279 Z" />
+    <!-- Mid-right inner star -->
+    <path d="M336 254 L340 264 L350 265 L342 272 L345 282 L336 276 L327 282 L330 272 L322 265 L332 264 Z" opacity="0.88" />
+    <!-- Lower-center small star -->
+    <path d="M246 374 L249 382 L258 383 L251 389 L254 397 L246 392 L238 397 L241 389 L234 383 L243 382 Z" opacity="0.9" />
+    <!-- Lower-right edge star -->
+    <path d="M406 314 L412 329 L428 330 L415 340 L420 355 L406 346 L392 355 L397 340 L384 330 L400 329 Z" />
+  </g>
+</svg>

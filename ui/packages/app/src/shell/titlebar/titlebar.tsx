@@ -284,7 +284,9 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                   if (!conn) return
                   const key = ServerConnection.key(conn)
                   const ctx = global.serverCtx(key)
-                  void dialog.show(() => <BalanceDialog sdk={() => ctx?.sdk} name={servers.label(conn)} />)
+                  void dialog.show(() => (
+                    <BalanceDialog sdk={() => ctx?.sdk} name={servers.label(conn)} serverKey={key} />
+                  ))
                 }}
               >
                 {language.t("balance.title")}
