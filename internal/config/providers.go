@@ -117,6 +117,35 @@ type ACPProviderConfig struct {
 	// the row) or per_session (a process for each Coddy session, for an
 	// agent that runs one prompt at a time, such as zcode-acp-server).
 	Process string `yaml:"process,omitempty" json:"process,omitempty"`
+	// ClientFSRead controls whether PineCode advertises and serves ACP
+	// fs/read_text_file requests scoped to the session workspace (default true).
+	ClientFSRead *bool `yaml:"client_fs_read,omitempty" json:"clientFSRead,omitempty"`
+	// ClientFSWrite controls whether PineCode advertises and serves ACP
+	// fs/write_text_file requests scoped to the session workspace (default false,
+	// because advertising client writes causes some agents like agy to replace
+	// structured diff edits with whole-file overwrites).
+	ClientFSWrite *bool `yaml:"client_fs_write,omitempty" json:"clientFSWrite,omitempty"`
+	// ClientTerminal controls whether PineCode advertises and serves ACP
+	// terminal/* requests (default false; enable for agents without a built-in shell).
+	ClientTerminal *bool `yaml:"client_terminal,omitempty" json:"clientTerminal,omitempty"`
+}
+
+// EffectiveClientFSRead reports whether client fs/read_text_file is enabled (default true).
+func (c *ACPProviderConfig) EffectiveClientFSRead() bool {
+	if c == nil || c.ClientFSRead == nil {
+		return true
+	}
+	return *c.ClientFSRead
+}
+
+// EffectiveClientFSWrite reports whether client fs/write_text_file is enabled (default false).
+func (c *ACPProviderConfig) EffectiveClientFSWrite() bool {
+	return c != nil && c.ClientFSWrite != nil && *c.ClientFSWrite
+}
+
+// EffectiveClientTerminal reports whether client terminal/* is enabled (default false).
+func (c *ACPProviderConfig) EffectiveClientTerminal() bool {
+	return c != nil && c.ClientTerminal != nil && *c.ClientTerminal
 }
 
 // ACP process sharing values.

@@ -103,18 +103,62 @@ func wrapResilient(inner Provider, opts ResilientOptions) Provider {
 }
 
 func (p *resilientProvider) Complete(ctx context.Context, messages []Message, tools []ToolDefinition) (*Response, error) {
-	return p.callWithRetry(ctx, func(ctx context.Context, _ *attemptClock) (*Response, error) {
+	return p.callWithRetry(ctx, false, func(ctx context.Context, _ *attemptClock) (*Response, error) {
 		return p.inner.Complete(ctx, messages, tools)
 	})
 }
 
 func (p *resilientProvider) Stream(ctx context.Context, messages []Message, tools []ToolDefinition, onChunk func(StreamChunk)) (*Response, error) {
-	return p.callWithRetry(ctx, func(ctx context.Context, clock *attemptClock) (*Response, error) {
-		return p.inner.Stream(ctx, messages, tools, clock.watch(onChunk))
+	return p.callWithRetry(ctx, true, func(ctx context.Context, clock *attemptClock) (*Response, error) {
+		return p.inner.Stream(ctx, messages, tools, clock.watchContext(ctx, onChunk))
 	})
 }
 
-func (p *resilientProvider) callWithRetry(ctx context.Context, fn func(context.Context, *attemptClock) (*Response, error)) (*Response, error) {
+func (p *resilientProvider) recordAttemptStats(ctx context.Context, isStreaming bool, clock *attemptClock, resp *Response, err error) {
+	var input, output, cached, cacheCreation *int64
+	modelName := p.opts.Model
+	if resp != nil {
+		if resp.Model != "" {
+			modelName = resp.Model
+		}
+		if resp.InputTokens > 0 || resp.OutputTokens > 0 || resp.UsageKnown {
+			input, output = statistics.Int(int64(resp.InputTokens)), statistics.Int(int64(resp.OutputTokens))
+			if resp.CachedInputTokens > 0 {
+				cached = statistics.Int(int64(resp.CachedInputTokens))
+			}
+			if resp.CacheWriteInputTokens > 0 {
+				cacheCreation = statistics.Int(int64(resp.CacheWriteInputTokens))
+			}
+		}
+	}
+	durMS := max(int64(1), time.Since(clock.began).Milliseconds())
+	var firstTokenMS *int64
+	if fc := clock.firstContent.Load(); fc > 0 {
+		ms := max(int64(1), fc/int64(time.Millisecond))
+		firstTokenMS = statistics.Int(ms)
+	}
+	statusCode := 200
+	errMsg := ""
+	if err != nil {
+		statusCode = httpStatusFromError(err)
+		errMsg = err.Error()
+	}
+	statistics.RecordCallWithMetrics(ctx, statistics.CallMetrics{
+		Provider:      p.opts.Name,
+		Model:         modelName,
+		Input:         input,
+		Output:        output,
+		Cached:        cached,
+		CacheCreation: cacheCreation,
+		FirstTokenMS:  firstTokenMS,
+		DurationMS:    statistics.Int(durMS),
+		StatusCode:    statusCode,
+		ErrorMessage:  errMsg,
+		IsStreaming:   isStreaming,
+	})
+}
+
+func (p *resilientProvider) callWithRetry(ctx context.Context, isStreaming bool, fn func(context.Context, *attemptClock) (*Response, error)) (*Response, error) {
 	var lastErr error
 	start := time.Now()
 	// What the caller's unit of work had spent on limits before this call:
@@ -135,19 +179,13 @@ func (p *resilientProvider) callWithRetry(ctx context.Context, fn func(context.C
 		allowance.recordAttempt(attempt > 0)
 		clock := &attemptClock{began: time.Now(), retry: attempt > 0}
 		resp, err := fn(ctx, clock)
-		// An attempt that never reached an answer is not a call of the
-		// account: the retry that follows it is the same request, and one
-		// checkpoint per attempt counted a flaky connection as usage nobody
-		// could report.
+		// An attempt that never reached an answer is not retried as a separate
+		// successful call: record metrics on success (or partial response) and
+		// on the final failure before returning to the caller.
+		recorded := false
 		if resp != nil {
-			var input, output, cached *int64
-			if resp.InputTokens > 0 || resp.OutputTokens > 0 {
-				input, output = statistics.Int(int64(resp.InputTokens)), statistics.Int(int64(resp.OutputTokens))
-				if resp.CachedInputTokens > 0 {
-					cached = statistics.Int(int64(resp.CachedInputTokens))
-				}
-			}
-			statistics.RecordCall(ctx, p.opts.Name, p.opts.Model, "", input, output, cached)
+			p.recordAttemptStats(ctx, isStreaming, clock, resp, err)
+			recorded = true
 		}
 		p.observeAttempt(clock, resp, err)
 		p.markCallFinished()
@@ -156,6 +194,9 @@ func (p *resilientProvider) callWithRetry(ctx context.Context, fn func(context.C
 		}
 		lastErr = err
 		if ctx.Err() != nil || !isRetryableLLMError(err) {
+			if !recorded && ctx.Err() == nil {
+				p.recordAttemptStats(ctx, isStreaming, clock, resp, err)
+			}
 			return resp, err
 		}
 		// After the retryable gate, so a 429 that arrived mid-stream (never
@@ -167,9 +208,15 @@ func (p *resilientProvider) callWithRetry(ctx context.Context, fn func(context.C
 			retriesLeft = min(retriesLeft, allowance.Snapshot().Remaining)
 		}
 		if reset := p.quotaReset(err, retriesLeft, elapsed, spentBefore); reset != nil {
+			if !recorded {
+				p.recordAttemptStats(ctx, isStreaming, clock, resp, reset)
+			}
 			return nil, reset
 		}
 		if retriesLeft == 0 {
+			if !recorded {
+				p.recordAttemptStats(ctx, isStreaming, clock, resp, err)
+			}
 			return resp, err
 		}
 		delay := retryDelayForError(err, attempt, p.opts.RetryBase, p.opts.RetryMaxDelay)
@@ -179,15 +226,15 @@ func (p *resilientProvider) callWithRetry(ctx context.Context, fn func(context.C
 		onLimit := httpStatusFromError(err) == 429
 		bounded := p.opts.RetryBudgetSet || p.opts.CallBudget > 0
 		if onLimit && bounded && delay > p.retryBudget(retriesLeft, elapsed, spentBefore) {
-			// A 429 that named no pause takes the ordinary backoff only
-			// while the caller's bounds allow, the call's own as much as
-			// the unit of work's; past them the call ends with the
-			// provider's own error rather than sleeping into the caller's
-			// timer. No reset is invented for it: the typed error, and the
-			// countdown built on it, stand for a moment the provider named.
+			if !recorded {
+				p.recordAttemptStats(ctx, isStreaming, clock, resp, err)
+			}
 			return resp, err
 		}
 		if !allowance.TakeRetry() {
+			if !recorded {
+				p.recordAttemptStats(ctx, isStreaming, clock, resp, err)
+			}
 			return resp, err
 		}
 		sleepStart := time.Now()

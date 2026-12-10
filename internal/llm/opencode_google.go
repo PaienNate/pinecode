@@ -55,6 +55,9 @@ func (p *opencodeGoogleProvider) requestBody(messages []Message, tools []ToolDef
 		var parts []opencodeGooglePart
 		switch m.Role {
 		case RoleSystem:
+			if strings.TrimSpace(m.Content) == "" {
+				continue
+			}
 			system = append(system, opencodeGooglePart{Text: m.Content})
 			continue
 		case RoleAssistant:
@@ -142,7 +145,7 @@ func (p *opencodeGoogleProvider) requestBody(messages []Message, tools []ToolDef
 	if len(tools) > 0 {
 		declarations := make([]map[string]any, 0, len(tools))
 		for _, tool := range tools {
-			declarations = append(declarations, map[string]any{"name": tool.Name, "description": tool.Description, "parametersJsonSchema": tool.InputSchema})
+			declarations = append(declarations, map[string]any{"name": tool.Name, "description": tool.Description, "parametersJsonSchema": normalizeToolSchemaMap(tool.InputSchema)})
 		}
 		body["tools"] = []any{map[string]any{"functionDeclarations": declarations}}
 	}
@@ -180,7 +183,7 @@ func (p *opencodeGoogleProvider) generate(ctx context.Context, messages []Messag
 	}
 	defer func() { _ = raw.Body.Close() }()
 	if raw.StatusCode < 200 || raw.StatusCode >= 300 {
-		snippet, _ := io.ReadAll(io.LimitReader(raw.Body, 512))
+		snippet, _ := io.ReadAll(io.LimitReader(raw.Body, keptBodyLimit))
 		return nil, &httpStatusError{label: "opencode google", status: raw.StatusCode, header: raw.Header, body: string(snippet)}
 	}
 	result := &Response{}
@@ -244,7 +247,7 @@ func (p *opencodeGoogleProvider) generate(ctx context.Context, messages []Messag
 				}
 				tc := ToolCall{ID: id, Name: call.Name, InputJSON: args}
 				result.ToolCalls = append(result.ToolCalls, tc)
-				emit(StreamChunk{ToolCall: &tc})
+				emit(StreamChunk{ToolCallNamed: &ToolCall{ID: id, Name: call.Name}})
 			} else if part.Thought {
 				result.Reasoning += part.Text
 				if part.Text != "" {
@@ -254,6 +257,16 @@ func (p *opencodeGoogleProvider) generate(ctx context.Context, messages []Messag
 				result.Content += part.Text
 				if part.Text != "" {
 					emit(StreamChunk{TextDelta: part.Text})
+				}
+			}
+			// Coalesce adjacent text/thought delta parts without a thoughtSignature
+			// so multi-turn ReasoningSignature replay does not bloat into thousands
+			// of tiny per-token JSON objects.
+			if n := len(parts); n > 0 && part.FunctionCall == nil && part.FunctionResponse == nil && part.InlineData == nil && part.ThoughtSignature == "" {
+				prev := &parts[n-1]
+				if prev.FunctionCall == nil && prev.FunctionResponse == nil && prev.InlineData == nil && prev.ThoughtSignature == "" && prev.Thought == part.Thought {
+					prev.Text += part.Text
+					continue
 				}
 			}
 			parts = append(parts, part)
@@ -304,6 +317,10 @@ func (p *opencodeGoogleProvider) generate(ctx context.Context, messages []Messag
 			err = &streamTransportError{cause: err, emitted: emitted}
 		}
 		return result, fmt.Errorf("opencode google: %w", err)
+	}
+	for i := range result.ToolCalls {
+		tc := result.ToolCalls[i]
+		emit(StreamChunk{ToolCall: &tc})
 	}
 	carrier, err := json.Marshal(opencodeGoogleCarrier{Model: p.input.Model, Parts: parts})
 	if err != nil {

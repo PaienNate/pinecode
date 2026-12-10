@@ -1,5 +1,9 @@
 // Provider editor dialog.
 //
+// Supports every provider adapter implemented by the server (OpenAI, Anthropic,
+// DeepSeek, OpenAI-compatible, Codex, Kimi, NeuralDeep, OpenCode, Devin, ACP),
+// showing the exact configuration fields and sign-in flow each adapter uses.
+//
 // Fetching and keeping are two different things. What the provider advertises
 // is a pool of candidates; a model joins the user's list only when its plus is
 // pressed, or when it is typed in by hand. Only the user's list feeds the model
@@ -17,14 +21,36 @@ import { Loader } from "@opencode/ui/loader"
 import { Select } from "@opencode/ui/select"
 import { TextInput } from "@opencode/ui/text-input"
 import { Textarea } from "@opencode/ui/textarea"
+import type {
+  ProviderAcpConfig,
+  ProviderAcpModeOption,
+  ProviderBalanceConfig,
+  ProviderLocalServer,
+} from "@opencode/client/heyapi"
 import { useServerSDK } from "@/runtime/server/client"
 import { formatServerError } from "@/runtime/server/errors"
+import { useLanguage } from "@/runtime/i18n/language"
+import { showToast } from "@/shell/notifications/toast"
 import { transitionProbe, type ProbeEvent, type ProbeState } from "./probe-machine"
 import { balanceDraft, balancePayload } from "./balance-form"
 import { BalanceFields } from "./balance-fields"
-import type { ProviderBalanceConfig } from "@opencode/client/heyapi"
-import { useLanguage } from "@/runtime/i18n/language"
-import { showToast } from "@/shell/notifications/toast"
+import { ProxyFields } from "./proxy-fields"
+import { AcpFields } from "./acp-fields"
+import { ProviderAuthField } from "./auth-field"
+import {
+  NEURALDEEP_API_BASE_OPTIONS,
+  OPENCODE_API_BASE_OPTIONS,
+  PROVIDER_PRESETS,
+  acpDraftFromConfig,
+  acpPayloadFromDraft,
+  defaultBaseURLPlaceholder,
+  matchCanonicalBaseURL,
+  nextAvailableSlug,
+  providerAPIKeyEnvVar,
+  providerCapabilities,
+  type ProviderPreset,
+  type ProviderPresetId,
+} from "./presets"
 
 // The adapters the server implements. Keep in step with service/provider.
 export const PROVIDER_TYPES = [
@@ -46,8 +72,16 @@ export type ProviderDraft = {
   name: string
   displayName: string
   type: string
+  mode?: string
+  region?: string
+  kimiIdentity?: string
   baseURL: string
   hasAPIKey?: boolean
+  apiKeyCommand?: string
+  userAgent?: string
+  proxy?: string
+  timeoutMS?: number
+  acp?: ProviderAcpConfig
   defaultModel: string
   /** wireAPI is an openai row's wire protocol: "chat" (default) or "responses". */
   wireAPI?: string
@@ -61,8 +95,15 @@ type Store = {
   name: string
   displayName: string
   type: string
+  mode: string
+  region: string
+  kimiIdentity: string
   baseURL: string
   apiKey: string
+  apiKeyCommand: string
+  userAgent: string
+  proxy: string
+  timeoutMS: string
   defaultModel: string
   wireAPI: string
   headers: string
@@ -88,7 +129,13 @@ function parseHeaders(text: string): Record<string, string> {
   return out
 }
 
-type KeptModel = { id: string; name: string; context_window?: number }
+type KeptModel = {
+  id: string
+  name: string
+  context_window?: number
+  reasoning_levels?: string[]
+  default_reasoning?: string
+}
 
 type ModelLists = {
   kept: KeptModel[]
@@ -100,17 +147,29 @@ export const AddProviderDialog: Component<{
   onDone?: () => void
   onViewModels?: (id: string) => void
   provider?: ProviderDraft
+  existingSlugs?: readonly string[]
 }> = (props) => {
   const language = useLanguage()
   const { api } = useServerSDK()
   // Seed the editable stores once; a provider refresh must not replace in-progress edits.
   const initial = untrack(() => props.provider)
+  const initialSlugs = untrack(() => props.existingSlugs ?? [])
   const [balance, setBalance] = createStore(balanceDraft(initial?.balance))
+  const [acp, setAcp] = createStore(acpDraftFromConfig(initial?.acp))
   const dialog = useDialog()
 
   const editing = () => props.provider !== undefined
+  const [selectedPreset, setSelectedPreset] = createSignal<ProviderPresetId>(
+    initial ? ((initial.type as ProviderPresetId) ?? "openai") : "openai",
+  )
+  const [slugCustomized, setSlugCustomized] = createSignal(initial !== undefined)
   const [busy, setBusy] = createSignal(false)
   const [probe, setProbe] = createSignal<ProbeState>({ type: "idle" })
+  const [acpModes, setAcpModes] = createSignal<ProviderAcpModeOption[]>([])
+  const [acpAuthMethods, setAcpAuthMethods] = createSignal<string[]>([])
+  const [localScanning, setLocalScanning] = createSignal(false)
+  const [localScanned, setLocalScanned] = createSignal(false)
+  const [localServers, setLocalServers] = createSignal<ProviderLocalServer[]>([])
   const [modelQuery, setModelQuery] = createSignal("")
   const fetching = () => probe().type === "running"
   const candidates = () => {
@@ -129,36 +188,167 @@ export const AddProviderDialog: Component<{
     if (previous.type === "running") previous.request.abort()
   }
   onCleanup(() => stopProbe({ type: "dispose" }))
-  const [advanced, setAdvanced] = createSignal(false)
+
+  const [advanced, setAdvanced] = createSignal(
+    Boolean(
+      initial?.apiKeyCommand ||
+        initial?.userAgent ||
+        initial?.proxy ||
+        initial?.timeoutMS ||
+        (initial?.wireAPI && initial.wireAPI !== "chat") ||
+        (initial?.headers && Object.keys(initial.headers).length > 0),
+    ),
+  )
   const [list, setList] = createStore<ModelLists>({
     kept: initial?.models ?? [],
     manual: "",
     picked: initial !== undefined,
   })
   const [draft, updateDraft] = createStore<Store>({
-    name: initial?.name ?? "",
+    name: initial?.name ?? nextAvailableSlug("openai", initialSlugs),
     displayName: initial?.displayName ?? "",
     type: initial?.type ?? "openai",
+    mode: initial?.mode ?? "subscription",
+    region: initial?.region ?? "global",
+    kimiIdentity: initial?.kimiIdentity ?? "",
     baseURL: initial?.baseURL ?? "",
     apiKey: "",
+    apiKeyCommand: initial?.apiKeyCommand ?? "",
+    userAgent: initial?.userAgent ?? "",
+    proxy: initial?.proxy ?? "",
+    timeoutMS: initial?.timeoutMS ? String(initial.timeoutMS) : "",
     defaultModel: initial?.defaultModel ?? "",
     wireAPI: initial?.wireAPI ?? "chat",
     headers: formatHeaders(initial?.headers),
   })
 
+  const caps = createMemo(() => providerCapabilities(draft.type, draft.mode))
+
+  const effectiveSlug = createMemo(
+    () => draft.name.trim() || nextAvailableSlug(draft.type, props.existingSlugs ?? initialSlugs),
+  )
+
   const setDraft = (key: keyof Store, value: string) => {
     if (key !== "displayName" && draft[key] !== value) stopProbe({ type: "reset" })
     updateDraft(key, value)
   }
+
+  const applyTypeDefaults = (nextType: string) => {
+    setDraft("type", nextType)
+    if (!editing() && !slugCustomized()) {
+      updateDraft("name", nextAvailableSlug(nextType, props.existingSlugs ?? initialSlugs))
+    }
+    if (nextType === "neuraldeep") {
+      if (!matchCanonicalBaseURL(draft.baseURL, NEURALDEEP_API_BASE_OPTIONS)) {
+        updateDraft("baseURL", NEURALDEEP_API_BASE_OPTIONS[0].value)
+      }
+    } else if (nextType === "opencode") {
+      if (!matchCanonicalBaseURL(draft.baseURL, OPENCODE_API_BASE_OPTIONS)) {
+        updateDraft("baseURL", OPENCODE_API_BASE_OPTIONS[0].value)
+      }
+    } else if (nextType === "kimi") {
+      if (!draft.mode) updateDraft("mode", "subscription")
+      if (!draft.region) updateDraft("region", "global")
+    }
+  }
+
+  const applyPreset = (preset: ProviderPreset) => {
+    stopProbe({ type: "reset" })
+    setSelectedPreset(preset.id)
+    updateDraft({
+      ...(slugCustomized()
+        ? {}
+        : { name: nextAvailableSlug(preset.providerName, props.existingSlugs ?? initialSlugs) }),
+      type: preset.providerType,
+      baseURL: preset.baseURL ?? "",
+      mode: preset.mode ?? "subscription",
+      region: preset.region ?? "global",
+      apiKey: "",
+      wireAPI: "chat",
+      headers: "",
+      defaultModel: "",
+    })
+  }
+
+  const scanLocalServers = async () => {
+    if (localScanning()) return
+    setLocalScanning(true)
+    try {
+      const res = await api.provider.local.detect()
+      setLocalServers(res?.servers ?? [])
+      setLocalScanned(true)
+    } catch (error) {
+      showToast({
+        variant: "error",
+        title: language.t("common.requestFailed"),
+        description: formatServerError(error, language.t),
+      })
+    } finally {
+      setLocalScanning(false)
+    }
+  }
+
+  const applyLocalServer = (server: ProviderLocalServer) => {
+    stopProbe({ type: "reset" })
+    const slugBase = server.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "local"
+    setSelectedPreset("compatible")
+    updateDraft({
+      ...(slugCustomized() ? {} : { name: nextAvailableSlug(slugBase, props.existingSlugs ?? initialSlugs) }),
+      displayName: server.name,
+      type: "openai",
+      baseURL: server.baseURL,
+      apiKey: slugBase,
+      wireAPI: "chat",
+      headers: "",
+      defaultModel: server.suggestedModel || server.models[0] || "",
+    })
+    const entries: KeptModel[] = server.models.map((id) => ({ id, name: id }))
+    setList({ kept: entries, picked: true })
+    showToast({
+      variant: "success",
+      title: language.t("settings.providers.local.applied", {
+        name: server.name,
+        count: server.models.length,
+      }),
+    })
+  }
+
+  const effectiveBaseURL = createMemo(() => {
+    const options = caps().baseURLOptions
+    if (options) {
+      return matchCanonicalBaseURL(draft.baseURL, options) || options[0].value
+    }
+    return draft.baseURL.trim()
+  })
+
   const needsReplacementKey = () =>
+    caps().hasAPIKey &&
     !!props.provider?.hasAPIKey &&
     !draft.apiKey.trim() &&
     (draft.type !== props.provider.type ||
-      (!!draft.baseURL.trim() && draft.baseURL.trim() !== props.provider.baseURL.trim()))
+      (!!effectiveBaseURL() && effectiveBaseURL() !== props.provider.baseURL.trim()))
+
+  const acpCommandMissing = () => caps().hasACP && !acp.command.trim()
+
+  const canProbeOrSave = () =>
+    !busy() && !fetching() && !needsReplacementKey() && !acpCommandMissing()
+
+  const parsedTimeoutMS = () => {
+    const raw = draft.timeoutMS.trim()
+    if (!raw) return 0
+    const parsed = Number.parseInt(raw, 10)
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0
+  }
 
   const selection = () =>
     list.picked
-      ? list.kept.map((entry) => ({ id: entry.id, name: entry.name, context_window: entry.context_window }))
+      ? list.kept.map((entry) => ({
+          id: entry.id,
+          name: entry.name,
+          context_window: entry.context_window,
+          reasoning_levels: entry.reasoning_levels,
+          default_reasoning: entry.default_reasoning,
+        }))
       : undefined
 
   const keptHas = (id: string) => list.kept.some((entry) => entry.id === id)
@@ -172,7 +362,13 @@ export const AddProviderDialog: Component<{
 
   const keepAllFiltered = () => {
     for (const model of filteredCandidates()) {
-      keep({ id: model.id, name: model.name || model.id, context_window: model.context_window })
+      keep({
+        id: model.id,
+        name: model.name || model.id,
+        context_window: model.context_window,
+        reasoning_levels: model.reasoning_levels,
+        default_reasoning: model.default_reasoning,
+      })
     }
   }
 
@@ -193,68 +389,144 @@ export const AddProviderDialog: Component<{
     setList("manual", "")
   }
 
+  const buildCommonFields = () => {
+    const c = caps()
+    return {
+      mode: c.hasKimiVariant ? draft.mode || "subscription" : undefined,
+      region: c.hasKimiVariant ? draft.region || "global" : undefined,
+      kimiIdentity: c.hasKimiVariant && draft.kimiIdentity.trim() ? draft.kimiIdentity.trim() : undefined,
+      baseURL: c.hasBaseURLText || c.baseURLOptions ? effectiveBaseURL() : "",
+      apiKey: c.hasAPIKey ? draft.apiKey.trim() || undefined : undefined,
+      apiKeyCommand: c.hasAPIKey ? draft.apiKeyCommand.trim() : "",
+      userAgent: c.hasUserAgent ? draft.userAgent : "",
+      proxy: draft.proxy.trim(),
+      timeoutMS: c.hasHTTPTimeout ? parsedTimeoutMS() : 0,
+      acp: c.hasACP ? acpPayloadFromDraft(acp) : undefined,
+      wireAPI: c.hasWireAPI ? draft.wireAPI : undefined,
+      headers: c.hasWireAPI ? parseHeaders(draft.headers) : undefined,
+    }
+  }
+
   const save = async (): Promise<string | undefined> => {
     const existing = props.provider?.id
-    const balanceInput = balancePayload(balance, true)
+    const balanceInput = caps().hasBalance ? balancePayload(balance, true) : {}
+    const common = buildCommonFields()
     if (existing) {
       await api.provider.update({
         ...balanceInput,
+        ...common,
         providerID: existing,
         name: draft.name.trim() || undefined,
         displayName: draft.displayName.trim(),
         type: draft.type || undefined,
-        apiKey: draft.apiKey.trim() || undefined,
-        baseURL: draft.baseURL.trim(),
         defaultModel: draft.defaultModel.trim(),
-        wireAPI: draft.type === "openai" ? draft.wireAPI : undefined,
-        headers: parseHeaders(draft.headers),
         models: selection(),
       })
       return existing
     }
     const created = await api.provider.create({
       ...balanceInput,
-      name: draft.name.trim(),
+      ...common,
+      name: effectiveSlug(),
       displayName: draft.displayName.trim() || undefined,
       type: draft.type,
-      apiKey: draft.apiKey.trim() || undefined,
-      baseURL: draft.baseURL.trim() || undefined,
+      baseURL: common.baseURL || undefined,
+      apiKeyCommand: common.apiKeyCommand || undefined,
+      userAgent: common.userAgent || undefined,
+      proxy: common.proxy || undefined,
+      timeoutMS: common.timeoutMS || undefined,
       defaultModel: draft.defaultModel.trim() || undefined,
-      wireAPI: draft.type === "openai" ? draft.wireAPI : undefined,
-      headers: parseHeaders(draft.headers),
-      models: list.kept.map((entry) => ({ id: entry.id, name: entry.name, context_window: entry.context_window })),
+      models: list.kept.map((entry) => ({
+        id: entry.id,
+        name: entry.name,
+        context_window: entry.context_window,
+        reasoning_levels: entry.reasoning_levels,
+        default_reasoning: entry.default_reasoning,
+      })),
     })
     return created?.id
   }
 
   const fetchModels = async () => {
     const previous = probe()
-    if (busy() || !draft.name.trim() || needsReplacementKey() || previous.type === "running" || previous.type === "disposed")
-      return
+    if (!canProbeOrSave() || previous.type === "running" || previous.type === "disposed") return
     const request = new AbortController()
     setProbe(transitionProbe(previous, { type: "start", request }))
+    const common = buildCommonFields()
     try {
+      const timeoutMS = draft.type === "acp" ? 90_000 : 35_000
+      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(timeoutMS)])
       const models = await api.provider.probe(
         {
           providerID: props.provider?.id,
-          name: draft.name.trim(),
+          name: effectiveSlug(),
           type: draft.type,
-          baseURL: draft.baseURL.trim() || props.provider?.baseURL || undefined,
-          apiKey: draft.apiKey.trim() || undefined,
+          mode: common.mode,
+          region: common.region,
+          kimiIdentity: common.kimiIdentity,
+          baseURL: common.baseURL || props.provider?.baseURL || undefined,
+          apiKey: common.apiKey,
+          apiKeyCommand: common.apiKeyCommand || undefined,
+          userAgent: common.userAgent || undefined,
+          proxy: common.proxy || undefined,
+          timeoutMS: common.timeoutMS || undefined,
+          acp: common.acp,
           defaultModel: draft.defaultModel.trim() || undefined,
-          wireAPI: draft.type === "openai" ? draft.wireAPI : undefined,
-          headers: parseHeaders(draft.headers),
+          wireAPI: common.wireAPI,
+          headers: common.headers,
         },
-        { signal: AbortSignal.any([request.signal, AbortSignal.timeout(35_000)]) },
+        { signal },
       )
-      setProbe((state) => transitionProbe(state, { type: "success", request, models: models ?? [] }))
-    } catch {
-      setProbe((state) => transitionProbe(state, { type: "failure", request }))
+      const discovered = models ?? []
+      // Refresh metadata (reasoning_levels, default_reasoning, context_window) onto
+      // any already-kept models whose IDs match the probe result.
+      if (discovered.length > 0 && list.kept.length > 0) {
+        const byID = new Map(discovered.map((m) => [m.id, m]))
+        let updated = false
+        const nextKept = list.kept.map((entry) => {
+          const fresh = byID.get(entry.id)
+          if (!fresh) return entry
+          updated = true
+          return {
+            ...entry,
+            context_window: fresh.context_window ?? entry.context_window,
+            reasoning_levels: fresh.reasoning_levels,
+            default_reasoning: fresh.default_reasoning,
+          }
+        })
+        if (updated) {
+          setList("kept", nextKept)
+          setList("picked", true)
+        }
+      }
+      if (draft.type === "acp") {
+        void api.provider.acp
+          .inspect(
+            {
+              providerID: props.provider?.id,
+              name: effectiveSlug(),
+              type: draft.type,
+              proxy: common.proxy || undefined,
+              timeoutMS: common.timeoutMS || undefined,
+              acp: common.acp,
+            },
+            { signal },
+          )
+          .then((info) => {
+            setAcpModes(info?.modes ?? [])
+            setAcpAuthMethods(info?.authMethods ?? [])
+          })
+          .catch(() => {})
+      }
+      setProbe((state) => transitionProbe(state, { type: "success", request, models: discovered }))
+    } catch (error) {
+      const detail = formatServerError(error, language.t)
+      setProbe((state) => transitionProbe(state, { type: "failure", request, error: detail }))
     }
   }
 
   const submit = async () => {
-    if (busy() || fetching() || !draft.name.trim() || needsReplacementKey()) return
+    if (!canProbeOrSave()) return
     setBusy(true)
     try {
       const id = await save()
@@ -290,6 +562,61 @@ export const AddProviderDialog: Component<{
     { value: "responses", label: language.t("settings.providers.custom.wireAPIResponses") },
   ])
 
+  const kimiModeOptions = createMemo(() => [
+    { value: "subscription", label: language.t("settings.providers.kimi.modeSubscription") },
+    { value: "platform", label: language.t("settings.providers.kimi.modePlatform") },
+  ])
+
+  const kimiRegionOptions = createMemo(() => [
+    { value: "global", label: language.t("settings.providers.kimi.regionGlobal") },
+    { value: "china", label: language.t("settings.providers.kimi.regionChina") },
+  ])
+
+  const userAgentOptions = createMemo(() => [
+    {
+      value: "",
+      label: language.t(
+        draft.type === "anthropic"
+          ? "settings.providers.userAgent.anthropic"
+          : "settings.providers.userAgent.openai",
+      ),
+    },
+    { value: "coddy", label: language.t("settings.providers.userAgent.coddy") },
+  ])
+
+  const apiKeyPlaceholder = createMemo(() => {
+    if (props.provider?.hasAPIKey) return language.t("settings.providers.custom.keyUnchanged")
+    const envName = providerAPIKeyEnvVar(effectiveSlug())
+    if (envName) return language.t("settings.providers.custom.apiKeyEnvPlaceholder", { env: envName })
+    return language.t("settings.providers.custom.apiKeyPlaceholder")
+  })
+
+  const displayNamePlaceholder = createMemo(() => {
+    const preset = PROVIDER_PRESETS.find((p) => p.id === selectedPreset())
+    if (!editing() && preset) return preset.label
+    return effectiveSlug()
+  })
+
+  const hasExplicitKey = createMemo(
+    () =>
+      Boolean(draft.apiKey.trim()) ||
+      Boolean(draft.apiKeyCommand.trim()) ||
+      Boolean(props.provider?.hasAPIKey && props.provider.type === draft.type),
+  )
+
+  const officialBaseOptions = createMemo(() => {
+    const opts = caps().baseURLOptions
+    if (!opts) return []
+    return opts.map((o) => ({ value: o.value, label: language.t(o.labelKey) }))
+  })
+
+  const unresolvedOfficialBase = createMemo(() => {
+    const opts = caps().baseURLOptions
+    if (!opts) return false
+    const stored = draft.baseURL.trim()
+    return stored !== "" && matchCanonicalBaseURL(stored, opts) === ""
+  })
+
   return (
     <Dialog size="large" fit>
       <DialogHeader>
@@ -300,36 +627,105 @@ export const AddProviderDialog: Component<{
       </DialogHeader>
 
       <DialogBody class="min-h-0 flex-1 overflow-hidden px-3 pb-3">
-        <div class="flex max-h-[70vh] min-h-[320px] flex-col gap-4 overflow-y-auto px-1 pt-1" data-scrollable>
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field class="min-w-0">
-              <Field.Label tooltip={language.t("settings.providers.custom.idHint")}>
-                {language.t("settings.providers.custom.id")}
-              </Field.Label>
-              <TextInput
-                class="!w-full min-w-0"
-                placeholder="openai"
-                autocomplete="off"
-                spellcheck={false}
-                value={draft.name}
-                onInput={(event) => setDraft("name", event.currentTarget.value)}
-              />
-            </Field>
+        <div class="flex max-h-[72vh] min-h-[340px] flex-col gap-4 overflow-y-auto px-1 pt-1" data-scrollable>
+          <Show when={!editing()}>
+            <div class="flex flex-col gap-2" data-testid="provider-preset-grid">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-12-medium text-v2-text-text-muted">
+                  {language.t("settings.providers.preset.choose")}
+                </span>
+                <Button
+                  size="small"
+                  variant="ghost-muted"
+                  data-testid="scan-local-servers"
+                  disabled={localScanning() || busy()}
+                  onClick={() => void scanLocalServers()}
+                >
+                  <Show when={localScanning()} fallback={<Icon name="magnifying-glass" size="small" />}>
+                    <Loader />
+                  </Show>
+                  {language.t(localScanning() ? "settings.providers.local.scanning" : "settings.providers.local.scan")}
+                </Button>
+              </div>
+              <Show when={localScanned()}>
+                <div
+                  class="flex flex-col gap-1.5 rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 p-2.5"
+                  data-testid="local-servers-result"
+                >
+                  <Show
+                    when={localServers().length > 0}
+                    fallback={
+                      <span class="text-11-regular text-v2-text-text-muted">
+                        {language.t("settings.providers.local.noneFound")}
+                      </span>
+                    }
+                  >
+                    <span class="text-11-medium text-v2-text-text-muted">
+                      {language.t("settings.providers.local.found", { count: localServers().length })}
+                    </span>
+                    <div class="flex flex-wrap gap-1.5">
+                      <For each={localServers()}>
+                        {(srv) => (
+                          <button
+                            type="button"
+                            class="inline-flex items-center gap-1.5 rounded-md border-[0.5px] border-v2-border-border-strong bg-v2-background-bg-base px-2.5 py-1 text-12-medium text-v2-text-text-strong transition-colors hover:bg-v2-overlay-simple-overlay-hover"
+                            onClick={() => applyLocalServer(srv)}
+                          >
+                            <span>{srv.name}</span>
+                            <span class="text-11-regular text-v2-text-text-muted">{srv.baseURL}</span>
+                            <span class="rounded bg-v2-overlay-simple-overlay-hover px-1.5 py-0.5 text-10-medium text-v2-text-text-muted">
+                              {language.t("settings.providers.local.modelsCount", { count: srv.models.length })}
+                            </span>
+                          </button>
+                        )}
+                      </For>
+                    </div>
+                  </Show>
+                </div>
+              </Show>
+              <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <For each={PROVIDER_PRESETS}>
+                  {(preset) => {
+                    const active = () => selectedPreset() === preset.id
+                    return (
+                      <button
+                        type="button"
+                        data-testid={`provider-preset-${preset.id}`}
+                        aria-pressed={active()}
+                        class="flex flex-col items-start gap-0.5 rounded-lg border-[0.5px] px-3 py-2 text-left transition-colors"
+                        classList={{
+                          "border-v2-border-border-strong bg-v2-overlay-simple-overlay-hover": active(),
+                          "border-v2-border-border-muted bg-v2-background-bg-layer-01 hover:bg-v2-overlay-simple-overlay-hover":
+                            !active(),
+                        }}
+                        onClick={() => applyPreset(preset)}
+                      >
+                        <span class="text-13-medium text-v2-text-text-strong">{preset.label}</span>
+                        <span class="line-clamp-2 text-11-regular text-v2-text-text-muted">
+                          {language.t(preset.descriptionKey)}
+                        </span>
+                      </button>
+                    )
+                  }}
+                </For>
+              </div>
+            </div>
+          </Show>
 
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field class="min-w-0">
               <Field.Label tooltip={language.t("settings.providers.custom.displayNameHint")}>
                 {language.t("settings.providers.custom.displayName")}
               </Field.Label>
               <TextInput
                 class="!w-full min-w-0"
+                placeholder={displayNamePlaceholder()}
                 autocomplete="off"
                 value={draft.displayName}
                 onInput={(event) => setDraft("displayName", event.currentTarget.value)}
               />
             </Field>
-          </div>
 
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field class="min-w-0">
               <Field.Label tooltip={language.t("settings.providers.custom.typeHint")}>
                 {language.t("settings.providers.custom.type")}
@@ -341,43 +737,147 @@ export const AddProviderDialog: Component<{
                 current={draft.type}
                 value={(x) => x}
                 label={(x) => x}
-                onSelect={(value) => value && setDraft("type", value)}
+                onSelect={(value) => value && applyTypeDefaults(value)}
               />
             </Field>
+          </div>
 
+          <Show when={caps().hasBaseURLText}>
             <Field class="min-w-0">
               <Field.Label tooltip={language.t("settings.providers.custom.baseURLHint")}>
                 {language.t("settings.providers.custom.baseURL")}
               </Field.Label>
               <TextInput
                 class="!w-full min-w-0"
-                placeholder="https://api.openai.com/v1"
+                placeholder={defaultBaseURLPlaceholder(draft.type, editing() ? undefined : selectedPreset())}
                 autocomplete="off"
                 spellcheck={false}
                 value={draft.baseURL}
                 onInput={(event) => setDraft("baseURL", event.currentTarget.value)}
               />
             </Field>
-          </div>
+          </Show>
 
-          <Field>
-            <Field.Label tooltip={language.t("settings.providers.custom.apiKeyHint")}>
-              {language.t("settings.providers.custom.apiKey")}
-            </Field.Label>
-            <TextInput
-              class="!w-full min-w-0"
-              type="password"
-              invalid={needsReplacementKey()}
-              placeholder={language.t(
-                props.provider?.hasAPIKey
-                  ? "settings.providers.custom.keyUnchanged"
-                  : "settings.providers.custom.apiKeyPlaceholder",
-              )}
-              autocomplete="off"
-              value={draft.apiKey}
-              onInput={(event) => setDraft("apiKey", event.currentTarget.value)}
+          <Show when={caps().baseURLOptions}>
+            <Field class="min-w-0">
+              <Field.Label
+                tooltip={language.t(
+                  draft.type === "neuraldeep"
+                    ? "settings.providers.neuraldeep.baseHint"
+                    : "settings.providers.opencode.baseHint",
+                )}
+              >
+                {language.t("settings.providers.custom.baseURL")}
+              </Field.Label>
+              <Select
+                class="!w-full min-w-0"
+                appearance="base"
+                options={officialBaseOptions()}
+                current={
+                  officialBaseOptions().find((o) => o.value === effectiveBaseURL()) ?? officialBaseOptions()[0]
+                }
+                value={(o) => o.value}
+                label={(o) => o.label}
+                onSelect={(o) => o && setDraft("baseURL", o.value)}
+              />
+            </Field>
+          </Show>
+
+          <Show when={unresolvedOfficialBase()}>
+            <p class="m-0 text-12-regular text-v2-state-fg-warning">
+              {language.t("settings.providers.officialBaseFallback", {
+                value: draft.baseURL.trim(),
+                fallback: effectiveBaseURL(),
+              })}
+            </p>
+          </Show>
+
+          <Show when={caps().hasKimiVariant}>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="kimi-variant-fields">
+              <Field class="min-w-0">
+                <Field.Label tooltip={language.t("settings.providers.kimi.modeHint")}>
+                  {language.t("settings.providers.kimi.mode")}
+                </Field.Label>
+                <Select
+                  class="!w-full min-w-0"
+                  appearance="base"
+                  options={kimiModeOptions()}
+                  current={kimiModeOptions().find((o) => o.value === (draft.mode || "subscription")) ?? kimiModeOptions()[0]}
+                  value={(o) => o.value}
+                  label={(o) => o.label}
+                  onSelect={(o) => o && setDraft("mode", o.value)}
+                />
+              </Field>
+
+              <Field class="min-w-0">
+                <Field.Label tooltip={language.t("settings.providers.kimi.regionHint")}>
+                  {language.t("settings.providers.kimi.region")}
+                </Field.Label>
+                <Select
+                  class="!w-full min-w-0"
+                  appearance="base"
+                  options={kimiRegionOptions()}
+                  current={kimiRegionOptions().find((o) => o.value === (draft.region || "global")) ?? kimiRegionOptions()[0]}
+                  value={(o) => o.value}
+                  label={(o) => o.label}
+                  onSelect={(o) => o && setDraft("region", o.value)}
+                />
+              </Field>
+            </div>
+          </Show>
+
+          <Show when={caps().authProviderType}>
+            {(authType) => (
+              <ProviderAuthField
+                providerType={authType()}
+                providerName={effectiveSlug()}
+                apiBase={draft.type === "neuraldeep" ? effectiveBaseURL() : undefined}
+                proxy={draft.proxy.trim() || undefined}
+                mode={draft.type === "kimi" ? draft.mode || "subscription" : undefined}
+                region={draft.type === "kimi" ? draft.region || "global" : undefined}
+                kimiIdentity={draft.type === "kimi" ? draft.kimiIdentity : undefined}
+                hasExplicitKey={caps().supportsKeyShadowing ? hasExplicitKey() : false}
+                onKimiIdentity={(identity) => updateDraft("kimiIdentity", identity)}
+              />
+            )}
+          </Show>
+
+          <Show when={caps().hasACP}>
+            <AcpFields
+              draft={acp}
+              set={setAcp}
+              discoveredModes={acpModes()}
+              discoveredAuthMethods={acpAuthMethods()}
+              onMutate={() => stopProbe({ type: "reset" })}
             />
-          </Field>
+          </Show>
+
+          <Show when={caps().hasAPIKey}>
+            <Field>
+              <Field.Label
+                tooltip={language.t(
+                  caps().supportsKeyShadowing
+                    ? "settings.providers.custom.apiKeyOptionalOverrideHint"
+                    : "settings.providers.custom.apiKeyHint",
+                )}
+              >
+                {language.t(
+                  draft.type === "devin"
+                    ? "settings.providers.devin.sessionToken"
+                    : "settings.providers.custom.apiKey",
+                )}
+              </Field.Label>
+              <TextInput
+                class="!w-full min-w-0"
+                type="password"
+                invalid={needsReplacementKey()}
+                placeholder={apiKeyPlaceholder()}
+                autocomplete="off"
+                value={draft.apiKey}
+                onInput={(event) => setDraft("apiKey", event.currentTarget.value)}
+              />
+            </Field>
+          </Show>
 
           <Show when={needsReplacementKey()}>
             <p
@@ -388,8 +888,13 @@ export const AddProviderDialog: Component<{
             </p>
           </Show>
 
-          <Show when={draft.type === "openai" || draft.type === "deepseek"}>
-            <BalanceFields draft={balance} set={setBalance} hasToken={props.provider?.hasBalanceToken} />
+          <Show when={caps().hasBalance}>
+            <BalanceFields
+              draft={balance}
+              set={setBalance}
+              hasToken={props.provider?.hasBalanceToken}
+              providerType={draft.type}
+            />
           </Show>
 
           <div class="flex flex-col gap-3">
@@ -405,6 +910,24 @@ export const AddProviderDialog: Component<{
             <Show when={advanced()}>
               <div class="flex flex-col gap-3 rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 p-3.5">
                 <Field>
+                  <Field.Label tooltip={language.t("settings.providers.custom.slugHint")}>
+                    {language.t("settings.providers.custom.slug")}
+                  </Field.Label>
+                  <TextInput
+                    class="font-mono text-12-regular"
+                    placeholder={nextAvailableSlug(draft.type, props.existingSlugs ?? initialSlugs)}
+                    autocomplete="off"
+                    spellcheck={false}
+                    value={draft.name}
+                    onInput={(event) => {
+                      const val = event.currentTarget.value
+                      setSlugCustomized(val.trim().length > 0)
+                      setDraft("name", val)
+                    }}
+                  />
+                </Field>
+
+                <Field>
                   <Field.Label tooltip={language.t("settings.providers.custom.defaultModelHint")}>
                     {language.t("settings.providers.custom.defaultModel")}
                   </Field.Label>
@@ -415,7 +938,40 @@ export const AddProviderDialog: Component<{
                     onInput={(event) => setDraft("defaultModel", event.currentTarget.value)}
                   />
                 </Field>
-                <Show when={draft.type === "openai"}>
+
+                <Show when={caps().hasAPIKey}>
+                  <Field>
+                    <Field.Label tooltip={language.t("settings.providers.apiKeyCommand.hint")}>
+                      {language.t("settings.providers.apiKeyCommand.label")}
+                    </Field.Label>
+                    <TextInput
+                      class="font-mono text-12-regular"
+                      autocomplete="off"
+                      spellcheck={false}
+                      placeholder={language.t("settings.providers.apiKeyCommand.placeholder")}
+                      value={draft.apiKeyCommand}
+                      onInput={(event) => setDraft("apiKeyCommand", event.currentTarget.value)}
+                    />
+                  </Field>
+                </Show>
+
+                <Show when={caps().hasUserAgent}>
+                  <Field>
+                    <Field.Label tooltip={language.t("settings.providers.userAgent.hint")}>
+                      {language.t("settings.providers.userAgent.label")}
+                    </Field.Label>
+                    <Select
+                      appearance="base"
+                      options={userAgentOptions()}
+                      current={userAgentOptions().find((o) => o.value === (draft.userAgent === "coddy" ? "coddy" : "")) ?? userAgentOptions()[0]}
+                      value={(o) => o.value}
+                      label={(o) => o.label}
+                      onSelect={(o) => o && setDraft("userAgent", o.value)}
+                    />
+                  </Field>
+                </Show>
+
+                <Show when={caps().hasWireAPI}>
                   <Field>
                     <Field.Label tooltip={language.t("settings.providers.custom.wireAPIHint")}>
                       {language.t("settings.providers.custom.wireAPI")}
@@ -444,6 +1000,24 @@ export const AddProviderDialog: Component<{
                     />
                   </Field>
                 </Show>
+
+                <ProxyFields value={draft.proxy} onChange={(next) => setDraft("proxy", next)} />
+
+                <Show when={caps().hasHTTPTimeout}>
+                  <Field>
+                    <Field.Label tooltip={language.t("settings.providers.timeoutMS.hint")}>
+                      {language.t("settings.providers.timeoutMS.label")}
+                    </Field.Label>
+                    <TextInput
+                      type="number"
+                      numeric
+                      min="0"
+                      placeholder="0"
+                      value={draft.timeoutMS}
+                      onInput={(event) => setDraft("timeoutMS", event.currentTarget.value)}
+                    />
+                  </Field>
+                </Show>
               </div>
             </Show>
           </div>
@@ -457,7 +1031,7 @@ export const AddProviderDialog: Component<{
               <Button
                 size="small"
                 variant="outline"
-                disabled={busy() || fetching() || !draft.name.trim() || needsReplacementKey()}
+                disabled={!canProbeOrSave()}
                 onClick={() => void fetchModels()}
               >
                 {language.t("settings.providers.custom.fetchModels")}
@@ -501,11 +1075,14 @@ export const AddProviderDialog: Component<{
                   when={filteredCandidates().length > 0}
                   fallback={
                     <span role="status" class="block px-3 py-2 text-12-regular text-v2-text-text-muted">
-                      {probe().type === "failed"
-                        ? language.t("settings.providers.custom.probeFailed")
-                        : probe().type === "ready"
-                          ? language.t("settings.providers.custom.noModels")
-                          : language.t("settings.providers.custom.modelsIdle")}
+                      {(() => {
+                        const state = probe()
+                        if (state.type === "failed") {
+                          return state.error || language.t("settings.providers.custom.probeFailed")
+                        }
+                        if (state.type === "ready") return language.t("settings.providers.custom.noModels")
+                        return language.t("settings.providers.custom.modelsIdle")
+                      })()}
                     </span>
                   }
                 >
@@ -513,6 +1090,14 @@ export const AddProviderDialog: Component<{
                     {(model) => (
                       <div class="flex items-center gap-2 px-2.5 py-1 hover:bg-v2-overlay-simple-overlay-hover">
                         <span class="min-w-0 flex-1 truncate text-13-regular">{model.name || model.id}</span>
+                        <Show when={(model.reasoning_levels?.length ?? 0) > 0}>
+                          <span
+                            class="shrink-0 rounded border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base px-1.5 py-0.5 font-mono text-11-regular text-v2-text-text-muted"
+                            title={language.t("settings.providers.acp.thinkingLevels")}
+                          >
+                            {model.reasoning_levels!.join("/")}
+                          </span>
+                        </Show>
                         <IconButton
                           variant={keptHas(model.id) ? "ghost" : "ghost-muted"}
                           size="small"
@@ -525,7 +1110,13 @@ export const AddProviderDialog: Component<{
                           onClick={() =>
                             keptHas(model.id)
                               ? drop(model.id)
-                              : keep({ id: model.id, name: model.name || model.id, context_window: model.context_window })
+                              : keep({
+                                  id: model.id,
+                                  name: model.name || model.id,
+                                  context_window: model.context_window,
+                                  reasoning_levels: model.reasoning_levels,
+                                  default_reasoning: model.default_reasoning,
+                                })
                           }
                         />
                       </div>
@@ -597,7 +1188,7 @@ export const AddProviderDialog: Component<{
         </Button>
         <Button
           variant="submit"
-          disabled={busy() || fetching() || !draft.name.trim() || needsReplacementKey()}
+          disabled={!canProbeOrSave()}
           onClick={() => void submit()}
         >
           {editing() ? language.t("common.save") : language.t("settings.providers.custom.add")}

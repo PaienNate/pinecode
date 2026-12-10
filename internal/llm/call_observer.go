@@ -7,6 +7,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"auth/internal/statistics"
 )
 
 // The outcomes CallOutcome sorts an attempt into, in the order CallOutcomes
@@ -127,7 +129,11 @@ type attemptClock struct {
 // adapters read a nil callback as a call that streams nothing to a caller,
 // which decides whether a failed stream may be retried.
 func (c *attemptClock) watch(onChunk func(StreamChunk)) func(StreamChunk) {
-	if onChunk == nil || callObservers.Load() == nil {
+	return c.watchContext(context.Background(), onChunk)
+}
+
+func (c *attemptClock) watchContext(ctx context.Context, onChunk func(StreamChunk)) func(StreamChunk) {
+	if onChunk == nil || (callObservers.Load() == nil && !statistics.HasRecorder(ctx)) {
 		return onChunk
 	}
 	return func(chunk StreamChunk) {

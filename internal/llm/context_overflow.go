@@ -40,9 +40,11 @@ var contextOverflowNeedles = []string{
 	contextOverflowCode,
 	// LiteLLM's name for it, in front of whatever the upstream said.
 	"contextwindowexceeded",
+	"context_window_exceeded",
 	// OpenAI, Azure, OpenRouter, DeepSeek, Mistral, vLLM: "This model's
 	// maximum context length is N tokens. However, ...".
 	"maximum context length",
+	"context length exceeded",
 	// OpenAI's newer wording: "Your input exceeds the context window of this
 	// model", and the other tenses of it.
 	"exceeds the context window",
@@ -81,6 +83,18 @@ var contextOverflowNeedles = []string{
 	// A local backend that answers 404 for it: "Context limit is N tokens;
 	// prompt=M leaves 0 output tokens, below the minimum 16".
 	"context limit is",
+	// Anthropic & gateway HTTP 413 payload-size refusals (e.g. accumulated
+	// images or huge tool outputs exceeding the 20-32 MiB request body cap).
+	"request_too_large",
+	"payload too large",
+	"request exceeds the maximum",
+	"request size exceeds",
+	"request payload size exceeds",
+	// DashScope/Qwen, Zhipu GLM, and generic provider overflow wordings.
+	"range of input length should be",
+	"prompt tokens exceed",
+	"token count exceeds",
+	"input is too long",
 }
 
 // statusNeedles are phrases that mean the same only where a status says the
@@ -91,6 +105,14 @@ var statusNeedles = []string{
 	// the limit of N".
 	"too many tokens",
 }
+
+// contextOverflowPatterns match structured refusal wordings that pair the
+// prompt size with the context window without using one of the fixed phrases
+// above (e.g. OpenAI-compatible gateways: "the prompt is 1639853 tokens; the
+// context window is 1048576").
+var contextOverflowPatterns = mustCompileAll(
+	`prompt(?:\s+length)?\s+is\s+\d+\s+tokens?\b.*context window\s+is\s+\d+`,
+)
 
 // IsContextOverflow reports whether err is a provider's refusal of a request
 // that does not fit the model's context window - the prompt, or the prompt and
@@ -121,6 +143,11 @@ func IsContextOverflow(err error) bool {
 	text := strings.ToLower(overflowText(err))
 	for _, needle := range contextOverflowNeedles {
 		if strings.Contains(text, needle) {
+			return true
+		}
+	}
+	for _, re := range contextOverflowPatterns {
+		if re.MatchString(text) {
 			return true
 		}
 	}
@@ -252,10 +279,12 @@ var (
 		`context length of only (\d+)`,
 		`exceeded model token limit: (\d+)`,
 		`exceeds the limit of (\d+)`,
+		`context window is (\d+)`,
 	)
 	// The size of the request, likewise.
 	overflowPromptPatterns = mustCompileAll(
 		`prompt=(\d+)`,
+		`prompt(?:\s+length)?\s+is\s+(\d+)\s+tokens?`,
 		`resulted in (\d+) tokens`,
 		`you requested (?:about )?(\d+) tokens`,
 		`your request has (\d+) input tokens`,

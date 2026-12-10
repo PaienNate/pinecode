@@ -284,12 +284,39 @@ func inBandStatus(err error) (status int, decoded bool) {
 		return 503, true
 	}
 	obj := gjson.Parse(payload)
+	if status := namedInBandStatus(obj); status > 0 {
+		return status, true
+	}
 	for _, o := range []gjson.Result{obj, obj.Get("error")} {
 		if code := numericCode(o); code >= 400 && code < 600 {
 			return code, true
 		}
 	}
 	return 0, true
+}
+
+// namedInBandStatus maps well-known non-numeric in-stream error types/codes
+// (Anthropic rate_limit_error / api_error, OpenAI rate_limit_exceeded /
+// server_error) to their HTTP status equivalents so pre-output retries fire.
+func namedInBandStatus(obj gjson.Result) int {
+	for _, o := range []gjson.Result{obj, obj.Get("error")} {
+		if !o.IsObject() {
+			continue
+		}
+		switch strings.ToLower(strings.TrimSpace(o.Get("type").String())) {
+		case "rate_limit_error", "rate_limit_reached_error":
+			return 429
+		case "api_error", "server_error", "internal_server_error":
+			return 500
+		}
+		switch strings.ToLower(strings.TrimSpace(o.Get("code").String())) {
+		case "rate_limit_exceeded", "rate_limit_error":
+			return 429
+		case "server_error", "internal_error":
+			return 500
+		}
+	}
+	return 0
 }
 
 // isOverloadPayload reports whether the error object of a stream says the
@@ -452,6 +479,9 @@ func newStreamServerError(obj []byte, emitted bool) error {
 	}
 	if code == 0 {
 		code = numericCode(parsed.Get("error"))
+	}
+	if code == 0 {
+		code = namedInBandStatus(parsed)
 	}
 	if code == 0 && isOverloadPayload(string(obj)) {
 		// An overload spelled by type or by a named code carries no status:
@@ -702,22 +732,12 @@ func (p *openAIProvider) Stream(ctx context.Context, messages []Message, tools [
 			return nil, fmt.Errorf("openai stream: %w", streamErr)
 		}
 		if errors.Is(streamErr, context.Canceled) {
-			toolCalls = finalizeOpenAIToolBuilders()
-			if strings.TrimSpace(fullContent) != "" || len(toolCalls) > 0 {
-				sr := stopReason
-				if sr == "" {
-					if len(toolCalls) > 0 {
-						sr = "tool_use"
-					} else {
-						sr = "end_turn"
-					}
-				}
+			if strings.TrimSpace(fullContent) != "" || strings.TrimSpace(reasoningBuf.String()) != "" {
 				return &Response{
 					ServiceTier:       serviceTier,
 					Content:           fullContent,
 					Reasoning:         reasoningBuf.String(),
-					ToolCalls:         toolCalls,
-					StopReason:        sr,
+					StopReason:        "end_turn",
 					UsageKnown:        usageKnown,
 					UsageIncomplete:   !usageKnown,
 					InputTokens:       inputTokens,

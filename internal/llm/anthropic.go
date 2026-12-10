@@ -247,7 +247,7 @@ func (p *anthropicProvider) Stream(ctx context.Context, messages []Message, tool
 				emit(StreamChunk{ReasoningDelta: d.Thinking})
 			case anthropic.SignatureDelta:
 				if b := blockLog[e.Index]; b != nil {
-					b.Signature = d.Signature
+					b.Signature += d.Signature
 				}
 			case anthropic.InputJSONDelta:
 				if acc, ok := toolUseMap[e.Index]; ok {
@@ -304,25 +304,19 @@ func (p *anthropicProvider) Stream(ctx context.Context, messages []Message, tool
 
 	if err := stream.Err(); err != nil {
 		if errors.Is(err, context.Canceled) {
-			partialTools := finalizeAnthropicToolUses()
-			if strings.TrimSpace(fullContent) != "" || len(partialTools) > 0 {
-				sr := stopReason
-				if sr == "" {
-					if len(partialTools) > 0 {
-						sr = "tool_use"
-					} else {
-						sr = "end_turn"
-					}
-				}
+			// Drop unfinished tool_use blocks on cancellation (matching the
+			// truncation and stall branches below) so mid-JSON tool calls are
+			// never returned as executable tool_use turns.
+			if strings.TrimSpace(fullContent) != "" || strings.TrimSpace(thinkingBuf.String()) != "" {
 				return &Response{
-					Content:            fullContent,
-					ToolCalls:          partialTools,
-					Reasoning:          thinkingBuf.String(),
-					ReasoningSignature: thinkingSignature(),
-					StopReason:         sr,
-					InputTokens:        inputTokens,
-					OutputTokens:       outputTokens,
-					CachedInputTokens:  cachedInputTokens,
+					Content:               fullContent,
+					Reasoning:             thinkingBuf.String(),
+					ReasoningSignature:    thinkingSignature(),
+					StopReason:            "end_turn",
+					InputTokens:           inputTokens,
+					OutputTokens:          outputTokens,
+					CachedInputTokens:     cachedInputTokens,
+					CacheWriteInputTokens: int(cacheCreation),
 				}, fmt.Errorf("anthropic stream: %w", err)
 			}
 		}
@@ -396,14 +390,15 @@ func (p *anthropicProvider) Stream(ctx context.Context, messages []Message, tool
 	}
 
 	return &Response{
-		Content:            fullContent,
-		ToolCalls:          toolCalls,
-		Reasoning:          thinkingBuf.String(),
-		ReasoningSignature: thinkingSignature(),
-		StopReason:         stopReason,
-		InputTokens:        inputTokens,
-		OutputTokens:       outputTokens,
-		CachedInputTokens:  cachedInputTokens,
+		Content:               fullContent,
+		ToolCalls:             toolCalls,
+		Reasoning:             thinkingBuf.String(),
+		ReasoningSignature:    thinkingSignature(),
+		StopReason:            stopReason,
+		InputTokens:           inputTokens,
+		OutputTokens:          outputTokens,
+		CachedInputTokens:     cachedInputTokens,
+		CacheWriteInputTokens: int(cacheCreation),
 	}, nil
 }
 
@@ -468,7 +463,13 @@ func (p *anthropicProvider) splitMessages(messages []Message) (string, []anthrop
 				skippedTrailingAssistant = true
 				continue
 			}
-			result = append(result, anthropic.NewAssistantMessage(blocks...))
+			// Merge consecutive assistant turns so Anthropic's alternating-role
+			// constraint is preserved (e.g. after Stop-hook continuations).
+			if n := len(result); n > 0 && result[n-1].Role == anthropic.MessageParamRoleAssistant {
+				result[n-1].Content = append(result[n-1].Content, blocks...)
+			} else {
+				result = append(result, anthropic.NewAssistantMessage(blocks...))
+			}
 			skippedTrailingAssistant = false
 
 		case RoleTool:
@@ -624,12 +625,42 @@ func anthropicInputSchema(schema any) anthropic.ToolInputSchemaParam {
 // requestParams is the Messages API request for a conversation: the system
 // prompt and the turns in Anthropic's shape, with the cache marks.
 func (p *anthropicProvider) requestParams(messages []Message, tools []ToolDefinition) (anthropic.MessageNewParams, error) {
-	system, msgs, err := p.splitMessages(messages)
+	// Split trailing request-only (Ephemeral) messages out before marking the
+	// cache tail so merging a trailing ephemeral user reminder into a preceding
+	// user/tool_result turn never shifts or skips the cache breakpoint.
+	ephemeralCount := trailingEphemeral(messages)
+	stableMessages := messages[:len(messages)-ephemeralCount]
+	ephemeralMessages := messages[len(messages)-ephemeralCount:]
+
+	system, stableMsgs, err := p.splitMessages(stableMessages)
 	if err != nil {
 		return anthropic.MessageNewParams{}, err
 	}
-	params := p.buildParams(system, msgs, tools)
-	params.Messages = withCacheTail(params.Messages, trailingEphemeral(messages))
+	stableMsgs = withCacheTail(stableMsgs, 0)
+
+	if len(ephemeralMessages) > 0 {
+		ephSystem, ephMsgs, err := p.splitMessages(ephemeralMessages)
+		if err != nil {
+			return anthropic.MessageNewParams{}, err
+		}
+		if ephSystem != "" {
+			if system != "" {
+				system += "\n\n"
+			}
+			system += ephSystem
+		}
+		for _, em := range ephMsgs {
+			if n := len(stableMsgs); n > 0 && stableMsgs[n-1].Role == anthropic.MessageParamRoleUser && em.Role == anthropic.MessageParamRoleUser {
+				merged := append([]anthropic.ContentBlockParamUnion(nil), stableMsgs[n-1].Content...)
+				merged = append(merged, em.Content...)
+				stableMsgs[n-1].Content = merged
+			} else {
+				stableMsgs = append(stableMsgs, em)
+			}
+		}
+	}
+
+	params := p.buildParams(system, stableMsgs, tools)
 	return params, nil
 }
 
@@ -707,8 +738,9 @@ func (p *anthropicProvider) parseResponse(resp anthropic.Message) (*Response, er
 		StopReason: mapAnthropicStopReason(string(resp.StopReason)),
 		InputTokens: anthropicTotalInputTokens(resp.Usage.InputTokens,
 			resp.Usage.CacheCreationInputTokens, resp.Usage.CacheReadInputTokens),
-		OutputTokens:      int(resp.Usage.OutputTokens),
-		CachedInputTokens: int(resp.Usage.CacheReadInputTokens),
+		OutputTokens:          int(resp.Usage.OutputTokens),
+		CachedInputTokens:     int(resp.Usage.CacheReadInputTokens),
+		CacheWriteInputTokens: int(resp.Usage.CacheCreationInputTokens),
 	}
 
 	var blocks []anthropicReplayBlock

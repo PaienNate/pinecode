@@ -102,3 +102,41 @@ func TestModelReference(t *testing.T) {
 		t.Errorf("reference = %q, want prv_1/gpt-5.5", got)
 	}
 }
+
+func TestProviderInputFromRowCarriesAllProviderFields(t *testing.T) {
+	t.Setenv("PINECODE_HOME", t.TempDir())
+
+	kimiRow := model.ProviderModel{
+		Name:         "kimi",
+		Type:         "kimi",
+		Mode:         "subscription",
+		Region:       "china",
+		KimiIdentity: "0123456789abcdef0123456789abcdef",
+		APIKey:       "should-be-ignored-for-subscription",
+		Proxy:        "none",
+		TimeoutMS:    30000,
+	}
+	gotKimi := providerInputFromRow(kimiRow, "kimi-for-coding", agentconfig.ModelSettings{})
+	if gotKimi.Mode != "subscription" || gotKimi.Region != "china" || gotKimi.KimiIdentity != kimiRow.KimiIdentity {
+		t.Fatalf("unexpected kimi fields: %+v", gotKimi)
+	}
+	if gotKimi.APIKey != "" {
+		t.Fatalf("kimi subscription should not resolve APIKey, got %q", gotKimi.APIKey)
+	}
+	if gotKimi.AuthPath == "" {
+		t.Fatal("kimi AuthPath should be populated from KimiIdentity")
+	}
+	if gotKimi.ProxyURL != "none" || gotKimi.Timeout.Milliseconds() != 30000 {
+		t.Fatalf("unexpected proxy/timeout: %q / %v", gotKimi.ProxyURL, gotKimi.Timeout)
+	}
+
+	acpRow := model.ProviderModel{
+		Name:      "claude-acp",
+		Type:      "acp",
+		ACPConfig: `{"command":"claude-agent-acp","args":["--stdio"],"permissions":"allow","process":"per_session"}`,
+	}
+	gotACP := providerInputFromRow(acpRow, "default", agentconfig.ModelSettings{})
+	if gotACP.ACP == nil || gotACP.ACP.Command != "claude-agent-acp" || gotACP.ACP.Permissions != "allow" {
+		t.Fatalf("unexpected acp config: %+v", gotACP.ACP)
+	}
+}

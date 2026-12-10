@@ -228,3 +228,27 @@ func TestListModelsSendsRowHeaders(t *testing.T) {
 		t.Errorf("models = %v, want the served one", models)
 	}
 }
+
+func TestCreateAutoGeneratesUniqueSlugWhenNameOmitted(t *testing.T) {
+	db := testDB(t)
+	ctx := context.Background()
+
+	first, err := Create(ctx, db, Input{DisplayName: "我的 OpenAI", Type: "openai", BaseURL: unreachableBase})
+	if err != nil {
+		t.Fatalf("Create first: %v", err)
+	}
+	if first.Name != "openai" {
+		t.Fatalf("first.Name = %q, want openai", first.Name)
+	}
+	if first.DisplayName != "我的 OpenAI" {
+		t.Fatalf("first.DisplayName = %q, want 我的 OpenAI", first.DisplayName)
+	}
+
+	second, err := Create(ctx, db, Input{DisplayName: "备用中转站", Type: "openai", BaseURL: unreachableBase})
+	if err != nil {
+		t.Fatalf("Create second: %v", err)
+	}
+	if second.Name != "openai-2" {
+		t.Fatalf("second.Name = %q, want openai-2", second.Name)
+	}
+}

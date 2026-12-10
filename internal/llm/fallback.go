@@ -45,12 +45,16 @@ func (c *fallbackChain) Complete(ctx context.Context, messages []Message, tools 
 	for i, cand := range c.candidates {
 		resp, err := cand.Provider.Complete(ctx, messages, tools)
 		if err == nil {
+			if resp != nil && i > 0 && resp.Model == "" {
+				resp.Model = cand.Model
+			}
 			return resp, nil
 		}
 		lastErr = err
-		// A cancelled caller is not a failed model, and the last candidate has
-		// nobody behind it.
-		if ctx.Err() != nil || i+1 == len(c.candidates) {
+		// Context overflow must reach the caller's compaction/overflow recovery
+		// instead of being masked by a backup model's error or burning tokens
+		// sending an already-oversized prompt to another provider.
+		if ctx.Err() != nil || IsContextOverflow(err) || i+1 == len(c.candidates) {
 			return nil, err
 		}
 		c.moved(cand.Model, c.candidates[i+1].Model, err)
@@ -72,10 +76,13 @@ func (c *fallbackChain) Stream(ctx context.Context, messages []Message, tools []
 		}
 		resp, err := cand.Provider.Stream(ctx, messages, tools, observe)
 		if err == nil {
+			if resp != nil && i > 0 && resp.Model == "" {
+				resp.Model = cand.Model
+			}
 			return resp, nil
 		}
 		lastErr = err
-		if produced || ctx.Err() != nil || i+1 == len(c.candidates) {
+		if produced || ctx.Err() != nil || IsContextOverflow(err) || i+1 == len(c.candidates) {
 			// The partial response travels with the error, as the provider
 			// gave it: the loop keeps what was streamed.
 			return resp, err
@@ -92,7 +99,8 @@ func (c *fallbackChain) moved(from, to string, err error) {
 }
 
 // chunkHasOutput reports whether a chunk carried anything the caller can
-// have acted on: text, reasoning, or a tool call, named or complete.
+// have acted on: text, reasoning, a tool call (named or complete), or an ACP
+// agent tool event.
 func chunkHasOutput(ch StreamChunk) bool {
-	return ch.TextDelta != "" || ch.ReasoningDelta != "" || ch.ToolCall != nil || ch.ToolCallNamed != nil || ch.ToolCallDelta != nil
+	return ch.TextDelta != "" || ch.ReasoningDelta != "" || ch.ToolCall != nil || ch.ToolCallNamed != nil || ch.ToolCallDelta != nil || ch.AgentTool != nil
 }

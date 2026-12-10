@@ -17,6 +17,7 @@ import (
 // a valid, empty body instead of a 404 the UI cannot render.
 func RegisterProvider(api huma.API, h Handler) {
 	registerProviderBalance(api, h)
+	registerProviderAuth(api, h)
 	huma.Register(api, ProviderCreateOp, wrap[ProviderCreateRequest, ProviderCreateResponse]("provider.create", h))
 	huma.Register(api, ProviderListOp, wrap[ProviderListRequest, ProviderListResponse]("provider.list", h))
 	huma.Register(api, ProviderModelsOp, wrap[ProviderModelsRequest, ProviderModelsResponse]("provider.models", h))
@@ -27,17 +28,25 @@ func RegisterProvider(api huma.API, h Handler) {
 
 // ProviderCreateRequestBody is the request body of provider.create.
 type ProviderCreateRequestBody struct {
-	Balance      *ProviderBalanceConfig `json:"balance,omitempty"`
-	BalanceToken *string                `json:"balanceToken,omitempty"`
-	APIKey       *string                `json:"apiKey,omitempty"`
-	BaseURL      *string                `json:"baseURL,omitempty"`
-	DefaultModel *string                `json:"defaultModel,omitempty"`
-	DisplayName  *string                `json:"displayName,omitempty"`
-	Enabled      *bool                  `json:"enabled,omitempty"`
-	Headers      map[string]string      `json:"headers,omitempty"`
-	Models       []ProviderModel        `json:"models,omitempty"`
-	Name         string                 `json:"name"`
-	Type         string                 `json:"type"`
+	Balance       *ProviderBalanceConfig `json:"balance,omitempty"`
+	BalanceToken  *string                `json:"balanceToken,omitempty"`
+	APIKey        *string                `json:"apiKey,omitempty"`
+	APIKeyCommand *string                `json:"apiKeyCommand,omitempty"`
+	BaseURL       *string                `json:"baseURL,omitempty"`
+	DefaultModel  *string                `json:"defaultModel,omitempty"`
+	DisplayName   *string                `json:"displayName,omitempty"`
+	Enabled       *bool                  `json:"enabled,omitempty"`
+	Headers       map[string]string      `json:"headers,omitempty"`
+	Models        []ProviderModel        `json:"models,omitempty"`
+	Name          string                 `json:"name,omitempty"`
+	Type          string                 `json:"type"`
+	Mode          *string                `json:"mode,omitempty"`
+	Region        *string                `json:"region,omitempty"`
+	KimiIdentity  *string                `json:"kimiIdentity,omitempty"`
+	UserAgent     *string                `json:"userAgent,omitempty"`
+	Proxy         *string                `json:"proxy,omitempty"`
+	TimeoutMS     *int                   `json:"timeoutMS,omitempty"`
+	ACP           *ProviderACPConfig     `json:"acp,omitempty"`
 	// WireAPI names the openai row's wire protocol: "chat" (or empty) for
 	// /chat/completions, "responses" for the Responses API.
 	WireAPI *string `json:"wireAPI,omitempty"`
@@ -102,14 +111,22 @@ var ProviderModelsOp = huma.Operation{
 
 type ProviderProbeRequest struct {
 	Body struct {
-		ProviderID   *ProviderID       `json:"providerID,omitempty"`
-		Name         string            `json:"name"`
-		Type         string            `json:"type"`
-		APIKey       *string           `json:"apiKey,omitempty"`
-		BaseURL      *string           `json:"baseURL,omitempty"`
-		DefaultModel *string           `json:"defaultModel,omitempty"`
-		WireAPI      *string           `json:"wireAPI,omitempty"`
-		Headers      map[string]string `json:"headers,omitempty"`
+		ProviderID    *ProviderID        `json:"providerID,omitempty"`
+		Name          string             `json:"name,omitempty"`
+		Type          string             `json:"type"`
+		Mode          *string            `json:"mode,omitempty"`
+		Region        *string            `json:"region,omitempty"`
+		KimiIdentity  *string            `json:"kimiIdentity,omitempty"`
+		APIKey        *string            `json:"apiKey,omitempty"`
+		APIKeyCommand *string            `json:"apiKeyCommand,omitempty"`
+		BaseURL       *string            `json:"baseURL,omitempty"`
+		UserAgent     *string            `json:"userAgent,omitempty"`
+		Proxy         *string            `json:"proxy,omitempty"`
+		TimeoutMS     *int               `json:"timeoutMS,omitempty"`
+		ACP           *ProviderACPConfig `json:"acp,omitempty"`
+		DefaultModel  *string            `json:"defaultModel,omitempty"`
+		WireAPI       *string            `json:"wireAPI,omitempty"`
+		Headers       map[string]string  `json:"headers,omitempty"`
 	}
 }
 
@@ -141,17 +158,25 @@ var ProviderRemoveOp = huma.Operation{
 
 // ProviderUpdateRequestBody is the request body of provider.update.
 type ProviderUpdateRequestBody struct {
-	Balance      *ProviderBalanceConfig `json:"balance,omitempty"`
-	BalanceToken *string                `json:"balanceToken,omitempty"`
-	APIKey       *string                `json:"apiKey,omitempty"`
-	BaseURL      *string                `json:"baseURL,omitempty"`
-	DefaultModel *string                `json:"defaultModel,omitempty"`
-	DisplayName  *string                `json:"displayName,omitempty"`
-	Enabled      *bool                  `json:"enabled,omitempty"`
-	Headers      map[string]string      `json:"headers,omitempty"`
-	Models       []ProviderModel        `json:"models,omitempty"`
-	Name         *string                `json:"name,omitempty"`
-	Type         *string                `json:"type,omitempty"`
+	Balance       *ProviderBalanceConfig `json:"balance,omitempty"`
+	BalanceToken  *string                `json:"balanceToken,omitempty"`
+	APIKey        *string                `json:"apiKey,omitempty"`
+	APIKeyCommand *string                `json:"apiKeyCommand,omitempty"`
+	BaseURL       *string                `json:"baseURL,omitempty"`
+	DefaultModel  *string                `json:"defaultModel,omitempty"`
+	DisplayName   *string                `json:"displayName,omitempty"`
+	Enabled       *bool                  `json:"enabled,omitempty"`
+	Headers       map[string]string      `json:"headers,omitempty"`
+	Models        []ProviderModel        `json:"models,omitempty"`
+	Name          *string                `json:"name,omitempty"`
+	Type          *string                `json:"type,omitempty"`
+	Mode          *string                `json:"mode,omitempty"`
+	Region        *string                `json:"region,omitempty"`
+	KimiIdentity  *string                `json:"kimiIdentity,omitempty"`
+	UserAgent     *string                `json:"userAgent,omitempty"`
+	Proxy         *string                `json:"proxy,omitempty"`
+	TimeoutMS     *int                   `json:"timeoutMS,omitempty"`
+	ACP           *ProviderACPConfig     `json:"acp,omitempty"`
 	// WireAPI names the openai row's wire protocol: "chat" (or empty) for
 	// /chat/completions, "responses" for the Responses API.
 	WireAPI *string `json:"wireAPI,omitempty"`

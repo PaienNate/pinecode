@@ -12,6 +12,7 @@ import (
 	"github.com/openai/openai-go/packages/ssestream"
 	"github.com/openai/openai-go/responses"
 	"github.com/openai/openai-go/shared"
+	"github.com/tidwall/gjson"
 )
 
 // The OpenAI Responses API transport shared by every provider that speaks it.
@@ -102,9 +103,7 @@ func buildResponsesParams(model, effort string, decodeReasoning func(string) []j
 	if len(tools) > 0 {
 		oaiTools := make([]responses.ToolUnionParam, 0, len(tools))
 		for _, t := range tools {
-			schemaBytes, _ := json.Marshal(t.InputSchema)
-			var schemaMap map[string]any
-			_ = json.Unmarshal(schemaBytes, &schemaMap)
+			schemaMap := normalizeToolSchemaMap(t.InputSchema)
 			tool := responses.ToolParamOfFunction(t.Name, schemaMap, false)
 			if tool.OfFunction != nil {
 				tool.OfFunction.Description = openai.String(t.Description)
@@ -285,19 +284,8 @@ func consumeResponsesStream(stream *ssestream.Stream[responses.ResponseStreamEve
 
 	if err := stream.Err(); err != nil {
 		err = codexRequestError(err)
-		if errors.Is(err, context.Canceled) && (strings.TrimSpace(fullContent) != "" || len(toolCalls) > 0) {
-			return &Response{
-				Content:            fullContent,
-				Reasoning:          reasoning,
-				ReasoningSignature: encodeReasoning(reasoningItems),
-				ToolCalls:          toolCalls,
-				StopReason:         codexStopReason(toolCalls),
-				ServiceTier:        serviceTier,
-				InputTokens:        inputTokens,
-				OutputTokens:       outputTokens,
-				CachedInputTokens:  cachedInputTokens,
-				ReasoningTokens:    reasoningTokens,
-			}, fmt.Errorf("%s stream: %w", label, err)
+		if errors.Is(err, context.Canceled) {
+			return partialWithoutTools(), fmt.Errorf("%s stream: %w", label, err)
 		}
 		// The SDK decodes every framed event with json.Unmarshal, so an event
 		// whose JSON stops short surfaces here as a syntax error at the end
@@ -385,6 +373,11 @@ func responsesStreamEventError(label, msg, errObj, fallback string, emitted bool
 	}
 	if isOverloadPayload(errObj) {
 		return fmt.Errorf("%s stream: %w", label, &streamServerError{code: 503, msg: msg, emitted: emitted})
+	}
+	if errObj != "" && gjson.Valid(errObj) {
+		if code := namedInBandStatus(gjson.Parse(errObj)); code > 0 {
+			return fmt.Errorf("%s stream: %w", label, &streamServerError{code: code, msg: msg, emitted: emitted})
+		}
 	}
 	if emitted {
 		return fmt.Errorf("%s stream: %w", label, &streamServerError{msg: msg, emitted: true})

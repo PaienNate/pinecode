@@ -7,11 +7,8 @@ import (
 )
 
 // DefaultContextWindowTokens is the context window assumed for a model whose
-// max_context_tokens is unset and whose provider does not report one in its
-// model listing. The web UI falls back to the same number
-// (external/ui/src/ui/App.tsx), so the context ring it draws and the automatic
-// compaction trigger always measure against one window.
-const DefaultContextWindowTokens = 128000
+// max_context_tokens is unset and whose provider and catalog report none.
+const DefaultContextWindowTokens = 256000
 
 // ModelEntry is one logical model under YAML key models.
 // Model must be "provider_name/api_model_id" where provider_name matches providers[].name

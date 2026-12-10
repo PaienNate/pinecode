@@ -2,10 +2,14 @@ import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { Field } from "@opencode/ui/field"
+import { Icon } from "@opencode/ui/icon"
+import { IconButton } from "@opencode/ui/icon-button"
 import { Loader } from "@opencode/ui/loader"
+import { Select } from "@opencode/ui/select"
 import { Switch } from "@opencode/ui/switch"
 import { TextInput } from "@opencode/ui/text-input"
-import { type Component, Show, createSignal, onMount } from "solid-js"
+import type { ModelDoctorReport } from "@opencode/client/heyapi"
+import { type Component, For, Show, createMemo, createSignal, onMount, untrack } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
@@ -14,6 +18,12 @@ import { showToast } from "@/shell/notifications/toast"
 import "@/shell/commands/dialog.css"
 
 type ParamsView = { status: "loading" } | { status: "ready" } | { status: "saving" } | { status: "failed"; message: string }
+
+export type FallbackModelOption = {
+  id: string
+  name: string
+  providerName: string
+}
 
 type Draft = {
   maxContextTokens: string
@@ -25,6 +35,7 @@ type Draft = {
   reasoningDefault: string
   allowReasoningOff: boolean
   toolset: string
+  fallbackModels: string[]
 }
 
 const emptyDraft = (): Draft => ({
@@ -37,11 +48,34 @@ const emptyDraft = (): Draft => ({
   reasoningDefault: "",
   allowReasoningOff: false,
   toolset: "",
+  fallbackModels: [],
 })
 
 const textOf = (value: number | undefined) => (value && value > 0 ? String(value) : "")
 
-export const DialogModelParams: Component<{ model: string; name: string; provider: string }> = (props) => {
+const doctorCheckLabel = (name: string, t: ReturnType<typeof useLanguage>["t"]) => {
+  switch (name) {
+    case "streaming":
+      return t("settings.models.doctor.check.streaming")
+    case "system_prompt":
+      return t("settings.models.doctor.check.system_prompt")
+    case "tool_call":
+      return t("settings.models.doctor.check.tool_call")
+    case "parallel_tool_calls":
+      return t("settings.models.doctor.check.parallel_tool_calls")
+    default:
+      return name
+  }
+}
+
+export const DialogModelParams: Component<{
+  model: string
+  name: string
+  provider: string
+  availableModels?: FallbackModelOption[]
+  initialDoctor?: ModelDoctorReport
+  onDoctorUpdate?: (report: ModelDoctorReport) => void
+}> = (props) => {
   const language = useLanguage()
   const dialog = useDialog()
   const serverSdk = useServerSDK()
@@ -49,6 +83,9 @@ export const DialogModelParams: Component<{ model: string; name: string; provide
   const [view, setView] = createSignal<ParamsView>({ status: "loading" })
   const [draft, setDraft] = createStore<Draft>(emptyDraft())
   const [reported, setReported] = createSignal(0)
+  const [loadedModels, setLoadedModels] = createSignal<FallbackModelOption[]>(untrack(() => props.availableModels ?? []))
+  const [doctorReport, setDoctorReport] = createSignal<ModelDoctorReport | undefined>(untrack(() => props.initialDoctor))
+  const [doctorRunning, setDoctorRunning] = createSignal(false)
 
   const failure = () => {
     const current = view()
@@ -56,10 +93,106 @@ export const DialogModelParams: Component<{ model: string; name: string; provide
   }
   const busy = () => view().status === "saving"
 
+  const modelOptionMap = createMemo(() => {
+    const map = new Map<string, FallbackModelOption>()
+    for (const opt of loadedModels()) {
+      map.set(opt.id, opt)
+    }
+    return map
+  })
+
+  const fallbackCandidates = createMemo(() => {
+    const chosen = new Set([props.model, ...draft.fallbackModels])
+    return loadedModels().filter((item) => !chosen.has(item.id))
+  })
+
+  const fallbackLabel = (ref: string) => {
+    const found = modelOptionMap().get(ref)
+    if (found) return `${found.name} · ${found.providerName}`
+    return ref
+  }
+
+  const addFallback = (opt: FallbackModelOption | null | undefined) => {
+    if (!opt || opt.id === props.model || draft.fallbackModels.includes(opt.id)) return
+    setDraft("fallbackModels", (prev) => [...prev, opt.id])
+  }
+
+  const removeFallback = (ref: string) => {
+    setDraft("fallbackModels", (prev) => prev.filter((item) => item !== ref))
+  }
+
+  const moveFallbackUp = (index: number) => {
+    if (index <= 0) return
+    setDraft("fallbackModels", (prev) => {
+      const next = [...prev]
+      const [item] = next.splice(index, 1)
+      next.splice(index - 1, 0, item)
+      return next
+    })
+  }
+
+  const runDoctor = async () => {
+    if (doctorRunning()) return
+    setDoctorRunning(true)
+    try {
+      const report = await serverSdk.api.model.doctor.run({ model: props.model })
+      if (report) {
+        setDoctorReport(report)
+        props.onDoctorUpdate?.(report)
+        const total = report.checks.filter((c) => !c.skipped).length || report.checks.length
+        const passed = report.checks.filter((c) => c.ok).length
+        showToast({
+          variant: report.allOK ? "success" : "default",
+          title: language.t(report.allOK ? "settings.models.doctor.passed" : "settings.models.doctor.partial", {
+            passed,
+            total,
+          }),
+        })
+      }
+    } catch (error) {
+      showToast({
+        variant: "error",
+        title: language.t("common.requestFailed"),
+        description: formatServerError(error, language.t),
+      })
+    } finally {
+      setDoctorRunning(false)
+    }
+  }
+
   onMount(() => {
-    void serverSdk.api.model.config
-      .list()
-      .then((body) => {
+    const configReq = serverSdk.api.model.config.list()
+    const doctorReq = props.initialDoctor
+      ? Promise.resolve(undefined)
+      : serverSdk.api.model.doctor.list().catch(() => undefined)
+    const modelsReq =
+      props.availableModels && props.availableModels.length > 0
+        ? Promise.resolve(undefined)
+        : Promise.all([
+            serverSdk.api.model.list().catch(() => undefined),
+            serverSdk.api.provider.list().catch(() => undefined),
+          ])
+
+    void Promise.all([configReq, doctorReq, modelsReq])
+      .then(([body, docList, modBundle]) => {
+        if (docList?.data) {
+          const hit = docList.data.find((rep) => rep.model === props.model)
+          if (hit) setDoctorReport(hit)
+        }
+        if (modBundle) {
+          const [modRes, prvRes] = modBundle
+          const providerNames = new Map<string, string>()
+          for (const p of prvRes?.data ?? []) {
+            providerNames.set(p.id, p.name || p.id)
+          }
+          const options: FallbackModelOption[] = (modRes?.data ?? []).map((m) => ({
+            id: m.id,
+            name: m.name || m.modelID,
+            providerName: providerNames.get(m.providerID) ?? m.providerID,
+          }))
+          setLoadedModels(options)
+        }
+
         const entry = (body?.data ?? []).find((item) => item.params.model === props.model)
         if (!entry) {
           setView({ status: "ready" })
@@ -78,6 +211,7 @@ export const DialogModelParams: Component<{ model: string; name: string; provide
           reasoningDefault: params.reasoning_default ?? "",
           allowReasoningOff: params.allow_reasoning_off === true,
           toolset: params.toolset ?? "",
+          fallbackModels: [...(params.fallback_models ?? [])],
         })
         setView({ status: "ready" })
       })
@@ -110,6 +244,7 @@ export const DialogModelParams: Component<{ model: string; name: string; provide
         reasoning_default: draft.reasoningDefault.trim(),
         allow_reasoning_off: draft.allowReasoningOff,
         toolset: draft.toolset.trim(),
+        fallback_models: [...draft.fallbackModels],
       })
       .then(
         () => {
@@ -285,6 +420,144 @@ export const DialogModelParams: Component<{ model: string; name: string; provide
                   onInput={(e) => setDraft("toolset", e.currentTarget.value)}
                 />
               </Field>
+
+              <div
+                class="flex flex-col gap-2 rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 p-3"
+                data-testid="model-fallback-section"
+              >
+                <Field>
+                  <Field.Label tooltip={language.t("settings.models.params.fallback.description")}>
+                    {language.t("settings.models.params.fallback.label")}
+                  </Field.Label>
+                  <Show
+                    when={draft.fallbackModels.length > 0}
+                    fallback={
+                      <span class="text-11-regular text-v2-text-text-muted">
+                        {language.t("settings.models.params.fallback.empty")}
+                      </span>
+                    }
+                  >
+                    <div class="flex flex-col gap-1.5">
+                      <For each={draft.fallbackModels}>
+                        {(ref, index) => (
+                          <div class="flex items-center justify-between gap-2 rounded-md border-[0.5px] border-v2-border-border-base bg-v2-background-bg-base px-2.5 py-1.5">
+                            <span class="min-w-0 truncate text-12-regular text-v2-text-text-strong">
+                              <span class="mr-1.5 text-v2-text-text-muted">{index() + 1}.</span>
+                              {fallbackLabel(ref)}
+                            </span>
+                            <div class="flex shrink-0 items-center gap-0.5">
+                              <Show when={index() > 0}>
+                                <IconButton
+                                  size="small"
+                                  variant="ghost-muted"
+                                  icon="arrow-up"
+                                  aria-label="Move up"
+                                  disabled={busy()}
+                                  onClick={() => moveFallbackUp(index())}
+                                />
+                              </Show>
+                              <IconButton
+                                size="small"
+                                variant="ghost-muted"
+                                icon="close"
+                                aria-label={language.t("settings.models.params.fallback.remove")}
+                                disabled={busy()}
+                                onClick={() => removeFallback(ref)}
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </For>
+                    </div>
+                  </Show>
+                  <Show when={fallbackCandidates().length > 0}>
+                    <div class="pt-1">
+                      <Select
+                        class="!w-full min-w-0"
+                        appearance="base"
+                        disabled={busy()}
+                        options={fallbackCandidates()}
+                        current={undefined}
+                        placeholder={language.t("settings.models.params.fallback.addPlaceholder")}
+                        value={(opt) => opt.id}
+                        label={(opt) => `${opt.name} · ${opt.providerName}`}
+                        onSelect={(opt) => addFallback(opt)}
+                      />
+                    </div>
+                  </Show>
+                </Field>
+              </div>
+
+              <div
+                class="flex flex-col gap-2.5 rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 p-3"
+                data-testid="model-doctor-section"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex min-w-0 flex-col gap-0.5">
+                    <span class="text-13-medium text-v2-text-text-strong">
+                      {language.t("settings.models.doctor.title")}
+                    </span>
+                    <span class="text-11-regular text-v2-text-text-muted">
+                      {language.t("settings.models.doctor.description")}
+                    </span>
+                  </div>
+                  <Button
+                    size="small"
+                    variant="ghost-muted"
+                    data-testid="run-model-doctor"
+                    disabled={doctorRunning() || busy()}
+                    onClick={() => void runDoctor()}
+                  >
+                    <Show when={doctorRunning()} fallback={<Icon name="check-small" size="small" />}>
+                      <Loader />
+                    </Show>
+                    {language.t(doctorRunning() ? "settings.models.doctor.running" : "settings.models.doctor.run")}
+                  </Button>
+                </div>
+
+                <Show
+                  when={doctorReport()}
+                  fallback={
+                    <span class="text-11-regular text-v2-text-text-muted">
+                      {language.t("settings.models.doctor.notTested")}
+                    </span>
+                  }
+                >
+                  {(report) => (
+                    <div class="flex flex-col gap-1.5">
+                      <For each={report().checks}>
+                        {(check) => (
+                          <div class="flex items-center justify-between gap-2 rounded-md border-[0.5px] border-v2-border-border-base bg-v2-background-bg-base px-2.5 py-1.5 text-12-regular">
+                            <div class="flex min-w-0 items-center gap-2">
+                              <span
+                                class="shrink-0 font-mono text-12-medium"
+                                classList={{
+                                  "text-v2-state-fg-success": check.ok,
+                                  "text-v2-text-text-muted": !check.ok && check.skipped,
+                                  "text-v2-state-fg-danger": !check.ok && !check.skipped,
+                                }}
+                              >
+                                {check.ok ? "✓" : check.skipped ? "–" : "✗"}
+                              </span>
+                              <span class="shrink-0 text-v2-text-text-strong">
+                                {doctorCheckLabel(check.name, language.t)}
+                              </span>
+                              <span class="min-w-0 truncate text-11-regular text-v2-text-text-muted" title={check.detail}>
+                                {check.skipped ? language.t("settings.models.doctor.skipped") : check.detail}
+                              </span>
+                            </div>
+                            <Show when={check.latencyMS > 0}>
+                              <span class="shrink-0 font-mono text-11-regular text-v2-text-text-muted">
+                                {(check.firstTokenMS ?? 0) > 0 ? `TTFT ${check.firstTokenMS}ms` : `${check.latencyMS}ms`}
+                              </span>
+                            </Show>
+                          </div>
+                        )}
+                      </For>
+                    </div>
+                  )}
+                </Show>
+              </div>
             </div>
           </Show>
         </div>

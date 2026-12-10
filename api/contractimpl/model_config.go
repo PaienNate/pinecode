@@ -5,6 +5,7 @@ import (
 
 	"auth/api/contract"
 	"auth/internal/agentconfig"
+	"auth/internal/llm/models"
 	"auth/model"
 	"auth/service/provider"
 	"auth/utils"
@@ -27,6 +28,7 @@ func modelConfigOf(ref string, stored agentconfig.ModelSettings, found bool, rep
 		defaultLevel := stored.ReasoningDefault
 		toolset := stored.Toolset
 		params.AllowReasoningOff = &allowOff
+		params.FallbackModels = append([]string(nil), stored.FallbackModels...)
 		params.MaxContextTokens = &maxContext
 		params.MaxTokens = &maxTokens
 		params.Multimodal = &multimodal
@@ -143,6 +145,19 @@ func (d Deps) modelConfigUpdate(in any) (any, error) {
 	if req.Body.Toolset != nil {
 		entry.Toolset = strings.TrimSpace(*req.Body.Toolset)
 	}
+	if req.Body.FallbackModels != nil {
+		seen := map[string]bool{ref: true}
+		cleaned := make([]string, 0, len(req.Body.FallbackModels))
+		for _, item := range req.Body.FallbackModels {
+			m := strings.TrimSpace(item)
+			if m == "" || seen[m] {
+				continue
+			}
+			seen[m] = true
+			cleaned = append(cleaned, m)
+		}
+		entry.FallbackModels = cleaned
+	}
 
 	entries := make([]agentconfig.ModelSettings, 0, len(cfg.Agent.Models)+1)
 	for _, item := range cfg.Agent.Models {
@@ -176,7 +191,8 @@ func emptyModelSettings(entry agentconfig.ModelSettings) bool {
 		entry.ReasoningLevels == nil &&
 		entry.ReasoningDefault == "" &&
 		!entry.AllowReasoningOff &&
-		entry.Toolset == ""
+		entry.Toolset == "" &&
+		len(entry.FallbackModels) == 0
 }
 
 // modelWindow is the window a model is measured against: the value the reader
@@ -195,6 +211,9 @@ func effectiveWindow(settings agentconfig.ModelSettings, row model.ProviderModel
 	}
 	if n := reportedWindow(row, modelID); n > 0 {
 		return n, false
+	}
+	if limits, ok := models.Estimate(modelID); ok && limits.ContextWindow > 0 {
+		return limits.ContextWindow, true
 	}
 	return defaultContextWindow, true
 }

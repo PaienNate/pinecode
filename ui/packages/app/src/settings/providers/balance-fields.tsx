@@ -7,15 +7,19 @@ import { TextInput } from "@opencode/ui/text-input"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { BalanceDraft } from "./balance-form"
 
-const ADAPTER_CHOICES = ["off", "deepseek", "newapi", "glm-coding"] as const
+const STANDARD_ADAPTER_CHOICES = ["off", "deepseek", "newapi", "glm-coding"] as const
+const ACP_ADAPTER_CHOICES = ["off", "agy"] as const
 const UNIT_CHOICES = ["quota", "CNY", "USD", "credits"] as const
 
 export function BalanceFields(props: {
   draft: BalanceDraft
   set: SetStoreFunction<BalanceDraft>
   hasToken?: boolean
+  providerType?: string
 }) {
   const language = useLanguage()
+  const choices = () =>
+    props.providerType === "acp" ? [...ACP_ADAPTER_CHOICES] : [...STANDARD_ADAPTER_CHOICES]
 
   return (
     <div class="flex flex-col gap-3 rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 p-3.5">
@@ -24,8 +28,8 @@ export function BalanceFields(props: {
         <Field.Label>{language.t("balance.adapter")}</Field.Label>
         <Select
           appearance="base"
-          options={[...ADAPTER_CHOICES]}
-          current={props.draft.adapter}
+          options={choices()}
+          current={choices().includes(props.draft.adapter as never) ? props.draft.adapter : "off"}
           value={(x) => x}
           label={(x) => language.t(`balance.adapter.${x}`)}
           onSelect={(value) => {
@@ -41,7 +45,9 @@ export function BalanceFields(props: {
               ? "balance.hint.deepseek"
               : props.draft.adapter === "glm-coding"
                 ? "balance.hint.glm"
-                : "balance.hint.newapi",
+                : props.draft.adapter === "agy"
+                  ? "balance.hint.agy"
+                  : "balance.hint.newapi",
           )}
         </p>
       </Show>

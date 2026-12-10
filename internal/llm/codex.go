@@ -217,9 +217,10 @@ func codexRequestError(err error) error {
 	if !errors.As(err, &apiErr) || apiErr.Response == nil || apiErr.Response.Body == nil {
 		return err
 	}
-	raw, readErr := io.ReadAll(io.LimitReader(apiErr.Response.Body, 4096))
-	_ = apiErr.Response.Body.Close()
-	if readErr != nil || len(bytes.TrimSpace(raw)) == 0 {
+	// Read through keptBody so Response.Body is restored for downstream
+	// classifiers (such as IsContextOverflow) instead of drained closed.
+	raw := []byte(keptBody(apiErr.Response))
+	if len(bytes.TrimSpace(raw)) == 0 {
 		return err
 	}
 	detail := codexErrorDetail(raw)

@@ -89,6 +89,46 @@ func kimiAnthropicAssistant(m Message, thinking bool) any {
 	return out
 }
 
+func isEmptyKimiBlocks(blocks any) bool {
+	switch b := blocks.(type) {
+	case nil:
+		return true
+	case []anthropic.ContentBlockParamUnion:
+		return len(b) == 0
+	case []any:
+		return len(b) == 0
+	}
+	return false
+}
+
+func mergeKimiAssistantBlocks(prev, next any) (any, bool) {
+	switch a := prev.(type) {
+	case []anthropic.ContentBlockParamUnion:
+		if b, ok := next.([]anthropic.ContentBlockParamUnion); ok {
+			return append(a, b...), true
+		}
+		out := make([]any, 0, len(a)+1)
+		for _, item := range a {
+			out = append(out, item)
+		}
+		if b, ok := next.([]any); ok {
+			out = append(out, b...)
+			return out, true
+		}
+	case []any:
+		if b, ok := next.([]any); ok {
+			return append(a, b...), true
+		}
+		if b, ok := next.([]anthropic.ContentBlockParamUnion); ok {
+			for _, item := range b {
+				a = append(a, item)
+			}
+			return a, true
+		}
+	}
+	return nil, false
+}
+
 var _ Provider = (*kimiAnthropicProvider)(nil)
 
 // NewKimiAnthropicProvider binds Anthropic beta inference to the selected subscription region.
@@ -144,11 +184,23 @@ func (p *kimiAnthropicProvider) request(ctx context.Context, messages []Message,
 	for _, m := range messages {
 		switch m.Role {
 		case RoleSystem:
+			if strings.TrimSpace(m.Content) == "" {
+				continue
+			}
 			system = append(system, map[string]any{"type": "text", "text": m.Content})
 		case RoleUser:
 			appendKimiUserBlocks(anthropicUserBlocks(m), false)
 		case RoleAssistant:
 			blocks := kimiAnthropicAssistant(m, p.input.ReasoningEffort != "off")
+			if isEmptyKimiBlocks(blocks) {
+				continue
+			}
+			if n := len(msgs); n > 0 && msgs[n-1]["role"] == "assistant" {
+				if merged, ok := mergeKimiAssistantBlocks(msgs[n-1]["content"], blocks); ok {
+					msgs[n-1]["content"] = merged
+					continue
+				}
+			}
 			msgs = append(msgs, map[string]any{"role": "assistant", "content": blocks})
 		case RoleTool:
 			appendKimiUserBlocks([]anthropic.ContentBlockParamUnion{anthropic.NewToolResultBlock(m.ToolCallID, m.Content, false)}, true)
@@ -179,7 +231,7 @@ func (p *kimiAnthropicProvider) request(ctx context.Context, messages []Message,
 	if len(tools) > 0 {
 		var ts []map[string]any
 		for _, t := range tools {
-			ts = append(ts, map[string]any{"name": t.Name, "description": t.Description, "input_schema": t.InputSchema})
+			ts = append(ts, map[string]any{"name": t.Name, "description": t.Description, "input_schema": normalizeToolSchemaMap(t.InputSchema)})
 		}
 		body["tools"] = ts
 	}
@@ -267,18 +319,37 @@ func (p *kimiAnthropicProvider) Stream(ctx context.Context, m []Message, t []Too
 	toolDelta := map[int64]bool{}
 	var inputKnown, outputKnown, terminal, emitted bool
 	var uncachedInput, cacheCreation, cacheRead int64
-	usageInput := func(u gjson.Result) {
-		if v := u.Get("input_tokens"); v.Type == gjson.Number {
+	usageInput := func(u gjson.Result, isDelta bool) {
+		var inDelta, cwDelta, crDelta int64
+		hasIn := u.Get("input_tokens").Type == gjson.Number
+		hasCW := u.Get("cache_creation_input_tokens").Type == gjson.Number
+		hasCR := u.Get("cache_read_input_tokens").Type == gjson.Number
+		if hasIn {
+			inDelta = u.Get("input_tokens").Int()
+		}
+		if hasCW {
+			cwDelta = u.Get("cache_creation_input_tokens").Int()
+		}
+		if hasCR {
+			crDelta = u.Get("cache_read_input_tokens").Int()
+		}
+		// Mirror anthropicDeltaReportsInput: a zero-filled message_delta must
+		// not erase the real input counters reported on message_start.
+		if isDelta && inDelta+cwDelta+crDelta <= 0 {
+			return
+		}
+		if hasIn {
 			inputKnown = true
-			uncachedInput = v.Int()
+			uncachedInput = inDelta
 		}
-		if v := u.Get("cache_creation_input_tokens"); v.Type == gjson.Number {
-			cacheCreation = v.Int()
+		if hasCW {
+			cacheCreation = cwDelta
 		}
-		if v := u.Get("cache_read_input_tokens"); v.Type == gjson.Number {
-			cacheRead = v.Int()
+		if hasCR {
+			cacheRead = crDelta
 		}
 		r.CachedInputTokens = int(cacheRead)
+		r.CacheWriteInputTokens = int(cacheCreation)
 		r.InputTokens = int(uncachedInput + cacheCreation + cacheRead)
 	}
 	emit := func(c StreamChunk) {
@@ -299,7 +370,14 @@ func (p *kimiAnthropicProvider) Stream(ctx context.Context, m []Message, t []Too
 			continue
 		}
 		if !json.Valid(data) {
-			err = &streamTruncatedError{emitted: emitted}
+			var probe any
+			uerr := json.Unmarshal(data, &probe)
+			und := &streamUndecodableError{snippet: streamErrorSnippet(data), cause: uerr}
+			if trunc := streamDecodeTruncation(und, emitted, len(data)); trunc != nil {
+				err = trunc
+			} else {
+				err = und
+			}
 			break
 		}
 		e := gjson.ParseBytes(data)
@@ -307,7 +385,7 @@ func (p *kimiAnthropicProvider) Stream(ctx context.Context, m []Message, t []Too
 		switch e.Get("type").String() {
 		case "message_start":
 			u := e.Get("message.usage")
-			usageInput(u)
+			usageInput(u, false)
 		case "content_block_start":
 			b := e.Get("content_block")
 			if log[index] != nil {
@@ -418,7 +496,7 @@ func (p *kimiAnthropicProvider) Stream(ctx context.Context, m []Message, t []Too
 		case "message_delta":
 			r.StopReason = mapAnthropicStopReason(e.Get("delta.stop_reason").String())
 			u := e.Get("usage")
-			usageInput(u)
+			usageInput(u, true)
 			if u.Get("output_tokens").Type == gjson.Number {
 				outputKnown = true
 				r.OutputTokens = int(u.Get("output_tokens").Int())
@@ -475,20 +553,7 @@ func (p *kimiAnthropicProvider) Stream(ctx context.Context, m []Message, t []Too
 		}
 	}
 	if err != nil {
-		if errors.Is(err, context.Canceled) {
-			indices := make([]int64, 0, len(calls))
-			for i := range calls {
-				indices = append(indices, i)
-			}
-			sort.Slice(indices, func(i, j int) bool { return indices[i] < indices[j] })
-			for _, i := range indices {
-				r.ToolCalls = append(r.ToolCalls, *calls[i])
-			}
-			if len(r.ToolCalls) > 0 && r.StopReason == "" {
-				r.StopReason = "tool_use"
-			}
-		}
-		if r.Content != "" || r.Reasoning != "" || len(r.ToolCalls) > 0 {
+		if r.Content != "" || r.Reasoning != "" {
 			return r, fmt.Errorf("kimi anthropic stream: %w", err)
 		}
 		return nil, fmt.Errorf("kimi anthropic stream: %w", err)

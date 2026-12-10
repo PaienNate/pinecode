@@ -13,10 +13,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"gorm.io/gorm"
 
+	"auth/internal/agentconfig"
+	"auth/internal/config"
 	"auth/internal/llm"
 	"auth/internal/llm/models"
 	"auth/model"
@@ -35,21 +39,40 @@ type Model struct {
 	// known model keeps its window instead of reading as zero. A model neither
 	// source knows stays 0, which callers treat as "unknown", never as "tiny".
 	ContextWindow int `json:"context_window,omitempty"`
+	// ReasoningLevels and DefaultReasoning carry provider-advertised thinking /
+	// reasoning effort levels (such as ACP thought_level options or Kimi model
+	// catalog levels) so the composer can offer exact model-supported variants.
+	ReasoningLevels  []string `json:"reasoning_levels,omitempty"`
+	DefaultReasoning string   `json:"default_reasoning,omitempty"`
 }
 
 // Input is one provider row to create or update.
 type Input struct {
-	Balance         *BalanceConfig
-	BalanceToken    *string
-	Name            string
-	DisplayName     string
-	DisplayNamePtr  *string
-	Type            string
-	APIKey          string
-	BaseURL         string
-	BaseURLPtr      *string
-	DefaultModel    string
-	DefaultModelPtr *string
+	Balance          *BalanceConfig
+	BalanceToken     *string
+	Name             string
+	DisplayName      string
+	DisplayNamePtr   *string
+	Type             string
+	Mode             string
+	ModePtr          *string
+	Region           string
+	RegionPtr        *string
+	KimiIdentity     string
+	KimiIdentityPtr  *string
+	APIKey           string
+	APIKeyCommand    string
+	APIKeyCommandPtr *string
+	BaseURL          string
+	BaseURLPtr       *string
+	UserAgent        string
+	UserAgentPtr     *string
+	Proxy            string
+	ProxyPtr         *string
+	TimeoutMS        *int
+	ACP              *config.ACPProviderConfig
+	DefaultModel     string
+	DefaultModelPtr  *string
 	// WireAPI selects the wire protocol of an openai row: empty or "chat" for
 	// /chat/completions, "responses" for the Responses API. An empty value on
 	// Update leaves the stored one alone.
@@ -68,14 +91,19 @@ type Input struct {
 // A provider that cannot be reached is still stored: the user configured it, and
 // the listing can be refreshed later rather than losing the credentials.
 func Create(ctx context.Context, db *gorm.DB, in Input) (*model.ProviderModel, error) {
-	if strings.TrimSpace(in.Name) == "" {
-		return nil, errors.New("create provider: name is required")
-	}
-	if strings.TrimSpace(in.Type) == "" {
+	providerType := strings.TrimSpace(in.Type)
+	if providerType == "" {
 		return nil, errors.New("create provider: type is required")
 	}
-	if err := llm.ValidateWireAPI(in.Type, in.WireAPI); err != nil {
+	if _, ok := config.AllowedLLMProviderTypes[providerType]; !ok {
+		return nil, fmt.Errorf("create provider: unsupported type %q", in.Type)
+	}
+	if err := llm.ValidateWireAPI(providerType, in.WireAPI); err != nil {
 		return nil, fmt.Errorf("create provider: %w", err)
+	}
+	name := strings.TrimSpace(in.Name)
+	if name == "" {
+		name = autoSlug(db, providerType)
 	}
 
 	id, err := newID()
@@ -88,25 +116,41 @@ func Create(ctx context.Context, db *gorm.DB, in Input) (*model.ProviderModel, e
 	if in.Enabled != nil {
 		enabled = *in.Enabled
 	}
+	timeoutMS := 0
+	if in.TimeoutMS != nil {
+		timeoutMS = *in.TimeoutMS
+	}
 
 	row := model.ProviderModel{
-		ID:           id,
-		Name:         in.Name,
-		DisplayName:  in.DisplayName,
-		Type:         in.Type,
-		APIKey:       in.APIKey,
-		BaseURL:      in.BaseURL,
-		WireAPI:      in.WireAPI,
-		HTTPHeaders:  encodeHeaders(in.HTTPHeaders),
-		DefaultModel: in.DefaultModel,
-		Enabled:      enabled,
-		TimeCreated:  now,
-		TimeUpdated:  now,
+		ID:            id,
+		Name:          name,
+		DisplayName:   strings.TrimSpace(in.DisplayName),
+		Type:          providerType,
+		Mode:          strings.TrimSpace(in.Mode),
+		Region:        strings.TrimSpace(in.Region),
+		KimiIdentity:  strings.TrimSpace(in.KimiIdentity),
+		APIKey:        strings.TrimSpace(in.APIKey),
+		APIKeyCommand: strings.TrimSpace(in.APIKeyCommand),
+		BaseURL:       strings.TrimSpace(in.BaseURL),
+		UserAgent:     strings.TrimSpace(in.UserAgent),
+		Proxy:         normalizeProxy(in.Proxy),
+		TimeoutMS:     timeoutMS,
+		ACPConfig:     encodeACP(in.ACP),
+		WireAPI:       in.WireAPI,
+		HTTPHeaders:   encodeHeaders(in.HTTPHeaders),
+		DefaultModel:  strings.TrimSpace(in.DefaultModel),
+		Enabled:       enabled,
+		TimeCreated:   now,
+		TimeUpdated:   now,
+	}
+	sanitizeRowForType(&row)
+	if err := validateRow(&row); err != nil {
+		return nil, fmt.Errorf("create provider: %w", err)
 	}
 	if in.SelectedModels != nil {
 		row.SelectedModels = encodeModels(withWindows(*in.SelectedModels))
 	}
-	row.BalanceConfig, row.BalanceToken, err = balanceUpdate(model.ProviderModel{}, in.Type, in.Balance, in.BalanceToken)
+	row.BalanceConfig, row.BalanceToken, err = balanceUpdate(model.ProviderModel{}, row.Type, in.Balance, in.BalanceToken)
 	if err != nil {
 		return nil, err
 	}
@@ -157,9 +201,19 @@ func Update(db *gorm.DB, id string, in Input) (*model.ProviderModel, error) {
 
 	// A patch may leave the type out, so the protocol is decided against the row
 	// the setting will end up on rather than against an empty string.
-	effectiveType := stored.Type
+	effectiveType := strings.TrimSpace(stored.Type)
 	if strings.TrimSpace(in.Type) != "" {
-		effectiveType = in.Type
+		effectiveType = strings.TrimSpace(in.Type)
+		if _, ok := config.AllowedLLMProviderTypes[effectiveType]; !ok {
+			return nil, fmt.Errorf("update provider %s: unsupported type %q", id, effectiveType)
+		}
+	}
+
+	effectiveMode := stored.Mode
+	if in.ModePtr != nil {
+		effectiveMode = strings.TrimSpace(*in.ModePtr)
+	} else if in.Mode != "" {
+		effectiveMode = strings.TrimSpace(in.Mode)
 	}
 
 	updates := map[string]any{"time_updated": model.CurrentTimeMillis()}
@@ -169,7 +223,7 @@ func Update(db *gorm.DB, id string, in Input) (*model.ProviderModel, error) {
 	}
 	updates["balance_config"] = balanceConfig
 	updates["balance_token"] = balanceToken
-	if strings.TrimSpace(effectiveType) != "openai" {
+	if effectiveType != "openai" {
 		// A protocol belongs to the type that reads it. Moving a row onto a type
 		// with no such switch drops the protocol and its headers, whatever value
 		// the client round-tripped from the row it just read - rejecting the save
@@ -193,8 +247,9 @@ func Update(db *gorm.DB, id string, in Input) (*model.ProviderModel, error) {
 		nextBaseURL = strings.TrimSpace(in.BaseURL)
 		baseURLChanged = strings.TrimRight(nextBaseURL, "/") != strings.TrimRight(strings.TrimSpace(stored.BaseURL), "/")
 	}
-	typeChanged := strings.TrimSpace(in.Type) != "" && strings.TrimSpace(in.Type) != strings.TrimSpace(stored.Type)
-	if (baseURLChanged || typeChanged) && (stored.APIKey != "" || len(HTTPHeaders(*stored)) > 0) {
+	typeChanged := strings.TrimSpace(in.Type) != "" && effectiveType != strings.TrimSpace(stored.Type)
+	takesKey := providerTakesAPIKey(effectiveType, effectiveMode)
+	if (baseURLChanged || typeChanged) && takesKey && (stored.APIKey != "" || len(HTTPHeaders(*stored)) > 0) {
 		if strings.TrimSpace(in.APIKey) == "" && stored.APIKey != "" {
 			return nil, errors.New("changing provider baseURL or type requires re-entering apiKey")
 		}
@@ -204,25 +259,61 @@ func Update(db *gorm.DB, id string, in Input) (*model.ProviderModel, error) {
 	}
 
 	if in.Name != "" {
-		updates["name"] = in.Name
+		updates["name"] = strings.TrimSpace(in.Name)
 	}
 	if in.DisplayNamePtr != nil {
 		updates["display_name"] = strings.TrimSpace(*in.DisplayNamePtr)
 	} else if in.DisplayName != "" {
-		updates["display_name"] = in.DisplayName
+		updates["display_name"] = strings.TrimSpace(in.DisplayName)
 	}
 	if in.Type != "" {
-		updates["type"] = in.Type
+		updates["type"] = effectiveType
 	}
 	if in.APIKey != "" {
-		updates["api_key"] = in.APIKey
+		updates["api_key"] = strings.TrimSpace(in.APIKey)
+	}
+	if in.APIKeyCommandPtr != nil {
+		updates["api_key_command"] = strings.TrimSpace(*in.APIKeyCommandPtr)
+	} else if in.APIKeyCommand != "" {
+		updates["api_key_command"] = strings.TrimSpace(in.APIKeyCommand)
 	}
 	if in.BaseURLPtr != nil {
 		updates["base_url"] = nextBaseURL
 	} else if in.BaseURL != "" {
-		updates["base_url"] = in.BaseURL
+		updates["base_url"] = nextBaseURL
 	}
-	if in.HTTPHeaders != nil {
+	if in.ModePtr != nil {
+		updates["mode"] = effectiveMode
+	} else if in.Mode != "" {
+		updates["mode"] = effectiveMode
+	}
+	if in.RegionPtr != nil {
+		updates["region"] = strings.TrimSpace(*in.RegionPtr)
+	} else if in.Region != "" {
+		updates["region"] = strings.TrimSpace(in.Region)
+	}
+	if in.KimiIdentityPtr != nil {
+		updates["kimi_identity"] = strings.TrimSpace(*in.KimiIdentityPtr)
+	} else if in.KimiIdentity != "" {
+		updates["kimi_identity"] = strings.TrimSpace(in.KimiIdentity)
+	}
+	if in.UserAgentPtr != nil {
+		updates["user_agent"] = strings.TrimSpace(*in.UserAgentPtr)
+	} else if in.UserAgent != "" {
+		updates["user_agent"] = strings.TrimSpace(in.UserAgent)
+	}
+	if in.ProxyPtr != nil {
+		updates["proxy"] = normalizeProxy(*in.ProxyPtr)
+	} else if in.Proxy != "" {
+		updates["proxy"] = normalizeProxy(in.Proxy)
+	}
+	if in.TimeoutMS != nil {
+		updates["timeout_ms"] = *in.TimeoutMS
+	}
+	if in.ACP != nil {
+		updates["acp_config"] = encodeACP(in.ACP)
+	}
+	if in.HTTPHeaders != nil && effectiveType == "openai" {
 		// nil keeps what the row has (a patch that says nothing about headers);
 		// an empty object clears them, which is the only way to remove a header
 		// once it is stored.
@@ -231,7 +322,7 @@ func Update(db *gorm.DB, id string, in Input) (*model.ProviderModel, error) {
 	if in.DefaultModelPtr != nil {
 		updates["default_model"] = strings.TrimSpace(*in.DefaultModelPtr)
 	} else if in.DefaultModel != "" {
-		updates["default_model"] = in.DefaultModel
+		updates["default_model"] = strings.TrimSpace(in.DefaultModel)
 	}
 	if in.SelectedModels != nil {
 		updates["selected_models"] = encodeModels(withWindows(*in.SelectedModels))
@@ -239,6 +330,57 @@ func Update(db *gorm.DB, id string, in Input) (*model.ProviderModel, error) {
 	if in.Enabled != nil {
 		updates["enabled"] = *in.Enabled
 	}
+
+	// Apply candidate updates onto a copy to sanitize type-specific columns and validate before writing.
+	candidate := *stored
+	if v, ok := updates["name"].(string); ok {
+		candidate.Name = v
+	}
+	candidate.Type = effectiveType
+	if v, ok := updates["mode"].(string); ok {
+		candidate.Mode = v
+	}
+	if v, ok := updates["region"].(string); ok {
+		candidate.Region = v
+	}
+	if v, ok := updates["kimi_identity"].(string); ok {
+		candidate.KimiIdentity = v
+	}
+	if v, ok := updates["api_key"].(string); ok {
+		candidate.APIKey = v
+	}
+	if v, ok := updates["api_key_command"].(string); ok {
+		candidate.APIKeyCommand = v
+	}
+	if v, ok := updates["base_url"].(string); ok {
+		candidate.BaseURL = v
+	}
+	if v, ok := updates["user_agent"].(string); ok {
+		candidate.UserAgent = v
+	}
+	if v, ok := updates["proxy"].(string); ok {
+		candidate.Proxy = v
+	}
+	if v, ok := updates["timeout_ms"].(int); ok {
+		candidate.TimeoutMS = v
+	}
+	if v, ok := updates["acp_config"].(string); ok {
+		candidate.ACPConfig = v
+	}
+	sanitizeRowForType(&candidate)
+	if err := validateRow(&candidate); err != nil {
+		return nil, fmt.Errorf("update provider %s: %w", id, err)
+	}
+	// Reflect sanitized type-scoped fields into the update map so stale values from an old type are cleared.
+	updates["mode"] = candidate.Mode
+	updates["region"] = candidate.Region
+	updates["kimi_identity"] = candidate.KimiIdentity
+	updates["api_key"] = candidate.APIKey
+	updates["api_key_command"] = candidate.APIKeyCommand
+	updates["base_url"] = candidate.BaseURL
+	updates["user_agent"] = candidate.UserAgent
+	updates["proxy"] = candidate.Proxy
+	updates["acp_config"] = candidate.ACPConfig
 
 	if err := db.Model(&model.ProviderModel{}).Where("id = ?", id).Updates(updates).Error; err != nil {
 		return nil, fmt.Errorf("update provider %s: %w", id, err)
@@ -269,19 +411,48 @@ func Delete(db *gorm.DB, id string) error {
 	return nil
 }
 
-// ProbeModels discovers the models for a draft without modifying a stored row.
-func ProbeModels(ctx context.Context, in Input, stored *model.ProviderModel) ([]Model, error) {
-	row := model.ProviderModel{
-		Name: strings.TrimSpace(in.Name), Type: strings.TrimSpace(in.Type),
-		APIKey: in.APIKey, BaseURL: strings.TrimSpace(in.BaseURL), WireAPI: in.WireAPI,
-		DefaultModel: in.DefaultModel, HTTPHeaders: encodeHeaders(in.HTTPHeaders),
+// draftRow builds and validates a temporary ProviderModel from draft input merged with optional stored row.
+func draftRow(in Input, stored *model.ProviderModel) (*model.ProviderModel, error) {
+	timeoutMS := 0
+	if in.TimeoutMS != nil {
+		timeoutMS = *in.TimeoutMS
 	}
-	if row.Name == "" || row.Type == "" {
-		return nil, errors.New("provider name and type are required")
+	row := model.ProviderModel{
+		Name:          strings.TrimSpace(in.Name),
+		Type:          strings.TrimSpace(in.Type),
+		Mode:          strings.TrimSpace(in.Mode),
+		Region:        strings.TrimSpace(in.Region),
+		KimiIdentity:  strings.TrimSpace(in.KimiIdentity),
+		APIKey:        strings.TrimSpace(in.APIKey),
+		APIKeyCommand: strings.TrimSpace(in.APIKeyCommand),
+		BaseURL:       strings.TrimSpace(in.BaseURL),
+		UserAgent:     strings.TrimSpace(in.UserAgent),
+		Proxy:         normalizeProxy(in.Proxy),
+		TimeoutMS:     timeoutMS,
+		ACPConfig:     encodeACP(in.ACP),
+		WireAPI:       in.WireAPI,
+		DefaultModel:  strings.TrimSpace(in.DefaultModel),
+		HTTPHeaders:   encodeHeaders(in.HTTPHeaders),
+	}
+	if row.Type == "" {
+		return nil, errors.New("provider type is required")
+	}
+	if row.Name == "" {
+		if stored != nil && strings.TrimSpace(stored.Name) != "" {
+			row.Name = strings.TrimSpace(stored.Name)
+		} else {
+			row.Name = row.Type
+		}
 	}
 	if stored != nil && row.Type == stored.Type && row.BaseURL == strings.TrimSpace(stored.BaseURL) {
 		if row.APIKey == "" {
 			row.APIKey = stored.APIKey
+		}
+		if row.APIKeyCommand == "" && in.APIKeyCommandPtr == nil {
+			row.APIKeyCommand = stored.APIKeyCommand
+		}
+		if row.KimiIdentity == "" && in.KimiIdentityPtr == nil {
+			row.KimiIdentity = stored.KimiIdentity
 		}
 		if row.WireAPI == "" {
 			row.WireAPI = stored.WireAPI
@@ -289,11 +460,46 @@ func ProbeModels(ctx context.Context, in Input, stored *model.ProviderModel) ([]
 		if in.HTTPHeaders == nil {
 			row.HTTPHeaders = stored.HTTPHeaders
 		}
+		if in.ACP == nil {
+			row.ACPConfig = stored.ACPConfig
+		}
 	}
+	sanitizeRowForType(&row)
 	if err := llm.ValidateWireAPI(row.Type, row.WireAPI); err != nil {
 		return nil, err
 	}
-	return listModels(ctx, &row)
+	if err := validateRow(&row); err != nil {
+		return nil, err
+	}
+	return &row, nil
+}
+
+// ProbeModels discovers the models for a draft without modifying a stored row.
+func ProbeModels(ctx context.Context, in Input, stored *model.ProviderModel) ([]Model, error) {
+	row, err := draftRow(in, stored)
+	if err != nil {
+		return nil, err
+	}
+	return listModels(ctx, row)
+}
+
+// InspectACP discovers modes, auth methods, and model metadata for an ACP draft without modifying a stored row.
+func InspectACP(ctx context.Context, in Input, stored *model.ProviderModel) (*llm.ACPInspectResult, error) {
+	row, err := draftRow(in, stored)
+	if err != nil {
+		return nil, err
+	}
+	if row.Type != "acp" {
+		return nil, errors.New("inspect ACP requires provider type acp")
+	}
+	return llm.InspectACP(ctx, llm.ProviderInput{
+		Name:     row.Name,
+		Type:     row.Type,
+		ProxyURL: row.Proxy,
+		Timeout:  time.Duration(row.TimeoutMS) * time.Millisecond,
+		ACP:      ACP(*row),
+		Model:    row.DefaultModel,
+	})
 }
 
 // RefreshModels asks the provider for its models and caches them on the row.
@@ -302,19 +508,68 @@ func RefreshModels(ctx context.Context, db *gorm.DB, id string) ([]Model, error)
 	if err != nil {
 		return nil, err
 	}
-	models, err := listModels(ctx, row)
+	fetched, err := listModels(ctx, row)
 	if err != nil {
 		return nil, err
 	}
+	updates := map[string]any{
+		"models":       encodeModels(fetched),
+		"time_updated": model.CurrentTimeMillis(),
+	}
+	// Hydrate cached metadata (context window, reasoning levels, default reasoning)
+	// onto already-selected models so refreshing an existing row upgrades its picker
+	// variants without making the user re-select models.
+	if selected := DecodeSelected(*row); len(selected) > 0 {
+		byID := make(map[string]Model, len(fetched))
+		for _, m := range fetched {
+			byID[m.ID] = m
+		}
+		changed := false
+		for i := range selected {
+			fresh, ok := byID[selected[i].ID]
+			if !ok {
+				continue
+			}
+			if fresh.ContextWindow > 0 && selected[i].ContextWindow != fresh.ContextWindow {
+				selected[i].ContextWindow = fresh.ContextWindow
+				changed = true
+			}
+			if len(fresh.ReasoningLevels) > 0 || len(selected[i].ReasoningLevels) > 0 {
+				selected[i].ReasoningLevels = append([]string(nil), fresh.ReasoningLevels...)
+				changed = true
+			}
+			if selected[i].DefaultReasoning != fresh.DefaultReasoning {
+				selected[i].DefaultReasoning = fresh.DefaultReasoning
+				changed = true
+			}
+		}
+		if changed {
+			updates["selected_models"] = encodeModels(selected)
+		}
+	}
 	if err := db.Model(&model.ProviderModel{}).
 		Where("id = ?", id).
-		Updates(map[string]any{
-			"models":       encodeModels(models),
-			"time_updated": model.CurrentTimeMillis(),
-		}).Error; err != nil {
+		Updates(updates).Error; err != nil {
 		return nil, fmt.Errorf("cache models for %s: %w", id, err)
 	}
-	return models, nil
+	return fetched, nil
+}
+
+// ModelMetadata looks up cached metadata (context window, provider-advertised
+// reasoning levels) for modelID from the row's kept models, falling back to the
+// full cached model listing.
+func ModelMetadata(row model.ProviderModel, modelID string) (Model, bool) {
+	for _, entry := range KeptModels(row) {
+		if entry.ID == modelID && (len(entry.ReasoningLevels) > 0 || entry.DefaultReasoning != "") {
+			return entry, true
+		}
+	}
+	for _, entry := range DecodeModels(row) {
+		if entry.ID == modelID {
+			return entry, true
+		}
+	}
+	return Model{}, false
 }
 
 // DecodeModels reads the cached listing off a row.
@@ -350,13 +605,21 @@ func decodeModels(raw string) []Model {
 // listModels calls the adapter that serves this provider type.
 func listModels(ctx context.Context, row *model.ProviderModel) ([]Model, error) {
 	entries, err := llm.ListModels(ctx, llm.ProviderInput{
-		Name:        row.Name,
-		Type:        row.Type,
-		APIKey:      row.APIKey,
-		BaseURL:     row.BaseURL,
-		Model:       row.DefaultModel,
-		WireAPI:     row.WireAPI,
-		HTTPHeaders: HTTPHeaders(*row),
+		Name:         row.Name,
+		Type:         row.Type,
+		Mode:         row.Mode,
+		Region:       row.Region,
+		KimiIdentity: row.KimiIdentity,
+		APIKey:       EffectiveAPIKey(ctx, *row),
+		BaseURL:      row.BaseURL,
+		UserAgent:    row.UserAgent,
+		ProxyURL:     row.Proxy,
+		AuthPath:     AuthPath(*row),
+		Timeout:      time.Duration(row.TimeoutMS) * time.Millisecond,
+		ACP:          ACP(*row),
+		Model:        row.DefaultModel,
+		WireAPI:      row.WireAPI,
+		HTTPHeaders:  HTTPHeaders(*row),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list models for %s: %w", row.Name, err)
@@ -364,7 +627,21 @@ func listModels(ctx context.Context, row *model.ProviderModel) ([]Model, error) 
 
 	models := make([]Model, 0, len(entries))
 	for _, entry := range entries {
-		models = append(models, Model{ID: entry.ID, Name: entry.Name, ContextWindow: windowOf(entry)})
+		levels := entry.ReasoningLevels
+		if len(levels) == 0 && len(entry.KimiReasoningLevels) > 0 {
+			levels = entry.KimiReasoningLevels
+		}
+		defReasoning := strings.TrimSpace(entry.DefaultReasoning)
+		if defReasoning == "" {
+			defReasoning = strings.TrimSpace(entry.KimiDefaultReasoning)
+		}
+		models = append(models, Model{
+			ID:               entry.ID,
+			Name:             entry.Name,
+			ContextWindow:    windowOf(entry),
+			ReasoningLevels:  append([]string(nil), levels...),
+			DefaultReasoning: defReasoning,
+		})
 	}
 	return models, nil
 }
@@ -401,6 +678,60 @@ func Window(row model.ProviderModel, modelID string) int {
 	}
 
 	return 0
+}
+
+// LearnModelContextWindow persists a runtime-observed context window (such as
+// ACP's usage_update.size) onto the provider row's cached and selected model
+// entries. Returns true if the stored value changed so callers can publish
+// model.updated only when needed.
+func LearnModelContextWindow(db *gorm.DB, providerID, modelID string, window int) bool {
+	if db == nil || strings.TrimSpace(providerID) == "" || strings.TrimSpace(modelID) == "" || window <= 0 {
+		return false
+	}
+	var row model.ProviderModel
+	if err := db.Where("id = ?", providerID).First(&row).Error; err != nil {
+		return false
+	}
+
+	updates := map[string]any{}
+	changed := false
+
+	if selected := DecodeSelected(row); len(selected) > 0 {
+		selChanged := false
+		for i := range selected {
+			if selected[i].ID == modelID && selected[i].ContextWindow != window {
+				selected[i].ContextWindow = window
+				selChanged = true
+			}
+		}
+		if selChanged {
+			updates["selected_models"] = encodeModels(selected)
+			changed = true
+		}
+	}
+
+	if cached := DecodeModels(row); len(cached) > 0 {
+		cachedChanged := false
+		for i := range cached {
+			if cached[i].ID == modelID && cached[i].ContextWindow != window {
+				cached[i].ContextWindow = window
+				cachedChanged = true
+			}
+		}
+		if cachedChanged {
+			updates["models"] = encodeModels(cached)
+			changed = true
+		}
+	}
+
+	if !changed {
+		return false
+	}
+	updates["time_updated"] = model.CurrentTimeMillis()
+	if err := db.Model(&model.ProviderModel{}).Where("id = ?", providerID).Updates(updates).Error; err != nil {
+		return false
+	}
+	return true
 }
 
 func encodeModels(models []Model) string {
@@ -445,6 +776,37 @@ func newID() (string, error) {
 	return "prv_" + hex.EncodeToString(buf[:]), nil
 }
 
+// autoSlug picks a unique ASCII slug derived from providerType when the caller
+// leaves Name empty: the first row of a type gets the type name itself (so
+// conventional env vars like OPENAI_API_KEY still apply automatically), and
+// additional rows get -2, -3, ... so OAuth credential files never collide.
+func autoSlug(db *gorm.DB, providerType string) string {
+	base := strings.ToLower(strings.TrimSpace(providerType))
+	if base == "" {
+		base = "provider"
+	}
+	if db == nil {
+		return base
+	}
+	var existing []string
+	if err := db.Model(&model.ProviderModel{}).Pluck("name", &existing).Error; err != nil {
+		return base
+	}
+	used := make(map[string]struct{}, len(existing))
+	for _, s := range existing {
+		used[strings.ToLower(strings.TrimSpace(s))] = struct{}{}
+	}
+	if _, taken := used[base]; !taken {
+		return base
+	}
+	for n := 2; ; n++ {
+		candidate := fmt.Sprintf("%s-%d", base, n)
+		if _, taken := used[candidate]; !taken {
+			return candidate
+		}
+	}
+}
+
 // withDefaultModel makes sure a model the user typed by hand is selectable even
 // when the provider does not list it: a custom deployment, a proxy, or a model
 // the provider's listing endpoint omits.
@@ -487,4 +849,192 @@ func HTTPHeaders(row model.ProviderModel) map[string]string {
 		return nil
 	}
 	return headers
+}
+
+// ACP decodes the ACP agent config stored on a row.
+func ACP(row model.ProviderModel) *config.ACPProviderConfig {
+	if strings.TrimSpace(row.ACPConfig) == "" {
+		return nil
+	}
+	var cfg config.ACPProviderConfig
+	if json.Unmarshal([]byte(row.ACPConfig), &cfg) != nil {
+		return nil
+	}
+	return &cfg
+}
+
+func encodeACP(cfg *config.ACPProviderConfig) string {
+	if cfg == nil {
+		return ""
+	}
+	normalized := *cfg
+	normalized.Command = strings.TrimSpace(normalized.Command)
+	normalized.CWD = strings.TrimSpace(normalized.CWD)
+	normalized.AuthMethod = strings.TrimSpace(normalized.AuthMethod)
+	normalized.Permissions = strings.ToLower(strings.TrimSpace(normalized.Permissions))
+	normalized.Process = strings.ToLower(strings.TrimSpace(normalized.Process))
+	normalized.Modes.Agent = strings.TrimSpace(normalized.Modes.Agent)
+	normalized.Modes.Plan = strings.TrimSpace(normalized.Modes.Plan)
+	normalized.Modes.Ask = strings.TrimSpace(normalized.Modes.Ask)
+	if len(normalized.Args) > 0 {
+		args := make([]string, 0, len(normalized.Args))
+		for _, a := range normalized.Args {
+			if trimmed := strings.TrimSpace(a); trimmed != "" {
+				args = append(args, trimmed)
+			}
+		}
+		normalized.Args = args
+	}
+	if len(normalized.Env) > 0 {
+		env := make(map[string]string, len(normalized.Env))
+		for k, v := range normalized.Env {
+			if key := strings.TrimSpace(k); key != "" {
+				env[key] = v
+			}
+		}
+		normalized.Env = env
+	}
+	b, err := json.Marshal(normalized)
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+// ConfigFromRow projects a stored ProviderModel onto coddy's config.ProviderConfig.
+func ConfigFromRow(row model.ProviderModel) config.ProviderConfig {
+	return config.ProviderConfig{
+		Name:          strings.TrimSpace(row.Name),
+		DisplayName:   strings.TrimSpace(row.DisplayName),
+		Type:          strings.TrimSpace(row.Type),
+		Mode:          strings.TrimSpace(row.Mode),
+		Region:        strings.TrimSpace(row.Region),
+		KimiIdentity:  strings.TrimSpace(row.KimiIdentity),
+		APIBase:       strings.TrimSpace(row.BaseURL),
+		UserAgent:     strings.TrimSpace(row.UserAgent),
+		APIKey:        strings.TrimSpace(row.APIKey),
+		APIKeyCommand: strings.TrimSpace(row.APIKeyCommand),
+		Proxy:         normalizeProxy(row.Proxy),
+		TimeoutMS:     row.TimeoutMS,
+		ACP:           ACP(row),
+	}
+}
+
+// AuthPath returns the managed OAuth credential path for a provider row.
+func AuthPath(row model.ProviderModel) string {
+	return config.ProviderConfigAuthPath(agentconfig.Home(), ConfigFromRow(row))
+}
+
+// EffectiveAPIKey resolves the API key for a provider row (api_key -> api_key_command -> NAME_API_KEY env).
+// Keyless provider types (codex, acp, kimi subscription) always return "".
+func EffectiveAPIKey(ctx context.Context, row model.ProviderModel) string {
+	cfg := ConfigFromRow(row)
+	return cfg.EffectiveAPIKeyContext(ctx)
+}
+
+func providerTakesAPIKey(providerType, mode string) bool {
+	switch strings.TrimSpace(providerType) {
+	case "codex", "acp":
+		return false
+	case "kimi":
+		return strings.TrimSpace(mode) == "platform"
+	default:
+		return true
+	}
+}
+
+func normalizeProxy(raw string) string {
+	s := strings.TrimSpace(raw)
+	switch strings.ToLower(s) {
+	case config.ProxyInherit:
+		return config.ProxyInherit
+	case config.ProxyNone:
+		return config.ProxyNone
+	default:
+		return s
+	}
+}
+
+// sanitizeRowForType clears fields that do not belong to the row's active type.
+func sanitizeRowForType(row *model.ProviderModel) {
+	row.Type = strings.TrimSpace(row.Type)
+	if row.Type != "openai" {
+		row.WireAPI = ""
+		row.HTTPHeaders = ""
+	}
+	if row.Type != "openai" && row.Type != "anthropic" {
+		row.UserAgent = ""
+	}
+	if row.Type != "kimi" {
+		row.Mode = ""
+		row.Region = ""
+		row.KimiIdentity = ""
+	} else {
+		row.BaseURL = ""
+		if row.Mode != "platform" {
+			row.APIKey = ""
+			row.APIKeyCommand = ""
+		}
+	}
+	if row.Type != "acp" {
+		row.ACPConfig = ""
+	}
+	switch row.Type {
+	case "codex", "acp":
+		row.BaseURL = ""
+		row.APIKey = ""
+		row.APIKeyCommand = ""
+	case "devin":
+		row.BaseURL = ""
+	}
+}
+
+func validateRow(row *model.ProviderModel) error {
+	if _, _, err := config.ParseProxySetting(row.Proxy); err != nil {
+		return err
+	}
+	if row.TimeoutMS < 0 {
+		return errors.New("timeout_ms must be >= 0")
+	}
+	if row.UserAgent != "" && row.UserAgent != "openai" && row.UserAgent != "anthropic" && row.UserAgent != "coddy" {
+		return errors.New("user_agent must be openai, anthropic or coddy")
+	}
+	if row.Type == "kimi" {
+		switch row.Mode {
+		case "", "subscription", "platform":
+		default:
+			return errors.New("kimi mode must be subscription or platform")
+		}
+		switch row.Region {
+		case "", "global", "china":
+		default:
+			return errors.New("kimi region must be global or china")
+		}
+		if row.KimiIdentity != "" && !config.ValidKimiIdentity(row.KimiIdentity) {
+			return errors.New("kimi_identity must be 32 or 64 lowercase hex digits")
+		}
+	}
+	if row.Type == "acp" {
+		acp := ACP(*row)
+		if acp == nil || strings.TrimSpace(acp.Command) == "" {
+			return errors.New("acp.command is required for an acp provider")
+		}
+		switch acp.Permissions {
+		case "", config.ACPPermissionsAsk, config.ACPPermissionsAllow, config.ACPPermissionsDeny:
+		default:
+			return fmt.Errorf("acp.permissions must be ask, allow or deny, not %q", acp.Permissions)
+		}
+		switch acp.Process {
+		case "", config.ACPProcessShared, config.ACPProcessPerSession:
+		default:
+			return fmt.Errorf("acp.process must be shared or per_session, not %q", acp.Process)
+		}
+		if acp.IdleTimeoutMS < 0 {
+			return errors.New("acp.idle_timeout_ms must be >= 0")
+		}
+		if cwd := strings.TrimSpace(acp.CWD); cwd != "" && !filepath.IsAbs(cwd) && cwd != "~" && !strings.HasPrefix(cwd, "~/") && !strings.HasPrefix(cwd, "${CWD}") {
+			return fmt.Errorf("acp.cwd must be an absolute path (or start with ~ or ${CWD}), not %q", cwd)
+		}
+	}
+	return nil
 }

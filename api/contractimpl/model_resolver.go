@@ -2,10 +2,12 @@ package contractimpl
 
 import (
 	"fmt"
+	"strings"
 	"sync"
 
 	"auth/internal/agentconfig"
 	"auth/internal/llm"
+	"auth/internal/llm/models"
 	"auth/internal/piagent"
 	"auth/model"
 )
@@ -29,6 +31,7 @@ type modelResolver struct {
 	current         piagent.ModelRef
 	thinking        string
 	windowOverrides map[string]int
+	onFallback      func(from, to string, err error)
 }
 
 func newModelResolver(providers []model.ProviderModel, sessionModel string) *modelResolver {
@@ -60,13 +63,60 @@ func (r *modelResolver) Resolve(ref piagent.ModelRef) (llm.Provider, error) {
 		return nil, fmt.Errorf("model resolver: no provider row %q", ref.Provider)
 	}
 
-	built, err := llm.NewProvider(providerInputFromRow(row, ref.ID, r.settingsFor(row, ref.ID, r.thinking)))
+	settings := r.settingsFor(row, ref.ID, r.thinking)
+	built, err := llm.NewProvider(providerInputFromRow(row, ref.ID, settings))
 	if err != nil {
 		return nil, fmt.Errorf("model resolver: provider %s: %w", row.Name, err)
 	}
 
-	r.cache[key] = built
-	return built, nil
+	wrapped := r.wrapWithFallbacks(row, ref.ID, settings, built)
+	r.cache[key] = wrapped
+	return wrapped, nil
+}
+
+// setOnFallback registers a callback notified whenever a fallback chain moves
+// from one candidate model to the next.
+func (r *modelResolver) setOnFallback(fn func(from, to string, err error)) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.onFallback = fn
+}
+
+// wrapWithFallbacks wraps primary in llm.NewFallbackChain when the model's
+// configured FallbackModels list names valid backup models.
+func (r *modelResolver) wrapWithFallbacks(primaryRow model.ProviderModel, primaryModelID string, primarySettings agentconfig.ModelSettings, primary llm.Provider) llm.Provider {
+	if len(primarySettings.FallbackModels) == 0 {
+		return primary
+	}
+	primaryRef := modelReference(primaryRow, primaryModelID)
+	seen := map[string]bool{primaryRef: true}
+	candidates := []llm.FallbackCandidate{{Provider: primary, Model: primaryRef}}
+	for _, raw := range primarySettings.FallbackModels {
+		ref := strings.TrimSpace(raw)
+		if ref == "" || seen[ref] {
+			continue
+		}
+		fbRow, fbModelID, err := resolveTeamModel(r.providers, ref)
+		if err != nil || !fbRow.Enabled {
+			continue
+		}
+		canonRef := modelReference(fbRow, fbModelID)
+		if seen[canonRef] {
+			continue
+		}
+		seen[ref] = true
+		seen[canonRef] = true
+		fbSettings := r.settingsFor(fbRow, fbModelID, "")
+		fbProvider, err := llm.NewProvider(providerInputFromRow(fbRow, fbModelID, fbSettings))
+		if err != nil {
+			continue
+		}
+		candidates = append(candidates, llm.FallbackCandidate{Provider: fbProvider, Model: canonRef})
+	}
+	if len(candidates) <= 1 {
+		return primary
+	}
+	return llm.NewFallbackChain(candidates, r.onFallback)
 }
 
 // seed files a provider that was already built, so the model a turn starts on
@@ -155,6 +205,37 @@ func applyThinkingOverride(settings agentconfig.ModelSettings, variant string) a
 // the same model never collide into one cached provider.
 func modelResolverKey(ref piagent.ModelRef, thinking string) string {
 	return ref.Provider + "\x00" + ref.ID + "\x00" + thinking
+}
+
+// imageRefusal reports why the turn's current model cannot be shown a picture,
+// or nil when it accepts image inputs. Matches the multimodal capability rule
+// advertised in modelDTO so tool-returned images cannot poison a text-only
+// session with permanent HTTP 400 errors.
+func (r *modelResolver) imageRefusal() error {
+	r.mu.Lock()
+	ref := r.current
+	thinking := r.thinking
+	r.mu.Unlock()
+
+	if ref.ID == "" || ref.API == "acp" {
+		return nil
+	}
+	row, ok := providerByID(r.providers, ref.Provider)
+	if !ok {
+		return nil
+	}
+	settings := r.settingsFor(row, ref.ID, thinking)
+	if settings.Multimodal {
+		return nil
+	}
+	limits, ok := models.Lookup(ref.ID)
+	if !ok {
+		limits, _ = models.Estimate(ref.ID)
+	}
+	if limits.Multimodal {
+		return nil
+	}
+	return fmt.Errorf("the session's model %s does not read images (enable multimodal in model settings if it supports vision)", ref.ID)
 }
 
 // providerByID finds a provider row by the id a model reference carries.

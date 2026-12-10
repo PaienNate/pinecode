@@ -1,10 +1,8 @@
-// Package models is what the settings screen knows about a model the
-// provider does not describe: its context window, a max_tokens to start from
-// and whether it reads images, by model id, for the providers of models.dev a provider type of Coddy
-// talks to. The table is models.json, built from models.dev
-// (https://models.dev, MIT licence) by `make models-catalog` and embedded into
-// the binary, so nothing is downloaded or read from disk at run time and no
-// session ever reads it: it only fills the forms of the settings screen.
+// Package models provides model specifications (context window, output limit,
+// multimodal capability, and list prices) for models whose provider API does
+// not advertise them. It layers a runtime cache (populated by background
+// models.dev sync or manual JSON import) over the embedded models.json
+// snapshot, followed by smart ID normalization and family heuristics.
 package models
 
 import (
@@ -14,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -21,7 +20,8 @@ import (
 	"auth/internal/config"
 )
 
-// SourceURL is where `make models-catalog` reads the catalog from.
+// SourceURL is where `make models-catalog` and background sync read the
+// upstream catalog from.
 const SourceURL = "https://models.dev/api.json"
 
 // Path is models.json relative to the repository root.
@@ -30,7 +30,7 @@ const Path = "internal/llm/models/models.json"
 //go:embed models.json
 var snapshot []byte
 
-// Limits are what the settings screen offers a models[] row.
+// Limits are what the settings screen and runtime know about a model.
 type Limits struct {
 	// ContextWindow is the part of the window a prompt may take.
 	ContextWindow int
@@ -49,47 +49,44 @@ var (
 	table    map[string]entry
 )
 
-// Lookup returns the limits of the model with exactly this id.
-func Lookup(id string) (Limits, bool) {
-	loadOnce.Do(func() {
-		// The snapshot is checked by the tests and by the command that writes
-		// it, so a table that does not parse is a build that cannot ship.
-		if err := json.Unmarshal(snapshot, &table); err != nil {
-			panic("models: embedded models.json: " + err.Error())
-		}
-	})
-	v, ok := table[id]
-	return Limits{ContextWindow: v[0], MaxTokens: v[1], Multimodal: v[2] == 1}, ok
+// officialVendors are first-party model vendors in models.dev. When both a
+// first-party vendor and an aggregator/gateway list the same model ID, the
+// vendor's limits and pricing take precedence over the gateway's.
+var officialVendors = map[string]bool{
+	"openai":          true,
+	"anthropic":       true,
+	"google":          true,
+	"google-vertex":   true,
+	"deepseek":        true,
+	"xai":             true,
+	"alibaba":         true,
+	"alibaba-cn":      true,
+	"qwen":            true,
+	"zhipuai":         true,
+	"zai":             true,
+	"zai-coding-plan": true,
+	"moonshotai":      true,
+	"moonshotai-cn":   true,
+	"minimax":         true,
+	"minimax-cn":      true,
+	"mistral":         true,
+	"baidu":           true,
+	"tencent":         true,
+	"cohere":          true,
+	"meta":            true,
+	"nvidia":          true,
+	"stepfun":         true,
+	"xiaomi":          true,
+	"bytedance":       true,
+	"perplexity":      true,
 }
 
-// providers are the providers of models.dev a provider type of Coddy talks to
-// (openai and codex: OpenAI's ids; opencode: the Zen and Go gateways), each
-// marked when it is the vendor of its models: an id a vendor lists takes its
-// numbers over a gateway's, which rounds or cuts them. NeuralDeep reports its
-// windows itself and needs no catalog.
-var providers = map[string]bool{
-	"openai": true, "anthropic": true, "deepseek": true,
-	"opencode": false, "opencode-go": false,
-}
-
-// Compact turns models.dev's api.json into models.json: one line per model id
-// of the providers above, sorted, with its window, its max_tokens and whether
-// it reads images (modalities.input names "image").
-//
-// The window is limit.input when the catalog states one below limit.context
-// (GPT-5: 272000 of a 400000 window that also holds the answer), else
-// limit.context. max_tokens is the whole limit.output for such a model with an
-// input budget of its own; a model whose prompt and answer share the window
-// (limit.input absent, or as large as the window) gets at most the part above the
-// default compaction threshold, a fifth of it at 80%, since a prompt grows to
-// the threshold before a compaction and a provider refuses a request whose
-// prompt and max_tokens do not fit the window together. An id listed by
-// several providers takes the vendor's numbers when a vendor lists it, else
-// the pair with the smallest window: a window larger than the real one is
-// worse than none, and a pair is never split, since its max_tokens was worked
-// out for its own window. Whether the model reads images comes with the entry
-// that gave the numbers.
-func Compact(api []byte) ([]byte, error) {
+// extractModelsDev parses a full models.dev/api.json payload across ALL
+// providers, preferring first-party vendor numbers over gateways/aggregators.
+// For gateway keys carrying a vendor prefix (e.g. "google/gemini-2.5-pro"),
+// both the full key and the bare suffix are indexed when no vendor entry
+// already claims the bare suffix.
+func extractModelsDev(api []byte) (map[string]entry, map[string]Price, error) {
 	var catalog map[string]struct {
 		Models map[string]struct {
 			Limit struct {
@@ -100,48 +97,105 @@ func Compact(api []byte) ([]byte, error) {
 			Modalities struct {
 				Input []string `json:"input"`
 			} `json:"modalities"`
+			Cost *struct {
+				Input  *float64 `json:"input"`
+				Output *float64 `json:"output"`
+				Cached *float64 `json:"cache_read"`
+			} `json:"cost"`
 		} `json:"models"`
 	}
 	if err := json.Unmarshal(api, &catalog); err != nil {
-		return nil, fmt.Errorf("read models.dev catalog: %w", err)
+		return nil, nil, fmt.Errorf("read models.dev catalog: %w", err)
 	}
-	type pick struct {
+
+	type pickLimit struct {
 		limits entry
 		vendor bool
 	}
-	picked := map[string]pick{}
-	for provider, p := range catalog {
-		vendor, ok := providers[provider]
-		if !ok {
-			continue
+	type pickPrice struct {
+		price  Price
+		vendor bool
+	}
+
+	pickedLimits := map[string]pickLimit{}
+	pickedPrices := map[string]pickPrice{}
+
+	validNum := func(v float64) bool { return v >= 0 && !math.IsInf(v, 0) && !math.IsNaN(v) }
+	recordLimit := func(key string, cur pickLimit) {
+		prev, seen := pickedLimits[key]
+		if !seen || cur.vendor && !prev.vendor || cur.vendor == prev.vendor && smaller(cur.limits, prev.limits) {
+			pickedLimits[key] = cur
 		}
-		for id, m := range p.Models {
+	}
+	recordPrice := func(key string, cur pickPrice) {
+		prev, seen := pickedPrices[key]
+		if !seen || cur.vendor && !prev.vendor {
+			pickedPrices[key] = cur
+		}
+	}
+
+	for _, provider := range slices.Sorted(maps.Keys(catalog)) {
+		p := catalog[provider]
+		vendor := officialVendors[provider]
+		for _, id := range slices.Sorted(maps.Keys(p.Models)) {
+			m := p.Models[id]
+			cleanID := strings.TrimSpace(id)
+			if cleanID == "" {
+				continue
+			}
+
 			window, out := m.Limit.Context, m.Limit.Output
 			if in := m.Limit.Input; in > 0 && in < window {
 				window = in
-			} else {
+			} else if window > 0 {
 				out = min(out, window*(100-config.CompactionDefaultThresholdPercent)/100)
 			}
-			if window <= 0 || strings.TrimSpace(id) == "" {
-				continue
+			if window > 0 {
+				image := 0
+				if slices.Contains(m.Modalities.Input, "image") {
+					image = 1
+				}
+				cur := pickLimit{limits: entry{window, max(out, 0), image}, vendor: vendor}
+				recordLimit(cleanID, cur)
+				if idx := strings.LastIndex(cleanID, "/"); idx >= 0 && idx < len(cleanID)-1 {
+					bare := cleanID[idx+1:]
+					recordLimit(bare, pickLimit{limits: cur.limits, vendor: false})
+				}
 			}
-			image := 0
-			if slices.Contains(m.Modalities.Input, "image") {
-				image = 1
-			}
-			cur := pick{limits: entry{window, max(out, 0), image}, vendor: vendor}
-			prev, seen := picked[id]
-			if !seen || cur.vendor && !prev.vendor || cur.vendor == prev.vendor && smaller(cur.limits, prev.limits) {
-				picked[id] = cur
+
+			if c := m.Cost; c != nil && c.Input != nil && c.Output != nil && validNum(*c.Input) && validNum(*c.Output) && (c.Cached == nil || validNum(*c.Cached)) {
+				cur := pickPrice{price: Price{Input: *c.Input, Output: *c.Output, Cached: c.Cached}, vendor: vendor}
+				recordPrice(cleanID, cur)
+				if idx := strings.LastIndex(cleanID, "/"); idx >= 0 && idx < len(cleanID)-1 {
+					bare := cleanID[idx+1:]
+					recordPrice(bare, pickPrice{price: cur.price, vendor: false})
+				}
 			}
 		}
 	}
-	if len(picked) == 0 {
-		return nil, errors.New("models.dev lists no model of OpenAI, Anthropic or OpenCode with a context window")
+
+	if len(pickedLimits) == 0 {
+		return nil, nil, errors.New("models.dev lists no model with a context window")
 	}
-	out := make(map[string]entry, len(picked))
-	for id, p := range picked {
-		out[id] = p.limits
+
+	outLimits := make(map[string]entry, len(pickedLimits))
+	for id, p := range pickedLimits {
+		outLimits[id] = p.limits
+	}
+	outPrices := make(map[string]Price, len(pickedPrices))
+	for id, p := range pickedPrices {
+		outPrices[id] = p.price
+	}
+	return outLimits, outPrices, nil
+}
+
+// Compact turns models.dev's api.json into models.json: one line per model id
+// across all providers, sorted, with its window, its max_tokens and whether it
+// reads images (modalities.input names "image").
+func Compact(api []byte) ([]byte, error) {
+	out, _, err := extractModelsDev(api)
+	if err != nil {
+		return nil, err
 	}
 	return render(out), nil
 }

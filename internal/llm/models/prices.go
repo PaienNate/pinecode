@@ -4,9 +4,6 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
-	"maps"
-	"math"
-	"slices"
 	"strings"
 	"sync"
 )
@@ -26,60 +23,33 @@ var priceSnapshot []byte
 var priceOnce sync.Once
 var priceTable map[string]Price
 
-// LookupPrice reads the embedded catalog, without any network access. Vendor
-// list prices are estimates; account-specific prices belong in overrides.
+// LookupPrice reads the merged catalog (runtime overlay + embedded snapshot)
+// with the same smart ID normalization as Lookup, without any network access.
 func LookupPrice(id string) (Price, bool) {
-	priceOnce.Do(func() {
-		if err := json.Unmarshal(priceSnapshot, &priceTable); err != nil {
-			panic("models: embedded prices.json: " + err.Error())
-		}
-	})
-	p, ok := priceTable[id]
-	if !ok {
-		for _, prefix := range []string{"openai/", "anthropic/"} {
-			if strings.HasPrefix(id, prefix) {
-				p, ok = priceTable[strings.TrimPrefix(id, prefix)]
-				break
-			}
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return Price{}, false
+	}
+	if _, base := parseBracketedWindow(id); base != "" {
+		id = base
+	}
+	if p, ok := lookupMergedPrice(id); ok {
+		return p, true
+	}
+	for _, cand := range normalizedCandidates(id) {
+		if p, ok := lookupMergedPrice(cand); ok {
+			return p, true
 		}
 	}
-	return p, ok
+	return Price{}, false
 }
 
-// CompactPrices follows the limits catalog's supported providers and prefers
-// the model vendor over gateways. Ties use provider name, never map order.
+// CompactPrices follows extractModelsDev's vendor precedence across all
+// providers in models.dev/api.json.
 func CompactPrices(api []byte) ([]byte, error) {
-	var catalog map[string]struct {
-		Models map[string]struct {
-			Cost *struct {
-				Input  *float64 `json:"input"`
-				Output *float64 `json:"output"`
-				Cached *float64 `json:"cache_read"`
-			} `json:"cost"`
-		} `json:"models"`
-	}
-	if err := json.Unmarshal(api, &catalog); err != nil {
+	_, prices, err := extractModelsDev(api)
+	if err != nil {
 		return nil, err
-	}
-	prices := map[string]Price{}
-	owners := map[string]string{}
-	valid := func(v float64) bool { return v >= 0 && !math.IsInf(v, 0) && !math.IsNaN(v) }
-	for _, provider := range slices.Sorted(maps.Keys(catalog)) {
-		vendor, supported := providers[provider]
-		if !supported {
-			continue
-		}
-		for id, model := range catalog[provider].Models {
-			c := model.Cost
-			if strings.TrimSpace(id) == "" || c == nil || c.Input == nil || c.Output == nil || !valid(*c.Input) || !valid(*c.Output) || c.Cached != nil && !valid(*c.Cached) {
-				continue
-			}
-			if old, seen := owners[id]; seen && (!vendor || providers[old]) {
-				continue
-			}
-			prices[id] = Price{Input: *c.Input, Output: *c.Output, Cached: c.Cached}
-			owners[id] = provider
-		}
 	}
 	if len(prices) == 0 {
 		return nil, errors.New("models.dev lists no supported model prices")

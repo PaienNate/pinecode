@@ -2,8 +2,10 @@ import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { useFilteredList } from "@opencode/ui/hooks"
 import { Icon } from "@opencode/ui/icon"
+import { Loader } from "@opencode/ui/loader"
 import { Slash } from "@opencode/ui/slash"
 import { Switch } from "@opencode/ui/switch"
+import type { ModelDoctorReport } from "@opencode/client/heyapi"
 import {
   batch,
   type Component,
@@ -13,6 +15,7 @@ import {
   For,
   type JSX,
   onCleanup,
+  onMount,
   Show,
   untrack,
 } from "solid-js"
@@ -30,7 +33,9 @@ import { SettingsRow } from "@/settings/row"
 import { SettingsServerDataScope } from "@/settings/server-scope"
 import { CONSOLE_GROUP_KEY, consoleModelGroup, ProviderModelSections } from "@/providers/models/provider-group"
 import { DialogSelectModel } from "@/providers/models/select-dialog"
-import { DialogModelParams } from "@/providers/models/params-dialog"
+import { DialogModelParams, type FallbackModelOption } from "@/providers/models/params-dialog"
+import { formatServerError } from "@/runtime/server/errors"
+import { showToast } from "@/shell/notifications/toast"
 import { LocationProvider } from "@/workspaces/location"
 import { SettingsSearchEmpty } from "@/settings/search-empty"
 import { SettingsSearchField } from "@/settings/search-field"
@@ -43,6 +48,7 @@ import {
 } from "./machine"
 import { visibilityTargets } from "./visibility-targets"
 import { createModelPaint, modelPaintKey } from "@/providers/models/paint"
+import { formatContextCompact, ModelCatalogPanel } from "./catalog-panel"
 import { createTitleModelController, createTitleModelSelection, parseTitleModelRef } from "./title-model"
 
 import "@/settings/settings.css"
@@ -70,6 +76,58 @@ export const SettingsModels: Component<{
   const serverSdk = useServerSDK()
   const titleModel = createTitleModelController()
   const titleModelSelection = createTitleModelSelection(models, titleModel)
+
+  const [doctorReports, setDoctorReports] = createSignal<Record<string, ModelDoctorReport>>({})
+  const [doctorRunning, setDoctorRunning] = createSignal<Record<string, boolean>>({})
+
+  onMount(() => {
+    void serverSdk.api.model.doctor
+      .list()
+      .then((res) => {
+        const next: Record<string, ModelDoctorReport> = {}
+        for (const rep of res?.data ?? []) {
+          next[rep.model] = rep
+        }
+        setDoctorReports(next)
+      })
+      .catch(() => {})
+  })
+
+  const runDoctor = async (modelRef: string) => {
+    if (doctorRunning()[modelRef]) return
+    setDoctorRunning((prev) => ({ ...prev, [modelRef]: true }))
+    try {
+      const report = await serverSdk.api.model.doctor.run({ model: modelRef })
+      if (report) {
+        setDoctorReports((prev) => ({ ...prev, [modelRef]: report }))
+        const total = report.checks.filter((c) => !c.skipped).length || report.checks.length
+        const passed = report.checks.filter((c) => c.ok).length
+        showToast({
+          variant: report.allOK ? "success" : "default",
+          title: language.t(report.allOK ? "settings.models.doctor.passed" : "settings.models.doctor.partial", {
+            passed,
+            total,
+          }),
+        })
+      }
+    } catch (error) {
+      showToast({
+        variant: "error",
+        title: language.t("common.requestFailed"),
+        description: formatServerError(error, language.t),
+      })
+    } finally {
+      setDoctorRunning((prev) => ({ ...prev, [modelRef]: false }))
+    }
+  }
+
+  const availableFallbackOptions = createMemo<FallbackModelOption[]>(() =>
+    models.listed().map((item) => ({
+      id: item.id,
+      name: item.name,
+      providerName: item.provider.name,
+    })),
+  )
 
   const parsedTitleModel = createMemo(() => parseTitleModelRef(titleModel.current()))
 
@@ -150,10 +208,68 @@ export const SettingsModels: Component<{
         <For each={props.items}>
           {(item) => {
             const key = { providerID: item.provider.id, modelID: item.id }
+            const report = () => doctorReports()[item.id]
+            const testing = () => Boolean(doctorRunning()[item.id])
+            const summary = createMemo(() => {
+              const rep = report()
+              if (!rep) return undefined
+              const checks = rep.checks ?? []
+              const active = checks.filter((c) => !c.skipped)
+              const total = active.length || checks.length
+              const passed = active.filter((c) => c.ok).length
+              const streamCheck = checks.find((c) => c.name === "streaming")
+              const ttft = streamCheck && (streamCheck.firstTokenMS ?? 0) > 0 ? ` · ${streamCheck.firstTokenMS}ms` : ""
+              const tooltip = checks
+                .map((c) => `${c.ok ? "✓" : c.skipped ? "–" : "✗"} ${c.name}: ${c.detail}`)
+                .join("\n")
+              return { allOK: rep.allOK, text: `${rep.allOK ? "✓" : "✗"} ${passed}/${total}${ttft}`, tooltip }
+            })
 
             return (
               <SettingsRow title={item.name} description="">
                 <div class="settings-model-controls">
+                  <Show when={item.limit?.context > 0}>
+                    <span
+                      class="inline-flex shrink-0 items-center rounded bg-v2-overlay-simple-overlay-hover px-1.5 py-0.5 font-mono text-11-medium text-v2-text-text-muted"
+                      title={language.t(
+                        item.limit.estimated
+                          ? "settings.models.context.estimatedTooltip"
+                          : "settings.models.context.exactTooltip",
+                        { tokens: item.limit.context.toLocaleString(language.intl()) },
+                      )}
+                      data-testid="model-context-badge"
+                    >
+                      {item.limit.estimated ? "~" : ""}
+                      {formatContextCompact(item.limit.context)}
+                    </span>
+                  </Show>
+                  <Show when={summary()}>
+                    {(badge) => (
+                      <span
+                        class="inline-flex shrink-0 items-center rounded px-1.5 py-0.5 font-mono text-11-medium"
+                        classList={{
+                          "bg-v2-overlay-simple-overlay-hover text-v2-state-fg-success": badge().allOK,
+                          "bg-v2-state-bg-danger-subtle text-v2-state-fg-danger": !badge().allOK,
+                        }}
+                        title={badge().tooltip}
+                        data-testid="model-doctor-badge"
+                      >
+                        {badge().text}
+                      </span>
+                    )}
+                  </Show>
+                  <Button
+                    size="small"
+                    variant="ghost-muted"
+                    data-action="settings-model-doctor"
+                    disabled={testing()}
+                    onClick={() => void runDoctor(item.id)}
+                  >
+                    <Show when={testing()} fallback={<Icon name="check-small" size="small" />}>
+                      <Loader />
+                    </Show>
+                    {language.t(testing() ? "settings.models.doctor.running" : "settings.models.doctor.run")}
+                  </Button>
                   {/* The switch only hides the model from the picker. Editing its own
                       settings — the context window above all — is this control, so a
                       click on the row never means two different things. */}
@@ -168,6 +284,11 @@ export const SettingsModels: Component<{
                           model={item.id}
                           name={item.name}
                           provider={item.provider.name}
+                          availableModels={availableFallbackOptions()}
+                          initialDoctor={report()}
+                          onDoctorUpdate={(rep) =>
+                            setDoctorReports((prev) => ({ ...prev, [item.id]: rep }))
+                          }
                         />
                       ))
                     }
@@ -303,6 +424,9 @@ export const SettingsModels: Component<{
         class="settings-tab-body settings-models"
         data-model-paint={paint.painting() ? "painting" : ""}
       >
+        <Show when={!searching()}>
+          <ModelCatalogPanel />
+        </Show>
         <Show
           when={!list.grouped.loading}
           fallback={

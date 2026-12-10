@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"auth/api/contract"
 	"auth/internal/agentconfig"
@@ -93,11 +94,16 @@ func providerModelsInput(entries []contract.ProviderModel) *[]provider.Model {
 	}
 	out := make([]provider.Model, 0, len(entries))
 	for _, entry := range entries {
-		model := provider.Model{ID: entry.ID, Name: derefString(entry.Name)}
-		if entry.ContextWindow != nil {
-			model.ContextWindow = int(*entry.ContextWindow)
+		m := provider.Model{
+			ID:               entry.ID,
+			Name:             derefString(entry.Name),
+			ReasoningLevels:  append([]string(nil), entry.ReasoningLevels...),
+			DefaultReasoning: derefString(entry.DefaultReasoning),
 		}
-		out = append(out, model)
+		if entry.ContextWindow != nil {
+			m.ContextWindow = int(*entry.ContextWindow)
+		}
+		out = append(out, m)
 	}
 	return &out
 }
@@ -142,6 +148,37 @@ func providerDTO(row model.ProviderModel) contract.ProviderInfo {
 	info.Type = &providerType
 	info.BaseURL = &baseURL
 	info.DefaultModel = &defaultModel
+	if row.Mode != "" {
+		mode := row.Mode
+		info.Mode = &mode
+	}
+	if row.Region != "" {
+		region := row.Region
+		info.Region = &region
+	}
+	if row.KimiIdentity != "" {
+		identity := row.KimiIdentity
+		info.KimiIdentity = &identity
+	}
+	if row.APIKeyCommand != "" {
+		cmd := row.APIKeyCommand
+		info.APIKeyCommand = &cmd
+	}
+	if row.UserAgent != "" {
+		ua := row.UserAgent
+		info.UserAgent = &ua
+	}
+	if row.Proxy != "" {
+		proxy := row.Proxy
+		info.Proxy = &proxy
+	}
+	if row.TimeoutMS > 0 {
+		timeout := row.TimeoutMS
+		info.TimeoutMS = &timeout
+	}
+	if acp := provider.ACP(row); acp != nil {
+		info.ACP = acpToContract(acp)
+	}
 	// The editor writes both back, so both come with the row: the protocol it
 	// selected, and the headers its endpoint needs.
 	wireAPI := row.WireAPI
@@ -164,6 +201,19 @@ func providerDTO(row model.ProviderModel) contract.ProviderInfo {
 			value := int64(window)
 			item.ContextWindow = &value
 		}
+		meta := entry
+		if len(meta.ReasoningLevels) == 0 && meta.DefaultReasoning == "" {
+			if cached, ok := provider.ModelMetadata(row, entry.ID); ok {
+				meta = cached
+			}
+		}
+		if len(meta.ReasoningLevels) > 0 {
+			item.ReasoningLevels = append([]string(nil), meta.ReasoningLevels...)
+		}
+		if strings.TrimSpace(meta.DefaultReasoning) != "" {
+			def := strings.TrimSpace(meta.DefaultReasoning)
+			item.DefaultReasoning = &def
+		}
 		kept = append(kept, item)
 	}
 	info.Models = kept
@@ -181,9 +231,18 @@ func modelDTO(row model.ProviderModel, entry provider.Model, settings agentconfi
 	// reader's own value first, then the provider's, then the catalog's, so a
 	// model that never reported one is not read as zero.
 	window, estimated := modelWindow(row, entry.ID)
-	variants := modelVariantsFor(row, entry.ID, settings)
+	meta := entry
+	if len(meta.ReasoningLevels) == 0 && meta.DefaultReasoning == "" {
+		if cached, ok := provider.ModelMetadata(row, entry.ID); ok {
+			meta = cached
+		}
+	}
+	variants, defaultVariant := modelVariantsAndDefault(row, meta, settings)
 	inputs := []string{"text"}
-	limits, _ := models.Lookup(entry.ID)
+	limits, ok := models.Lookup(entry.ID)
+	if !ok {
+		limits, _ = models.Estimate(entry.ID)
+	}
 	if settings.Multimodal || limits.Multimodal {
 		inputs = append(inputs, "image")
 	}
@@ -219,7 +278,7 @@ func modelDTO(row model.ProviderModel, entry provider.Model, settings agentconfi
 		},
 		Limit:          contract.ModelInfoLimit{Context: int64(window), Estimated: estimated},
 		Cost:           cost,
-		DefaultVariant: variantPtr(settings.ReasoningDefault),
+		DefaultVariant: variantPtr(defaultVariant),
 		Variants:       variants,
 		Compatibility:  modelCompatibility(variants),
 	}
@@ -231,28 +290,51 @@ func modelDTO(row model.ProviderModel, entry provider.Model, settings agentconfi
 var defaultReasoningLevels = []string{"low", "medium", "high"}
 
 // modelVariantsFor resolves the reasoning levels for a concrete provider+model:
-// explicit per-model configuration wins, falling back to model-ID auto-detection
-// (adjusted for Codex minimal->none and Anthropic AlwaysOn off-guard).
+// explicit per-model configuration wins, then provider-reported levels (ACP
+// thought_level / Kimi catalog), falling back to model-ID auto-detection for
+// non-ACP providers.
 func modelVariantsFor(row model.ProviderModel, modelID string, settings agentconfig.ModelSettings) []contract.ModelVariant {
+	meta := provider.Model{ID: modelID}
+	if cached, ok := provider.ModelMetadata(row, modelID); ok {
+		meta = cached
+	}
+	variants, _ := modelVariantsAndDefault(row, meta, settings)
+	return variants
+}
+
+func modelVariantsAndDefault(row model.ProviderModel, entry provider.Model, settings agentconfig.ModelSettings) ([]contract.ModelVariant, string) {
 	effective := settings
-	entryRef := modelReference(row, modelID)
+	entryRef := modelReference(row, entry.ID)
 	// Explicit empty slice (`reasoning_levels: []`) hides the selector rather
-	// than falling back to model-ID auto-detection; nil means auto-detect.
+	// than falling back to provider metadata or model-ID auto-detection; nil
+	// means inherit provider metadata / auto-detect.
 	if effective.ReasoningLevels != nil && len(effective.ReasoningLevels) == 0 && strings.TrimSpace(effective.ReasoningDefault) == "" {
-		return []contract.ModelVariant{}
+		return []contract.ModelVariant{}, ""
 	}
 	if effective.ReasoningLevels == nil && strings.TrimSpace(effective.ReasoningDefault) == "" {
-		effective.ReasoningLevels = config.ReasoningLevelsForProviderType(&config.ModelEntry{Model: entryRef}, row.Type)
-	} else if row.Type == "codex" && len(effective.ReasoningLevels) > 0 {
-		effective.ReasoningLevels = config.ReasoningLevelsForProviderType(&config.ModelEntry{
-			Model:           entryRef,
-			ReasoningLevels: &effective.ReasoningLevels,
-		}, row.Type)
+		if len(entry.ReasoningLevels) > 0 {
+			effective.ReasoningLevels = append([]string(nil), entry.ReasoningLevels...)
+			if strings.TrimSpace(entry.DefaultReasoning) != "" {
+				effective.ReasoningDefault = strings.TrimSpace(entry.DefaultReasoning)
+			}
+		} else if row.Type != "acp" {
+			effective.ReasoningLevels = config.ReasoningLevelsForProviderType(&config.ModelEntry{Model: entryRef}, row.Type)
+		}
+	} else {
+		if effective.ReasoningLevels == nil && len(entry.ReasoningLevels) > 0 {
+			effective.ReasoningLevels = append([]string(nil), entry.ReasoningLevels...)
+		}
+		if row.Type == "codex" && len(effective.ReasoningLevels) > 0 {
+			effective.ReasoningLevels = config.ReasoningLevelsForProviderType(&config.ModelEntry{
+				Model:           entryRef,
+				ReasoningLevels: &effective.ReasoningLevels,
+			}, row.Type)
+		}
 	}
-	if row.Type == "anthropic" && config.ClaudeThinkingFor(modelID).AlwaysOn {
+	if row.Type == "anthropic" && config.ClaudeThinkingFor(entry.ID).AlwaysOn {
 		effective.AllowReasoningOff = false
 	}
-	return modelVariantsFrom(effective)
+	return modelVariantsFrom(effective), strings.TrimSpace(effective.ReasoningDefault)
 }
 
 // modelVariantsFrom lists the reasoning levels the composer offers for a model.
@@ -361,12 +443,21 @@ func (d Deps) providerCreate(ctx context.Context, in any) (any, error) {
 	}
 
 	row, err := provider.Create(ctx, db, provider.Input{
-		Balance: balanceInput(req.Body.Balance), BalanceToken: req.Body.BalanceToken,
+		Balance:        balanceInput(req.Body.Balance),
+		BalanceToken:   req.Body.BalanceToken,
 		Name:           req.Body.Name,
 		DisplayName:    derefString(req.Body.DisplayName),
 		Type:           req.Body.Type,
+		Mode:           derefString(req.Body.Mode),
+		Region:         derefString(req.Body.Region),
+		KimiIdentity:   derefString(req.Body.KimiIdentity),
 		APIKey:         derefString(req.Body.APIKey),
+		APIKeyCommand:  derefString(req.Body.APIKeyCommand),
 		BaseURL:        derefString(req.Body.BaseURL),
+		UserAgent:      derefString(req.Body.UserAgent),
+		Proxy:          derefString(req.Body.Proxy),
+		TimeoutMS:      req.Body.TimeoutMS,
+		ACP:            acpFromContract(req.Body.ACP),
 		DefaultModel:   derefString(req.Body.DefaultModel),
 		SelectedModels: providerModelsInput(req.Body.Models),
 		Enabled:        req.Body.Enabled,
@@ -395,30 +486,52 @@ func (d Deps) providerUpdate(ctx context.Context, in any) (any, error) {
 		return nil, humaBadRequest("invalid provider request")
 	}
 	id := string(req.ProviderID)
+	prev, _ := provider.Get(db, id)
 
 	row, err := provider.Update(db, id, provider.Input{
-		Balance: balanceInput(req.Body.Balance), BalanceToken: req.Body.BalanceToken,
-		Name:            derefString(req.Body.Name),
-		DisplayName:     derefString(req.Body.DisplayName),
-		DisplayNamePtr:  req.Body.DisplayName,
-		Type:            derefString(req.Body.Type),
-		APIKey:          derefString(req.Body.APIKey),
-		BaseURL:         derefString(req.Body.BaseURL),
-		BaseURLPtr:      req.Body.BaseURL,
-		DefaultModel:    derefString(req.Body.DefaultModel),
-		DefaultModelPtr: req.Body.DefaultModel,
-		SelectedModels:  providerModelsInput(req.Body.Models),
-		Enabled:         req.Body.Enabled,
-		WireAPI:         derefString(req.Body.WireAPI),
-		HTTPHeaders:     req.Body.Headers,
+		Balance:          balanceInput(req.Body.Balance),
+		BalanceToken:     req.Body.BalanceToken,
+		Name:             derefString(req.Body.Name),
+		DisplayName:      derefString(req.Body.DisplayName),
+		DisplayNamePtr:   req.Body.DisplayName,
+		Type:             derefString(req.Body.Type),
+		Mode:             derefString(req.Body.Mode),
+		ModePtr:          req.Body.Mode,
+		Region:           derefString(req.Body.Region),
+		RegionPtr:        req.Body.Region,
+		KimiIdentity:     derefString(req.Body.KimiIdentity),
+		KimiIdentityPtr:  req.Body.KimiIdentity,
+		APIKey:           derefString(req.Body.APIKey),
+		APIKeyCommand:    derefString(req.Body.APIKeyCommand),
+		APIKeyCommandPtr: req.Body.APIKeyCommand,
+		BaseURL:          derefString(req.Body.BaseURL),
+		BaseURLPtr:       req.Body.BaseURL,
+		UserAgent:        derefString(req.Body.UserAgent),
+		UserAgentPtr:     req.Body.UserAgent,
+		Proxy:            derefString(req.Body.Proxy),
+		ProxyPtr:         req.Body.Proxy,
+		TimeoutMS:        req.Body.TimeoutMS,
+		ACP:              acpFromContract(req.Body.ACP),
+		DefaultModel:     derefString(req.Body.DefaultModel),
+		DefaultModelPtr:  req.Body.DefaultModel,
+		SelectedModels:   providerModelsInput(req.Body.Models),
+		Enabled:          req.Body.Enabled,
+		WireAPI:          derefString(req.Body.WireAPI),
+		HTTPHeaders:      req.Body.Headers,
 	})
 	if err != nil {
 		if errors.Is(err, provider.ErrNotFound) {
 			return nil, humaNotFound(fmt.Sprintf("provider not found: %s", id))
 		}
-		return nil, err
+		return nil, humaBadRequest(err.Error())
 	}
 
+	if prev != nil && prev.Type == "acp" {
+		llm.StopACPProvider(prev.Name)
+	}
+	if row.Type == "acp" && (prev == nil || prev.Name != row.Name) {
+		llm.StopACPProvider(row.Name)
+	}
 	out := &contract.ProviderUpdateResponse{}
 	d.Balances.Invalidate(id)
 	announceProviderChange()
@@ -438,9 +551,13 @@ func (d Deps) providerRemove(in any) (any, error) {
 		return nil, humaBadRequest("invalid provider request")
 	}
 	id := string(req.ProviderID)
+	prev, _ := provider.Get(db, id)
 
 	if err := provider.Delete(db, id); err != nil {
 		return nil, err
+	}
+	if prev != nil && prev.Type == "acp" {
+		llm.StopACPProvider(prev.Name)
 	}
 	d.Balances.Invalidate(id)
 	announceProviderChange()
@@ -468,11 +585,31 @@ func (d Deps) providerProbe(ctx context.Context, in any) (any, error) {
 		}
 	}
 	models, err := provider.ProbeModels(ctx, provider.Input{
-		Name: body.Name, Type: body.Type, BaseURL: derefString(body.BaseURL),
-		APIKey: derefString(body.APIKey), DefaultModel: derefString(body.DefaultModel),
-		WireAPI: derefString(body.WireAPI), HTTPHeaders: body.Headers,
+		Name:             body.Name,
+		Type:             body.Type,
+		Mode:             derefString(body.Mode),
+		ModePtr:          body.Mode,
+		Region:           derefString(body.Region),
+		RegionPtr:        body.Region,
+		KimiIdentity:     derefString(body.KimiIdentity),
+		KimiIdentityPtr:  body.KimiIdentity,
+		BaseURL:          derefString(body.BaseURL),
+		APIKey:           derefString(body.APIKey),
+		APIKeyCommand:    derefString(body.APIKeyCommand),
+		APIKeyCommandPtr: body.APIKeyCommand,
+		UserAgent:        derefString(body.UserAgent),
+		Proxy:            derefString(body.Proxy),
+		TimeoutMS:        body.TimeoutMS,
+		ACP:              acpFromContract(body.ACP),
+		DefaultModel:     derefString(body.DefaultModel),
+		WireAPI:          derefString(body.WireAPI),
+		HTTPHeaders:      body.Headers,
 	}, stored)
 	if err != nil {
+		var acpErr *llm.ACPError
+		if errors.As(err, &acpErr) {
+			return nil, humaBadRequest(acpErr.Error())
+		}
 		// Adapter errors may contain upstream response bodies or credentials.
 		return nil, humaBadRequest("could not discover models; check the provider type, address and credentials")
 	}
@@ -482,6 +619,13 @@ func (d Deps) providerProbe(ctx context.Context, in any) (any, error) {
 		if entry.ContextWindow > 0 {
 			window := int64(entry.ContextWindow)
 			item.ContextWindow = &window
+		}
+		if len(entry.ReasoningLevels) > 0 {
+			item.ReasoningLevels = append([]string(nil), entry.ReasoningLevels...)
+		}
+		if strings.TrimSpace(entry.DefaultReasoning) != "" {
+			def := strings.TrimSpace(entry.DefaultReasoning)
+			item.DefaultReasoning = &def
 		}
 		out.Body = append(out.Body, item)
 	}
@@ -542,13 +686,23 @@ func announceProviderChange() {
 // mapping can be checked without a live turn.
 func providerInputFromRow(row model.ProviderModel, modelID string, settings agentconfig.ModelSettings) llm.ProviderInput {
 	input := llm.ProviderInput{
-		Name:        row.Name,
-		Type:        row.Type,
-		Model:       modelID,
-		APIKey:      row.APIKey,
-		BaseURL:     row.BaseURL,
-		WireAPI:     row.WireAPI,
-		HTTPHeaders: provider.HTTPHeaders(row),
+		Name:                row.Name,
+		Type:                row.Type,
+		Mode:                row.Mode,
+		Region:              row.Region,
+		KimiIdentity:        row.KimiIdentity,
+		Model:               modelID,
+		APIKey:              provider.EffectiveAPIKey(context.Background(), row),
+		BaseURL:             row.BaseURL,
+		UserAgent:           row.UserAgent,
+		ProxyURL:            row.Proxy,
+		AuthPath:            provider.AuthPath(row),
+		Timeout:             time.Duration(row.TimeoutMS) * time.Millisecond,
+		StreamIdleTimeout:   time.Duration(config.AgentDefaultLLMStreamIdleTimeoutMS) * time.Millisecond,
+		ACP:                 provider.ACP(row),
+		WireAPI:             row.WireAPI,
+		HTTPHeaders:         provider.HTTPHeaders(row),
+		SupportedParameters: reportedSupportedParameters(row, modelID),
 		// The model's own settings from the settings screen. Without the
 		// reasoning level a Responses turn carries no reasoning block at all, so
 		// the model never streams its thinking and no encrypted content comes
@@ -566,6 +720,109 @@ func providerInputFromRow(row model.ProviderModel, modelID string, settings agen
 		input.DisableStream = true
 	}
 	return input
+}
+
+// reportedSupportedParameters extracts cached supported_parameters for modelID
+// from the provider's persisted model list so OpenRouter/RouterAI adapters know
+// whether to send `reasoning: {effort}` instead of `reasoning_effort`.
+func reportedSupportedParameters(row model.ProviderModel, modelID string) []string {
+	if strings.TrimSpace(row.Models) == "" || strings.TrimSpace(modelID) == "" {
+		return nil
+	}
+	var entries []map[string]any
+	if json.Unmarshal([]byte(row.Models), &entries) != nil {
+		return nil
+	}
+	for _, entry := range entries {
+		id, _ := entry["id"].(string)
+		if id != modelID {
+			continue
+		}
+		raw, ok := entry["supported_parameters"].([]any)
+		if !ok || len(raw) == 0 {
+			return nil
+		}
+		out := make([]string, 0, len(raw))
+		for _, item := range raw {
+			if s, ok := item.(string); ok && s != "" {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+func acpFromContract(in *contract.ProviderACPConfig) *config.ACPProviderConfig {
+	if in == nil {
+		return nil
+	}
+	out := &config.ACPProviderConfig{
+		Command:        in.Command,
+		Args:           append([]string(nil), in.Args...),
+		CWD:            in.CWD,
+		AuthMethod:     in.AuthMethod,
+		Permissions:    in.Permissions,
+		IdleTimeoutMS:  in.IdleTimeoutMS,
+		Process:        in.Process,
+		ClientFSRead:   cloneBoolPtr(in.ClientFSRead),
+		ClientFSWrite:  cloneBoolPtr(in.ClientFSWrite),
+		ClientTerminal: cloneBoolPtr(in.ClientTerminal),
+	}
+	if len(in.Env) > 0 {
+		out.Env = make(map[string]string, len(in.Env))
+		for k, v := range in.Env {
+			out.Env[k] = v
+		}
+	}
+	if in.Modes != nil {
+		out.Modes = config.ACPModes{
+			Agent: in.Modes.Agent,
+			Plan:  in.Modes.Plan,
+			Ask:   in.Modes.Ask,
+		}
+	}
+	return out
+}
+
+func acpToContract(in *config.ACPProviderConfig) *contract.ProviderACPConfig {
+	if in == nil {
+		return nil
+	}
+	out := &contract.ProviderACPConfig{
+		Command:        in.Command,
+		Args:           append([]string(nil), in.Args...),
+		CWD:            in.CWD,
+		AuthMethod:     in.AuthMethod,
+		Permissions:    in.Permissions,
+		IdleTimeoutMS:  in.IdleTimeoutMS,
+		Process:        in.Process,
+		ClientFSRead:   cloneBoolPtr(in.ClientFSRead),
+		ClientFSWrite:  cloneBoolPtr(in.ClientFSWrite),
+		ClientTerminal: cloneBoolPtr(in.ClientTerminal),
+	}
+	if len(in.Env) > 0 {
+		out.Env = make(map[string]string, len(in.Env))
+		for k, v := range in.Env {
+			out.Env[k] = v
+		}
+	}
+	if in.Modes.Agent != "" || in.Modes.Plan != "" || in.Modes.Ask != "" {
+		out.Modes = &contract.ProviderACPModes{
+			Agent: in.Modes.Agent,
+			Plan:  in.Modes.Plan,
+			Ask:   in.Modes.Ask,
+		}
+	}
+	return out
+}
+
+func cloneBoolPtr(b *bool) *bool {
+	if b == nil {
+		return nil
+	}
+	v := *b
+	return &v
 }
 
 // modelReference is the key a model's settings are filed under: the same

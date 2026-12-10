@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"net/url"
+	"path/filepath"
 	"strings"
 
 	"auth/model"
@@ -21,8 +22,26 @@ type BalanceConfig struct {
 	QuotaPerUnit float64 `json:"quotaPerUnit,omitempty"`
 }
 
+// IsAGYACP reports whether row is an ACP provider configured to run the
+// Antigravity CLI (`agy`).
+func IsAGYACP(row model.ProviderModel) bool {
+	if row.Type != "acp" {
+		return false
+	}
+	acp := ACP(row)
+	if acp == nil {
+		return false
+	}
+	base := strings.ToLower(strings.TrimSpace(filepath.Base(strings.TrimSpace(acp.Command))))
+	base = strings.TrimSuffix(base, ".exe")
+	return base == "agy"
+}
+
 func Balance(row model.ProviderModel) (BalanceConfig, error) {
 	if row.BalanceConfig == "" {
+		if IsAGYACP(row) {
+			return BalanceConfig{Version: 1, Adapter: "agy"}, nil
+		}
 		return BalanceConfig{Version: 1, Adapter: "off"}, nil
 	}
 	var cfg BalanceConfig
@@ -40,7 +59,7 @@ func normalizeBalance(c BalanceConfig) (BalanceConfig, error) {
 	switch c.Adapter {
 	case "", "off":
 		return BalanceConfig{Version: 1, Adapter: "off"}, nil
-	case "deepseek", "glm-coding":
+	case "deepseek", "glm-coding", "agy":
 		return BalanceConfig{Version: 1, Adapter: c.Adapter}, nil
 	case "newapi":
 		u, err := url.Parse(strings.TrimSpace(c.Endpoint))
@@ -72,7 +91,7 @@ func normalizeBalance(c BalanceConfig) (BalanceConfig, error) {
 }
 
 func balanceUpdate(stored model.ProviderModel, typ string, cfg *BalanceConfig, token *string) (string, string, error) {
-	if typ != "openai" && typ != "deepseek" {
+	if typ != "openai" && typ != "deepseek" && typ != "acp" {
 		return "", "", nil
 	}
 	old, err := Balance(stored)
@@ -86,7 +105,19 @@ func balanceUpdate(stored model.ProviderModel, typ string, cfg *BalanceConfig, t
 			return "", "", err
 		}
 	}
+	if typ == "acp" && next.Adapter != "off" && next.Adapter != "agy" {
+		return "", "", errors.New("ACP providers only support the agy balance adapter")
+	}
 	if next.Adapter == "off" {
+		if typ == "acp" && cfg != nil {
+			// Persist explicit "off" for ACP providers so auto-detection for
+			// agy does not re-enable it after the user disables it.
+			raw, err := json.Marshal(BalanceConfig{Version: 1, Adapter: "off"})
+			if err != nil {
+				return "", "", err
+			}
+			return string(raw), "", nil
+		}
 		return "", "", nil
 	}
 	secret := stored.BalanceToken
@@ -102,7 +133,7 @@ func balanceUpdate(stored model.ProviderModel, typ string, cfg *BalanceConfig, t
 	if strings.ContainsAny(secret, "\r\n") {
 		return "", "", errors.New("invalid balance access token")
 	}
-	if next.Adapter == "deepseek" {
+	if next.Adapter == "deepseek" || next.Adapter == "agy" {
 		secret = ""
 	}
 	raw, err := json.Marshal(next)

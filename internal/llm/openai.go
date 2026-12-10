@@ -109,7 +109,7 @@ func (p *openAIProvider) buildParams(messages []Message, tools []ToolDefinition,
 				for _, ip := range m.ImageParts {
 					// Every picture type goes as one: a local server behind this
 					// API may take more types than OpenAI does. An SVG is text.
-					if IsPicture(ip) {
+					if IsPicture(ip) && strings.TrimSpace(ip.DataURL) != "" {
 						parts = append(parts, openai.ImageContentPart(openai.ChatCompletionContentPartImageImageURLParam{
 							URL:    ip.DataURL,
 							Detail: "auto",
@@ -129,12 +129,16 @@ func (p *openAIProvider) buildParams(messages []Message, tools []ToolDefinition,
 			if len(m.ToolCalls) > 0 {
 				calls := make([]openai.ChatCompletionMessageToolCallParam, len(m.ToolCalls))
 				for i, tc := range m.ToolCalls {
+					args := strings.TrimSpace(tc.InputJSON)
+					if args == "" {
+						args = "{}"
+					}
 					calls[i] = openai.ChatCompletionMessageToolCallParam{
 						ID:   tc.ID,
 						Type: "function",
 						Function: openai.ChatCompletionMessageToolCallFunctionParam{
 							Name:      tc.Name,
-							Arguments: tc.InputJSON,
+							Arguments: args,
 						},
 					}
 				}
@@ -290,9 +294,7 @@ func (p *openAIProvider) finishParams(params openai.ChatCompletionNewParams, too
 	if len(tools) > 0 {
 		oaiTools := make([]openai.ChatCompletionToolParam, len(tools))
 		for i, t := range tools {
-			schemaBytes, _ := json.Marshal(t.InputSchema)
-			var schemaMap map[string]interface{}
-			_ = json.Unmarshal(schemaBytes, &schemaMap)
+			schemaMap := normalizeToolSchemaMap(t.InputSchema)
 
 			oaiTools[i] = openai.ChatCompletionToolParam{
 				Type: "function",
@@ -315,6 +317,40 @@ func (p *openAIProvider) finishParams(params openai.ChatCompletionNewParams, too
 	}
 
 	return params
+}
+
+// normalizeToolSchemaMap ensures every tool schema sent to OpenAI-shaped or
+// strict JSON-Schema providers is a non-nil object schema with a properties
+// map and without top-level keywords ($schema, oneOf, anyOf, allOf) that
+// gateways reject with HTTP 400.
+func normalizeToolSchemaMap(schema any) map[string]any {
+	fallback := func() map[string]any {
+		return map[string]any{
+			"type":       "object",
+			"properties": map[string]any{},
+		}
+	}
+	if schema == nil {
+		return fallback()
+	}
+	encoded, err := json.Marshal(schema)
+	if err != nil || len(encoded) == 0 || string(encoded) == "null" {
+		return fallback()
+	}
+	var out map[string]any
+	if err := json.Unmarshal(encoded, &out); err != nil || out == nil {
+		return fallback()
+	}
+	out["type"] = "object"
+	if _, ok := out["properties"]; !ok || out["properties"] == nil {
+		out["properties"] = map[string]any{}
+	}
+	delete(out, "$schema")
+	delete(out, "$id")
+	delete(out, "oneOf")
+	delete(out, "anyOf")
+	delete(out, "allOf")
+	return out
 }
 
 // marksPromptCache reports whether the request carries cache_control marks:

@@ -40,6 +40,17 @@ type ImagePart struct {
 	Size     int    `json:"size,omitempty"`
 }
 
+// ResourcePart carries an embedded text resource (such as an @file mention
+// with its file:// URI and MIME type). ACP providers that advertise
+// promptCapabilities.embeddedContext send it as a standard ACP resource block;
+// other providers flatten it into plain text.
+type ResourcePart struct {
+	URI      string `json:"uri"`
+	MIMEType string `json:"mime_type,omitempty"`
+	Text     string `json:"text"`
+	Name     string `json:"name,omitempty"`
+}
+
 // Message is a single turn in a conversation.
 type Message struct {
 	Role    Role   `json:"role"`
@@ -48,6 +59,9 @@ type Message struct {
 	// supported for RoleUser; ignored on other roles and by providers that do
 	// not support vision.
 	ImageParts []ImagePart `json:"image_parts,omitempty"`
+	// ResourceParts, when non-empty, carry structured text resources attached
+	// to a user message for ACP embeddedContext delivery.
+	ResourceParts []ResourcePart `json:"resource_parts,omitempty"`
 	// Artifacts are downloadable session-owned files published by a completed
 	// share_file call. They are metadata only and never provider prompt content.
 	Artifacts []Artifact `json:"artifacts,omitempty"`
@@ -144,6 +158,13 @@ type Message struct {
 	AgentTools []AgentToolCall `json:"agent_tools,omitempty"`
 }
 
+// AgentToolDiff is a structured file edit reported by an ACP agent's tool call.
+type AgentToolDiff struct {
+	Path    string `json:"path"`
+	OldText string `json:"old_text,omitempty"`
+	NewText string `json:"new_text,omitempty"`
+}
+
 // AgentToolCall is a tool call an agent ran on its own side: the agent
 // behind an acp provider reads, edits and runs commands with tools of its
 // own and reports them, and Coddy shows them.
@@ -151,6 +172,9 @@ type AgentToolCall struct {
 	// ID identifies the call: the agent's own id in a stream chunk, the id
 	// of its tool row ("acp_" and the agent's id) in a stored message.
 	ID string `json:"id"`
+	// Name is the raw tool identifier when the ACP agent explicitly reports one
+	// (e.g. "run_command", "edit_file", "ask_question").
+	Name string `json:"name,omitempty"`
 	// Title names the call by what it works on ("read notes.txt").
 	Title string `json:"title"`
 	// Kind is the agent's tool kind (ACP: read, edit, delete, move, search,
@@ -163,6 +187,10 @@ type AgentToolCall struct {
 	// Output is what it produced: all of it in a stream chunk (bounded),
 	// its first lines in a stored message.
 	Output string `json:"output,omitempty"`
+	// Locations lists file paths reported alongside the tool call.
+	Locations []string `json:"locations,omitempty"`
+	// Diffs carries structured file diffs reported in the tool call content.
+	Diffs []AgentToolDiff `json:"diffs,omitempty"`
 	// OutputLines is how many lines the output had when a stored message
 	// keeps only its first ones; 0 when it keeps all of it.
 	OutputLines int `json:"output_lines,omitempty"`
@@ -242,9 +270,17 @@ type Response struct {
 	// cache_read_input_tokens). Zero when the provider reports nothing, which
 	// is not the same as a miss - most OpenAI-compatible servers omit it.
 	CachedInputTokens int
+	// CacheWriteInputTokens is the part of InputTokens written into the prompt
+	// cache (Anthropic cache_creation_input_tokens), which is billed at a
+	// higher rate than uncached input. Zero when the provider does not report it.
+	CacheWriteInputTokens int
 	// ReasoningTokens is the part of OutputTokens the model spent reasoning, when
 	// the provider breaks it out (see Message.ReasoningTokens); zero otherwise.
 	ReasoningTokens int
+	// Model records the actual model identifier that answered the request when
+	// it differs from the caller's primary selection (for example after a
+	// FallbackChain switches to a backup candidate).
+	Model string
 }
 
 // StreamChunk is a single chunk streamed from the LLM.

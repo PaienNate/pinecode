@@ -38,6 +38,11 @@ type ModelEntry struct {
 	KimiThinkingType     string   `json:"kimi_thinking_type,omitempty"`
 	KimiReasoningLevels  []string `json:"kimi_reasoning_levels,omitempty"`
 	KimiDefaultReasoning string   `json:"kimi_default_reasoning,omitempty"`
+	// ReasoningLevels and DefaultReasoning carry the reasoning/thinking effort
+	// levels the provider itself advertises for this model (for example ACP
+	// per-model thought_level options or Kimi model catalog levels).
+	ReasoningLevels  []string `json:"reasoning_levels,omitempty"`
+	DefaultReasoning string   `json:"default_reasoning,omitempty"`
 }
 
 // modelListTimeout bounds a single provider model-listing request.
@@ -263,7 +268,7 @@ func listKimiProviderModels(ctx context.Context, in ProviderInput) ([]ModelEntry
 	}
 	out := make([]ModelEntry, 0, len(models))
 	for _, m := range models {
-		out = append(out, ModelEntry{ID: m.ID, Name: m.DisplayName, ContextWindow: m.ContextWindow, KimiProtocol: m.Protocol, KimiImageInput: m.ImageInput, KimiThinkingType: m.ThinkingType, KimiReasoningLevels: m.ReasoningLevels, KimiDefaultReasoning: m.DefaultReasoning})
+		out = append(out, ModelEntry{ID: m.ID, Name: m.DisplayName, ContextWindow: m.ContextWindow, KimiProtocol: m.Protocol, KimiImageInput: m.ImageInput, KimiThinkingType: m.ThinkingType, KimiReasoningLevels: m.ReasoningLevels, KimiDefaultReasoning: m.DefaultReasoning, ReasoningLevels: m.ReasoningLevels, DefaultReasoning: m.DefaultReasoning})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out, nil

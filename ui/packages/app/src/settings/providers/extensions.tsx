@@ -28,6 +28,7 @@ import { ExternalLink } from "@/runtime/platform/external-link"
 import { usePlatform } from "@/runtime/platform/platform"
 import { SettingsList } from "@/settings/list"
 import { ExtensionLoadFailed } from "@/settings/extension-load"
+import { SettingsLspSection } from "@/settings/lsp-section"
 import { createSkillSwitch } from "@/settings/skill-switch"
 import { DialogSkill } from "@/settings/skill-dialog"
 import type { SettingsView } from "@/settings/surface"
@@ -135,13 +136,14 @@ export const SettingsExtensions: Component<{
           variant="pill"
           value={props.subtab ?? "mcps"}
           onChange={(value) => {
-            if (value === "mcps" || value === "skills") props.onSubtab(value)
+            if (value === "mcps" || value === "skills" || value === "lsps") props.onSubtab(value)
           }}
           class="settings-extensions-tabs settings-subtabs"
         >
           <Tabs.List>
             <Tabs.Trigger value="mcps">{language.t("settings.extensions.tab.mcps")}</Tabs.Trigger>
             <Tabs.Trigger value="skills">{language.t("settings.extensions.tab.skills")}</Tabs.Trigger>
+            <Tabs.Trigger value="lsps">{language.t("settings.extensions.tab.lsps")}</Tabs.Trigger>
           </Tabs.List>
 
           <Tabs.Content value="mcps">
@@ -373,6 +375,10 @@ export const SettingsExtensions: Component<{
                 />
               </Show>
             </div>
+          </Tabs.Content>
+
+          <Tabs.Content value="lsps">
+            <SettingsLspSection />
           </Tabs.Content>
         </Tabs>
       </div>

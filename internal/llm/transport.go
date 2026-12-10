@@ -146,7 +146,15 @@ type idleBody struct {
 }
 
 func newIdleBody(rc io.ReadCloser, idle time.Duration, cancel context.CancelFunc) *idleBody {
-	return &idleBody{rc: rc, idle: idle, cancel: cancel}
+	b := &idleBody{rc: rc, idle: idle, cancel: cancel}
+	// Arm immediately when the response headers arrive so a server or proxy that
+	// sends HTTP 200 and stalls before the first SSE byte cannot hang forever.
+	if idle > 0 {
+		b.mu.Lock()
+		b.arm()
+		b.mu.Unlock()
+	}
+	return b
 }
 
 func (b *idleBody) Read(p []byte) (int, error) {

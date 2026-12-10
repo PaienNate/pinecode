@@ -278,17 +278,19 @@ func devinTools(tools []ToolDefinition) []devinToolDef {
 // and 4 (end), 10 (tool call) were seen live; 1, 3 (length) and 11 (content
 // filter) follow the reference clients.
 func devinStopReason(code uint64, toolCalls []ToolCall) string {
-	if len(toolCalls) > 0 {
-		return "tool_use"
-	}
+	// Check truncation and content-filter codes before tool_use so a tool call
+	// cut off by max_tokens is reported as "max_tokens" and never executed with
+	// truncated arguments.
 	switch code {
 	case 1, 3:
 		return "max_tokens"
 	case 11:
 		return "content_filter"
-	default:
-		return "end_turn"
 	}
+	if len(toolCalls) > 0 {
+		return "tool_use"
+	}
+	return "end_turn"
 }
 
 // readStream consumes the frames of a chat answer.

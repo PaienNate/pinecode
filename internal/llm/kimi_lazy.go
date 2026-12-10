@@ -5,16 +5,25 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
+	"time"
 )
 
-// kimiLazyProvider consults the current catalog at each call; a persisted
-// protocol is a constraint, never a substitute for the catalog.
+const kimiCatalogCacheTTL = 5 * time.Minute
+
+// kimiLazyProvider consults the catalog and caches the resolved protocol
+// provider for a bounded TTL so every LLM turn does not pay an extra GET /models
+// round-trip; errors invalidate the cache so auth/protocol recovery stays live.
 type kimiLazyProvider struct {
 	input         ProviderInput
 	list          func(context.Context, ProviderInput) ([]ModelEntry, error)
 	build         func(string) (Provider, error)
 	listTicket    func(context.Context) ([]ModelEntry, kimiCredentialTicket, error)
 	validateToken func(context.Context, string, string) error
+
+	mu          sync.Mutex
+	cached      Provider
+	cachedUntil time.Time
 }
 
 func newKimiLazyProvider(in ProviderInput) (Provider, error) {
@@ -108,6 +117,14 @@ func kimiCatalogEntries(models []KimiModel) []ModelEntry {
 }
 
 func (p *kimiLazyProvider) resolve(ctx context.Context) (Provider, error) {
+	p.mu.Lock()
+	if p.cached != nil && time.Now().Before(p.cachedUntil) {
+		cached := p.cached
+		p.mu.Unlock()
+		return cached, nil
+	}
+	p.mu.Unlock()
+
 	in := p.input
 	mode, region := in.Mode, in.Region
 	if mode == "" {
@@ -169,21 +186,41 @@ func (p *kimiLazyProvider) resolve(ctx context.Context) (Provider, error) {
 			protocol := m.KimiProtocol
 			transport.validateCredential = func(ctx context.Context, token string) error { return p.validateToken(ctx, token, protocol) }
 		}
+		p.mu.Lock()
+		p.cached = provider
+		p.cachedUntil = time.Now().Add(kimiCatalogCacheTTL)
+		p.mu.Unlock()
 		return provider, nil
 	}
 	return nil, fmt.Errorf("kimi: model %q is not in the selected catalog", in.Model)
 }
+
+func (p *kimiLazyProvider) invalidateCache() {
+	p.mu.Lock()
+	p.cached = nil
+	p.cachedUntil = time.Time{}
+	p.mu.Unlock()
+}
+
 func (p *kimiLazyProvider) Complete(ctx context.Context, m []Message, t []ToolDefinition) (*Response, error) {
 	provider, err := p.resolve(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return provider.Complete(ctx, m, t)
+	resp, err := provider.Complete(ctx, m, t)
+	if err != nil {
+		p.invalidateCache()
+	}
+	return resp, err
 }
 func (p *kimiLazyProvider) Stream(ctx context.Context, m []Message, t []ToolDefinition, cb func(StreamChunk)) (*Response, error) {
 	provider, err := p.resolve(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return provider.Stream(ctx, m, t, cb)
+	resp, err := provider.Stream(ctx, m, t, cb)
+	if err != nil {
+		p.invalidateCache()
+	}
+	return resp, err
 }
