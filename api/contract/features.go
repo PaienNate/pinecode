@@ -51,6 +51,7 @@ var Features = []Feature{
 	{Name: "flag", Enabled: true, Register: RegisterFlag},                   // 1 ops
 	{Name: "experimental", Enabled: true, Register: RegisterExperimental},   // 4 ops
 	{Name: "prewalk", Enabled: true, Register: RegisterPrewalk},             // 2 ops
+	{Name: "migration", Enabled: true, Register: RegisterMigration},         // 2 ops
 }
 
 // RegisterAll mounts every enabled domain.

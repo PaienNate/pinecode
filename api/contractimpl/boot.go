@@ -139,6 +139,12 @@ func New(d Deps) contract.Handler {
 			return d.prewalkView()
 		case "prewalk.settings.update":
 			return d.prewalkUpdate(in.(*contract.PrewalkUpdateRequest))
+		case "migration.coddy.scan":
+			return d.migrationCoddyScan(in.(*contract.MigrationCoddyScanRequest))
+		case "migration.coddy.run":
+			return d.migrationCoddyRun(in.(*contract.MigrationCoddyRunRequest))
+		case "migration.coddy.status":
+			return d.migrationCoddyStatus()
 		case "websearch.settings.update":
 			return d.webSearchUpdate(in.(*contract.WebSearchUpdateRequest))
 		case "websearch.test":
