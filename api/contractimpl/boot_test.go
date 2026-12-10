@@ -411,8 +411,12 @@ func TestStreamResponsesDistinguishContentMissingAndUnsupported(t *testing.T) {
 		t.Fatalf("missing file: status = %d, body = %s", status, body)
 	}
 	status, body = get(t, app, "/api/experimental/skill/s1/file/a/b")
-	if status != http.StatusNotImplemented {
-		t.Fatalf("unsupported stream: status = %d, want 501; body = %s", status, body)
+	if status != http.StatusNotFound {
+		t.Fatalf("missing skill file: status = %d, want 404; body = %s", status, body)
+	}
+	status, body = get(t, app, "/api/experimental/media/deadbeef")
+	if status != http.StatusNotFound {
+		t.Fatalf("missing media blob: status = %d, want 404; body = %s", status, body)
 	}
 }
 
@@ -429,8 +433,7 @@ func TestDeclaredButUnbackedReadsAnswerEmptyNot501(t *testing.T) {
 		want string
 	}{
 		{"job", "/api/experimental/job?sessionID=ses_x&descendants=true&status=running", `"data":[]`},
-		{"flag", "/api/experimental/flag" + query, `"data":{}`},
-		{"reference", "/api/reference" + query, `"data":[]`},
+		{"flag", "/api/experimental/flag" + query, `"todo":true`},
 	}
 	for _, tc := range cases {
 		status, body := get(t, app, tc.path)

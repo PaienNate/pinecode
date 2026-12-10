@@ -127,10 +127,6 @@ func TestRetiredWebRoutesAreNotMounted(t *testing.T) {
 			t.Errorf("retired persistent PTY operation is mounted: %s %s", route.Method, route.Path)
 		}
 	}
-
-	if api.OpenAPI().Paths["/auth/connect/{code}"] == nil {
-		t.Fatal("pairing redemption must remain mounted")
-	}
 }
 
 func TestConsoleRoutesAreNotMounted(t *testing.T) {
@@ -138,7 +134,11 @@ func TestConsoleRoutesAreNotMounted(t *testing.T) {
 	api := humagin.New(app, huma.DefaultConfig("contract test", "0.0.1"))
 	contract.RegisterAll(api, nil)
 	retired := func(path string) bool {
-		return strings.HasPrefix(path, "/api/integration") || strings.HasPrefix(path, "/api/credential") || path == "/api/experimental/usage/limits"
+		return strings.HasPrefix(path, "/api/integration") ||
+			strings.HasPrefix(path, "/api/credential") ||
+			path == "/api/experimental/usage/limits" ||
+			path == "/api/reference" ||
+			path == "/auth/connect/{code}"
 	}
 	for path := range api.OpenAPI().Paths {
 		if retired(path) {
@@ -153,10 +153,9 @@ func TestConsoleRoutesAreNotMounted(t *testing.T) {
 	for _, path := range []string{
 		"/api/provider", "/api/provider/balances", "/api/statistics", "/api/mcp",
 		"/api/experimental/mcp/{server}/connect", "/api/experimental/mcp/{server}/disconnect",
-		// The compatibility choices this plan keeps instead of retiring (E: eight items).
 		"/api/session/{sessionID}/background", "/api/experimental/job", "/api/experimental/job/{id}/cancel",
-		"/api/reference", "/api/experimental/flag", "/api/experimental/media/{hash}",
-		"/api/experimental/skill/{skillID}/file/*path", "/auth/connect/{code}",
+		"/api/experimental/flag", "/api/experimental/media/{hash}",
+		"/api/experimental/skill/{skillID}/file",
 	} {
 		if api.OpenAPI().Paths[path] == nil {
 			t.Errorf("native route missing: %s", path)

@@ -13,6 +13,8 @@ import (
 	"net/http"
 	"os"
 	"reflect"
+	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -26,6 +28,7 @@ import (
 	"auth/internal/tools/web"
 	"auth/model"
 	"auth/service/balance"
+	"auth/utils"
 )
 
 // Deps is what the implemented operations need to answer.
@@ -120,12 +123,16 @@ func New(d Deps) contract.Handler {
 			return &contract.ExperimentalFsUnwatchResponse{}, d.setWatch(req.LocationDirectory, req.Body.Path, false)
 		case "experimental.fs.write":
 			return d.fileWrite(in.(*contract.ExperimentalFsWriteRequest))
-		case "experimental.job.list", "experimental.flag.get", "reference.list":
-			// Declared by the contract and polled by the UI on every session open,
-			// but not backed by a store yet. Returning nil makes the dispatcher
-			// answer 200 with an empty, correctly shaped body, so the panels stay
-			// empty instead of logging a 501 for each poll.
+		case "experimental.job.list":
+			// Background jobs are intentionally not enabled yet; returning an empty
+			// list avoids 501 noise from frontend polls.
 			return nil, nil
+		case "experimental.flag.get":
+			return d.flagGet(in)
+		case "experimental.skill.file":
+			return d.skillFile(in.(*contract.ExperimentalSkillFileRequest))
+		case "experimental.media.get":
+			return d.mediaGet(in.(*contract.ExperimentalMediaGetRequest))
 		case "websearch.settings.get":
 			return d.webSearchSettings()
 		case "prewalk.settings.get":
@@ -353,12 +360,22 @@ func (d Deps) serverInfo() (any, error) {
 		return nil, err
 	}
 	hostname, _ := os.Hostname()
+	serveURL := "http://localhost:4007"
+	if addr := strings.TrimSpace(utils.Current().ServeAt); addr != "" {
+		if strings.HasPrefix(addr, "http://") || strings.HasPrefix(addr, "https://") {
+			serveURL = addr
+		} else if strings.HasPrefix(addr, ":") {
+			serveURL = "http://localhost" + addr
+		} else {
+			serveURL = "http://" + addr
+		}
+	}
 	out := &contract.ServerInfoResponse{}
 	out.Body = contract.ServerInfo{
 		Version: d.Version,
 		Pid:     int64(os.Getpid()),
 		Paths:   contract.ServerInfoPaths{Tmp: uploads},
-		URLs:    []string{"http://localhost:4007"},
+		URLs:    []string{serveURL},
 	}
 	if hostname != "" {
 		out.Body.Hostname = &hostname
@@ -366,15 +383,67 @@ func (d Deps) serverInfo() (any, error) {
 	return out, nil
 }
 
-// configGet answers with an empty document for now. The UI treats a missing
+// flagGet answers GET /api/experimental/flag with active feature flags.
+func (d Deps) flagGet(in any) (any, error) {
+	dir, err := d.resolve(requestedDirectory(in))
+	if err != nil {
+		return nil, err
+	}
+	out := &contract.ExperimentalFlagGetResponse{}
+	out.Body = contract.ExperimentalFlagGetResponseBody{
+		Data:     map[string]bool{"todo": true},
+		Location: contract.LocationPublicRef{Directory: contract.AbsolutePath(dir)},
+	}
+	return out, nil
+}
+
+// agentList returns the default primary agent alongside configured agents in
+// config.yaml (coexisting with teams, prewalk, and plan mode).
 func (d Deps) agentList(in any) (any, error) {
 	dir, err := d.resolve(requestedDirectory(in))
 	if err != nil {
 		return nil, err
 	}
+	agents := []contract.AgentInfo{defaultAgent()}
+	configured := utils.Current().Agent.Agents
+	if len(configured) > 0 {
+		names := make([]string, 0, len(configured))
+		for name := range configured {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			trimmed := strings.TrimSpace(name)
+			if trimmed == "" || trimmed == string(defaultAgent().ID) {
+				continue
+			}
+			entry := configured[name]
+			hidden := trimmed == "title" || trimmed == "compaction"
+			mode := "primary"
+			if hidden {
+				mode = "internal"
+			}
+			info := contract.AgentInfo{
+				ID:          contract.AgentID(trimmed),
+				Name:        trimmed,
+				Mode:        mode,
+				Hidden:      hidden,
+				Permissions: contract.PermissionRuleset{},
+				Request: contract.ProviderRequest{
+					Body:     map[string]contract.JSONValue{},
+					Headers:  map[string]string{},
+					Settings: map[string]contract.JSONValue{},
+				},
+			}
+			if desc := strings.TrimSpace(entry.Description); desc != "" {
+				info.Description = &desc
+			}
+			agents = append(agents, info)
+		}
+	}
 	out := &contract.AgentListResponse{}
 	out.Body = contract.AgentListResponseBody{
-		Data:     []contract.AgentInfo{defaultAgent()},
+		Data:     agents,
 		Location: contract.LocationPublicRef{Directory: contract.AbsolutePath(dir)},
 	}
 	return out, nil

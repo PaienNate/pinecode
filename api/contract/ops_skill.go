@@ -61,7 +61,8 @@ var SkillGetOp = huma.Operation{
 
 // SkillEnableRequest is the request for POST /api/skill/{name}/enable.
 type SkillEnableRequest struct {
-	Name SkillName `path:"name" required:"true"`
+	Name              SkillName `path:"name" required:"true"`
+	LocationDirectory string    `query:"location[directory]"`
 }
 
 // SkillEnableResponse is the empty skill.enable response.
@@ -77,7 +78,8 @@ var SkillEnableOp = huma.Operation{
 
 // SkillDisableRequest is the request for POST /api/skill/{name}/disable.
 type SkillDisableRequest struct {
-	Name SkillName `path:"name" required:"true"`
+	Name              SkillName `path:"name" required:"true"`
+	LocationDirectory string    `query:"location[directory]"`
 }
 
 // SkillDisableResponse is the empty skill.disable response.

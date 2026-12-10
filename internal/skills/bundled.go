@@ -1,8 +1,13 @@
 package skills
 
-import "embed"
+import (
+	"embed"
+	"io/fs"
+	"path"
+	"strings"
+)
 
-//go:embed bundled/*/SKILL.md
+//go:embed all:bundled
 var bundledFiles embed.FS
 
 // Bundled returns the skills that ship with this server.
@@ -18,4 +23,18 @@ func Bundled() []Skill {
 	}
 
 	return list
+}
+
+// ReadBundledFile reads a file relative to a bundled skill's directory.
+func ReadBundledFile(skillPath, rel string) ([]byte, error) {
+	dir := path.Dir(strings.ReplaceAll(skillPath, "\\", "/"))
+	cleanRel := path.Clean(strings.TrimPrefix(strings.ReplaceAll(rel, "\\", "/"), "/"))
+	if cleanRel == "." || cleanRel == "" || cleanRel == ".." || strings.HasPrefix(cleanRel, "../") {
+		return nil, fs.ErrInvalid
+	}
+	target := path.Join(dir, cleanRel)
+	if !strings.HasPrefix(target, dir+"/") {
+		return nil, fs.ErrInvalid
+	}
+	return fs.ReadFile(bundledFiles, target)
 }

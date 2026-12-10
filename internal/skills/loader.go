@@ -225,12 +225,17 @@ func ordered(byName map[string]Skill, order []string) []Skill {
 
 // parse reads a skill file: frontmatter for the metadata, the rest for the body.
 func parse(path string, data []byte) (Skill, bool) {
-	skill := Skill{
-		Name: strings.TrimSuffix(filepath.Base(filepath.Dir(path)), filepath.Ext(path)),
-		Path: path,
+	base := filepath.Base(path)
+	defaultName := strings.TrimSuffix(base, filepath.Ext(base))
+	if strings.EqualFold(base, "SKILL.md") {
+		dirName := filepath.Base(filepath.Dir(path))
+		if dirName != "" && dirName != "." && dirName != "/" {
+			defaultName = dirName
+		}
 	}
-	if skill.Name == "" || skill.Name == "." || skill.Name == "/" {
-		skill.Name = strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	skill := Skill{
+		Name: defaultName,
+		Path: path,
 	}
 
 	body, header := splitFrontmatter(string(data))

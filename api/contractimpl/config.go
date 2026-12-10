@@ -101,6 +101,9 @@ func (d Deps) configGet() (any, error) {
 	info := contract.ConfigInfoEncoded{
 		Skills:       agent.Skills,
 		Instructions: agent.Instructions,
+		Experimental: &contract.ConfigInfoEncodedExperimental{
+			Todo: boolPtr(true),
+		},
 	}
 
 	if shell := strings.TrimSpace(agent.Shell.Command); shell != "" {
@@ -197,10 +200,6 @@ func (d Deps) experimentalConfigUpdate(in any) (any, error) {
 
 	if req.Body.Shell != nil {
 		cfg.Agent.Shell.Command = strings.TrimSpace(*req.Body.Shell)
-		changed = true
-	} else if req.Body.Agents == nil {
-		// A patch that names neither side is a shell patch that cleared it.
-		cfg.Agent.Shell.Command = ""
 		changed = true
 	}
 

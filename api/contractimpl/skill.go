@@ -1,7 +1,14 @@
 package contractimpl
 
 import (
+	"mime"
+	"net/http"
+	"os"
+	"path/filepath"
 	"sort"
+	"strings"
+
+	"github.com/danielgtaylor/huma/v2"
 
 	"auth/api/contract"
 	"auth/internal/skills"
@@ -148,10 +155,105 @@ func (d Deps) setSkillEnabled(in any, enabled bool) (any, error) {
 		"name":    name,
 		"enabled": enabled,
 	})
+	contract.PublishTypedEvent("command.updated", map[string]any{})
 
 	if enabled {
 		return &contract.SkillEnableResponse{}, nil
 	}
 
 	return &contract.SkillDisableResponse{}, nil
+}
+
+// skillFile answers GET /api/experimental/skill/{skillID}/file/*path, mirroring
+// OpenCode's SkillHandler (`packages/server/src/handlers/skill.ts`).
+func (d Deps) skillFile(req *contract.ExperimentalSkillFileRequest) (any, error) {
+	skillID := strings.TrimSpace(string(req.SkillID))
+	if skillID == "" {
+		return nil, humaBadRequest("skill id is required")
+	}
+
+	dir, err := d.resolve(req.LocationDirectory)
+	if err != nil {
+		return nil, err
+	}
+
+	all, _ := d.skillCatalogItems(dir)
+	var found *skills.Skill
+	for i := range all {
+		if all[i].Name == skillID {
+			found = &all[i]
+			break
+		}
+	}
+	if found == nil {
+		return nil, humaNotFound("no such skill: " + skillID)
+	}
+
+	rel := strings.TrimPrefix(strings.TrimSpace(req.Path), "/")
+	if rel == "" {
+		rel = filepath.Base(found.Path)
+	}
+	cleanRel := filepath.Clean(rel)
+	if filepath.IsAbs(cleanRel) || cleanRel == ".." || strings.HasPrefix(cleanRel, ".."+string(filepath.Separator)) {
+		return nil, humaBadRequest("invalid skill file path")
+	}
+
+	if found.Scope == "bundled" || !filepath.IsAbs(found.Path) {
+		data, err := skills.ReadBundledFile(found.Path, cleanRel)
+		if err != nil {
+			if cleanRel == "SKILL.md" || cleanRel == filepath.Base(found.Path) {
+				data = []byte(found.Content)
+			} else {
+				return nil, fsError(cleanRel, os.ErrNotExist)
+			}
+		}
+		contentType := mime.TypeByExtension(filepath.Ext(cleanRel))
+		if contentType == "" {
+			if strings.EqualFold(filepath.Ext(cleanRel), ".md") {
+				contentType = "text/markdown; charset=utf-8"
+			} else {
+				contentType = http.DetectContentType(data)
+			}
+		}
+		return &contract.ExperimentalSkillFileResponse{
+			Body: func(ctx huma.Context) {
+				ctx.SetHeader("Content-Type", contentType)
+				ctx.SetStatus(http.StatusOK)
+				_, _ = ctx.BodyWriter().Write(data)
+			},
+		}, nil
+	}
+
+	root := filepath.Dir(found.Path)
+	if resolvedRoot, err := filepath.EvalSymlinks(root); err == nil {
+		root = resolvedRoot
+	}
+	target := filepath.Join(root, cleanRel)
+	resolvedTarget, err := filepath.EvalSymlinks(target)
+	if err != nil {
+		return nil, fsError(cleanRel, os.ErrNotExist)
+	}
+	if !pathWithin(root, resolvedTarget) {
+		return nil, humaBadRequest("file escapes skill directory")
+	}
+	info, err := os.Stat(resolvedTarget)
+	if err != nil || info.IsDir() {
+		return nil, fsError(cleanRel, os.ErrNotExist)
+	}
+	data, err := os.ReadFile(resolvedTarget)
+	if err != nil {
+		return nil, fsError(cleanRel, os.ErrNotExist)
+	}
+
+	contentType := mime.TypeByExtension(filepath.Ext(resolvedTarget))
+	if contentType == "" {
+		contentType = http.DetectContentType(data)
+	}
+	return &contract.ExperimentalSkillFileResponse{
+		Body: func(ctx huma.Context) {
+			ctx.SetHeader("Content-Type", contentType)
+			ctx.SetStatus(http.StatusOK)
+			_, _ = ctx.BodyWriter().Write(data)
+		},
+	}, nil
 }
