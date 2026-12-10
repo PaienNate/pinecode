@@ -30,6 +30,7 @@ import (
 	"auth/internal/statistics"
 	"auth/internal/tools/web"
 	"auth/internal/version"
+	"auth/internal/webfs"
 	captchaService "auth/service/captcha"
 	emailService "auth/service/email"
 	oauthService "auth/service/oauth"
@@ -102,8 +103,11 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 			c.Next()
 			return
 		}
-		suffix := strings.TrimPrefix(c.Request.URL.RequestURI(), "/oauth/authorize")
-		c.Redirect(http.StatusFound, "/oauth-authorize.html"+suffix)
+		target := "/oauth-authorize.html"
+		if q := c.Request.URL.RawQuery; q != "" {
+			target += "?" + q
+		}
+		c.Redirect(http.StatusFound, target)
 		c.Abort()
 	})
 
@@ -307,10 +311,18 @@ func mountStatic(router *gin.Engine, cfg *utils.AppConfig) {
 			}
 			return
 		}
-		if entry, err := fs.Open(path); err == nil {
-			_ = entry.Close()
-			fileServer.ServeHTTP(c.Writer, c.Request)
-			return
+		if !webfs.HasDotSegment(path) {
+			if entry, err := fs.Open(path); err == nil {
+				info, statErr := entry.Stat()
+				_ = entry.Close()
+				if statErr == nil && !info.IsDir() {
+					if ct, ok := webfs.ContentType(path); ok {
+						c.Header("Content-Type", ct)
+					}
+					fileServer.ServeHTTP(c.Writer, c.Request)
+					return
+				}
+			}
 		}
 		if !serveIndex(c, fs) {
 			c.Status(http.StatusNotFound)
@@ -340,6 +352,7 @@ func serveIndex(c *gin.Context, fs http.FileSystem) bool {
 		return false
 	}
 	document = injectVersionMeta(document, version.Short())
+	c.Header("Cache-Control", "no-cache")
 	http.ServeContent(c.Writer, c.Request, "index.html", info.ModTime(), bytes.NewReader(document))
 	return true
 }

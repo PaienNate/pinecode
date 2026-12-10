@@ -161,7 +161,7 @@ func RefreshAccessToken(clientID, clientSecret, refreshToken string) (*TokenResp
 
 // ValidateAccessToken 验证 Access Token
 func ValidateAccessToken(accessToken string) (*model.OAuthAccessTokenModel, error) {
-	db := model.GetDB()
+	db := model.GetReadDB()
 
 	hashedToken := hashToken(accessToken)
 	var tokenModel model.OAuthAccessTokenModel
@@ -171,6 +171,11 @@ func ValidateAccessToken(accessToken string) (*model.OAuthAccessTokenModel, erro
 
 	if time.Now().After(tokenModel.ExpiresAt) {
 		return nil, ErrAccessTokenExpired
+	}
+
+	client, err := GetClientByClientID(tokenModel.ClientID)
+	if err != nil || !client.Enabled {
+		return nil, ErrClientDisabled
 	}
 
 	return &tokenModel, nil

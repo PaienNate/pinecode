@@ -17,6 +17,11 @@ import (
 	"auth/utils"
 )
 
+const (
+	maxAccessTokenTTLSeconds  = 86400      // 24 hours
+	maxRefreshTokenTTLSeconds = 90 * 86400 // 90 days
+)
+
 // ValidateRedirectURIs 校验并去重回调地址（RFC 6749 §3.1.2：必须为合法 http/https 绝对 URL，不允许携带 #fragment，保留原样不做末尾斜杠改写）
 func ValidateRedirectURIs(rawURIs []string) ([]string, error) {
 	seen := make(map[string]struct{}, len(rawURIs))
@@ -76,14 +81,20 @@ func CreateClient(ownerID string, req *ClientCreateRequest) (*ClientCreateRespon
 	redirectURIsJSON, _ := json.Marshal(redirectURIs)
 	allowedScopesJSON, _ := json.Marshal(req.AllowedScopes)
 
-	// 设置默认 TTL
+	// 设置默认 TTL 并限制上限防止溢出
 	accessTokenTTL := req.AccessTokenTTL
 	if accessTokenTTL <= 0 {
 		accessTokenTTL = 3600 // 1 小时
 	}
+	if accessTokenTTL > maxAccessTokenTTLSeconds {
+		return nil, errors.New("accessTokenTtl 超出允许上限")
+	}
 	refreshTokenTTL := req.RefreshTokenTTL
 	if refreshTokenTTL <= 0 {
 		refreshTokenTTL = 604800 // 7 天
+	}
+	if refreshTokenTTL > maxRefreshTokenTTLSeconds {
+		return nil, errors.New("refreshTokenTtl 超出允许上限")
 	}
 
 	client := &model.OAuthClientModel{
@@ -216,19 +227,32 @@ func UpdateClient(id string, req *ClientUpdateRequest) (*model.OAuthClientModel,
 		updates["trusted"] = *req.Trusted
 	}
 	if req.AccessTokenTTL != nil {
-		if *req.AccessTokenTTL <= 0 {
-			return nil, errors.New("accessTokenTtl 必须大于 0")
+		if *req.AccessTokenTTL <= 0 || *req.AccessTokenTTL > maxAccessTokenTTLSeconds {
+			return nil, errors.New("accessTokenTtl 必须在 1 到 86400 秒之间")
 		}
 		updates["access_token_ttl"] = *req.AccessTokenTTL
 	}
 	if req.RefreshTokenTTL != nil {
-		if *req.RefreshTokenTTL <= 0 {
-			return nil, errors.New("refreshTokenTtl 必须大于 0")
+		if *req.RefreshTokenTTL <= 0 || *req.RefreshTokenTTL > maxRefreshTokenTTLSeconds {
+			return nil, errors.New("refreshTokenTtl 必须在 1 到 7776000 秒之间")
 		}
 		updates["refresh_token_ttl"] = *req.RefreshTokenTTL
 	}
 
-	if err := db.Model(client).Updates(updates).Error; err != nil {
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(client).Updates(updates).Error; err != nil {
+			return err
+		}
+		if req.Enabled != nil && !*req.Enabled {
+			if err := tx.Unscoped().Where("client_id = ?", client.ClientID).Delete(&model.OAuthAccessTokenModel{}).Error; err != nil {
+				return err
+			}
+			if err := tx.Model(&model.OAuthRefreshTokenModel{}).Where("client_id = ?", client.ClientID).Update("revoked", true).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
 		return nil, err
 	}
 
@@ -273,10 +297,18 @@ func RegenerateClientSecret(id string) (*ClientCreateResponse, error) {
 	clientSecret := generateClientSecret()
 	hashedSecret := hashSecret(clientSecret)
 
-	if err := db.Model(client).Updates(map[string]interface{}{
-		"client_secret": hashedSecret,
-		"updated_at":    time.Now(),
-	}).Error; err != nil {
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(client).Updates(map[string]interface{}{
+			"client_secret": hashedSecret,
+			"updated_at":    time.Now(),
+		}).Error; err != nil {
+			return err
+		}
+		if err := tx.Unscoped().Where("client_id = ?", client.ClientID).Delete(&model.OAuthAccessTokenModel{}).Error; err != nil {
+			return err
+		}
+		return tx.Model(&model.OAuthRefreshTokenModel{}).Where("client_id = ?", client.ClientID).Update("revoked", true).Error
+	}); err != nil {
 		return nil, err
 	}
 

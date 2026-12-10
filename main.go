@@ -47,9 +47,12 @@ func run() error {
 		PrewalkInto string `long:"prewalk-into" description:"为启动会话武装 prewalk 并指定目标模型"`
 	}
 
-	_, err := flags.ParseArgs(&opts, os.Args)
+	_, err := flags.Parse(&opts)
 	if err != nil {
-		return nil
+		if flags.WroteHelp(err) {
+			return nil
+		}
+		return err
 	}
 
 	prewalkStartup := prewalk.StartupOptions{

@@ -200,6 +200,8 @@ type passwordResetAttempt struct {
 	dailyCount  int
 }
 
+const maxPasswordResetEntries = 10000
+
 var passwordResetThrottle = struct {
 	sync.Mutex
 	items       map[string]passwordResetAttempt
@@ -221,11 +223,25 @@ func allowPasswordResetRequest(email string) bool {
 
 	passwordResetThrottle.Lock()
 	defer passwordResetThrottle.Unlock()
-	if !now.Before(passwordResetThrottle.nextCleanup) {
+	if !now.Before(passwordResetThrottle.nextCleanup) || len(passwordResetThrottle.items) >= maxPasswordResetEntries {
 		for address, entry := range passwordResetThrottle.items {
 			if entry.lastRequest.Before(cutoff) && entry.lastRequest.Format(time.DateOnly) != today {
 				delete(passwordResetThrottle.items, address)
 			}
+		}
+		for len(passwordResetThrottle.items) >= maxPasswordResetEntries {
+			var oldestAddr string
+			var oldestAt time.Time
+			for address, entry := range passwordResetThrottle.items {
+				if oldestAddr == "" || entry.lastRequest.Before(oldestAt) {
+					oldestAddr = address
+					oldestAt = entry.lastRequest
+				}
+			}
+			if oldestAddr == "" {
+				break
+			}
+			delete(passwordResetThrottle.items, oldestAddr)
 		}
 		passwordResetThrottle.nextCleanup = now.Add(time.Hour)
 	}
@@ -274,7 +290,7 @@ func userPasswordResetRequestHandler(ctx context.Context, input *passwordResetRe
 		audit.LogFailure(user.ID, user.Username, audit.ActionUserPasswordResetRequest, "user", user.ID, h.GetClientIP(ctx), h.GetUserAgent(ctx), err.Error(), map[string]string{
 			"email": email,
 		})
-		return nil, humanaError(http.StatusInternalServerError, "生成重置令牌失败")
+		return h.NewMessageResponse(message), nil //nolint:nilerr // never leak whether email exists or internal SMTP/config details
 	}
 
 	resetURL, err := buildPasswordResetURL(resetToken)
@@ -282,12 +298,15 @@ func userPasswordResetRequestHandler(ctx context.Context, input *passwordResetRe
 		audit.LogFailure(user.ID, user.Username, audit.ActionUserPasswordResetRequest, "user", user.ID, h.GetClientIP(ctx), h.GetUserAgent(ctx), err.Error(), map[string]string{
 			"email": email,
 		})
-		return nil, humanaError(http.StatusInternalServerError, "密码重置服务配置错误，请联系管理员检查 email.passwordResetUrl")
+		return h.NewMessageResponse(message), nil //nolint:nilerr // never leak whether email exists or internal SMTP/config details
 	}
 
 	smtpClient := emailService.GetSMTPClient()
 	if smtpClient == nil {
-		return nil, humanaError(http.StatusInternalServerError, "邮件服务未配置")
+		audit.LogFailure(user.ID, user.Username, audit.ActionUserPasswordResetRequest, "user", user.ID, h.GetClientIP(ctx), h.GetUserAgent(ctx), "smtp client not initialized", map[string]string{
+			"email": email,
+		})
+		return h.NewMessageResponse(message), nil
 	}
 
 	expireMinutes := int((ttl).Minutes())
@@ -299,7 +318,7 @@ func userPasswordResetRequestHandler(ctx context.Context, input *passwordResetRe
 		audit.LogFailure(user.ID, user.Username, audit.ActionUserPasswordResetRequest, "user", user.ID, h.GetClientIP(ctx), h.GetUserAgent(ctx), err.Error(), map[string]string{
 			"email": email,
 		})
-		return nil, humanaError(http.StatusInternalServerError, "发送邮件失败: "+err.Error())
+		return h.NewMessageResponse(message), nil //nolint:nilerr // never leak whether email exists or internal SMTP errors
 	}
 
 	audit.LogSuccess(user.ID, user.Username, audit.ActionUserPasswordResetRequest, "user", user.ID, h.GetClientIP(ctx), h.GetUserAgent(ctx), map[string]string{

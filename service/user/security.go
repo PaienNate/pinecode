@@ -16,6 +16,7 @@ const (
 	signinThrottleMaxFailures   = 10
 	signinThrottleMaxIPFailures = 30
 	signinThrottleTTL           = 15 * time.Minute
+	signinThrottleMaxEntries    = 20000
 )
 
 type signinAttempt struct {
@@ -41,7 +42,7 @@ func CheckSigninAllowed(username, ip string) error {
 	defer signinThrottleStore.Unlock()
 	cleanupSigninAttempts(now)
 
-	if signinThrottled(signinThrottleKey(username), signinThrottleMaxFailures, now) ||
+	if signinThrottled(signinThrottleAccountKey(username, ip), signinThrottleMaxFailures, now) ||
 		(ip != "" && signinThrottled("ip:"+ip, signinThrottleMaxIPFailures, now)) {
 		return ErrTooManyRequests
 	}
@@ -59,7 +60,7 @@ func RecordSigninFailure(username, ip string) {
 	signinThrottleStore.Lock()
 	defer signinThrottleStore.Unlock()
 
-	recordSigninFailure(signinThrottleKey(username), now)
+	recordSigninFailure(signinThrottleAccountKey(username, ip), now)
 	if ip != "" {
 		recordSigninFailure("ip:"+ip, now)
 	}
@@ -68,12 +69,38 @@ func RecordSigninFailure(username, ip string) {
 func recordSigninFailure(key string, now time.Time) {
 	entry := signinThrottleStore.items[key]
 	if entry == nil || !now.Before(entry.expiresAt) {
+		evictSigninThrottleIfFull(now)
 		entry = &signinAttempt{}
 		signinThrottleStore.items[key] = entry
 	}
 
 	entry.failures++
 	entry.expiresAt = now.Add(signinThrottleTTL)
+}
+
+func evictSigninThrottleIfFull(now time.Time) {
+	if len(signinThrottleStore.items) < signinThrottleMaxEntries {
+		return
+	}
+	for k, e := range signinThrottleStore.items {
+		if !now.Before(e.expiresAt) {
+			delete(signinThrottleStore.items, k)
+		}
+	}
+	for len(signinThrottleStore.items) >= signinThrottleMaxEntries {
+		var oldestKey string
+		var oldestAt time.Time
+		for k, e := range signinThrottleStore.items {
+			if oldestKey == "" || e.expiresAt.Before(oldestAt) {
+				oldestKey = k
+				oldestAt = e.expiresAt
+			}
+		}
+		if oldestKey == "" {
+			break
+		}
+		delete(signinThrottleStore.items, oldestKey)
+	}
 }
 
 func cleanupSigninAttempts(now time.Time) {
@@ -89,14 +116,18 @@ func cleanupSigninAttempts(now time.Time) {
 }
 
 func RecordSigninSuccess(username, ip string) {
-	key := signinThrottleKey(username)
+	key := signinThrottleAccountKey(username, ip)
 	signinThrottleStore.Lock()
 	defer signinThrottleStore.Unlock()
 	delete(signinThrottleStore.items, key)
 }
 
-func signinThrottleKey(username string) string {
-	return "account:" + strings.ToLower(strings.TrimSpace(username))
+func signinThrottleAccountKey(username, ip string) string {
+	acct := strings.ToLower(strings.TrimSpace(username))
+	if ip != "" {
+		return "ip-account:" + ip + ":" + acct
+	}
+	return "account:" + acct
 }
 
 // 密码哈希参数 (OWASP 推荐)

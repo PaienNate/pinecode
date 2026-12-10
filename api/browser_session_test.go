@@ -97,6 +97,7 @@ func TestBrowserSessionLifecycle(t *testing.T) {
 		{"GET", "/api/personal/files/list", "", true, c, 200},
 		{"GET", "/api/personal/files/list", "", false, nil, 401},
 		{"POST", "/api/personal/files/mkdir?path=folder", "http://elsewhere", false, c, 403},
+		{"POST", "/api/personal/files/mkdir?path=folder", "http://elsewhere", true, c, 403},
 	} {
 		q := httptest.NewRequest(tc.method, "http://localhost"+tc.path, nil)
 		if tc.basicAuth {

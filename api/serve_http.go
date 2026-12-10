@@ -16,14 +16,26 @@ import (
 	"auth/service/session"
 )
 
-// noAuthListenAddress keeps the historical default of tying an unauthenticated
-// server to loopback, and leaves any address the user named untouched: this is
-// a single-user agent, and the deployment may serve the LAN without a login.
+// noAuthListenAddress forces an unauthenticated server onto a loopback address
+// regardless of port so --no-auth / noAuth never exposes the workbench to the LAN.
 func noAuthListenAddress(addr string) string {
-	if addr == ":4007" {
+	if addr == "" {
 		return "127.0.0.1:4007"
 	}
-	return addr
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "127.0.0.1:4007"
+	}
+	if host == "::" {
+		return net.JoinHostPort("::1", port)
+	}
+	if host == "localhost" || host == "127.0.0.1" || host == "::1" {
+		return addr
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		return addr
+	}
+	return net.JoinHostPort("127.0.0.1", port)
 }
 
 func serveHTTP(ctx context.Context, addr string, handler http.Handler) error {

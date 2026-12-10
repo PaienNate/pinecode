@@ -3,10 +3,12 @@ package captcha
 import (
 	"bytes"
 	"context"
+	crand "crypto/rand"
 	"encoding/base64"
 	"image"
 	"image/color"
 	"image/png"
+	"math/big"
 	"math/rand"
 	"strings"
 	"time"
@@ -96,10 +98,14 @@ func (p *ImageProvider) Verify(ctx context.Context, id, answer string) bool {
 var charset = []rune("23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz")
 
 func generateRandomText(length int) string {
-	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
 	text := make([]rune, length)
+	limit := big.NewInt(int64(len(charset)))
 	for i := range text {
-		text[i] = charset[rng.Intn(len(charset))]
+		n, err := crand.Int(crand.Reader, limit)
+		if err != nil {
+			panic("captcha: crypto/rand failed: " + err.Error())
+		}
+		text[i] = charset[n.Int64()]
 	}
 	return string(text)
 }

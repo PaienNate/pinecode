@@ -31,25 +31,25 @@ func serviceInstall(isInstall bool) {
 	wd, _ := filepath.Abs(cwd)
 
 	svcConfig := &service.Config{
-		Name:             "auth-service",
-		DisplayName:      "auth-service",
-		Description:      "auth-service",
+		Name:             "pinecode",
+		DisplayName:      "PineCode",
+		Description:      "PineCode Web Coding Agent Service",
 		WorkingDirectory: wd,
 	}
 
 	prg := &program{}
 	fmt.Println("正在试图访问系统服务 ...")
 	s, err := service.New(prg, svcConfig)
+	if err != nil {
+		fmt.Printf("初始化系统服务失败: %s\n", err.Error())
+		return
+	}
 
 	if isInstall {
-		fmt.Println("正在安装系统服务，安装完成后，SealDice将自动随系统启动")
-		if err != nil {
-			fmt.Printf("安装失败: %s\n", err.Error())
-		}
+		fmt.Println("正在安装系统服务，安装完成后，PineCode 将自动随系统启动")
 		_, err = s.Logger(nil)
 		if err != nil {
-			fmt.Printf("安装失败: %s\n", err.Error())
-			fmt.Println(err)
+			fmt.Printf("初始化服务日志失败: %s\n", err.Error())
 		}
 		err = s.Install()
 		if err != nil {

@@ -1,7 +1,9 @@
 package h
 
 import (
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 
@@ -16,12 +18,20 @@ import (
 func ProtectWorkbench(api huma.API, noAuth bool) {
 	api.UseMiddleware(func(ctx huma.Context, next func(huma.Context)) {
 		op := ctx.Operation()
-		if op == nil || !strings.HasPrefix(op.Path, "/api/") || strings.HasPrefix(op.Path, "/api/v1/") || noAuth {
+		if op == nil || !strings.HasPrefix(op.Path, "/api/") || strings.HasPrefix(op.Path, "/api/v1/") {
 			next(ctx)
 			return
 		}
 		// Sandboxed frames authenticate resource reads with their scoped, expiring ticket.
 		if op.Path == "/api/canvas/frame/{token}/*path" && op.OperationID == "canvas.resource."+op.Method && (op.Method == http.MethodGet || op.Method == http.MethodHead) {
+			next(ctx)
+			return
+		}
+		if noAuth {
+			if !noAuthRequestAllowed(humagin.Unwrap(ctx).Request) {
+				rejectNoAuthRequest(ctx)
+				return
+			}
 			next(ctx)
 			return
 		}
@@ -38,18 +48,54 @@ func ProtectWorkbench(api huma.API, noAuth bool) {
 	})
 }
 
-func safeMethod(method string) bool {
-	return method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions
+func noAuthRequestAllowed(r *http.Request) bool {
+	if r == nil {
+		return false
+	}
+	peerHost, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
+	if err != nil {
+		peerHost = strings.TrimSpace(r.RemoteAddr)
+	}
+	peerIP, err := netip.ParseAddr(strings.Trim(peerHost, "[]"))
+	if err != nil || !peerIP.Unmap().IsLoopback() {
+		return false
+	}
+	if !isLoopbackHostHeader(r.Host) {
+		return false
+	}
+	if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
+		return false
+	}
+	if r.Header.Get("Origin") != "" && !SameOrigin(r) {
+		return false
+	}
+	return true
 }
 
-func cookieWriteAllowed(r *http.Request) bool {
-	if safeMethod(r.Method) {
+func isLoopbackHostHeader(rawHost string) bool {
+	host := strings.TrimSpace(rawHost)
+	if host == "" {
+		return false
+	}
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.Trim(host, "[]")
+	if strings.EqualFold(host, "localhost") {
 		return true
 	}
-	if r.Header.Get("Authorization") != "" {
-		return true
-	}
-	return SameOrigin(r)
+	addr, err := netip.ParseAddr(host)
+	return err == nil && addr.Unmap().IsLoopback()
+}
+
+func rejectNoAuthRequest(ctx huma.Context) {
+	ctx.SetStatus(http.StatusForbidden)
+	ctx.SetHeader("Content-Type", "application/json")
+	_, _ = ctx.BodyWriter().Write([]byte(`{"code":"INVALID_ORIGIN","message":"无鉴权模式仅允许本机回环同源访问"}`))
+}
+
+func safeMethod(method string) bool {
+	return method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions
 }
 
 func SameOrigin(r *http.Request) bool {
@@ -64,8 +110,12 @@ func SameOrigin(r *http.Request) bool {
 }
 
 func protectCookieWrite(ctx huma.Context) bool {
-	r := humagin.Unwrap(ctx).Request
-	if _, err := r.Cookie("Authorization"); err != nil || cookieWriteAllowed(r) {
+	c := humagin.Unwrap(ctx)
+	if safeMethod(c.Request.Method) {
+		return true
+	}
+	_, fromCookie := extractToken(c)
+	if !fromCookie || SameOrigin(c.Request) {
 		return true
 	}
 	rejectCookieOrigin(ctx)

@@ -36,7 +36,12 @@ var (
 		return writer
 	}}
 	zstdReaders = sync.Pool{New: func() any {
-		reader, err := zstd.NewReader(nil)
+		reader, err := zstd.NewReader(
+			nil,
+			zstd.WithDecoderConcurrency(1),
+			zstd.WithDecoderLowmem(true),
+			zstd.WithDecoderMaxWindow(maxRequestBytes),
+		)
 		if err != nil {
 			panic("compress: zstd reader: " + err.Error())
 		}
@@ -67,7 +72,10 @@ func Request() gin.HandlerFunc {
 			reader = decoded
 		case "zstd":
 			decoded := zstdReaders.Get().(*zstd.Decoder)
-			defer zstdReaders.Put(decoded)
+			defer func() {
+				_ = decoded.Reset(nil)
+				zstdReaders.Put(decoded)
+			}()
 			if err := decoded.Reset(c.Request.Body); err != nil {
 				c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "invalid zstd body"})
 				return
@@ -166,6 +174,7 @@ func (w *responseWriter) WriteHeader(code int) {
 }
 
 func (w *responseWriter) WriteHeaderNow() {
+	w.decided = true
 	w.ResponseWriter.WriteHeaderNow()
 }
 

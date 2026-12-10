@@ -19,10 +19,34 @@ func NewMemoryStore() *MemoryStore {
 	}
 }
 
+const maxMemoryCaptchaItems = 10000
+
 // Set 存储验证码
 func (s *MemoryStore) Set(ctx context.Context, data *CaptchaData) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if len(s.items) >= maxMemoryCaptchaItems {
+		now := time.Now()
+		for id, item := range s.items {
+			if now.After(item.ExpiresAt) {
+				delete(s.items, id)
+			}
+		}
+		for len(s.items) >= maxMemoryCaptchaItems {
+			var oldestID string
+			var oldestAt time.Time
+			for id, item := range s.items {
+				if oldestID == "" || item.CreatedAt.Before(oldestAt) {
+					oldestID = id
+					oldestAt = item.CreatedAt
+				}
+			}
+			if oldestID == "" {
+				break
+			}
+			delete(s.items, oldestID)
+		}
+	}
 	s.items[data.ID] = data
 	return nil
 }

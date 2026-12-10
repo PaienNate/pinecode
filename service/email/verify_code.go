@@ -17,6 +17,7 @@ const (
 	defaultVerifyCodeResendIntervalSeconds = 60  // 60秒
 	defaultVerifyCodeDailyMax              = 7
 	verifyCodeReservationTimeout           = 90 * time.Second
+	maxVerifyCodeEntries                   = 10000
 )
 
 // VerifyCodeManager 验证码管理器
@@ -26,6 +27,8 @@ type VerifyCodeManager struct {
 	ttl           time.Duration // 验证码有效期
 	resendGap     time.Duration // 重发间隔
 	dailyMaxSends int           // 每日最大发送次数（每个邮箱）
+	stopCh        chan struct{}
+	stopOnce      sync.Once
 }
 
 type codeEntry struct {
@@ -42,7 +45,10 @@ type codeEntry struct {
 	reservedAt time.Time
 }
 
-var verifyCodeManager *VerifyCodeManager
+var (
+	verifyCodeMu      sync.Mutex
+	verifyCodeManager *VerifyCodeManager
+)
 
 // InitVerifyCodeManager 初始化验证码管理器
 func InitVerifyCodeManager(ttlSeconds, resendIntervalSeconds, dailyMaxSends int) {
@@ -55,19 +61,41 @@ func InitVerifyCodeManager(ttlSeconds, resendIntervalSeconds, dailyMaxSends int)
 	if dailyMaxSends <= 0 {
 		dailyMaxSends = defaultVerifyCodeDailyMax
 	}
-	verifyCodeManager = &VerifyCodeManager{
+	mgr := &VerifyCodeManager{
 		entries:       make(map[string]*codeEntry),
 		ttl:           time.Duration(ttlSeconds) * time.Second,
 		resendGap:     time.Duration(resendIntervalSeconds) * time.Second,
 		dailyMaxSends: dailyMaxSends,
+		stopCh:        make(chan struct{}),
+	}
+	verifyCodeMu.Lock()
+	prev := verifyCodeManager
+	verifyCodeManager = mgr
+	verifyCodeMu.Unlock()
+	if prev != nil {
+		prev.Stop()
 	}
 
 	// 启动清理过期验证码的 goroutine
-	go verifyCodeManager.cleanupLoop()
+	go mgr.cleanupLoop()
+}
+
+// Stop 停止后台清理协程
+func (m *VerifyCodeManager) Stop() {
+	if m == nil {
+		return
+	}
+	m.stopOnce.Do(func() {
+		if m.stopCh != nil {
+			close(m.stopCh)
+		}
+	})
 }
 
 // GetVerifyCodeManager 获取验证码管理器
 func GetVerifyCodeManager() *VerifyCodeManager {
+	verifyCodeMu.Lock()
+	defer verifyCodeMu.Unlock()
 	return verifyCodeManager
 }
 
@@ -233,8 +261,14 @@ func (m *VerifyCodeManager) GetDailyMaxSends() int {
 // cleanupLoop 定期清理过期的验证码
 func (m *VerifyCodeManager) cleanupLoop() {
 	ticker := time.NewTicker(time.Minute)
-	for range ticker.C {
-		m.cleanup()
+	defer ticker.Stop()
+	for {
+		select {
+		case <-m.stopCh:
+			return
+		case <-ticker.C:
+			m.cleanup()
+		}
 	}
 }
 
@@ -267,6 +301,34 @@ func (m *VerifyCodeManager) getOrCreateEntryLocked(email string) *codeEntry {
 	entry, ok := m.entries[email]
 	if ok {
 		return entry
+	}
+	if len(m.entries) >= maxVerifyCodeEntries {
+		now := time.Now()
+		for k, e := range m.entries {
+			if (e.code == "" || now.After(e.expiredAt)) && (e.reservedID == "" || now.Sub(e.reservedAt) > verifyCodeReservationTimeout) {
+				if e.lastSentAt.IsZero() || now.Sub(e.lastSentAt) > 48*time.Hour {
+					delete(m.entries, k)
+				}
+			}
+		}
+		for len(m.entries) >= maxVerifyCodeEntries {
+			var oldestKey string
+			var oldestAt time.Time
+			for k, e := range m.entries {
+				ts := e.lastSentAt
+				if ts.IsZero() {
+					ts = e.reservedAt
+				}
+				if oldestKey == "" || ts.Before(oldestAt) {
+					oldestKey = k
+					oldestAt = ts
+				}
+			}
+			if oldestKey == "" {
+				break
+			}
+			delete(m.entries, oldestKey)
+		}
 	}
 	entry = &codeEntry{}
 	m.entries[email] = entry

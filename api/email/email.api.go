@@ -27,7 +27,7 @@ var emailConfig *utils.EmailConfig
 func Register(api huma.API, config *utils.AppConfig) {
 	emailConfig = &config.Email
 
-	// 发送验证码（无需登录）
+	// 发送验证码（需要登录）
 	huma.Register(api, huma.Operation{
 		Method:      http.MethodPost,
 		Path:        emailPath + "/send-code",
@@ -35,6 +35,7 @@ func Register(api huma.API, config *utils.AppConfig) {
 		Description: "发送6位数字验证码到指定邮箱",
 		OperationID: "email-send-code",
 		Tags:        []string{emailTag},
+		Middlewares: huma.Middlewares{h.HumaUserMiddleware},
 	}, sendCodeHandler)
 
 	// 获取邮箱配置
@@ -103,7 +104,7 @@ func sendCodeHandler(ctx context.Context, input *SendCodeInput) (*SendCodeOutput
 		if errors.Is(err, emailService.ErrVerifyCodeDailyLimitExceeded) {
 			return nil, huma.NewError(http.StatusTooManyRequests, "今日发送次数已达上限，请明天再试")
 		}
-		return nil, huma.NewError(http.StatusInternalServerError, "验证码服务错误: "+err.Error())
+		return nil, huma.NewError(http.StatusInternalServerError, "验证码服务异常")
 	}
 	if wait > 0 {
 		waitSeconds := int(wait.Round(time.Second).Seconds())
@@ -126,7 +127,7 @@ func sendCodeHandler(ctx context.Context, input *SendCodeInput) (*SendCodeOutput
 	}
 
 	if err := smtpClient.SendVerifyCodeContext(ctx, email, code, expireMinutes); err != nil {
-		return nil, huma.NewError(http.StatusInternalServerError, "发送邮件失败: "+err.Error())
+		return nil, huma.NewError(http.StatusInternalServerError, "发送邮件失败，请稍后重试")
 	}
 
 	if ok := mgr.CommitSend(email, reservedID, code); !ok {
@@ -250,7 +251,7 @@ func bindEmailHandler(ctx context.Context, input *BindEmailInput) (*BindEmailOut
 		if errors.Is(err, userService.ErrEmailTaken) {
 			return nil, huma.NewError(http.StatusConflict, "该邮箱已被其他用户绑定")
 		}
-		return nil, huma.NewError(http.StatusInternalServerError, "绑定邮箱失败: "+err.Error())
+		return nil, huma.NewError(http.StatusInternalServerError, "绑定邮箱失败")
 	}
 
 	audit.LogSuccess(currentUser.ID, currentUser.Username, audit.ActionUserBindEmail, "user", currentUser.ID, ip, userAgent, nil)

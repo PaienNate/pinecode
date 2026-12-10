@@ -2,6 +2,7 @@ package captcha
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -47,9 +48,15 @@ type CaptchaGenerateResponse struct {
 
 func captchaGenerateHandler(ctx context.Context, _ *struct{}) (*generateOutput, error) {
 	mgr := captchaService.GetManager()
+	if !mgr.IsEnabled() {
+		return nil, huma.NewError(http.StatusServiceUnavailable, "验证码功能未启用")
+	}
 	result, err := mgr.Generate(ctx)
 	if err != nil {
-		return nil, huma.NewError(http.StatusInternalServerError, "生成验证码失败: "+err.Error())
+		if errors.Is(err, captchaService.ErrCaptchaDisabled) {
+			return nil, huma.NewError(http.StatusServiceUnavailable, "验证码功能未启用")
+		}
+		return nil, huma.NewError(http.StatusInternalServerError, "生成验证码失败")
 	}
 	return &generateOutput{
 		Body: CaptchaGenerateResponse{

@@ -28,9 +28,9 @@ func VerifyPKCE(codeVerifier, codeChallenge, method string) bool {
 	}
 
 	switch method {
-	case CodeChallengeMethodS256, "": // 默认使用 S256
+	case CodeChallengeMethodS256:
 		return verifySHA256(codeVerifier, codeChallenge)
-	case CodeChallengeMethodPlain:
+	case CodeChallengeMethodPlain, "": // RFC 7636 §4.3: omitted method defaults to "plain"
 		return subtle.ConstantTimeCompare([]byte(codeVerifier), []byte(codeChallenge)) == 1
 	default:
 		return false
@@ -54,10 +54,10 @@ func base64URLEncode(data []byte) string {
 // GenerateCodeChallenge 生成 code_challenge（用于测试）
 func GenerateCodeChallenge(codeVerifier, method string) string {
 	switch method {
-	case CodeChallengeMethodS256, "":
+	case CodeChallengeMethodS256:
 		hash := sha256.Sum256([]byte(codeVerifier))
 		return base64URLEncode(hash[:])
-	case CodeChallengeMethodPlain:
+	case CodeChallengeMethodPlain, "":
 		return codeVerifier
 	default:
 		return ""

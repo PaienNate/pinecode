@@ -3,9 +3,11 @@ package oauth
 import (
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/base64"
 	"errors"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -18,13 +20,15 @@ import (
 )
 
 const (
-	oauthTag      = "oauth-第三方登录"
-	oauthPath     = "/api/v1/oauth"
-	stateStoreMax = 10000
+	oauthTag         = "oauth-第三方登录"
+	oauthPath        = "/api/v1/oauth"
+	stateStoreMax    = 10000
+	oauthStateCookie = "pinecode_oauth_state"
 )
 
 type oauthStateEntry struct {
 	provider string
+	binding  string
 	expiry   time.Time
 }
 
@@ -34,28 +38,34 @@ var (
 	stateMu    sync.RWMutex
 )
 
-func generateState(provider string) string {
+func generateState(provider string) (state, binding string) {
 	stateMu.Lock()
 	defer stateMu.Unlock()
 
 	now := time.Now()
-	for state, entry := range stateStore {
+	for s, entry := range stateStore {
 		if !now.Before(entry.expiry) {
-			delete(stateStore, state)
+			delete(stateStore, s)
 		}
 	}
 	if len(stateStore) >= stateStoreMax {
-		return ""
+		return "", ""
 	}
 
 	var value [16]byte
-	rand.Read(value[:])
-	state := base64.URLEncoding.EncodeToString(value[:])
-	stateStore[state] = oauthStateEntry{provider: provider, expiry: now.Add(10 * time.Minute)}
-	return state
+	var bindBytes [16]byte
+	_, _ = rand.Read(value[:])
+	_, _ = rand.Read(bindBytes[:])
+	state = base64.URLEncoding.EncodeToString(value[:])
+	binding = base64.URLEncoding.EncodeToString(bindBytes[:])
+	stateStore[state] = oauthStateEntry{provider: provider, binding: binding, expiry: now.Add(10 * time.Minute)}
+	return state, binding
 }
 
-func validateState(provider, state string) bool {
+func validateState(provider, state, binding string) bool {
+	if state == "" || binding == "" {
+		return false
+	}
 	stateMu.Lock()
 	defer stateMu.Unlock()
 
@@ -64,7 +74,10 @@ func validateState(provider, state string) bool {
 		return false
 	}
 	delete(stateStore, state)
-	return entry.provider == provider && time.Now().Before(entry.expiry)
+	if entry.provider != provider || !time.Now().Before(entry.expiry) {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(entry.binding), []byte(binding)) == 1
 }
 
 // Register 注册 OAuth 路由
@@ -118,7 +131,8 @@ type authorizeInput struct {
 }
 
 type authorizeOutput struct {
-	Body struct {
+	SetCookie http.Cookie `header:"Set-Cookie"`
+	Body      struct {
 		URL   string `json:"url" doc:"授权跳转地址"`
 		State string `json:"state" doc:"状态码"`
 	} `json:"body"`
@@ -130,13 +144,23 @@ func authorizeHandler(ctx context.Context, input *authorizeInput) (*authorizeOut
 		return nil, huma.NewError(http.StatusBadRequest, "不支持的登录方式")
 	}
 
-	state := generateState(input.Provider)
+	state, binding := generateState(input.Provider)
 	if state == "" {
 		return nil, huma.NewError(http.StatusTooManyRequests, "授权请求过多，请稍后再试")
 	}
 	authURL := provider.GetAuthURL(state)
 
+	secure := strings.EqualFold(strings.TrimSpace(h.GetForwardedProto(ctx)), "https")
 	return &authorizeOutput{
+		SetCookie: http.Cookie{ //nolint:gosec // HttpOnly, Secure (when HTTPS) and SameSite are all set
+			Name:     oauthStateCookie,
+			Value:    binding,
+			Path:     "/",
+			MaxAge:   600,
+			HttpOnly: true,
+			Secure:   secure,
+			SameSite: http.SameSiteLaxMode,
+		},
 		Body: struct {
 			URL   string `json:"url" doc:"授权跳转地址"`
 			State string `json:"state" doc:"状态码"`
@@ -148,15 +172,17 @@ func authorizeHandler(ctx context.Context, input *authorizeInput) (*authorizeOut
 }
 
 type callbackInput struct {
-	Provider string `path:"provider" doc:"OAuth 提供者"`
-	Body     struct {
+	Provider    string      `path:"provider" doc:"OAuth 提供者"`
+	StateCookie http.Cookie `cookie:"pinecode_oauth_state"`
+	Body        struct {
 		Code  string `json:"code" doc:"授权码"`
 		State string `json:"state" doc:"状态码"`
 	}
 }
 
 type callbackOutput struct {
-	Body struct {
+	SetCookie http.Cookie `header:"Set-Cookie"`
+	Body      struct {
 		Message string               `json:"message"`
 		Token   string               `json:"token"`
 		User    *userService.UserDTO `json:"user"`
@@ -164,8 +190,8 @@ type callbackOutput struct {
 }
 
 func callbackHandler(ctx context.Context, input *callbackInput) (*callbackOutput, error) {
-	// 验证 state（并校验与 provider 绑定）
-	if !validateState(input.Provider, input.Body.State) {
+	// 验证 state（校验与 provider 以及浏览器会话 Cookie 绑定，防止 Login CSRF）
+	if !validateState(input.Provider, input.Body.State, input.StateCookie.Value) {
 		return nil, huma.NewError(http.StatusBadRequest, "无效的请求状态")
 	}
 
@@ -178,14 +204,14 @@ func callbackHandler(ctx context.Context, input *callbackInput) (*callbackOutput
 	token, err := provider.Exchange(ctx, input.Body.Code)
 	if err != nil {
 		audit.LogFailure("", "", audit.ActionOAuthLogin, "oauth", input.Provider, h.GetClientIP(ctx), h.GetUserAgent(ctx), err.Error(), nil)
-		return nil, huma.NewError(http.StatusBadRequest, "授权失败: "+err.Error())
+		return nil, huma.NewError(http.StatusBadRequest, "授权失败，请重新发起登录")
 	}
 
 	// 获取用户信息
 	userInfo, err := provider.GetUserInfo(ctx, token.AccessToken)
 	if err != nil {
 		audit.LogFailure("", "", audit.ActionOAuthLogin, "oauth", input.Provider, h.GetClientIP(ctx), h.GetUserAgent(ctx), err.Error(), nil)
-		return nil, huma.NewError(http.StatusBadRequest, "获取用户信息失败: "+err.Error())
+		return nil, huma.NewError(http.StatusBadRequest, "获取用户信息失败")
 	}
 
 	// 查找或创建用户
@@ -198,7 +224,7 @@ func callbackHandler(ctx context.Context, input *callbackInput) (*callbackOutput
 		if errors.Is(err, oauthService.ErrRegistrationClosed) {
 			return nil, huma.NewError(http.StatusForbidden, err.Error())
 		}
-		return nil, huma.NewError(http.StatusInternalServerError, "登录失败: "+err.Error())
+		return nil, huma.NewError(http.StatusInternalServerError, "登录失败")
 	}
 
 	audit.LogSuccess(user.ID, user.Username, audit.ActionOAuthLogin, "oauth", input.Provider, h.GetClientIP(ctx), h.GetUserAgent(ctx), map[string]string{
@@ -206,7 +232,17 @@ func callbackHandler(ctx context.Context, input *callbackInput) (*callbackOutput
 		"providerUid": userInfo.ID,
 	})
 
+	secure := strings.EqualFold(strings.TrimSpace(h.GetForwardedProto(ctx)), "https")
 	return &callbackOutput{
+		SetCookie: http.Cookie{ //nolint:gosec // HttpOnly, Secure (when HTTPS) and SameSite are all set
+			Name:     oauthStateCookie,
+			Value:    "",
+			Path:     "/",
+			MaxAge:   -1,
+			HttpOnly: true,
+			Secure:   secure,
+			SameSite: http.SameSiteLaxMode,
+		},
 		Body: struct {
 			Message string               `json:"message"`
 			Token   string               `json:"token"`

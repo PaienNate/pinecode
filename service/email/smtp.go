@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"html"
 	"log"
 	"mime"
 	"net"
@@ -595,7 +596,7 @@ func (c *SMTPClient) SendPasswordResetContext(ctx context.Context, to, resetURL 
     </div>
 </body>
 </html>
-`, resetURL, expireMinutes)
+`, html.EscapeString(resetURL), expireMinutes)
 
 	return c.SendContext(ctx, to, subject, body)
 }

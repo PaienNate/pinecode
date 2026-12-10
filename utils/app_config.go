@@ -158,7 +158,7 @@ func defaultConfig() AppConfig {
 		ImageCompress:  true,
 		RegisterOpen:   false,
 
-		CorsAllowOrigins: "*",
+		CorsAllowOrigins: "",
 		TrustedProxies:   []string{},
 		LogFile:          "./data/auth.log",
 		LogLevel:         "info",
@@ -209,7 +209,7 @@ func defaultConfig() AppConfig {
 func loadConfig(create bool) (*AppConfig, error) {
 	configStore := koanf.New(".")
 
-	if err := os.MkdirAll("./data", 0755); err != nil {
+	if err := os.MkdirAll("./data", 0700); err != nil {
 		return nil, fmt.Errorf("create data dir failed: %w", err)
 	}
 
@@ -242,6 +242,12 @@ func loadConfig(create bool) (*AppConfig, error) {
 	}
 	if dsn := getEnv("DATABASE_URL", ""); dsn != "" {
 		config.DSN = dsn
+	}
+	switch v := os.Getenv("PINECODE_NO_AUTH"); v {
+	case "false", "0":
+		config.NoAuth = false
+	case "true", "1":
+		config.NoAuth = true
 	}
 
 	return &config, nil

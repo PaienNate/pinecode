@@ -74,3 +74,42 @@ func TestStaticMissingIndexIsNotFound(t *testing.T) {
 		t.Fatalf("status = %d, want 404 for an unbuilt UI", recorder.Code)
 	}
 }
+
+func TestStaticBlocksDirListingAndDotFilesAndPinsJS(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("<!doctype html><html><head></head><body>spa</body></html>"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "assets"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "assets", "app.js"), []byte("console.log(1)"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("SECRET=1"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	router := gin.New()
+	mountStatic(router, &utils.AppConfig{UIOverwrite: dir})
+
+	// Directory path must fall back to SPA index rather than exposing directory listing.
+	wDir := httptest.NewRecorder()
+	router.ServeHTTP(wDir, httptest.NewRequest(http.MethodGet, "/assets/", nil))
+	if strings.Contains(wDir.Body.String(), "app.js") || wDir.Header().Get("Cache-Control") != "no-cache" {
+		t.Fatalf("directory listing leaked or missing no-cache: code=%d cc=%q body=%q", wDir.Code, wDir.Header().Get("Cache-Control"), wDir.Body.String())
+	}
+
+	// Dot-files must never be served.
+	wDot := httptest.NewRecorder()
+	router.ServeHTTP(wDot, httptest.NewRequest(http.MethodGet, "/.env", nil))
+	if strings.Contains(wDot.Body.String(), "SECRET=1") {
+		t.Fatalf("dotfile leaked: %q", wDot.Body.String())
+	}
+
+	// JS assets get pinned Content-Type.
+	wJS := httptest.NewRecorder()
+	router.ServeHTTP(wJS, httptest.NewRequest(http.MethodGet, "/assets/app.js", nil))
+	if !strings.HasPrefix(wJS.Header().Get("Content-Type"), "text/javascript") {
+		t.Fatalf("js content-type = %q", wJS.Header().Get("Content-Type"))
+	}
+}

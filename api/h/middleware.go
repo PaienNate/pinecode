@@ -27,8 +27,9 @@ const (
 type clientMetaKey struct{}
 
 type clientMeta struct {
-	ip        string
-	userAgent string
+	ip             string
+	userAgent      string
+	forwardedProto string
 }
 
 func ClientMetaMiddleware(trustedProxies []string) func(huma.Context, func(huma.Context)) {
@@ -43,19 +44,28 @@ func ClientMetaMiddleware(trustedProxies []string) func(huma.Context, func(huma.
 	}
 
 	return func(ctx huma.Context, next func(huma.Context)) {
-		peerIP, ok := parseAddr(humagin.Unwrap(ctx).RemoteIP())
+		gc := humagin.Unwrap(ctx)
+		peerIP, ok := parseAddr(gc.RemoteIP())
 		ip := ""
+		proto := ""
+		if gc.Request != nil && gc.Request.TLS != nil {
+			proto = "https"
+		}
 		if ok {
 			peerIP = peerIP.Unmap()
 			ip = peerIP.String()
 			for _, prefix := range prefixes {
 				if prefix.Contains(peerIP) {
 					ip = forwardedClientIP(ctx, ip)
+					if fp := strings.TrimSpace(ctx.Header("X-Forwarded-Proto")); fp != "" {
+						proto, _, _ = strings.Cut(fp, ",")
+						proto = strings.TrimSpace(proto)
+					}
 					break
 				}
 			}
 		}
-		next(huma.WithValue(ctx, clientMetaKey{}, clientMeta{ip: ip, userAgent: ctx.Header("User-Agent")}))
+		next(huma.WithValue(ctx, clientMetaKey{}, clientMeta{ip: ip, userAgent: ctx.Header("User-Agent"), forwardedProto: proto}))
 	}
 }
 
@@ -82,37 +92,47 @@ func GetUserAgent(ctx context.Context) string {
 	return meta.userAgent
 }
 
-// getToken 从 Gin Context 获取 Token。
-// 优先级: 1. Authorization Header 2. Authorization Cookie。
+func GetForwardedProto(ctx context.Context) string {
+	meta, _ := ctx.Value(clientMetaKey{}).(clientMeta)
+	return meta.forwardedProto
+}
+
+// extractToken 从 Gin Context 提取认证 Token 并返回是否来自 Cookie。
+// 优先级: 1. 非 Basic 的 Authorization Header 2. Authorization Cookie。
 // 当请求头携带 X-Auth-Token-Encoding: base64 时，将 Authorization 按 UTF-8 Base64 解码，
 // 以兼容包含中文/全角符号等非 ISO-8859-1 字符的管理员 Token。
-func getToken(c *gin.Context) string {
+func extractToken(c *gin.Context) (token string, fromCookie bool) {
 	auth := c.GetHeader("Authorization")
 	if auth != "" {
 		trimmed := strings.TrimSpace(auth)
 		// Basic auth is never a PineCode user session token; fall through to
 		// Cookie so legacy Basic headers never clobber an active browser login.
 		if !strings.HasPrefix(strings.ToLower(trimmed), "basic ") {
-			token := trimmed
+			token = trimmed
 			if after, ok := strings.CutPrefix(trimmed, "Bearer "); ok {
 				token = strings.TrimSpace(after)
 			}
 			if strings.EqualFold(strings.TrimSpace(c.GetHeader("X-Auth-Token-Encoding")), "base64") {
 				decoded, err := base64.StdEncoding.DecodeString(token)
 				if err != nil {
-					return ""
+					return "", false
 				}
-				return string(decoded)
+				return string(decoded), false
 			}
-			return token
+			return token, false
 		}
 	}
 
 	if cookie, err := c.Cookie("Authorization"); err == nil && cookie != "" {
-		return cookie
+		return cookie, true
 	}
 
-	return ""
+	return "", false
+}
+
+func getToken(c *gin.Context) string {
+	token, _ := extractToken(c)
+	return token
 }
 
 // HumaUserMiddleware Huma 版本的认证中间件。
@@ -165,27 +185,6 @@ func GetUserInfo(ctx context.Context) *model.UserModel {
 func GetToken(ctx context.Context) string {
 	token, _ := ctx.Value(ctxTokenKey).(string)
 	return token
-}
-
-// HumaRecoverMiddleware Huma 版本的 panic 恢复中间件。
-func HumaRecoverMiddleware(ctx huma.Context, next func(huma.Context)) {
-	defer func() {
-		if r := recover(); r != nil {
-			op := ctx.Operation()
-			opID := ""
-			if op != nil {
-				opID = op.OperationID
-			}
-			if opID != "" {
-				_ = opID
-			}
-
-			ctx.SetStatus(http.StatusInternalServerError)
-			ctx.SetHeader("Content-Type", "application/json")
-			_, _ = ctx.BodyWriter().Write([]byte(`{"code":"INTERNAL_ERROR","message":"服务器内部错误"}`))
-		}
-	}()
-	next(ctx)
 }
 
 // NewHumaLoggerMiddleware 创建 Huma 请求日志中间件。

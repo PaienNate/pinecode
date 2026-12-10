@@ -11,6 +11,7 @@ var (
 	ErrCaptchaNotFound  = errors.New("captcha not found or expired")
 	ErrCaptchaInvalid   = errors.New("captcha invalid")
 	ErrCaptchaRequired  = errors.New("captcha required")
+	ErrCaptchaDisabled  = errors.New("captcha is disabled")
 	ErrProviderNotFound = errors.New("captcha provider not found")
 )
 
@@ -130,6 +131,9 @@ func (m *Manager) GetProvider() (Provider, error) {
 
 // Generate 生成验证码
 func (m *Manager) Generate(ctx context.Context) (*CaptchaResult, error) {
+	if !m.IsEnabled() {
+		return nil, ErrCaptchaDisabled
+	}
 	p, err := m.GetProvider()
 	if err != nil {
 		return nil, err
