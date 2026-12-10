@@ -45,13 +45,16 @@ var proxyEnvNames = []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_p
 
 // acpSpec is everything that decides which agent process serves a call.
 type acpSpec struct {
-	name       string
-	command    string
-	args       []string
-	env        []string
-	dir        string
-	authMethod string
-	idle       time.Duration
+	name           string
+	command        string
+	args           []string
+	env            []string
+	dir            string
+	authMethod     string
+	idle           time.Duration
+	clientFSRead   bool
+	clientFSWrite  bool
+	clientTerminal bool
 	// sessionCWD is the folder ACP sessions are opened in when the call names
 	// none: acp.cwd, else the process's own working directory.
 	sessionCWD string
@@ -89,10 +92,13 @@ func resolveACPSpec(in ProviderInput, sessionID, workspace string) (acpSpec, err
 		return expandLeadingHome(s)
 	}
 	spec := acpSpec{
-		name:       in.Name,
-		command:    expand(strings.TrimSpace(c.Command)),
-		authMethod: strings.TrimSpace(c.AuthMethod),
-		idle:       time.Duration(c.IdleTimeoutMS) * time.Millisecond,
+		name:           in.Name,
+		command:        expand(strings.TrimSpace(c.Command)),
+		authMethod:     strings.TrimSpace(c.AuthMethod),
+		idle:           time.Duration(c.IdleTimeoutMS) * time.Millisecond,
+		clientFSRead:   c.EffectiveClientFSRead(),
+		clientFSWrite:  c.EffectiveClientFSWrite(),
+		clientTerminal: c.EffectiveClientTerminal(),
 	}
 	if spec.idle <= 0 {
 		spec.idle = acpDefaultIdle
@@ -154,6 +160,7 @@ func resolveACPSpec(in ProviderInput, sessionID, workspace string) (acpSpec, err
 	write(spec.dir)
 	write(spec.authMethod)
 	write(in.ProxyURL)
+	write(strconv.FormatBool(spec.clientFSRead) + ":" + strconv.FormatBool(spec.clientFSWrite) + ":" + strconv.FormatBool(spec.clientTerminal))
 	for _, k := range keys {
 		write(k + "=" + overrides[k])
 	}
@@ -459,6 +466,268 @@ func (pl *acpPool) logger() *slog.Logger {
 // servers; an agent left behind would otherwise outlive Coddy in its own
 // process group.
 func StopACPAgents() { acpAgents.stopAll() }
+
+// StopACPProvider stops and evicts any running ACP agents belonging to the
+// named provider row. Call it when an ACP provider is edited or removed so
+// stale child processes do not linger until their idle timeout.
+func StopACPProvider(name string) {
+	RestartACPProvider(name)
+}
+
+// RestartACPProvider stops and evicts any running ACP agent processes belonging
+// to the named provider row, returning the number of processes stopped.
+func RestartACPProvider(name string) int {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return 0
+	}
+	clearACPCommands(name)
+	return acpAgents.stopByName(name)
+}
+
+// ForgetACPConversation drops any in-memory ACP session binding for the given
+// PineCode session ID (used on rewind / branch switch so the next prompt starts
+// from the newly selected branch cleanly).
+func ForgetACPConversation(sessionID string) {
+	sessionID = strings.TrimSpace(sessionID)
+	if sessionID == "" {
+		return
+	}
+	acpAgents.forgetSession(sessionID)
+}
+
+// ACPRuntimeSnapshots returns a live snapshot of every running ACP agent
+// process in the pool, grouped by provider name.
+func ACPRuntimeSnapshots() []ACPRuntimeSnapshot {
+	return acpAgents.snapshots()
+}
+
+func (pl *acpPool) forgetSession(sessionID string) {
+	prefix := sessionID + "\x00"
+	pl.mu.Lock()
+	entries := make([]*acpPoolEntry, 0, len(pl.entries))
+	for _, e := range pl.entries {
+		entries = append(entries, e)
+	}
+	for k := range pl.uncertain {
+		if strings.Contains(k, "\x00"+prefix) {
+			delete(pl.uncertain, k)
+		}
+	}
+	pl.mu.Unlock()
+	for _, e := range entries {
+		var toForget []*acpConversation
+		e.convMu.Lock()
+		for k, c := range e.conversations {
+			if strings.HasPrefix(k, prefix) {
+				toForget = append(toForget, c)
+				delete(e.conversations, k)
+			}
+		}
+		e.convMu.Unlock()
+		for _, c := range toForget {
+			select {
+			case c.slot <- struct{}{}:
+				if c.sessionID != "" && e.proc != nil {
+					e.proc.closeSession(c.sessionID)
+				}
+				c.reset()
+				<-c.slot
+			default:
+				// In-flight prompt still owns c.slot; deleting from
+				// e.conversations ensures future prompts start fresh without
+				// racing or killing the active run.
+			}
+		}
+	}
+}
+
+func (pl *acpPool) snapshots() []ACPRuntimeSnapshot {
+	pl.mu.Lock()
+	entries := make([]*acpPoolEntry, 0, len(pl.entries))
+	for _, e := range pl.entries {
+		entries = append(entries, e)
+	}
+	pl.mu.Unlock()
+
+	var out []ACPRuntimeSnapshot
+	for _, e := range entries {
+		select {
+		case <-e.ready:
+		default:
+			continue
+		}
+		pl.mu.Lock()
+		proc := e.proc
+		dying := e.dying
+		pl.mu.Unlock()
+		if proc == nil || dying || !proc.alive() {
+			continue
+		}
+		snap := ACPRuntimeSnapshot{
+			ProviderName:     e.spec.name,
+			Running:          true,
+			ProtocolVersion:  int(proc.init.ProtocolVersion),
+			SupportsSteering: proc.supportsPromptSteering(),
+			Capabilities: ACPRuntimeCapabilities{
+				Resume:          proc.caps.resume,
+				Load:            proc.caps.load,
+				Fork:            proc.caps.fork,
+				Close:           proc.caps.close,
+				List:            proc.caps.list,
+				Delete:          proc.caps.delete,
+				StdioMCP:        proc.caps.stdioMCP || proc.acceptsUnadvertisedStdioMCP(),
+				HTTPMCP:         proc.caps.httpMCP || proc.acceptsUnadvertisedHTTPMCP(),
+				SSEMCP:          proc.caps.sseMCP,
+				ACPMCP:          proc.caps.acpMCP,
+				AdditionalDirs:  proc.caps.additionalDirs,
+				EmbeddedContext: proc.caps.embeddedContext,
+				Image:           proc.caps.image,
+				Audio:           proc.caps.audio,
+			},
+		}
+		if proc.cmd != nil && proc.cmd.Process != nil {
+			snap.PID = proc.cmd.Process.Pid
+		}
+		if proc.init.AgentInfo != nil {
+			snap.AgentName = strings.TrimSpace(proc.init.AgentInfo.Name)
+			snap.AgentVersion = strings.TrimSpace(proc.init.AgentInfo.Version)
+		}
+		proc.mu.Lock()
+		snap.ActiveSessions = len(proc.states)
+		if tier, ok := proc.extMeta["tier"].(string); ok {
+			snap.Tier = tier
+		}
+		if len(proc.commands) > 0 {
+			snap.Commands = make([]string, 0, len(proc.commands))
+			for _, cmd := range proc.commands {
+				snap.Commands = append(snap.Commands, cmd.Name)
+				if cmd.Name == "compact" {
+					snap.Capabilities.Compact = true
+				}
+			}
+		}
+		for _, st := range proc.states {
+			modes, cur := acpModesOf(*st)
+			if len(modes) > 0 && len(snap.Modes) == 0 {
+				snap.Modes = modes
+				snap.CurrentMode = cur
+			}
+			if extra := acpExtraConfigOptionsOf(st.ConfigOptions); len(extra) > 0 && len(snap.ConfigOptions) == 0 {
+				snap.ConfigOptions = extra
+			}
+			if len(snap.Modes) > 0 && len(snap.ConfigOptions) > 0 {
+				break
+			}
+		}
+		proc.mu.Unlock()
+		if len(snap.Modes) == 0 {
+			modes, cur := ACPModesFor(e.spec.name)
+			snap.Modes = modes
+			if snap.CurrentMode == "" {
+				snap.CurrentMode = cur
+			}
+		}
+		if len(snap.ConfigOptions) == 0 {
+			snap.ConfigOptions = ACPConfigOptionsFor(e.spec.name)
+		}
+		out = append(out, snap)
+	}
+	return out
+}
+
+func (pl *acpPool) stopByName(name string) int {
+	pl.mu.Lock()
+	var matched []*acpPoolEntry
+	for k, e := range pl.entries {
+		if e.spec.name == name {
+			if e.idle != nil {
+				e.idle.Stop()
+				e.idle = nil
+			}
+			delete(pl.entries, k)
+			matched = append(matched, e)
+		}
+	}
+	prefix := name + "\x00"
+	for k := range pl.uncertain {
+		if strings.HasPrefix(k, prefix) {
+			delete(pl.uncertain, k)
+		}
+	}
+	pl.mu.Unlock()
+	for _, e := range matched {
+		go func(e *acpPoolEntry) {
+			<-e.ready
+			pl.mu.Lock()
+			proc := e.proc
+			pl.mu.Unlock()
+			if proc != nil {
+				proc.stop()
+			}
+		}(e)
+	}
+	return len(matched)
+}
+
+// SetACPSessionConfigOption applies a dynamic session config option immediately
+// on any active bound ACP session matching sessionID (best-effort; persisted
+// values are also applied on the next prompt turn if no live session exists).
+func SetACPSessionConfigOption(ctx context.Context, sessionID, configID string, value any) bool {
+	sessionID = strings.TrimSpace(sessionID)
+	configID = strings.TrimSpace(configID)
+	if sessionID == "" || configID == "" {
+		return false
+	}
+	return acpAgents.setLiveConfigOption(ctx, sessionID, configID, value)
+}
+
+func (pl *acpPool) setLiveConfigOption(ctx context.Context, sessionID, configID string, value any) bool {
+	prefix := sessionID + "\x00"
+	pl.mu.Lock()
+	entries := make([]*acpPoolEntry, 0, len(pl.entries))
+	for _, e := range pl.entries {
+		entries = append(entries, e)
+	}
+	pl.mu.Unlock()
+
+	applied := false
+	for _, e := range entries {
+		select {
+		case <-e.ready:
+		default:
+			continue
+		}
+		pl.mu.Lock()
+		proc := e.proc
+		dying := e.dying
+		pl.mu.Unlock()
+		if proc == nil || dying || !proc.alive() {
+			continue
+		}
+		var acpSessionIDs []string
+		e.convMu.Lock()
+		for k, c := range e.conversations {
+			if strings.HasPrefix(k, prefix) && c.sessionID != "" {
+				acpSessionIDs = append(acpSessionIDs, c.sessionID)
+			}
+		}
+		e.convMu.Unlock()
+		for _, sid := range acpSessionIDs {
+			var err error
+			switch v := value.(type) {
+			case bool:
+				err = proc.setOptionBool(ctx, sid, configID, v)
+			case string:
+				err = proc.setOption(ctx, sid, configID, v)
+			}
+			if err == nil {
+				applied = true
+			}
+		}
+	}
+	return applied
+}
 
 // SetACPLogger routes the acp provider's diagnostics, tagged as the
 // provider.acp component.

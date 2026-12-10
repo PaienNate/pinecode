@@ -7,6 +7,29 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
+)
+
+const (
+	// acpTranscriptMaxBytes caps the rendered history transcript handed to a
+	// fresh ACP session (or after another model ran turns). Some ACP agents
+	// silently truncate oversized prompts from the tail, which would drop recent
+	// turns and the latest user message being answered.
+	acpTranscriptMaxBytes = 64_000
+	// acpTranscriptMaxMessageBytes bounds a single historical user or assistant
+	// message in the handoff transcript (never applied to the newest user prompt).
+	acpTranscriptMaxMessageBytes = 8_000
+	// acpTranscriptMaxToolInputBytes bounds each historical tool call's input JSON.
+	acpTranscriptMaxToolInputBytes = 600
+	// acpTranscriptMaxToolResultRecentBytes bounds outputs of the most recent
+	// few historical tool results.
+	acpTranscriptMaxToolResultRecentBytes = 1_500
+	// acpTranscriptMaxToolResultOldBytes bounds older historical tool results so
+	// ancient diffs or file reads do not crowd out recent user/assistant turns.
+	acpTranscriptMaxToolResultOldBytes = 200
+	// acpTranscriptRecentToolResults is how many trailing tool results keep the
+	// larger per-result budget.
+	acpTranscriptRecentToolResults = 6
 )
 
 // acpConversation binds one Coddy session to one ACP session of an agent
@@ -121,6 +144,13 @@ func acpMessageDigest(m Message) string {
 		write(tc.ID)
 		write(tc.Name)
 		write(tc.InputJSON)
+	}
+	// Digest the resource attachments too so resume matching tracks @file edits.
+	for _, rp := range m.ResourceParts {
+		h.Write([]byte{0})
+		h.Write([]byte(rp.URI))
+		h.Write([]byte{0})
+		h.Write([]byte(rp.Text))
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
@@ -245,10 +275,12 @@ func (c *acpConversation) commitStopped(plan acpPromptPlan) {
 
 // acpPromptBlocks renders what a prompt carries. A single user message goes
 // as itself; several (the history of a new session, or what happened while
-// other models ran the session) go as a plain transcript followed by the last
-// user message. Pictures go as image blocks where they stand when the agent
-// takes them, as a line naming each otherwise.
-func acpPromptBlocks(plan acpPromptPlan, ephemeral []Message, images bool) []acpContentBlock {
+// other models ran the session) go as a bounded, recency-prioritized plain
+// transcript followed by the last user message intact. Pictures go as image
+// blocks when images is true, and structured text resources go as embedded
+// resource blocks when embeddedContext is true (degrading cleanly to plain
+// text otherwise).
+func acpPromptBlocks(plan acpPromptPlan, ephemeral []Message, images bool, embeddedContext bool) []acpContentBlock {
 	send := plan.send
 	var blocks []acpContentBlock
 	var last *Message
@@ -257,11 +289,56 @@ func acpPromptBlocks(plan acpPromptPlan, ephemeral []Message, images bool) []acp
 		send = send[:n-1]
 	}
 	if len(send) > 0 {
+		// Find the cutoff index for the last acpTranscriptRecentToolResults tool results.
+		recentToolCutoff := len(send)
+		toolSeen := 0
+		for i := len(send) - 1; i >= 0; i-- {
+			if send[i].Role == RoleTool {
+				toolSeen++
+				recentToolCutoff = i
+				if toolSeen >= acpTranscriptRecentToolResults {
+					break
+				}
+			}
+		}
+
+		// Render backwards from newest to oldest so we always keep the most
+		// recent conversation turns inside acpTranscriptMaxBytes.
+		rendered := make([]string, len(send))
+		start := len(send)
+		usedBytes := 0
+		for i := len(send) - 1; i >= 0; i-- {
+			toolBudget := acpTranscriptMaxToolResultOldBytes
+			if i >= recentToolCutoff {
+				toolBudget = acpTranscriptMaxToolResultRecentBytes
+			}
+			var mb strings.Builder
+			writeTranscriptMessage(&mb, send[i], images, toolBudget)
+			snippet := mb.String()
+			needed := len(snippet) + 1
+			if usedBytes+needed > acpTranscriptMaxBytes {
+				if start < len(send) {
+					break
+				}
+				snippet = truncateHeadTailUTF8(snippet, acpTranscriptMaxBytes)
+				if !strings.HasSuffix(snippet, "\n") {
+					snippet += "\n"
+				}
+				needed = len(snippet) + 1
+			}
+			rendered[i] = snippet
+			usedBytes += needed
+			start = i
+		}
+
 		var b strings.Builder
 		if plan.fresh {
 			b.WriteString("The conversation so far, which you are continuing. Answer the last user message.\n")
 		} else {
 			b.WriteString("Messages added to this conversation since your last answer (another model may have written some of them).\n")
+		}
+		if start > 0 {
+			fmt.Fprintf(&b, "[Earlier conversation history omitted (%d earlier messages) to fit prompt size limit; showing the most recent %d messages.]\n", start, len(send)-start)
 		}
 		flush := func() {
 			if t := strings.TrimRight(b.String(), "\n"); strings.TrimSpace(t) != "" {
@@ -269,9 +346,10 @@ func acpPromptBlocks(plan acpPromptPlan, ephemeral []Message, images bool) []acp
 			}
 			b.Reset()
 		}
-		for _, m := range send {
+		for i := start; i < len(send); i++ {
+			m := send[i]
 			b.WriteString("\n")
-			writeTranscriptMessage(&b, m, images)
+			b.WriteString(rendered[i])
 			if images && m.Role == RoleUser && hasDataImages(m) {
 				flush()
 				// Only the pictures the transcript did not name.
@@ -294,6 +372,7 @@ func acpPromptBlocks(plan acpPromptPlan, ephemeral []Message, images bool) []acp
 			// its pictures only.
 			blocks = append(blocks, acpContentBlock{Type: "text", Text: text})
 		}
+		blocks = append(blocks, acpResourceBlocks(*last, embeddedContext)...)
 		blocks = append(blocks, acpImageBlocks(*last, images)...)
 	}
 	for _, m := range ephemeral {
@@ -310,11 +389,11 @@ func acpPromptBlocks(plan acpPromptPlan, ephemeral []Message, images bool) []acp
 
 // writeTranscriptMessage writes one message of a transcript block. A
 // picture the agent receives as an image block is not named again.
-func writeTranscriptMessage(b *strings.Builder, m Message, images bool) {
+func writeTranscriptMessage(b *strings.Builder, m Message, images bool, toolResultMaxBytes int) {
 	switch m.Role {
 	case RoleUser:
 		b.WriteString("## User\n")
-		b.WriteString(m.Content)
+		b.WriteString(truncateHeadTailUTF8(m.Content, acpTranscriptMaxMessageBytes))
 		for _, img := range m.ImageParts {
 			if images {
 				if _, _, ok := splitDataURL(img.DataURL); ok {
@@ -323,24 +402,84 @@ func writeTranscriptMessage(b *strings.Builder, m Message, images bool) {
 			}
 			fmt.Fprintf(b, "\n[picture: %s]", imageLabel(img))
 		}
-	case RoleAssistant:
-		if strings.TrimSpace(m.Content) != "" {
-			b.WriteString("## Assistant\n")
-			b.WriteString(m.Content)
+		for _, rp := range m.ResourceParts {
+			label := rp.Name
+			if label == "" {
+				label = rp.URI
+			}
+			fmt.Fprintf(b, "\n[file: %s]\n%s", label, truncateUTF8(rp.Text, acpTranscriptMaxToolResultOldBytes))
 		}
-		for _, tc := range m.ToolCalls {
-			if strings.TrimSpace(m.Content) != "" {
+	case RoleAssistant:
+		content := truncateHeadTailUTF8(m.Content, acpTranscriptMaxMessageBytes)
+		if strings.TrimSpace(content) != "" {
+			b.WriteString("## Assistant\n")
+			b.WriteString(content)
+		}
+		for idx, tc := range m.ToolCalls {
+			if strings.TrimSpace(content) != "" || idx > 0 {
 				b.WriteString("\n")
 			}
-			fmt.Fprintf(b, "## Assistant called the tool %s\n%s", tc.Name, tc.InputJSON)
+			fmt.Fprintf(b, "## Assistant called the tool %s\n%s", tc.Name, truncateUTF8(tc.InputJSON, acpTranscriptMaxToolInputBytes))
 		}
 	case RoleTool:
 		b.WriteString("## Tool result\n")
-		b.WriteString(m.Content)
+		b.WriteString(truncateUTF8(m.Content, toolResultMaxBytes))
 	default:
-		fmt.Fprintf(b, "## %s\n%s", m.Role, m.Content)
+		fmt.Fprintf(b, "## %s\n%s", m.Role, truncateHeadTailUTF8(m.Content, acpTranscriptMaxMessageBytes))
 	}
 	b.WriteString("\n")
+}
+
+// trimUTF8Prefix returns the longest valid UTF-8 prefix of s within maxBytes.
+func trimUTF8Prefix(s string, maxBytes int) string {
+	if maxBytes <= 0 {
+		return ""
+	}
+	if len(s) <= maxBytes {
+		return s
+	}
+	n := maxBytes
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
+}
+
+// trimUTF8Suffix returns the longest valid UTF-8 suffix of s within maxBytes.
+func trimUTF8Suffix(s string, maxBytes int) string {
+	if maxBytes <= 0 {
+		return ""
+	}
+	if len(s) <= maxBytes {
+		return s
+	}
+	start := len(s) - maxBytes
+	for start < len(s) && !utf8.RuneStart(s[start]) {
+		start++
+	}
+	return s[start:]
+}
+
+func truncateUTF8(s string, maxBytes int) string {
+	if maxBytes <= 0 || len(s) <= maxBytes {
+		return s
+	}
+	return fmt.Sprintf("%s\n... [truncated, %d bytes total]", trimUTF8Prefix(s, maxBytes), len(s))
+}
+
+func truncateHeadTailUTF8(s string, maxBytes int) string {
+	if maxBytes <= 0 || len(s) <= maxBytes {
+		return s
+	}
+	headBytes := maxBytes * 2 / 3
+	tailBytes := maxBytes - headBytes
+	head := trimUTF8Prefix(s, headBytes)
+	tail := trimUTF8Suffix(s, tailBytes)
+	omitted := len(s) - len(head) - len(tail)
+	if omitted <= 0 {
+		return s
+	}
+	return fmt.Sprintf("%s\n... [omitted %d bytes] ...\n%s", head, omitted, tail)
 }
 
 func hasDataImages(m Message) bool {
@@ -361,6 +500,31 @@ func imageLabel(img ImagePart) string {
 	default:
 		return "attached"
 	}
+}
+
+// acpResourceBlocks returns the structured file attachments of m as ACP
+// embedded resource blocks when embeddedContext is true, else degrades to
+// plain text blocks so minimal ACP agents never receive unsupported block types.
+func acpResourceBlocks(m Message, embeddedContext bool) []acpContentBlock {
+	if len(m.ResourceParts) == 0 {
+		return nil
+	}
+	out := make([]acpContentBlock, 0, len(m.ResourceParts))
+	for _, rp := range m.ResourceParts {
+		if embeddedContext && strings.TrimSpace(rp.URI) != "" {
+			out = append(out, acpContentBlock{
+				Type:     "resource",
+				URI:      rp.URI,
+				MIMEType: rp.MIMEType,
+				Text:     rp.Text,
+			})
+			continue
+		}
+		if rp.Text != "" {
+			out = append(out, acpContentBlock{Type: "text", Text: "\n" + rp.Text})
+		}
+	}
+	return out
 }
 
 // acpImageBlocks returns the pictures of m as image blocks when the agent

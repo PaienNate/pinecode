@@ -1,0 +1,1582 @@
+package contractimpl
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"gorm.io/gorm"
+
+	"auth/api/contract"
+	"auth/internal/agentconfig"
+	"auth/internal/config"
+	"auth/internal/goal"
+	"auth/internal/llm"
+	"auth/internal/mcp"
+	"auth/internal/permission"
+	"auth/internal/piagent"
+	"auth/model"
+	"auth/service/provider"
+	"auth/service/session"
+)
+
+// wrapACPStreamFn attaches the session's llm.Conversation metadata to every
+// provider Stream call. ACP providers require Conversation (SessionID, CWD,
+// Mode, PermissionMode, AskPermission) to bind a PineCode session to an ACP
+// session and forward permission prompts; non-ACP providers ignore it.
+func wrapACPStreamFn(base piagent.StreamFn, convFn func() llm.Conversation) piagent.StreamFn {
+	return func(ctx context.Context, model piagent.ModelRef, messages []piagent.Message, opts piagent.StreamOptions) (piagent.AssistantEventStream, error) {
+		if convFn != nil {
+			ctx = llm.WithConversation(ctx, convFn())
+		}
+		return base(ctx, model, messages, opts)
+	}
+}
+
+// acpToolID prefixes an ACP agent's toolCallId so it never collides with
+// PineCode's own tool call IDs in SSE streams or persisted logs.
+func acpToolID(rawID string) string {
+	id := strings.TrimSpace(rawID)
+	if id == "" {
+		return ""
+	}
+	if strings.HasPrefix(id, "acp_") {
+		return id
+	}
+	return "acp_" + id
+}
+
+// acpSingleLine collapses whitespace (including newlines) into single spaces
+// and bounds the result at limit runes.
+func acpSingleLine(s string, limit int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if limit > 0 {
+		if r := []rune(s); len(r) > limit {
+			return string(r[:limit]) + "..."
+		}
+	}
+	return s
+}
+
+// acpShortToolName derives a clean, short, single-line tool identifier for
+// generic ACP tool cards so long commands or multi-line scripts never end up
+// in the tool name slot.
+func acpShortToolName(title, kind, fallback string) string {
+	clean := acpSingleLine(title, 0)
+	if clean == "" {
+		clean = acpSingleLine(fallback, 0)
+	}
+	for _, prefix := range []string{"Run ", "Call ", "Use "} {
+		if strings.HasPrefix(clean, prefix) {
+			candidate := strings.TrimSpace(strings.TrimPrefix(clean, prefix))
+			if candidate != "" && !strings.ContainsAny(candidate, " \t\n\r/\\") && len([]rune(candidate)) <= 32 {
+				return candidate
+			}
+		}
+	}
+	if clean != "" && !strings.ContainsAny(clean, " \t\n\r/\\") && len([]rune(clean)) <= 32 {
+		return clean
+	}
+	k := strings.ToLower(strings.TrimSpace(kind))
+	if k != "" && k != "other" && !strings.ContainsAny(k, " \t\n\r/\\") && len([]rune(k)) <= 32 {
+		return k
+	}
+	return "acp_tool"
+}
+
+func firstNonEmptyString(m map[string]any, keys ...string) string {
+	for _, k := range keys {
+		if s := strings.TrimSpace(stringOf(m[k])); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+func firstPositiveInt(m map[string]any, keys ...string) (int, bool) {
+	for _, k := range keys {
+		switch v := m[k].(type) {
+		case float64:
+			if int(v) > 0 {
+				return int(v), true
+			}
+		case int:
+			if v > 0 {
+				return v, true
+			}
+		case int64:
+			if int(v) > 0 {
+				return int(v), true
+			}
+		case json.Number:
+			if n, err := v.Int64(); err == nil && n > 0 {
+				return int(n), true
+			}
+		}
+	}
+	return 0, false
+}
+
+func acpPathFromTitle(title string) string {
+	clean := acpSingleLine(title, 0)
+	for _, prefix := range []string{"File ", "Read ", "read ", "Edit ", "edit ", "Write ", "write "} {
+		if strings.HasPrefix(clean, prefix) {
+			p := strings.TrimSpace(strings.TrimPrefix(clean, prefix))
+			if p != "" && !strings.Contains(p, " ") {
+				return p
+			}
+		}
+	}
+	return ""
+}
+
+func acpEditDiffStrings(m map[string]any) (string, string) {
+	oldStr := firstNonEmptyString(m, "oldString", "old_string", "Target", "target")
+	newStr := firstNonEmptyString(m, "newString", "new_string", "Replacement", "replacement")
+	if oldStr != "" || newStr != "" {
+		return oldStr, newStr
+	}
+	rawEdits, ok := m["Edits"].([]any)
+	if !ok {
+		rawEdits, ok = m["edits"].([]any)
+	}
+	if !ok || len(rawEdits) == 0 {
+		return "", ""
+	}
+	var olds, news []string
+	for _, entry := range rawEdits {
+		em, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		if o := stringOf(em["Target"]); o != "" {
+			olds = append(olds, o)
+		} else if o := stringOf(em["old_string"]); o != "" {
+			olds = append(olds, o)
+		}
+		if n := stringOf(em["Replacement"]); n != "" {
+			news = append(news, n)
+		} else if n := stringOf(em["new_string"]); n != "" {
+			news = append(news, n)
+		}
+	}
+	return strings.Join(olds, "\n---\n"), strings.Join(news, "\n---\n")
+}
+
+// acpCanonicalPermissionAction maps an ACP tool kind onto PineCode's canonical
+// permission action so project/operator rules for edit/bash/webfetch apply
+// consistently to ACP agents as well.
+func acpCanonicalPermissionAction(kind string) string {
+	switch strings.ToLower(strings.TrimSpace(kind)) {
+	case "edit", "delete", "move":
+		return "edit"
+	case "execute":
+		return "bash"
+	case "fetch":
+		return "webfetch"
+	default:
+		return ""
+	}
+}
+
+// acpEffectivePolicy builds the permission policy evaluated before prompting
+// the user for an ACP session/request_permission call. It starts from explicit
+// Ask (never inheriting native read-allow defaults blindly) and layers on
+// Bypass/AcceptEdits mode, operator rules, session rules, and saved project
+// approvals.
+func acpEffectivePolicy(db *gorm.DB, projectID string, sessionPermissions ...string) permission.Policy {
+	set := permission.Ruleset{
+		{Action: "*", Resource: "*", Effect: permission.Ask},
+	}
+	switch readPermissionMode() {
+	case config.PermModeBypass:
+		return permission.NewPolicy(permission.Ruleset{
+			{Action: "*", Resource: "*", Effect: permission.Allow},
+		}, nil)
+	case config.PermModeAcceptEdits:
+		set = append(set,
+			permission.Rule{Action: "edit", Resource: "*", Effect: permission.Allow},
+			permission.Rule{Action: "acp:edit", Resource: "*", Effect: permission.Allow},
+		)
+	}
+	if operatorRules := agentConfig().Ruleset(); len(operatorRules) > 0 {
+		set = append(set, operatorRules...)
+	}
+	for _, raw := range sessionPermissions {
+		if parsed := parseSessionPermissionRules(raw); len(parsed) > 0 {
+			set = append(set, parsed...)
+		}
+	}
+	if db == nil || strings.TrimSpace(projectID) == "" {
+		return permission.NewPolicy(set, nil)
+	}
+	var rows []model.PermissionSavedModel
+	if err := db.Where("project_id = ?", projectID).Order("time_created asc").Find(&rows).Error; err != nil {
+		return permission.NewPolicy(set, nil)
+	}
+	saved := make(permission.Ruleset, 0, len(rows))
+	for _, row := range rows {
+		saved = append(saved, permission.Rule{Action: row.Action, Resource: row.Resource, Effect: permission.Allow})
+	}
+	return permission.NewPolicy(set, saved)
+}
+
+// askACPPermission bridges an ACP agent's session/request_permission into
+// PineCode's native permission policy & dock (permission.asked / session.permission.reply).
+func askACPPermission(
+	ctx context.Context,
+	sessionID string,
+	turnIDFn func() string,
+	policyFn func() permission.Policy,
+	unattended bool,
+	req llm.PermissionRequest,
+) (llm.PermissionAnswer, error) {
+	kind := strings.TrimSpace(req.Kind)
+	if kind == "" {
+		kind = "tool"
+	}
+	title := strings.TrimSpace(req.Title)
+	if title == "" {
+		title = "ACP tool"
+	}
+	body := strings.TrimSpace(req.Body)
+
+	hasAlways := false
+	var warnings []string
+	for _, opt := range req.Options {
+		if opt.ID == "allow_always" || opt.Kind == "allow_always" {
+			hasAlways = true
+		}
+		if w := strings.TrimSpace(opt.Warning); w != "" {
+			warnings = append(warnings, w)
+		}
+	}
+
+	policy := permission.NewPolicy(permission.Ruleset{
+		{Action: "*", Resource: "*", Effect: permission.Ask},
+	}, nil)
+	if policyFn != nil {
+		policy = policyFn()
+	}
+
+	acpAction := "acp:" + kind
+	effect := policy.Evaluate(acpAction, title)
+	if effect == permission.Ask {
+		if canonical := acpCanonicalPermissionAction(kind); canonical != "" {
+			if canonicalEffect := policy.Evaluate(canonical, title); canonicalEffect != permission.Ask {
+				effect = canonicalEffect
+			}
+		}
+	}
+	switch effect {
+	case permission.Allow:
+		if hasAlways {
+			return llm.PermissionAnswer{OptionID: "allow_always"}, nil
+		}
+		return llm.PermissionAnswer{OptionID: "allow"}, nil
+	case permission.Deny:
+		return llm.PermissionAnswer{OptionID: "reject"}, nil
+	}
+
+	var save []string
+	if hasAlways {
+		// Presence of Save tells SessionPermissionDock to render the "Allow Always" button
+		// and persists an `acp:<kind>` approval on the project when the user chooses it.
+		save = []string{"*"}
+	}
+
+	meta := map[string]any{
+		"acp":   true,
+		"kind":  kind,
+		"title": title,
+	}
+	if body != "" {
+		meta["input"] = acpPermissionInputMap(body)
+	}
+	promptMessage := title
+	if len(warnings) > 0 {
+		warningText := strings.Join(warnings, "\n")
+		meta["warning"] = warningText
+		promptMessage = title + "\n\n⚠ " + warningText
+	}
+
+	var source *permission.Source
+	if toolID := acpToolID(req.ToolCallID); toolID != "" {
+		msgID := ""
+		if turnIDFn != nil {
+			msgID = turnIDFn()
+		}
+		source = &permission.Source{
+			Type:      "tool",
+			MessageID: msgID,
+			ID:        toolID,
+		}
+	}
+
+	decision := permissions.Ask(ctx, permission.Request{
+		SessionID: sessionID,
+		Action:    acpAction,
+		Resources: []string{title},
+		Save:      save,
+		Message:   promptMessage,
+		Metadata:  meta,
+		Source:    source,
+	}, policy, unattended)
+
+	if ctx.Err() != nil {
+		return llm.PermissionAnswer{Cancelled: true}, ctx.Err()
+	}
+	switch decision {
+	case permission.Once:
+		return llm.PermissionAnswer{OptionID: "allow"}, nil
+	case permission.Always:
+		if hasAlways {
+			return llm.PermissionAnswer{OptionID: "allow_always"}, nil
+		}
+		return llm.PermissionAnswer{OptionID: "allow"}, nil
+	default:
+		return llm.PermissionAnswer{OptionID: "reject"}, nil
+	}
+}
+
+func acpPermissionInputMap(body string) map[string]any {
+	var parsed map[string]any
+	if err := json.Unmarshal([]byte(body), &parsed); err == nil && len(parsed) > 0 {
+		return parsed
+	}
+	return map[string]any{"details": body}
+}
+
+// providerACPInspect inspects an ACP agent draft or stored row to return its
+// advertised session modes, authentication methods, and current defaults.
+func (d Deps) providerACPInspect(ctx context.Context, in any) (any, error) {
+	req, ok := in.(*contract.ProviderACPInspectRequest)
+	if !ok {
+		return nil, humaBadRequest("invalid ACP inspect request")
+	}
+	body := req.Body
+	var stored *model.ProviderModel
+	if body.ProviderID != nil {
+		db, err := d.rdb()
+		if err != nil {
+			return nil, err
+		}
+		stored, err = provider.Get(db, string(*body.ProviderID))
+		if errors.Is(err, provider.ErrNotFound) {
+			return nil, humaNotFound("provider not found")
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	res, err := provider.InspectACP(ctx, provider.Input{
+		Name:      body.Name,
+		Type:      body.Type,
+		Proxy:     derefString(body.Proxy),
+		TimeoutMS: body.TimeoutMS,
+		ACP:       acpFromContract(body.ACP),
+	}, stored)
+	if err != nil {
+		var acpErr *llm.ACPError
+		if errors.As(err, &acpErr) {
+			return nil, humaBadRequest(acpErr.Error())
+		}
+		return nil, humaBadRequest(err.Error())
+	}
+
+	out := &contract.ProviderACPInspectResponse{}
+	out.Body.Modes = make([]contract.ProviderACPModeOption, 0, len(res.Modes))
+	for _, m := range res.Modes {
+		out.Body.Modes = append(out.Body.Modes, contract.ProviderACPModeOption{
+			ID:          m.ID,
+			Name:        m.Name,
+			Description: m.Description,
+		})
+	}
+	out.Body.ConfigOptions = acpConfigOptionsToContract(res.ConfigOptions)
+	out.Body.AuthMethods = res.AuthMethods
+	out.Body.CurrentModel = res.CurrentModel
+	out.Body.CurrentMode = res.CurrentMode
+	return out, nil
+}
+
+func acpConfigOptionsToContract(opts []llm.ACPConfigOptionInfo) []contract.ProviderACPConfigOption {
+	out := make([]contract.ProviderACPConfigOption, 0, len(opts))
+	for _, o := range opts {
+		item := contract.ProviderACPConfigOption{
+			ID:           o.ID,
+			Name:         o.Name,
+			Description:  o.Description,
+			Category:     o.Category,
+			Type:         o.Type,
+			CurrentValue: o.CurrentValue,
+			CurrentBool:  cloneBoolPtr(o.CurrentBool),
+		}
+		if len(o.Options) > 0 {
+			item.Options = make([]contract.ProviderACPConfigOptionChoice, 0, len(o.Options))
+			for _, ch := range o.Options {
+				item.Options = append(item.Options, contract.ProviderACPConfigOptionChoice{
+					Value:       ch.Value,
+					Name:        ch.Name,
+					Description: ch.Description,
+				})
+			}
+		}
+		out = append(out, item)
+	}
+	return out
+}
+
+// acpSessionBinding is persisted inside SessionModel.Metadata["acp"] so a
+// PineCode restart can resume the ACP agent's native session via session/resume
+// or session/load instead of replaying a truncated text transcript.
+type acpSessionBinding struct {
+	SessionID  string `json:"sessionId"`
+	ProviderID string `json:"providerId"`
+	CWD        string `json:"cwd"`
+	LastDigest string `json:"lastDigest,omitempty"`
+	External   bool   `json:"external,omitempty"`
+}
+
+func readSessionMetadataMap(db *gorm.DB, sessionID string) map[string]any {
+	if db == nil || sessionID == "" {
+		return map[string]any{}
+	}
+	var row model.SessionModel
+	if err := db.Select("metadata").Where("id = ?", sessionID).First(&row).Error; err != nil {
+		return map[string]any{}
+	}
+	return parseMetadataMap(row.Metadata)
+}
+
+func parseMetadataMap(raw string) map[string]any {
+	out := map[string]any{}
+	if strings.TrimSpace(raw) == "" {
+		return out
+	}
+	_ = json.Unmarshal([]byte(raw), &out)
+	if out == nil {
+		return map[string]any{}
+	}
+	return out
+}
+
+func loadACPSessionBinding(db *gorm.DB, sessionID, providerID, cwd string) (acpSessionID, lastDigest string, external bool) {
+	meta := readSessionMetadataMap(db, sessionID)
+	raw, ok := meta["acp"]
+	if !ok || raw == nil {
+		return "", "", false
+	}
+	blob, err := json.Marshal(raw)
+	if err != nil {
+		return "", "", false
+	}
+	var b acpSessionBinding
+	if err := json.Unmarshal(blob, &b); err != nil {
+		return "", "", false
+	}
+	if b.SessionID == "" || b.ProviderID != providerID || (b.CWD != "" && cwd != "" && b.CWD != cwd) {
+		return "", "", false
+	}
+	return b.SessionID, b.LastDigest, b.External
+}
+
+func saveACPSessionBinding(db *gorm.DB, sessionID, providerID, cwd, acpSessionID, lastDigest string) {
+	if db == nil || sessionID == "" || acpSessionID == "" {
+		return
+	}
+	var row model.SessionModel
+	if err := db.Select("metadata", "leaf_id").Where("id = ?", sessionID).First(&row).Error; err != nil {
+		return
+	}
+	meta := parseMetadataMap(row.Metadata)
+	binding := acpSessionBinding{
+		SessionID:  acpSessionID,
+		ProviderID: providerID,
+		CWD:        cwd,
+		LastDigest: lastDigest,
+	}
+	meta["acp"] = binding
+	delete(meta, "acpForkSource")
+	if row.LeafID != nil {
+		if leafID := strings.TrimSpace(*row.LeafID); leafID != "" {
+			branches := parseACPBranchBindings(meta["acpBranches"])
+			branches[leafID] = binding
+			// Bound stored branch bindings to keep session metadata compact.
+			if len(branches) > 16 {
+				for k := range branches {
+					if k != leafID {
+						delete(branches, k)
+						if len(branches) <= 16 {
+							break
+						}
+					}
+				}
+			}
+			meta["acpBranches"] = branches
+		}
+	}
+	encoded, err := json.Marshal(meta)
+	if err != nil {
+		return
+	}
+	_ = db.Model(&model.SessionModel{}).Where("id = ?", sessionID).UpdateColumn("metadata", string(encoded)).Error
+}
+
+func parseACPBranchBindings(raw any) map[string]acpSessionBinding {
+	out := map[string]acpSessionBinding{}
+	if raw == nil {
+		return out
+	}
+	blob, err := json.Marshal(raw)
+	if err != nil {
+		return out
+	}
+	_ = json.Unmarshal(blob, &out)
+	if out == nil {
+		return map[string]acpSessionBinding{}
+	}
+	return out
+}
+
+func loadACPForkSource(db *gorm.DB, sessionID, providerID, cwd string) (acpSessionID, afterDigest string) {
+	meta := readSessionMetadataMap(db, sessionID)
+	raw, ok := meta["acpForkSource"]
+	if !ok || raw == nil {
+		return "", ""
+	}
+	blob, err := json.Marshal(raw)
+	if err != nil {
+		return "", ""
+	}
+	var b acpSessionBinding
+	if err := json.Unmarshal(blob, &b); err != nil {
+		return "", ""
+	}
+	if b.SessionID == "" || b.ProviderID != providerID || (b.CWD != "" && cwd != "" && b.CWD != cwd) {
+		return "", ""
+	}
+	return b.SessionID, b.LastDigest
+}
+
+// switchACPBranchBinding updates Metadata["acp"] when a session switches to a
+// different tree leaf (via treeSelect or revertCommit) so ACP branches stay
+// isolated and can natively resume or fork when supported.
+func switchACPBranchBinding(db *gorm.DB, sessionID, targetLeafID string) {
+	if db == nil || sessionID == "" {
+		return
+	}
+	meta := readSessionMetadataMap(db, sessionID)
+	branches := parseACPBranchBindings(meta["acpBranches"])
+	if targetLeafID != "" {
+		if b, ok := branches[targetLeafID]; ok && b.SessionID != "" {
+			meta["acp"] = b
+			delete(meta, "acpForkSource")
+		} else {
+			// Preserve the current binding only as an optional fork hint if
+			// switching away from an active branch, and clear the direct resume
+			// binding so the new branch cannot collide with post-rewind state.
+			delete(meta, "acp")
+			delete(meta, "acpForkSource")
+		}
+	} else {
+		delete(meta, "acp")
+		delete(meta, "acpForkSource")
+	}
+	encoded, err := json.Marshal(meta)
+	if err != nil {
+		return
+	}
+	_ = db.Model(&model.SessionModel{}).Where("id = ?", sessionID).UpdateColumn("metadata", string(encoded)).Error
+}
+
+// seedChildACPForkSource copies a parent session's active ACP binding into a
+// newly created child session's `acpForkSource` metadata so the child can
+// natively call `session/fork` when the agent advertises fork capability.
+func seedChildACPForkSource(db *gorm.DB, parentID, childID, childDir string) {
+	if db == nil || parentID == "" || childID == "" {
+		return
+	}
+	parentMeta := readSessionMetadataMap(db, parentID)
+	raw, ok := parentMeta["acp"]
+	if !ok || raw == nil {
+		return
+	}
+	blob, err := json.Marshal(raw)
+	if err != nil {
+		return
+	}
+	var b acpSessionBinding
+	if err := json.Unmarshal(blob, &b); err != nil || b.SessionID == "" {
+		return
+	}
+	if b.CWD != "" && childDir != "" && b.CWD != childDir {
+		return
+	}
+	childMeta := readSessionMetadataMap(db, childID)
+	childMeta["acpForkSource"] = b
+	encoded, err := json.Marshal(childMeta)
+	if err != nil {
+		return
+	}
+	_ = db.Model(&model.SessionModel{}).Where("id = ?", childID).UpdateColumn("metadata", string(encoded)).Error
+}
+
+func loadSessionACPMode(db *gorm.DB, sessionID string) string {
+	meta := readSessionMetadataMap(db, sessionID)
+	if mode, ok := meta["acpMode"].(string); ok {
+		return strings.TrimSpace(mode)
+	}
+	return ""
+}
+
+func saveSessionACPMode(db *gorm.DB, sessionID, modeID string) {
+	if db == nil || sessionID == "" {
+		return
+	}
+	modeID = strings.TrimSpace(modeID)
+	meta := readSessionMetadataMap(db, sessionID)
+	cur, _ := meta["acpMode"].(string)
+	if cur == modeID {
+		return
+	}
+	if modeID == "" {
+		delete(meta, "acpMode")
+	} else {
+		meta["acpMode"] = modeID
+	}
+	encoded, err := json.Marshal(meta)
+	if err != nil {
+		return
+	}
+	if err := db.Model(&model.SessionModel{}).Where("id = ?", sessionID).UpdateColumn("metadata", string(encoded)).Error; err == nil {
+		contract.PublishTypedEvent("session.metadata.updated", map[string]any{
+			"sessionID": sessionID,
+			"metadata":  meta,
+		})
+	}
+}
+
+func (d Deps) sessionSetACPMode(in any) (any, error) {
+	req, ok := in.(*contract.SessionACPModeSetRequest)
+	if !ok {
+		return nil, humaBadRequest("invalid ACP mode request")
+	}
+	db, err := d.db()
+	if err != nil {
+		return nil, err
+	}
+	sessionID := string(req.SessionID)
+	if _, err := d.sessionAt(db, sessionID); err != nil {
+		return nil, err
+	}
+	modeID := strings.TrimSpace(req.Body.Mode)
+	saveSessionACPMode(db, sessionID, modeID)
+	out := &contract.SessionACPModeSetResponse{}
+	out.Body.Mode = modeID
+	return out, nil
+}
+
+func loadSessionACPConfig(db *gorm.DB, sessionID string) map[string]any {
+	meta := readSessionMetadataMap(db, sessionID)
+	raw, ok := meta["acpConfig"].(map[string]any)
+	if !ok || len(raw) == 0 {
+		return nil
+	}
+	out := make(map[string]any, len(raw))
+	for k, v := range raw {
+		out[k] = v
+	}
+	return out
+}
+
+func saveSessionACPConfig(db *gorm.DB, sessionID, configID string, value any) map[string]any {
+	if db == nil || sessionID == "" || configID == "" {
+		return map[string]any{}
+	}
+	meta := readSessionMetadataMap(db, sessionID)
+	cfg, _ := meta["acpConfig"].(map[string]any)
+	if cfg == nil {
+		cfg = map[string]any{}
+	}
+	if value == nil {
+		delete(cfg, configID)
+	} else {
+		cfg[configID] = value
+	}
+	if len(cfg) == 0 {
+		delete(meta, "acpConfig")
+	} else {
+		meta["acpConfig"] = cfg
+	}
+	encoded, err := json.Marshal(meta)
+	if err != nil {
+		return cfg
+	}
+	if err := db.Model(&model.SessionModel{}).Where("id = ?", sessionID).UpdateColumn("metadata", string(encoded)).Error; err == nil {
+		contract.PublishTypedEvent("session.metadata.updated", map[string]any{
+			"sessionID": sessionID,
+			"metadata":  meta,
+		})
+	}
+	return cfg
+}
+
+func (d Deps) sessionSetACPConfig(ctx context.Context, in any) (any, error) {
+	req, ok := in.(*contract.SessionACPConfigSetRequest)
+	if !ok {
+		return nil, humaBadRequest("invalid ACP config request")
+	}
+	configID := strings.TrimSpace(req.Body.ConfigID)
+	if configID == "" {
+		return nil, humaBadRequest("configID is required")
+	}
+	db, err := d.db()
+	if err != nil {
+		return nil, err
+	}
+	sessionID := string(req.SessionID)
+	if _, err := d.sessionAt(db, sessionID); err != nil {
+		return nil, err
+	}
+	var val any
+	switch {
+	case req.Body.BoolValue != nil:
+		val = *req.Body.BoolValue
+	case req.Body.Value != nil:
+		if s := strings.TrimSpace(*req.Body.Value); s != "" {
+			val = s
+		}
+	}
+	cfg := saveSessionACPConfig(db, sessionID, configID, val)
+	applied := false
+	if val != nil {
+		applied = llm.SetACPSessionConfigOption(ctx, sessionID, configID, val)
+	}
+	out := &contract.SessionACPConfigSetResponse{}
+	out.Body.ConfigID = configID
+	out.Body.Applied = applied
+	out.Body.Config = cfg
+	return out, nil
+}
+
+func (d Deps) providerACPDetect() (any, error) {
+	found := llm.DetectLocalACPAgents()
+	out := &contract.ProviderACPDetectResponse{}
+	out.Body.Agents = make([]contract.ProviderACPDetectedAgent, 0, len(found))
+	for _, a := range found {
+		args := a.Args
+		if args == nil {
+			args = []string{}
+		}
+		out.Body.Agents = append(out.Body.Agents, contract.ProviderACPDetectedAgent{
+			ID:            a.ID,
+			Name:          a.Name,
+			Command:       a.Command,
+			ResolvedPath:  a.ResolvedPath,
+			Args:          args,
+			AuthMethod:    a.AuthMethod,
+			PlanMode:      a.PlanMode,
+			Description:   a.Description,
+			SupportsSteer: a.SupportsSteer,
+		})
+	}
+	return out, nil
+}
+
+func (d Deps) providerACPStatus(in any) (any, error) {
+	req, ok := in.(*contract.ProviderACPStatusRequest)
+	if !ok {
+		return nil, humaBadRequest("invalid ACP status request")
+	}
+	rdb, err := d.rdb()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := provider.List(rdb)
+	if err != nil {
+		return nil, err
+	}
+	dir := strings.TrimSpace(req.Directory)
+	if dir == "" {
+		dir = d.Directory
+	}
+	var mcpSpecs []mcp.ACPServerSpec
+	if dir != "" && d.mcpPool() != nil {
+		mcpSpecs = d.mcpPool().ACPServers(dir)
+	}
+
+	snapshots := llm.ACPRuntimeSnapshots()
+	snapByName := map[string]llm.ACPRuntimeSnapshot{}
+	for _, s := range snapshots {
+		snapByName[s.ProviderName] = s
+	}
+
+	out := &contract.ProviderACPStatusResponse{}
+	out.Body.Data = make([]contract.ProviderACPRuntimeStatus, 0)
+	for _, row := range rows {
+		if row.Type != "acp" || !row.Enabled {
+			continue
+		}
+		item := contract.ProviderACPRuntimeStatus{
+			ProviderID:    contract.ProviderID(row.ID),
+			Name:          row.Name,
+			DisplayName:   row.DisplayName,
+			Modes:         []contract.ProviderACPModeOption{},
+			ConfigOptions: []contract.ProviderACPConfigOption{},
+			Commands:      []string{},
+			MCPServers:    []string{},
+		}
+		if snap, ok := snapByName[row.Name]; ok {
+			item.Running = snap.Running
+			item.PID = snap.PID
+			item.ActiveSessions = snap.ActiveSessions
+			item.AgentName = snap.AgentName
+			item.AgentVersion = snap.AgentVersion
+			item.ProtocolVersion = snap.ProtocolVersion
+			item.SupportsSteering = snap.SupportsSteering
+			item.Tier = snap.Tier
+			item.CurrentMode = snap.CurrentMode
+			item.ConfigOptions = acpConfigOptionsToContract(snap.ConfigOptions)
+			item.Capabilities = contract.ProviderACPCapabilities{
+				Resume:          snap.Capabilities.Resume,
+				Load:            snap.Capabilities.Load,
+				Fork:            snap.Capabilities.Fork,
+				Close:           snap.Capabilities.Close,
+				List:            snap.Capabilities.List,
+				Delete:          snap.Capabilities.Delete,
+				StdioMCP:        snap.Capabilities.StdioMCP,
+				HTTPMCP:         snap.Capabilities.HTTPMCP,
+				SSEMCP:          snap.Capabilities.SSEMCP,
+				ACPMCP:          snap.Capabilities.ACPMCP,
+				AdditionalDirs:  snap.Capabilities.AdditionalDirs,
+				EmbeddedContext: snap.Capabilities.EmbeddedContext,
+				Image:           snap.Capabilities.Image,
+				Audio:           snap.Capabilities.Audio,
+				Compact:         snap.Capabilities.Compact,
+			}
+			for _, m := range snap.Modes {
+				item.Modes = append(item.Modes, contract.ProviderACPModeOption{
+					ID:          m.ID,
+					Name:        m.Name,
+					Description: m.Description,
+				})
+			}
+			if len(snap.Commands) > 0 {
+				item.Commands = append(item.Commands, snap.Commands...)
+			}
+			seenMCP := map[string]bool{}
+			if snap.Capabilities.ACPMCP && len(mcpSpecs) > 0 {
+				item.MCPServers = append(item.MCPServers, "pinecode (acp)")
+				seenMCP["pinecode"] = true
+			}
+			for _, s := range mcpSpecs {
+				if s.Name == "" || seenMCP[s.Name] {
+					continue
+				}
+				switch s.Transport {
+				case "stdio":
+					if snap.Capabilities.StdioMCP {
+						item.MCPServers = append(item.MCPServers, s.Name)
+						seenMCP[s.Name] = true
+					}
+				case "http":
+					if snap.Capabilities.HTTPMCP {
+						item.MCPServers = append(item.MCPServers, s.Name)
+						seenMCP[s.Name] = true
+					}
+				case "sse":
+					if snap.Capabilities.SSEMCP {
+						item.MCPServers = append(item.MCPServers, s.Name)
+						seenMCP[s.Name] = true
+					}
+				}
+			}
+		} else {
+			if modes, cur := llm.ACPModesFor(row.Name); len(modes) > 0 {
+				item.CurrentMode = cur
+				for _, m := range modes {
+					item.Modes = append(item.Modes, contract.ProviderACPModeOption{
+						ID:          m.ID,
+						Name:        m.Name,
+						Description: m.Description,
+					})
+				}
+			}
+			item.ConfigOptions = acpConfigOptionsToContract(llm.ACPConfigOptionsFor(row.Name))
+			for _, cmd := range llm.ACPAvailableCommandsFor(row.Name) {
+				item.Commands = append(item.Commands, cmd.Name)
+				if cmd.Name == "compact" {
+					item.Capabilities.Compact = true
+				}
+			}
+		}
+		out.Body.Data = append(out.Body.Data, item)
+	}
+	return out, nil
+}
+
+func (d Deps) providerACPRestart(in any) (any, error) {
+	req, ok := in.(*contract.ProviderACPRestartRequest)
+	if !ok {
+		return nil, humaBadRequest("invalid ACP restart request")
+	}
+	rdb, err := d.rdb()
+	if err != nil {
+		return nil, err
+	}
+	row, err := provider.Get(rdb, string(req.ProviderID))
+	if errors.Is(err, provider.ErrNotFound) {
+		return nil, humaNotFound("provider not found")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if row.Type != "acp" {
+		return nil, humaBadRequest("provider is not an ACP provider")
+	}
+	restarted := llm.RestartACPProvider(row.Name)
+	out := &contract.ProviderACPRestartResponse{}
+	out.Body.Restarted = restarted
+	return out, nil
+}
+
+func acpAdditionalDirectories(db *gorm.DB, row *model.SessionModel, defaultDir string) []string {
+	if row == nil {
+		return nil
+	}
+	primary := filepath.Clean(strings.TrimSpace(row.Directory))
+	seen := map[string]struct{}{}
+	if primary != "" {
+		seen[primary] = struct{}{}
+	}
+	var out []string
+	add := func(dir string) {
+		if len(out) >= 8 {
+			return
+		}
+		dir = filepath.Clean(strings.TrimSpace(dir))
+		if dir == "" || dir == "." {
+			return
+		}
+		if _, dup := seen[dir]; dup {
+			return
+		}
+		if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+			return
+		}
+		seen[dir] = struct{}{}
+		out = append(out, dir)
+	}
+	// Include sibling worktrees belonging to the same project (when present).
+	if db != nil && strings.TrimSpace(row.ProjectID) != "" {
+		var proj model.ProjectModel
+		if err := db.Select("worktree", "sandboxes").Where("id = ?", row.ProjectID).First(&proj).Error; err == nil {
+			add(proj.Worktree)
+			var sandboxes []string
+			if strings.TrimSpace(proj.Sandboxes) != "" && json.Unmarshal([]byte(proj.Sandboxes), &sandboxes) == nil {
+				for _, sb := range sandboxes {
+					add(sb)
+				}
+			}
+		}
+	}
+	if defaultDir != "" && defaultDir != primary {
+		add(defaultDir)
+	}
+	return out
+}
+
+// applyACPSessionTitle stores an ACP agent's session_info_update title when the
+// session has no user-authored title yet (empty or matching the first-prompt
+// fallback title), then notifies connected clients via session.renamed.
+func applyACPSessionTitle(db *gorm.DB, sessionID, rawTitle, fallbackTitle string) {
+	if db == nil || sessionID == "" {
+		return
+	}
+	line, _, _ := strings.Cut(strings.TrimSpace(rawTitle), "\n")
+	runes := []rune(strings.TrimSpace(strings.Trim(line, "\"“”")))
+	if len(runes) == 0 {
+		return
+	}
+	if len(runes) > 80 {
+		runes = runes[:80]
+	}
+	title := string(runes)
+
+	var current model.SessionModel
+	if err := db.Select("title").Where("id = ?", sessionID).First(&current).Error; err != nil {
+		return
+	}
+	cur := strings.TrimSpace(current.Title)
+	if cur != "" && (fallbackTitle == "" || cur != fallbackTitle) {
+		return
+	}
+	if cur == title {
+		return
+	}
+	q := db.Model(&model.SessionModel{}).
+		Where("id = ? AND title = ?", sessionID, current.Title).
+		Updates(map[string]any{
+			"title":           title,
+			"title_attempted": true,
+			"time_updated":    time.Now().UnixMilli(),
+		})
+	if q.Error == nil && q.RowsAffected > 0 {
+		notifyGlobalSearchTitleChanged(sessionID)
+		contract.PublishTypedEvent("session.renamed", map[string]any{
+			"sessionID": sessionID,
+			"title":     title,
+		})
+	}
+}
+
+// recordACPContextUsage persists the live context usage reported by an ACP
+// agent's usage_update into SessionModel.Metadata["acpUsage"], learns the
+// reported context window onto the provider's model cache when size > 0, and
+// notifies connected clients.
+func recordACPContextUsage(db *gorm.DB, sessionID, providerID, modelID string, used, size int) {
+	if db == nil || sessionID == "" || (used <= 0 && size <= 0) {
+		return
+	}
+	meta := readSessionMetadataMap(db, sessionID)
+	meta["acpUsage"] = map[string]any{
+		"used": used,
+		"size": size,
+	}
+	encoded, err := json.Marshal(meta)
+	if err != nil {
+		return
+	}
+	if err := db.Model(&model.SessionModel{}).Where("id = ?", sessionID).UpdateColumn("metadata", string(encoded)).Error; err == nil {
+		contract.PublishTypedEvent("session.metadata.updated", map[string]any{
+			"sessionID": sessionID,
+			"metadata":  meta,
+		})
+	}
+	if size > 0 && provider.LearnModelContextWindow(db, providerID, modelID, size) {
+		contract.PublishTypedEvent("model.updated", map[string]any{})
+	}
+}
+
+func acpMCPServers(pool *mcp.Pool, dir string) []llm.ACPMCPServer {
+	if pool == nil || strings.TrimSpace(dir) == "" {
+		return nil
+	}
+	specs := pool.ACPServers(dir)
+	if len(specs) == 0 {
+		return nil
+	}
+	out := make([]llm.ACPMCPServer, 0, len(specs))
+	for _, s := range specs {
+		out = append(out, llm.ACPMCPServer{
+			Name:      s.Name,
+			Transport: s.Transport,
+			URL:       s.URL,
+			Headers:   s.Headers,
+			Command:   s.Command,
+			Args:      s.Args,
+			Env:       s.Env,
+		})
+	}
+	return out
+}
+
+func acpMCPBridge(pool *mcp.Pool, dir string) llm.ACPMCPBridge {
+	if pool == nil || strings.TrimSpace(dir) == "" {
+		return nil
+	}
+	if len(pool.ACPServers(dir)) == 0 && len(pool.Tools(dir)) == 0 {
+		return nil
+	}
+	return pool.NewACPBridge(dir)
+}
+
+func publishACPSubagent(sessionID string, ev llm.ACPSubagentUpdate) {
+	if sessionID == "" || strings.TrimSpace(ev.ChildSessionID) == "" {
+		return
+	}
+	contract.PublishTypedEvent("session.acp.subagent", map[string]any{
+		"sessionID":       sessionID,
+		"childSessionID":  ev.ChildSessionID,
+		"parentSessionID": ev.ParentSessionID,
+		"toolCallID":      ev.ToolCallID,
+		"title":           ev.Title,
+		"prompt":          ev.Prompt,
+		"model":           ev.Model,
+		"status":          ev.Status,
+		"result":          ev.Result,
+	})
+}
+
+func publishACPState(sessionID string, ev llm.ACPStateUpdate) {
+	if sessionID == "" || strings.TrimSpace(ev.State) == "" {
+		return
+	}
+	contract.PublishTypedEvent("session.acp.state", map[string]any{
+		"sessionID":  sessionID,
+		"state":      ev.State,
+		"stopReason": ev.StopReason,
+	})
+}
+
+// findLinkedPinecodeSessions scans recent sessions for existing ACP session
+// bindings belonging to providerID and returns a map of acpSessionID -> pinecodeSessionID.
+func findLinkedPinecodeSessions(db *gorm.DB, providerID string) map[string]string {
+	out := map[string]string{}
+	if db == nil || strings.TrimSpace(providerID) == "" {
+		return out
+	}
+	var rows []model.SessionModel
+	if err := db.Select("id", "metadata").Where("metadata LIKE ?", "%\"acp\"%").Order("time_updated DESC").Limit(500).Find(&rows).Error; err != nil {
+		return out
+	}
+	for _, r := range rows {
+		meta := parseMetadataMap(r.Metadata)
+		raw, ok := meta["acp"]
+		if !ok || raw == nil {
+			continue
+		}
+		blob, err := json.Marshal(raw)
+		if err != nil {
+			continue
+		}
+		var b acpSessionBinding
+		if json.Unmarshal(blob, &b) != nil || b.SessionID == "" || b.ProviderID != providerID {
+			continue
+		}
+		if _, exists := out[b.SessionID]; !exists {
+			out[b.SessionID] = r.ID
+		}
+	}
+	return out
+}
+
+func (d Deps) providerACPSessionsList(ctx context.Context, in any) (any, error) {
+	req, ok := in.(*contract.ProviderACPSessionsListRequest)
+	if !ok {
+		return nil, humaBadRequest("invalid ACP sessions list request")
+	}
+	rdb, err := d.rdb()
+	if err != nil {
+		return nil, err
+	}
+	row, err := provider.Get(rdb, string(req.ProviderID))
+	if errors.Is(err, provider.ErrNotFound) {
+		return nil, humaNotFound("provider not found")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if row.Type != "acp" {
+		return nil, humaBadRequest("provider is not an ACP provider")
+	}
+	dir := strings.TrimSpace(req.Directory)
+	listCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	res, supportsDelete, err := llm.ListACPSessions(listCtx, providerInputFromRow(*row, "", agentconfig.ModelSettings{}), dir, strings.TrimSpace(req.Cursor))
+	if err != nil {
+		return nil, humaBadRequest("list ACP sessions failed: " + err.Error())
+	}
+	linked := findLinkedPinecodeSessions(rdb, row.ID)
+	out := &contract.ProviderACPSessionsListResponse{}
+	out.Body.Sessions = make([]contract.ProviderACPSessionItem, 0, len(res.Sessions))
+	out.Body.NextCursor = res.NextCursor
+	out.Body.SupportsDelete = supportsDelete
+	for _, s := range res.Sessions {
+		out.Body.Sessions = append(out.Body.Sessions, contract.ProviderACPSessionItem{
+			ACPSessionID:      s.SessionID,
+			CWD:               s.CWD,
+			AdditionalDirs:    s.AdditionalDirectories,
+			Title:             s.Title,
+			UpdatedAt:         s.UpdatedAt,
+			PinecodeSessionID: linked[s.SessionID],
+		})
+	}
+	return out, nil
+}
+
+func (d Deps) providerACPSessionsAttach(in any) (any, error) {
+	req, ok := in.(*contract.ProviderACPSessionsAttachRequest)
+	if !ok {
+		return nil, humaBadRequest("invalid ACP session attach request")
+	}
+	acpSessionID := strings.TrimSpace(req.Body.ACPSessionID)
+	if acpSessionID == "" {
+		return nil, humaBadRequest("acpSessionID is required")
+	}
+	db, err := d.db()
+	if err != nil {
+		return nil, err
+	}
+	row, err := provider.Get(db, string(req.ProviderID))
+	if errors.Is(err, provider.ErrNotFound) {
+		return nil, humaNotFound("provider not found")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if row.Type != "acp" {
+		return nil, humaBadRequest("provider is not an ACP provider")
+	}
+
+	// Reuse existing linked PineCode session if already attached.
+	linked := findLinkedPinecodeSessions(db, row.ID)
+	if existingID := linked[acpSessionID]; existingID != "" {
+		if existing, getErr := session.Get(db, existingID); getErr == nil && existing != nil {
+			out := &contract.ProviderACPSessionsAttachResponse{}
+			out.Body.Data = sessionDTO(*existing)
+			out.Body.Created = false
+			return out, nil
+		}
+	}
+
+	directory := strings.TrimSpace(req.Body.Directory)
+	if directory == "" {
+		directory = d.Directory
+	}
+	if directory == "" {
+		return nil, humaBadRequest("directory is required to attach an ACP session")
+	}
+	modelID := strings.TrimSpace(req.Body.ModelID)
+	if modelID == "" {
+		modelID = strings.TrimSpace(row.DefaultModel)
+	}
+	if modelID == "" {
+		modelID = "default"
+	}
+	title := strings.TrimSpace(req.Body.Title)
+	if title == "" {
+		title = "ACP: " + acpShortID(acpSessionID)
+	}
+
+	metaMap := map[string]any{
+		"acp": acpSessionBinding{
+			SessionID:  acpSessionID,
+			ProviderID: row.ID,
+			CWD:        directory,
+			External:   true,
+		},
+	}
+	metaRaw, _ := json.Marshal(metaMap)
+	modelRef := contract.ModelRef{
+		ID:         modelID,
+		ProviderID: contract.ProviderID(row.ID),
+	}
+	modelRaw, _ := json.Marshal(modelRef)
+
+	d.Runs.workspace.Lock()
+	defer d.Runs.workspace.Unlock()
+	created, err := session.Create(db, session.CreateInput{
+		Title:     title,
+		Directory: directory,
+		Model:     modelRaw,
+		Metadata:  metaRaw,
+	})
+	if err != nil {
+		return nil, err
+	}
+	contract.PublishTypedEvent("session.created", map[string]any{"sessionID": created.ID})
+
+	out := &contract.ProviderACPSessionsAttachResponse{}
+	out.Body.Data = sessionDTO(*created)
+	out.Body.Created = true
+	return out, nil
+}
+
+func (d Deps) providerACPSessionsDelete(ctx context.Context, in any) (any, error) {
+	req, ok := in.(*contract.ProviderACPSessionsDeleteRequest)
+	if !ok {
+		return nil, humaBadRequest("invalid ACP session delete request")
+	}
+	acpSessionID := strings.TrimSpace(req.ACPSessionID)
+	if acpSessionID == "" {
+		return nil, humaBadRequest("acpSessionID is required")
+	}
+	rdb, err := d.rdb()
+	if err != nil {
+		return nil, err
+	}
+	row, err := provider.Get(rdb, string(req.ProviderID))
+	if errors.Is(err, provider.ErrNotFound) {
+		return nil, humaNotFound("provider not found")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if row.Type != "acp" {
+		return nil, humaBadRequest("provider is not an ACP provider")
+	}
+	delCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	if err := llm.DeleteACPSession(delCtx, providerInputFromRow(*row, "", agentconfig.ModelSettings{}), acpSessionID); err != nil {
+		return nil, humaBadRequest("delete ACP session failed: " + err.Error())
+	}
+	out := &contract.ProviderACPSessionsDeleteResponse{}
+	out.Body.Deleted = true
+	return out, nil
+}
+
+const acpCustomPromptAppendMaxBytes = 4 << 10
+
+func acpSystemPromptAppend(ctx context.Context, db *gorm.DB, sessionID string) string {
+	var sections []string
+	if lang := strings.TrimSpace(preferredLanguage(ctx)); lang != "" {
+		sections = append(sections, "Preferred user interface language: "+lang+".")
+	}
+	if db != nil {
+		// Forward user-customized "agent" prompt override from Settings -> Prompts
+		// (only when explicitly customized, never the built-in default template).
+		if templates, err := readTemplates(db); err == nil {
+			if custom, ok := templates.Overrides["agent"]; ok {
+				custom = strings.TrimSpace(custom)
+				if custom != "" {
+					if len(custom) > acpCustomPromptAppendMaxBytes {
+						custom = custom[:acpCustomPromptAppendMaxBytes]
+					}
+					sections = append(sections, "User custom system instructions:\n"+custom)
+				}
+			}
+		}
+		if sessionID != "" {
+			if g, err := goal.Latest(db, sessionID); err == nil && g != nil && g.Status == "active" && strings.TrimSpace(g.Objective) != "" {
+				sections = append(sections, "Active session goal: "+strings.TrimSpace(g.Objective))
+			}
+		}
+	}
+	return strings.Join(sections, "\n\n")
+}
+
+// publishACPNotice surfaces ACP v2 notice and compaction_update events on the
+// live session timeline without polluting the LLM conversation transcript.
+func publishACPNotice(sessionID string, notice llm.ACPNotice) {
+	if sessionID == "" {
+		return
+	}
+	title := strings.TrimSpace(notice.Title)
+	desc := strings.TrimSpace(notice.Description)
+	if title == "" && desc == "" {
+		return
+	}
+	text := title
+	if desc != "" {
+		if text != "" {
+			text += ": " + desc
+		} else {
+			text = desc
+		}
+	}
+	contract.PublishTypedEvent("session.synthetic", map[string]any{
+		"sessionID":   sessionID,
+		"text":        text,
+		"description": text,
+		"metadata": map[string]any{
+			"source":   "acp",
+			"kind":     notice.Kind,
+			"severity": notice.Severity,
+		},
+	})
+}
+
+var acpDetachedFlushDelay = 600 * time.Millisecond
+
+type acpDetachedCollector struct {
+	mu     sync.Mutex
+	active map[string]*acpDetachedTurn
+}
+
+type acpDetachedTurn struct {
+	db        *gorm.DB
+	sessionID string
+	turn      *streamTurn
+	text      strings.Builder
+	reasoning strings.Builder
+	timer     *time.Timer
+	textOpen  bool
+	thinkOpen bool
+}
+
+var acpDetached = &acpDetachedCollector{
+	active: map[string]*acpDetachedTurn{},
+}
+
+// handleACPDetachedEvent processes post-settle events emitted by an ACP agent
+// after session/prompt returns (e.g. finished background commands or scheduled
+// wakes), streaming them live and persisting them cleanly on settle.
+func (d Deps) handleACPDetachedEvent(
+	db *gorm.DB,
+	sessionID, cwd, providerID, modelID string,
+	agentID contract.AgentID,
+	modelRef contract.ModelRef,
+	fallbackTitle string,
+	ev llm.ACPDetachedEvent,
+) {
+	if ev.Title != "" {
+		applyACPSessionTitle(db, sessionID, ev.Title, fallbackTitle)
+	}
+	if ev.UsageUsed > 0 || ev.UsageSize > 0 {
+		recordACPContextUsage(db, sessionID, providerID, modelID, ev.UsageUsed, ev.UsageSize)
+	}
+	if ev.ModeChanged != "" {
+		saveSessionACPMode(db, sessionID, ev.ModeChanged)
+	}
+	if ev.Notice != nil {
+		publishACPNotice(sessionID, *ev.Notice)
+	}
+	if ev.Subagent != nil {
+		publishACPSubagent(sessionID, *ev.Subagent)
+	}
+	if ev.StateChange != nil {
+		publishACPState(sessionID, *ev.StateChange)
+		if ev.StateChange.State == "idle" && ev.Text == "" && ev.Reasoning == "" && ev.AgentTool == nil {
+			flushACPDetachedTurn(sessionID)
+			return
+		}
+	}
+	if ev.Text == "" && ev.Reasoning == "" && ev.AgentTool == nil {
+		return
+	}
+	// Do not interfere if a regular turn is currently active on this session.
+	if d.Runs != nil && d.Runs.active(sessionID) != nil {
+		return
+	}
+
+	acpDetached.mu.Lock()
+	dt := acpDetached.active[sessionID]
+	if dt == nil {
+		dt = &acpDetachedTurn{
+			db:        db,
+			sessionID: sessionID,
+			turn: &streamTurn{
+				sessionID: sessionID,
+				cwd:       cwd,
+				agent:     agentID,
+				model:     modelRef,
+			},
+		}
+		acpDetached.active[sessionID] = dt
+		contract.PublishTypedEvent("session.execution.started", map[string]any{"sessionID": sessionID})
+		dt.turn.start()
+	}
+	if ev.Reasoning != "" {
+		if !dt.thinkOpen {
+			dt.thinkOpen = true
+			dt.turn.stream(piagent.AssistantStreamEvent{Type: "thinking_start", ContentIndex: 0})
+		}
+		dt.reasoning.WriteString(ev.Reasoning)
+		dt.turn.stream(piagent.AssistantStreamEvent{Type: "thinking_delta", ContentIndex: 0, Delta: ev.Reasoning})
+	}
+	if ev.Text != "" {
+		if !dt.textOpen {
+			dt.textOpen = true
+			dt.turn.stream(piagent.AssistantStreamEvent{Type: "text_start", ContentIndex: 1})
+		}
+		dt.text.WriteString(ev.Text)
+		dt.turn.stream(piagent.AssistantStreamEvent{Type: "text_delta", ContentIndex: 1, Delta: ev.Text})
+	}
+	if ev.AgentTool != nil {
+		toolEv := piagent.AgentToolEvent{
+			ID:        ev.AgentTool.ID,
+			Name:      ev.AgentTool.Name,
+			Title:     ev.AgentTool.Title,
+			Kind:      ev.AgentTool.Kind,
+			Status:    ev.AgentTool.Status,
+			Input:     ev.AgentTool.Input,
+			Output:    ev.AgentTool.Output,
+			Locations: append([]string(nil), ev.AgentTool.Locations...),
+		}
+		for _, diff := range ev.AgentTool.Diffs {
+			toolEv.Diffs = append(toolEv.Diffs, piagent.AgentToolDiff{
+				Path:    diff.Path,
+				OldText: diff.OldText,
+				NewText: diff.NewText,
+			})
+		}
+		dt.turn.stream(piagent.AssistantStreamEvent{Type: "agent_tool", AgentTool: &toolEv})
+	}
+	if dt.timer != nil {
+		dt.timer.Stop()
+	}
+	dt.timer = time.AfterFunc(acpDetachedFlushDelay, func() {
+		flushACPDetachedTurn(sessionID)
+	})
+	acpDetached.mu.Unlock()
+}
+
+func flushACPDetachedTurn(sessionID string) {
+	acpDetached.mu.Lock()
+	dt := acpDetached.active[sessionID]
+	if dt == nil {
+		acpDetached.mu.Unlock()
+		return
+	}
+	delete(acpDetached.active, sessionID)
+	if dt.timer != nil {
+		dt.timer.Stop()
+	}
+	acpDetached.mu.Unlock()
+
+	if dt.thinkOpen {
+		dt.turn.stream(piagent.AssistantStreamEvent{Type: "thinking_end", ContentIndex: 0, Content: dt.reasoning.String()})
+	}
+	if dt.textOpen {
+		dt.turn.stream(piagent.AssistantStreamEvent{Type: "text_end", ContentIndex: 1, Content: dt.text.String()})
+	}
+	dt.turn.closeOpenAgentTools(false)
+	dt.turn.finishStream()
+
+	var content piagent.ContentList
+	if r := dt.reasoning.String(); r != "" {
+		content = append(content, piagent.ThinkingContent{Thinking: r})
+	}
+	if txt := dt.text.String(); txt != "" {
+		content = append(content, piagent.TextContent{Text: txt})
+	}
+	msg := piagent.AssistantMessage{
+		Content:    content,
+		Model:      dt.turn.model.ID,
+		Provider:   string(dt.turn.model.ProviderID),
+		StopReason: piagent.StopStop,
+		Timestamp:  time.Now().UnixMilli(),
+	}
+	if encoded, err := piagent.EncodeAgentMessage(msg); err == nil && dt.db != nil {
+		now := time.Now().UnixMilli()
+		payload := dt.turn.stamped(finishedPayload(encoded, false), 0)
+		_ = session.Append(dt.db, sessionID, session.Entry{
+			ID:      dt.turn.id,
+			Type:    "message",
+			Data:    payload,
+			Created: now,
+		})
+		contract.PublishTypedEvent("message.updated", map[string]any{
+			"sessionID": sessionID,
+			"role":      "assistant",
+		})
+		idleID := newMessageID()
+		_ = session.Append(dt.db, sessionID, session.Entry{
+			ID:      idleID,
+			Type:    "idle",
+			Data:    idleMarkerData("succeeded", ""),
+			Created: now,
+		})
+		_ = dt.db.Model(&model.SessionModel{}).Where("id = ?", sessionID).Updates(map[string]any{
+			"time_idle": now,
+			"outcome":   "succeeded",
+		}).Error
+		contract.PublishEvent(map[string]any{
+			"type":    "session.execution.succeeded",
+			"id":      "evt_" + strings.TrimPrefix(idleID, "msg_"),
+			"created": now,
+			"data":    map[string]any{"sessionID": sessionID},
+		})
+	}
+}
+
+// Keep unused import check satisfied when session package is referenced for
+// future branch helpers.
+var _ = session.ErrNotFound

@@ -9,6 +9,7 @@ import { Keybind } from "@opencode/ui/keybind"
 import { Slash } from "@opencode/ui/slash"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { ConversationPicker, type ConversationTarget } from "./conversation-picker"
+import { ComposerACPModeControl } from "./acp-mode-control"
 import { ComposerEditor } from "./editor/editor"
 import { DialogSelectModel, ModelSelectorDrawer } from "@/providers/models/select-dialog"
 import { formatKeybind, useCommand } from "@/shell/commands/command"
@@ -27,6 +28,7 @@ import {
 export function Composer(props: {
   class?: string
   model: ComposerModel
+  sessionID?: string
   borderUnderlay?: boolean
   readOnly?: boolean
   suggestionBoundary?: () => HTMLElement | undefined
@@ -77,17 +79,24 @@ export function Composer(props: {
         exitShellKeybind={[formatKeybind("esc", language.t)]}
         suggestionBoundary={props.suggestionBoundary}
         modelControl={
-          <ComposerModelControl
-            loading={props.model.model.loading}
-            preview={!!props.model.model.preview}
-            target={props.model.model.target}
-            badge={props.model.model.target?.team() ? undefined : (props.model.model.preview ?? props.model.model).badge}
-            title={language.t("command.model.choose")}
-            keybind={command.keybindParts("model.choose")}
-            model={props.model.model.selection}
-            label={modelLabel()}
-            onClose={props.model.restoreFocus}
-          />
+          <div class="flex min-w-0 items-center gap-1">
+            <ComposerModelControl
+              loading={props.model.model.loading}
+              preview={!!props.model.model.preview}
+              target={props.model.model.target}
+              badge={props.model.model.target?.team() ? undefined : (props.model.model.preview ?? props.model.model).badge}
+              title={language.t("command.model.choose")}
+              keybind={command.keybindParts("model.choose")}
+              model={props.model.model.selection}
+              label={modelLabel()}
+              onClose={props.model.restoreFocus}
+            />
+            <ComposerACPModeControl
+              sessionID={props.sessionID}
+              selection={props.model.model.selection}
+              disabled={props.readOnly}
+            />
+          </div>
         }
       />
     </div>

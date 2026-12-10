@@ -45,14 +45,14 @@ func (t ToolInfo) Allows() bool {
 	return normalizeName(t.Name) != "" && t.Server != ""
 }
 
-// Filter applies the declaration's disabledTools list.
+// Filter applies the declaration's disabledTools list and drops tools that do
+// not satisfy Allows() even when disabled is empty.
 func (c Catalog) Filter(disabled []string) Catalog {
-	if len(disabled) == 0 {
-		return c
-	}
-
 	kept := make([]ToolInfo, 0, len(c.Tools))
 	for _, tool := range c.Tools {
+		if !tool.Allows() {
+			continue
+		}
 		skip := false
 		for _, name := range disabled {
 			if name == tool.Name {
@@ -60,7 +60,7 @@ func (c Catalog) Filter(disabled []string) Catalog {
 				break
 			}
 		}
-		if !skip && tool.Allows() {
+		if !skip {
 			kept = append(kept, tool)
 		}
 	}

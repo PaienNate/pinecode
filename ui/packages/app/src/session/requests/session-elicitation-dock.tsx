@@ -122,21 +122,35 @@ export function SessionElicitationDock(props: {
                     />
                   </Match>
                   <Match when={field.type === "string" && field.options?.length ? field : undefined}>
-                    {(select) => (
-                      <>
-                        <Label field={select()} />
-                        <Select
-                          aria-label={select().title ?? select().key}
-                          options={select().options ?? []}
-                          current={select().options?.find((option) => option.value === dock.draft().text[select().key])}
-                          value={(option) => option.value}
-                          label={(option) => option.label}
-                          onSelect={(option) => dock.setText(select().key, option?.value ?? "")}
-                          placeholder={language.t("session.elicitation.selectPlaceholder")}
-                          disabled={dock.busy()}
-                        />
-                      </>
-                    )}
+                    {(select) => {
+                      const current = () =>
+                        select().options?.find((option) => option.value === dock.draft().text[select().key])
+                      return (
+                        <>
+                          <Label field={select()} />
+                          <Select
+                            aria-label={select().title ?? select().key}
+                            options={select().options ?? []}
+                            current={current()}
+                            value={(option) => option.value}
+                            label={(option) => option.label}
+                            onSelect={(option) => dock.setText(select().key, option?.value ?? "")}
+                            placeholder={language.t("session.elicitation.selectPlaceholder")}
+                            disabled={dock.busy()}
+                          />
+                          <Show when={select().custom}>
+                            <TextInput
+                              type="text"
+                              value={current() ? "" : (dock.draft().text[select().key] ?? "")}
+                              placeholder={language.t("ui.question.custom.answerPlaceholder")}
+                              disabled={dock.busy()}
+                              aria-label={language.t("ui.question.custom.answerPlaceholder")}
+                              onInput={(event) => dock.setText(select().key, event.currentTarget.value)}
+                            />
+                          </Show>
+                        </>
+                      )
+                    }}
                   </Match>
                   <Match when={field.type === "string" && field}>
                     {(text) => (
@@ -168,6 +182,16 @@ export function SessionElicitationDock(props: {
                             </Checkbox>
                           )}
                         </For>
+                        <Show when={multi().custom}>
+                          <TextInput
+                            type="text"
+                            value={dock.draft().text[multi().key] ?? ""}
+                            placeholder={language.t("ui.question.custom.answerPlaceholder")}
+                            disabled={dock.busy()}
+                            aria-label={language.t("ui.question.custom.answerPlaceholder")}
+                            onInput={(event) => dock.setText(multi().key, event.currentTarget.value)}
+                          />
+                        </Show>
                       </>
                     )}
                   </Match>

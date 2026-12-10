@@ -263,8 +263,20 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
     })),
   ])
 
+  const activeProviderID = createMemo(() => {
+    const selection = adapter.controls().model.selection
+    return selection.current()?.provider.id ?? selection.key()?.providerID
+  })
+
+  const visibleServerCommands = createMemo(() => {
+    const providerID = activeProviderID()
+    return (data.location.command.list({ directory: sdk().directory }) ?? []).filter(
+      (item) => !item.providerID || item.providerID === providerID,
+    )
+  })
+
   const slashCommands = createMemo(() => [
-    ...(data.location.command.list({ directory: sdk().directory }) ?? []).map((item) => ({
+    ...visibleServerCommands().map((item) => ({
       id: `custom.${item.name}`,
       trigger: item.name,
       title: item.name,
@@ -300,7 +312,7 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
   const submission = createComposerSubmit({
     adapter,
     mode,
-    commands: () => data.location.command.list({ directory: sdk().directory }),
+    commands: visibleServerCommands,
     editor: () => editor,
     queueScroll: () => requestAnimationFrame(() => editor?.scrollIntoView({ block: "nearest" })),
     addToHistory: (value, mode) => controller.addHistory(value, mode),

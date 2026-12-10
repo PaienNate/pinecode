@@ -9,8 +9,43 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"auth/internal/tooling"
 	"auth/internal/version"
 )
+
+const (
+	maxMCPToolsPerServer  = 128
+	maxMCPToolDescBytes   = 4 * 1024
+	maxMCPToolSchemaBytes = 16 * 1024
+)
+
+// sanitizeMCPSchema normalizes a server-provided JSON Schema into a valid
+// object schema with non-nil properties and without top-level keywords
+// ($schema, oneOf, anyOf, allOf) rejected by strict LLM providers.
+func sanitizeMCPSchema(raw any) json.RawMessage {
+	encoded, err := json.Marshal(raw)
+	if err != nil || len(encoded) == 0 || string(encoded) == "null" || len(encoded) > maxMCPToolSchemaBytes {
+		return emptyObjectSchema
+	}
+	var obj map[string]any
+	if err := json.Unmarshal(encoded, &obj); err != nil || obj == nil {
+		return emptyObjectSchema
+	}
+	obj["type"] = "object"
+	if _, ok := obj["properties"]; !ok || obj["properties"] == nil {
+		obj["properties"] = map[string]any{}
+	}
+	delete(obj, "$schema")
+	delete(obj, "$id")
+	delete(obj, "oneOf")
+	delete(obj, "anyOf")
+	delete(obj, "allOf")
+	cleaned, err := json.Marshal(obj)
+	if err != nil || len(cleaned) > maxMCPToolSchemaBytes {
+		return emptyObjectSchema
+	}
+	return cleaned
+}
 
 // Part kinds a tool result can carry.
 //
@@ -216,18 +251,24 @@ func (c *conn) catalog(ctx context.Context, server string) (*Catalog, error) {
 		if tool == nil {
 			continue
 		}
+		if len(out.Tools) >= maxMCPToolsPerServer {
+			break
+		}
+
+		desc := tool.Description
+		if len(desc) > maxMCPToolDescBytes {
+			cut := tooling.SafeUTF8Prefix(desc, maxMCPToolDescBytes)
+			desc = strings.TrimRight(desc[:cut], "\r\n") + " ...[truncated]"
+		}
 
 		info := ToolInfo{
 			Server:      server,
 			Name:        tool.Name,
-			Description: tool.Description,
-			// Neither a missing schema nor a schema we cannot re-encode should
-			// hide a tool: an empty object schema still lets the call happen and
-			// fail with the server's own message.
-			Schema: json.RawMessage(`{"type":"object","properties":{}}`),
+			Description: desc,
+			Schema:      sanitizeMCPSchema(tool.InputSchema),
 		}
-		if encoded, err := json.Marshal(tool.InputSchema); err == nil && len(encoded) > 0 && string(encoded) != "null" {
-			info.Schema = encoded
+		if !info.Allows() {
+			continue
 		}
 
 		// Annotations are optional, and a real server omits them entirely

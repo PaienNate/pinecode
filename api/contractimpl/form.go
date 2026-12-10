@@ -140,7 +140,12 @@ func (d Deps) sessionFormReply(in any) (any, error) {
 		return nil, humaBadRequest("invalid form reply request")
 	}
 
-	if err := forms.Reply(req.SessionID, string(req.FormID), normalizeFormAnswer(req.Body.Answer)); err != nil {
+	if err := forms.ReplyTyped(
+		req.SessionID,
+		string(req.FormID),
+		normalizeFormAnswer(req.Body.Answer),
+		normalizeRawFormAnswer(req.Body.Answer),
+	); err != nil {
 		return nil, formAnswerFailure(string(req.FormID), err)
 	}
 
@@ -208,6 +213,32 @@ func normalizeFormAnswer(answer contract.FormAnswer) map[string][]string {
 	return out
 }
 
+// normalizeRawFormAnswer preserves typed JSON values (string, []string, bool,
+// float64) sent by general elicitation forms.
+func normalizeRawFormAnswer(answer contract.FormAnswer) map[string]any {
+	if len(answer) == 0 {
+		return nil
+	}
+	out := make(map[string]any, len(answer))
+	for key, value := range answer {
+		switch typed := value.(type) {
+		case string, bool, float64, int, int64:
+			out[key] = typed
+		case []string:
+			out[key] = typed
+		case []any:
+			values := make([]string, 0, len(typed))
+			for _, item := range typed {
+				if text, ok := item.(string); ok && text != "" {
+					values = append(values, text)
+				}
+			}
+			out[key] = values
+		}
+	}
+	return out
+}
+
 // formInfos converts the pending forms to the contract's wire shape.
 func formInfos(list []form.Form) []contract.FormInfo {
 	out := make([]contract.FormInfo, 0, len(list))
@@ -238,29 +269,79 @@ func formInfos(list []form.Form) []contract.FormInfo {
 }
 
 // contractField builds the union member for one field.
-//
-// The single-choice question is a "string" field with options and a multi-choice
-// one is a "multiselect": those are the two types the session UI renders as a
-// list of choices.
 func contractField(field form.Field) contract.FormField {
+	title := field.Title
+	description := field.Description
+	required := true
+	if field.Required != nil {
+		required = *field.Required
+	}
+
+	switch field.Kind {
+	case "external":
+		return contract.FormField{Value: contract.FormExternalField{
+			Description: &description,
+			Key:         field.Key,
+			Title:       &title,
+			Type:        "external",
+			URL:         field.URL,
+		}}
+	case "boolean":
+		var def *bool
+		if b, ok := field.Default.(bool); ok {
+			def = &b
+		}
+		return contract.FormField{Value: contract.FormBooleanField{
+			Default:     def,
+			Description: &description,
+			Key:         field.Key,
+			Required:    &required,
+			Title:       &title,
+			Type:        "boolean",
+		}}
+	case "number":
+		return contract.FormField{Value: contract.FormNumberField{
+			Default:     field.Default,
+			Description: &description,
+			Key:         field.Key,
+			Required:    &required,
+			Title:       &title,
+			Type:        "number",
+		}}
+	case "integer":
+		return contract.FormField{Value: contract.FormIntegerField{
+			Default:     field.Default,
+			Description: &description,
+			Key:         field.Key,
+			Required:    &required,
+			Title:       &title,
+			Type:        "integer",
+		}}
+	}
+
 	options := make([]contract.FormOption, 0, len(field.Options))
 	for _, option := range field.Options {
-		entry := contract.FormOption{Label: option.Label, Value: option.Label}
+		val := option.Value
+		if val == "" {
+			val = option.Label
+		}
+		entry := contract.FormOption{Label: option.Label, Value: val}
 		if option.Description != "" {
-			description := option.Description
-			entry.Description = &description
+			optDesc := option.Description
+			entry.Description = &optDesc
 		}
 		options = append(options, entry)
 	}
 
-	title := field.Title
-	description := field.Description
 	custom := field.Custom
-	required := true
-
 	if field.Kind == "multiselect" {
+		var def []string
+		if list, ok := field.Default.([]string); ok {
+			def = list
+		}
 		return contract.FormField{Value: contract.FormMultiselectField{
 			Custom:      &custom,
+			Default:     def,
 			Description: &description,
 			Key:         field.Key,
 			Options:     options,
@@ -270,9 +351,20 @@ func contractField(field form.Field) contract.FormField {
 		}}
 	}
 
+	var def *string
+	if s, ok := field.Default.(string); ok {
+		def = &s
+	}
+	var format *string
+	if field.Format != "" {
+		f := field.Format
+		format = &f
+	}
 	return contract.FormField{Value: contract.FormStringField{
 		Custom:      &custom,
+		Default:     def,
 		Description: &description,
+		Format:      format,
 		Key:         field.Key,
 		Options:     options,
 		Required:    &required,

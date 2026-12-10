@@ -47,6 +47,9 @@ const (
 	acpTermGrace = 3 * time.Second
 	// acpStderrTail is how much of the agent's stderr an error quotes.
 	acpStderrTail = 4 << 10
+	// acpMaxSupportedProtocolVersion is the highest ACP protocol version this
+	// client negotiates and accepts leniently (v1 and v2).
+	acpMaxSupportedProtocolVersion = 2
 )
 
 var (
@@ -58,7 +61,43 @@ var (
 	// written in the background included: an agent that has not taken a
 	// line in that time has stopped reading and is stopped.
 	acpWriteTimeout = time.Minute
+	// acpLoadReplayIdleGap is how long session/load replay may go silent before
+	// PineCode treats the session as ready (for agents whose session/load
+	// replays history and never sends an RPC response).
+	acpLoadReplayIdleGap = 2 * time.Second
 )
+
+// acpLoadGate suppresses historical replay notifications during session/load
+// and tracks replay silence for the replay_idle readiness fallback.
+type acpLoadGate struct {
+	lastActivity atomic.Int64
+	hadActivity  atomic.Bool
+
+	mu            sync.Mutex
+	configOptions []acpConfigOption
+	modes         *acpModeState
+}
+
+func (g *acpLoadGate) touch() {
+	g.hadActivity.Store(true)
+	g.lastActivity.Store(time.Now().UnixNano())
+}
+
+func acpUpdateCountsAsLoadReplay(kind string) bool {
+	switch kind {
+	case "user_message_chunk", "agent_message_chunk", "agent_thought_chunk",
+		"user_message", "agent_message", "agent_thought",
+		"tool_call", "tool_call_update", "tool_call_content_chunk",
+		"terminal_update", "terminal_output_chunk",
+		"plan", "plan_update", "plan_removed",
+		"session_info_update", "usage_update",
+		"compaction_update", "compaction_summary_chunk", "notice",
+		"subagent_update", "session_message", "state_update":
+		return true
+	default:
+		return false
+	}
+}
 
 // acpProcess is one running ACP agent: the process, the JSON-RPC connection
 // over its stdio (the SDK's) and the routing of what the agent sends about
@@ -90,6 +129,13 @@ type acpProcess struct {
 	// sinks route session/update notifications and permission requests to the
 	// prompt running on that ACP session.
 	sinks map[string]*acpSink
+	// detached holds persistent session-level handlers invoked when events
+	// arrive on a bound ACP session while no prompt is actively attached
+	// (e.g. post-settle wakes from background commands or scheduled timers).
+	detached map[string]func(acpEvent)
+	// loading tracks sessions currently inside session/load so replay
+	// notifications are suppressed and replay_idle readiness can fire.
+	loading map[string]*acpLoadGate
 	// states keeps the modes, models and config options of each ACP session
 	// as the agent last reported them; defaults what session/new reported,
 	// the values a call that names none goes back to.
@@ -100,11 +146,24 @@ type acpProcess struct {
 	thoughtSet map[string]string
 	// opened counts the sessions this process opened.
 	opened atomic.Int64
-	// prompts tracks the session/prompt in flight on each ACP session.
-	prompts map[string]*acpPromptTrack
+	// prompts tracks all session/prompt RPCs in flight on each ACP session
+	// (more than one may be active simultaneously during native prompt steering).
+	prompts map[string][]*acpPromptTrack
 	// permReplies holds the permission requests the router bound to a
 	// prompt, by their params, until the SDK's handler takes them.
 	permReplies map[string][]acpPermissionRoute
+	// elicitReplies holds elicitation/create requests bound to a prompt,
+	// mirroring permReplies so notifications and interactive prompts stay
+	// strictly ordered.
+	elicitReplies map[string][]acpElicitationRoute
+	// commands caches the slash commands last reported via
+	// available_commands_update for this agent process.
+	commands []ACPCommand
+	// clientFS, clientTerminals, and mcpBridge serve client-side fs/*,
+	// terminal/*, and MCP-over-ACP (mcp/*) requests.
+	clientFS        *acpClientFS
+	clientTerminals *acpClientTerminals
+	mcpBridge       *acpMCPBridgeRouter
 	// sent names the requests Coddy wrote (session/prompt aside, which its
 	// track follows) that the agent has not answered yet, by id; reqSeq
 	// numbers them in the order they went out. lateErrors keeps the error
@@ -114,7 +173,11 @@ type acpProcess struct {
 	reqSeq     uint64
 	lateErrors []acpLateError
 
-	init acpsdk.InitializeResponse
+	init    acpsdk.InitializeResponse
+	capMeta map[string]any
+	caps    acpParsedCaps
+	exts    []ACPExtension
+	extMeta map[string]any
 
 	// done is closed when the connection ended and the agent is reaped (or
 	// given up on). exitErr says why.
@@ -157,23 +220,29 @@ func startACPProcess(ctx context.Context, spec acpSpec, log *slog.Logger) (*acpP
 		log.DebugContext(ctx, "acp agent runs without a kill-on-close job", "agent", spec.label(), "error", err)
 	}
 	p := &acpProcess{
-		spec:         spec,
-		log:          log,
-		cmd:          cmd,
-		stdin:        stdin,
-		closeJob:     closeJob,
-		stderr:       tail,
-		sinks:        map[string]*acpSink{},
-		states:       map[string]*acpSessionState{},
-		defaults:     map[string]acpSessionDefaults{},
-		thoughtSet:   map[string]string{},
-		prompts:      map[string]*acpPromptTrack{},
-		permReplies:  map[string][]acpPermissionRoute{},
-		sent:         map[string]acpSentRequest{},
-		writeTimeout: acpWriteTimeout,
-		done:         make(chan struct{}),
-		stopped:      make(chan struct{}),
-		writes:       make(chan acpWrite),
+		spec:            spec,
+		log:             log,
+		cmd:             cmd,
+		stdin:           stdin,
+		closeJob:        closeJob,
+		stderr:          tail,
+		sinks:           map[string]*acpSink{},
+		detached:        map[string]func(acpEvent){},
+		loading:         map[string]*acpLoadGate{},
+		states:          map[string]*acpSessionState{},
+		defaults:        map[string]acpSessionDefaults{},
+		thoughtSet:      map[string]string{},
+		prompts:         map[string][]*acpPromptTrack{},
+		permReplies:     map[string][]acpPermissionRoute{},
+		elicitReplies:   map[string][]acpElicitationRoute{},
+		clientFS:        newACPClientFS(),
+		clientTerminals: newACPClientTerminals(),
+		mcpBridge:       newACPMCPBridgeRouter(),
+		sent:            map[string]acpSentRequest{},
+		writeTimeout:    acpWriteTimeout,
+		done:            make(chan struct{}),
+		stopped:         make(chan struct{}),
+		writes:          make(chan acpWrite),
 	}
 	p.conn = acpsdk.NewConnection(p.handle, acpStdin{p}, &acpRouter{r: stdout, p: p})
 	p.conn.SetLogger(log.With("agent", spec.label()))
@@ -183,17 +252,43 @@ func startACPProcess(ctx context.Context, spec acpSpec, log *slog.Logger) (*acpP
 	hctx, cancel := context.WithTimeout(ctx, acpStartTimeout)
 	defer cancel()
 	var initRaw json.RawMessage
-	err = p.call(hctx, "initialize", acpsdk.InitializeRequest{
-		ProtocolVersion: acpsdk.ProtocolVersionNumber,
-		ClientInfo:      &acpsdk.Implementation{Name: "coddy", Title: acpsdk.Ptr("Coddy"), Version: version.Token()},
-	}, &initRaw)
+	initReq := map[string]any{
+		"protocolVersion": int(acpsdk.ProtocolVersionNumber),
+		"clientCapabilities": map[string]any{
+			"fs": map[string]any{
+				"readTextFile":  spec.clientFSRead,
+				"writeTextFile": spec.clientFSWrite,
+			},
+			"terminal": spec.clientTerminal,
+			"elicitation": map[string]any{
+				"form": map[string]any{},
+				"url":  map[string]any{},
+			},
+			"plan": map[string]any{},
+			"session": map[string]any{
+				"list":       map[string]any{},
+				"notices":    map[string]any{},
+				"compaction": map[string]any{},
+			},
+		},
+		"clientInfo": map[string]any{
+			"name":    "pinecode",
+			"title":   "PineCode",
+			"version": version.Token(),
+		},
+	}
+	err = p.call(hctx, "initialize", initReq, &initRaw)
 	if err == nil {
 		if p.init, err = decodeACPInitialize(initRaw); err != nil {
 			err = &ACPError{Kind: ACPErrorStart, Agent: spec.label(), Method: "initialize", Message: "undecodable result: " + err.Error()}
+		} else {
+			p.capMeta = decodeInitializeCapMeta(initRaw)
+			p.caps = parseACPCaps(initRaw, p.init)
+			p.exts = matchACPExtensions(p.init, p.capMeta)
 		}
 	}
-	if err == nil && p.init.ProtocolVersion != acpsdk.ProtocolVersionNumber {
-		err = &ACPError{Kind: ACPErrorStart, Agent: spec.label(), Message: fmt.Sprintf("the agent speaks ACP protocol version %d; Coddy speaks %d", p.init.ProtocolVersion, acpsdk.ProtocolVersionNumber)}
+	if err == nil && (p.init.ProtocolVersion < 1 || p.init.ProtocolVersion > acpMaxSupportedProtocolVersion) {
+		err = &ACPError{Kind: ACPErrorStart, Agent: spec.label(), Message: fmt.Sprintf("the agent speaks ACP protocol version %d; PineCode supports 1..%d", p.init.ProtocolVersion, acpMaxSupportedProtocolVersion)}
 	}
 	if err == nil && strings.TrimSpace(spec.authMethod) != "" {
 		err = p.call(hctx, "authenticate", acpsdk.AuthenticateRequest{MethodId: spec.authMethod}, nil)
@@ -248,6 +343,9 @@ func (p *acpProcess) watch() {
 	}
 	if p.closeJob != nil {
 		p.closeJob()
+	}
+	if p.clientTerminals != nil {
+		p.clientTerminals.disposeAll()
 	}
 	p.mu.Lock()
 	// The most telling reason first: a line the connection could not take,
@@ -361,6 +459,12 @@ func (p *acpProcess) route(line []byte) {
 		p.routeUpdate(m.Params)
 	case m.Method == "session/request_permission" && hasID:
 		p.routePermission(m.Params)
+	case m.Method == "elicitation/create" && hasID:
+		p.routeElicitation(m.Params)
+	case m.Method == "mcp/message" && !hasID:
+		if p.mcpBridge != nil {
+			go p.mcpBridge.notify(context.Background(), m.Params)
+		}
 	case m.Method == "" && hasID:
 		p.noteAnswer(m.ID, acpMessage{Result: m.Result, Error: m.Error})
 	}
@@ -377,10 +481,29 @@ func (p *acpProcess) routeUpdate(params json.RawMessage) {
 	}
 	p.noteState(n.SessionID, u)
 	p.mu.Lock()
-	if sink := p.sinks[n.SessionID]; sink != nil {
+	gate := p.loading[n.SessionID]
+	if gate != nil {
+		if acpUpdateCountsAsLoadReplay(u.SessionUpdate) {
+			gate.touch()
+		}
+		if u.SessionUpdate == "config_option_update" && len(u.ConfigOptions) > 0 {
+			gate.mu.Lock()
+			gate.configOptions = append([]acpConfigOption(nil), u.ConfigOptions...)
+			gate.mu.Unlock()
+		}
+		p.mu.Unlock()
+		return
+	}
+	sink := p.sinks[n.SessionID]
+	detached := p.detached[n.SessionID]
+	if sink != nil {
 		sink.push(acpEvent{update: &u})
 	}
 	p.mu.Unlock()
+	if sink == nil && detached != nil {
+		ev := acpEvent{update: &u}
+		go detached(ev)
+	}
 }
 
 // acpPermissionRoute is a permission request as the router bound it: the
@@ -401,11 +524,50 @@ func (p *acpProcess) routePermission(params json.RawMessage) {
 	key := string(params)
 	p.mu.Lock()
 	sink := p.sinks[req.SessionID]
+	detached := p.detached[req.SessionID]
+	routed := sink != nil || detached != nil
 	if sink != nil {
 		sink.push(acpEvent{permission: &req, reply: reply})
 	}
-	p.permReplies[key] = append(p.permReplies[key], acpPermissionRoute{reply: reply, routed: sink != nil})
+	p.permReplies[key] = append(p.permReplies[key], acpPermissionRoute{reply: reply, routed: routed})
 	p.mu.Unlock()
+	if sink == nil && detached != nil {
+		go detached(acpEvent{permission: &req, reply: reply})
+	}
+}
+
+// acpElicitationRoute is an elicitation/create request as the router bound it.
+type acpElicitationRoute struct {
+	reply  chan acpElicitationOutcome
+	routed bool
+}
+
+// routeElicitation binds an elicitation/create request to the prompt running on
+// its session now, preserving arrival order relative to tool_call updates.
+func (p *acpProcess) routeElicitation(params json.RawMessage) {
+	var req acpElicitationRequest
+	if err := json.Unmarshal(params, &req); err != nil {
+		return // the handler answers invalid params
+	}
+	reply := make(chan acpElicitationOutcome, 1)
+	key := string(params)
+	p.mu.Lock()
+	sink := p.sinks[req.SessionID]
+	if sink == nil && len(p.sinks) == 1 {
+		for _, only := range p.sinks {
+			sink = only
+		}
+	}
+	detached := p.detached[req.SessionID]
+	routed := sink != nil || detached != nil
+	if sink != nil {
+		sink.push(acpEvent{elicitation: &req, elicitReply: reply})
+	}
+	p.elicitReplies[key] = append(p.elicitReplies[key], acpElicitationRoute{reply: reply, routed: routed})
+	p.mu.Unlock()
+	if sink == nil && detached != nil {
+		go detached(acpEvent{elicitation: &req, elicitReply: reply})
+	}
 }
 
 // noteAnswer keeps the answer of a prompt in flight: the SDK gives up an
@@ -414,9 +576,11 @@ func (p *acpProcess) noteAnswer(id json.RawMessage, m acpMessage) {
 	key := string(bytes.TrimSpace(id))
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	for _, tr := range p.prompts {
-		if tr.id == key && tr.answer == nil {
-			tr.answer = &m
+	for _, list := range p.prompts {
+		for _, tr := range list {
+			if tr.id == key && tr.answer == nil {
+				tr.answer = &m
+			}
 		}
 	}
 	if req, ok := p.sent[key]; ok {
@@ -451,18 +615,17 @@ func (p *acpProcess) promptAfterExit(tr *acpPromptTrack, ch <-chan acpMessage) (
 	return nil, p.exitError()
 }
 
-// keptAnswer returns the answer the router read for the prompt in flight on
-// a session, if it read one: the prompt's line is out and its track still
-// stands (once startPrompt's goroutine let go of it, the answer is on that
-// goroutine's channel).
+// keptAnswer returns the answer the router read for a prompt in flight on
+// a session, if it read one.
 func (p *acpProcess) keptAnswer(sessionID string) (acpMessage, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	tr := p.prompts[sessionID]
-	if tr == nil || tr.answer == nil {
-		return acpMessage{}, false
+	for _, tr := range p.prompts[sessionID] {
+		if tr != nil && tr.answer != nil {
+			return *tr.answer, true
+		}
 	}
-	return *tr.answer, true
+	return acpMessage{}, false
 }
 
 // acpSentRequest is a request Coddy wrote: its method and its place in the
@@ -570,11 +733,162 @@ func (p *acpProcess) handle(ctx context.Context, method string, params json.RawM
 		case <-p.done:
 		}
 		return acpPermissionResponse(acpPermissionOutcome{Outcome: "cancelled"}), nil
+	case "elicitation/create":
+		key := string(params)
+		p.mu.Lock()
+		routes := p.elicitReplies[key]
+		var rt acpElicitationRoute
+		found := len(routes) > 0
+		if found {
+			rt = routes[0]
+			if len(routes) == 1 {
+				delete(p.elicitReplies, key)
+			} else {
+				p.elicitReplies[key] = routes[1:]
+			}
+		}
+		p.mu.Unlock()
+		if !found {
+			var req acpElicitationRequest
+			if err := json.Unmarshal(params, &req); err != nil {
+				return nil, acpsdk.NewInvalidParams(map[string]any{"error": err.Error()})
+			}
+		}
+		if !rt.routed {
+			return acpElicitationOutcome{Action: "cancel"}, nil
+		}
+		select {
+		case o := <-rt.reply:
+			return acpElicitationResponse(o), nil
+		case <-ctx.Done():
+		case <-p.done:
+		}
+		return acpElicitationOutcome{Action: "cancel"}, nil
+	case "elicitation/complete":
+		return nil, nil
+	case "fs/read_text_file":
+		if !p.spec.clientFSRead || p.clientFS == nil {
+			return nil, acpsdk.NewMethodNotFound(method)
+		}
+		var req acpReadTextFileRequest
+		if err := json.Unmarshal(params, &req); err != nil {
+			return nil, acpsdk.NewInvalidParams(map[string]any{"error": err.Error()})
+		}
+		return p.clientFS.readTextFile(req)
+	case "fs/write_text_file":
+		if !p.spec.clientFSWrite || p.clientFS == nil {
+			return nil, acpsdk.NewMethodNotFound(method)
+		}
+		var req acpWriteTextFileRequest
+		if err := json.Unmarshal(params, &req); err != nil {
+			return nil, acpsdk.NewInvalidParams(map[string]any{"error": err.Error()})
+		}
+		return p.clientFS.writeTextFile(req)
+	case "terminal/create":
+		if !p.spec.clientTerminal || p.clientTerminals == nil {
+			return nil, acpsdk.NewMethodNotFound(method)
+		}
+		var req acpCreateTerminalRequest
+		if err := json.Unmarshal(params, &req); err != nil {
+			return nil, acpsdk.NewInvalidParams(map[string]any{"error": err.Error()})
+		}
+		defaultCWD := p.spec.sessionCWD
+		if p.clientFS != nil {
+			if sr, ok := p.clientFS.sessionRoots(req.SessionID); ok && sr.cwd != "" {
+				defaultCWD = sr.cwd
+			}
+		}
+		return p.clientTerminals.create(req, defaultCWD, p.spec.env)
+	case "terminal/output":
+		if !p.spec.clientTerminal || p.clientTerminals == nil {
+			return nil, acpsdk.NewMethodNotFound(method)
+		}
+		var req acpTerminalRequest
+		if err := json.Unmarshal(params, &req); err != nil {
+			return nil, acpsdk.NewInvalidParams(map[string]any{"error": err.Error()})
+		}
+		return p.clientTerminals.output(req)
+	case "terminal/wait_for_exit":
+		if !p.spec.clientTerminal || p.clientTerminals == nil {
+			return nil, acpsdk.NewMethodNotFound(method)
+		}
+		var req acpTerminalRequest
+		if err := json.Unmarshal(params, &req); err != nil {
+			return nil, acpsdk.NewInvalidParams(map[string]any{"error": err.Error()})
+		}
+		return p.clientTerminals.waitForExit(ctx, req)
+	case "terminal/kill":
+		if !p.spec.clientTerminal || p.clientTerminals == nil {
+			return nil, acpsdk.NewMethodNotFound(method)
+		}
+		var req acpTerminalRequest
+		if err := json.Unmarshal(params, &req); err != nil {
+			return nil, acpsdk.NewInvalidParams(map[string]any{"error": err.Error()})
+		}
+		return p.clientTerminals.kill(req)
+	case "terminal/release":
+		if !p.spec.clientTerminal || p.clientTerminals == nil {
+			return nil, acpsdk.NewMethodNotFound(method)
+		}
+		var req acpTerminalRequest
+		if err := json.Unmarshal(params, &req); err != nil {
+			return nil, acpsdk.NewInvalidParams(map[string]any{"error": err.Error()})
+		}
+		return p.clientTerminals.release(req)
+	case "mcp/connect":
+		if p.mcpBridge == nil {
+			return nil, acpsdk.NewMethodNotFound(method)
+		}
+		var req acpMCPConnectRequest
+		if err := json.Unmarshal(params, &req); err != nil {
+			return nil, acpsdk.NewInvalidParams(map[string]any{"error": err.Error()})
+		}
+		return p.mcpBridge.connect(ctx, req)
+	case "mcp/message":
+		if p.mcpBridge == nil {
+			return nil, acpsdk.NewMethodNotFound(method)
+		}
+		var req acpMCPMessageRequest
+		if err := json.Unmarshal(params, &req); err != nil {
+			return nil, acpsdk.NewInvalidParams(map[string]any{"error": err.Error()})
+		}
+		return p.mcpBridge.message(ctx, req)
+	case "mcp/disconnect":
+		if p.mcpBridge == nil {
+			return nil, acpsdk.NewMethodNotFound(method)
+		}
+		var req acpMCPDisconnectRequest
+		if err := json.Unmarshal(params, &req); err != nil {
+			return nil, acpsdk.NewInvalidParams(map[string]any{"error": err.Error()})
+		}
+		return p.mcpBridge.disconnect(ctx, req)
 	}
-	// The client capabilities Coddy advertises are all off: the agent reads,
-	// writes and runs with its own tools. Anything it asks of the client is
-	// refused rather than left unanswered.
 	return nil, acpsdk.NewMethodNotFound(method)
+}
+
+func acpElicitationResponse(o acpElicitationOutcome) acpElicitationOutcome {
+	switch o.Action {
+	case "accept":
+		if o.Content == nil {
+			o.Content = map[string]any{}
+		}
+		return o
+	case "decline":
+		return acpElicitationOutcome{Action: "decline"}
+	default:
+		return acpElicitationOutcome{Action: "cancel"}
+	}
+}
+
+// answerElicitation hands an elicitation request its outcome; the first stands.
+func answerElicitation(reply chan<- acpElicitationOutcome, o acpElicitationOutcome) {
+	if reply == nil {
+		return
+	}
+	select {
+	case reply <- o:
+	default:
+	}
 }
 
 // acpPermissionResponse is a permission outcome as the protocol carries it.
@@ -598,7 +912,24 @@ func answer(reply chan<- acpPermissionOutcome, o acpPermissionOutcome) {
 
 // noteState keeps the session state current with the agent's notifications.
 func (p *acpProcess) noteState(sessionID string, u acpSessionUpdate) {
-	if u.SessionUpdate != "current_mode_update" && u.SessionUpdate != "config_option_update" {
+	switch u.SessionUpdate {
+	case "available_commands_update":
+		cmds := make([]ACPCommand, 0, len(u.AvailableCommands))
+		for _, c := range u.AvailableCommands {
+			name := strings.TrimPrefix(strings.TrimSpace(c.Name), "/")
+			if name == "" {
+				continue
+			}
+			c.Name = name
+			cmds = append(cmds, c)
+		}
+		p.mu.Lock()
+		p.commands = cmds
+		p.mu.Unlock()
+		recordACPCommands(p.spec.name, cmds)
+		return
+	case "current_mode_update", "config_option_update":
+	default:
 		return
 	}
 	p.mu.Lock()
@@ -619,12 +950,20 @@ func (p *acpProcess) noteState(sessionID string, u acpSessionUpdate) {
 				st.ConfigOptions[i].CurrentValue = v
 			}
 		}
+		modes, cur := acpModesOf(*st)
+		go recordACPModes(p.spec.name, modes, cur)
 	case "config_option_update":
 		if len(u.ConfigOptions) > 0 {
 			st.ConfigOptions = u.ConfigOptions
 			if opt, ok := optionOf(u.ConfigOptions, "mode"); ok && st.Modes != nil {
 				st.Modes.CurrentModeID = opt.current()
 			}
+			modes, cur := acpModesOf(*st)
+			extra := acpExtraConfigOptionsOf(u.ConfigOptions)
+			go func() {
+				recordACPModes(p.spec.name, modes, cur)
+				recordACPConfigOptions(p.spec.name, extra)
+			}()
 		}
 	}
 }
@@ -768,15 +1107,24 @@ func (p *acpProcess) startPrompt(ctx context.Context, req acpsdk.PromptRequest) 
 	sid := string(req.SessionId)
 	tr := &acpPromptTrack{sent: make(chan struct{})}
 	p.mu.Lock()
-	p.prompts[sid] = tr
+	p.prompts[sid] = append(p.prompts[sid], tr)
 	p.mu.Unlock()
 	ch := make(chan acpMessage, 1)
 	go func() { //nolint:gosec // G118: once its line is out the prompt belongs to the agent, see startPrompt; a cancellation goes as session/cancel
 		defer tr.markSent()
 		defer func() {
 			p.mu.Lock()
-			if p.prompts[sid] == tr {
+			list := p.prompts[sid]
+			for i, item := range list {
+				if item == tr {
+					list = append(list[:i], list[i+1:]...)
+					break
+				}
+			}
+			if len(list) == 0 {
 				delete(p.prompts, sid)
+			} else {
+				p.prompts[sid] = list
 			}
 			p.mu.Unlock()
 		}()
@@ -961,7 +1309,13 @@ func (p *acpProcess) handPrompt(b []byte) (*acpPromptTrack, error) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	tr := p.prompts[m.Params.SessionID]
+	var tr *acpPromptTrack
+	for _, cand := range p.prompts[m.Params.SessionID] {
+		if cand != nil && !cand.handed {
+			tr = cand
+			break
+		}
+	}
 	if tr == nil {
 		return nil, nil
 	}
@@ -1002,10 +1356,37 @@ func (p *acpProcess) rpcError(method string, e *acpRPCError) *ACPError {
 func decodeACPInitialize(raw json.RawMessage) (acpsdk.InitializeResponse, error) {
 	var out acpsdk.InitializeResponse
 	if err := json.Unmarshal(raw, &out); err == nil {
+		// ACP v2 initialize response uses `info` instead of `agentInfo`.
+		if out.AgentInfo == nil {
+			var v2 struct {
+				Info *struct {
+					Name    string  `json:"name"`
+					Version string  `json:"version"`
+					Title   *string `json:"title,omitempty"`
+				} `json:"info"`
+			}
+			if json.Unmarshal(raw, &v2) == nil && v2.Info != nil {
+				out.AgentInfo = &acpsdk.Implementation{
+					Name:    v2.Info.Name,
+					Version: v2.Info.Version,
+					Title:   v2.Info.Title,
+				}
+			}
+		}
 		return out, nil
 	}
 	var loose struct {
-		ProtocolVersion   json.RawMessage `json:"protocolVersion"`
+		ProtocolVersion json.RawMessage `json:"protocolVersion"`
+		AgentInfo       *struct {
+			Name    string  `json:"name"`
+			Version string  `json:"version"`
+			Title   *string `json:"title,omitempty"`
+		} `json:"agentInfo"`
+		Info *struct {
+			Name    string  `json:"name"`
+			Version string  `json:"version"`
+			Title   *string `json:"title,omitempty"`
+		} `json:"info"`
 		AgentCapabilities struct {
 			PromptCapabilities struct {
 				Image json.RawMessage `json:"image"`
@@ -1024,6 +1405,19 @@ func decodeACPInitialize(raw json.RawMessage) (acpsdk.InitializeResponse, error)
 		return out, fmt.Errorf("protocolVersion: %w", err)
 	}
 	out.ProtocolVersion = acpsdk.ProtocolVersion(version)
+	if info := loose.AgentInfo; info != nil {
+		out.AgentInfo = &acpsdk.Implementation{
+			Name:    info.Name,
+			Version: info.Version,
+			Title:   info.Title,
+		}
+	} else if loose.Info != nil {
+		out.AgentInfo = &acpsdk.Implementation{
+			Name:    loose.Info.Name,
+			Version: loose.Info.Version,
+			Title:   loose.Info.Title,
+		}
+	}
 	out.AgentCapabilities.PromptCapabilities.Image = string(loose.AgentCapabilities.PromptCapabilities.Image) == "true"
 	switch c := string(bytes.TrimSpace(loose.AgentCapabilities.SessionCapabilities.Close)); c {
 	case "", "null", "false":
@@ -1032,11 +1426,18 @@ func decodeACPInitialize(raw json.RawMessage) (acpsdk.InitializeResponse, error)
 	}
 	for _, m := range loose.AuthMethods {
 		var a struct {
-			ID   string `json:"id"`
-			Name string `json:"name"`
+			ID       string `json:"id"`
+			MethodID string `json:"methodId"`
+			Name     string `json:"name"`
 		}
-		if json.Unmarshal(m, &a) == nil && a.ID != "" {
-			out.AuthMethods = append(out.AuthMethods, acpsdk.AuthMethod{Agent: &acpsdk.AuthMethodAgent{Id: a.ID, Name: a.Name}})
+		if json.Unmarshal(m, &a) == nil {
+			id := strings.TrimSpace(a.ID)
+			if id == "" {
+				id = strings.TrimSpace(a.MethodID)
+			}
+			if id != "" {
+				out.AuthMethods = append(out.AuthMethods, acpsdk.AuthMethod{Agent: &acpsdk.AuthMethodAgent{Id: id, Name: a.Name}})
+			}
 		}
 	}
 	return out, nil
@@ -1062,6 +1463,113 @@ func (p *acpProcess) exitError() error {
 	return p.exitErr
 }
 
+// setDetachedHandler registers a persistent session-level handler that
+// receives events emitted after session/prompt returns (e.g. background command
+// completions or scheduled wakes). Passing nil removes the handler.
+func (p *acpProcess) setDetachedHandler(sessionID string, fn func(acpEvent)) {
+	if sessionID == "" {
+		return
+	}
+	p.mu.Lock()
+	if fn == nil {
+		delete(p.detached, sessionID)
+	} else {
+		p.detached[sessionID] = fn
+	}
+	p.mu.Unlock()
+}
+
+func (p *acpProcess) supportsPromptSteering() bool {
+	for _, ext := range p.exts {
+		if ext.SupportsPromptSteering(p.init, p.capMeta) {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *acpProcess) acceptsUnadvertisedHTTPMCP() bool {
+	for _, ext := range p.exts {
+		if ext.AcceptsUnadvertisedHTTPMCP(p.init, p.capMeta) {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *acpProcess) acceptsUnadvertisedStdioMCP() bool {
+	if p.init.ProtocolVersion == 1 {
+		return true
+	}
+	for _, ext := range p.exts {
+		if ext.AcceptsUnadvertisedStdioMCP(p.init, p.capMeta) {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *acpProcess) filterPermissionOptions(req acpPermissionRequest) []acpPermissionOption {
+	opts := req.Options
+	for _, ext := range p.exts {
+		next := req
+		next.Options = opts
+		opts = ext.FilterPermissionOptions(next)
+	}
+	return opts
+}
+
+func (p *acpProcess) normalizeToolCall(t *acpToolState) {
+	for _, ext := range p.exts {
+		ext.NormalizeToolCall(t)
+	}
+}
+
+func (p *acpProcess) extractToolSubagent(t *acpToolState) (ACPSubagentUpdate, bool) {
+	for _, ext := range p.exts {
+		if ev, ok := ext.ExtractToolSubagent(t); ok {
+			return ev, true
+		}
+	}
+	return ACPSubagentUpdate{}, false
+}
+
+func (p *acpProcess) checkPromptOutcome(ctx context.Context, sessionID, stopReason string) error {
+	for _, ext := range p.exts {
+		if err := ext.CheckPromptOutcome(ctx, sessionID, stopReason); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (p *acpProcess) extractPermissionQuestion(req acpPermissionRequest) (ElicitationRequest, func(ElicitationAnswer) acpPermissionOutcome, bool) {
+	for _, ext := range p.exts {
+		if eq, respFn, ok := ext.ExtractPermissionQuestion(req); ok {
+			return eq, respFn, true
+		}
+	}
+	return ElicitationRequest{}, nil, false
+}
+
+func (p *acpProcess) permissionOptionWarning(opt acpPermissionOption) string {
+	for _, ext := range p.exts {
+		if w := ext.PermissionOptionWarning(opt); w != "" {
+			return w
+		}
+	}
+	return ""
+}
+
+func (p *acpProcess) toolOutlivesPrompt(t *acpToolState) bool {
+	for _, ext := range p.exts {
+		if ext.ToolOutlivesPrompt(t) {
+			return true
+		}
+	}
+	return false
+}
+
 // attach routes the events of an ACP session to sink until the returned
 // function detaches it.
 func (p *acpProcess) attach(sessionID string, sink *acpSink) func() {
@@ -1082,6 +1590,9 @@ func (p *acpProcess) attach(sessionID string, sink *acpSink) func() {
 func (p *acpProcess) stop() {
 	p.stopOne.Do(func() {
 		p.closing.Store(true)
+		if p.mcpBridge != nil {
+			p.mcpBridge.closeAll()
+		}
 		_ = p.stdin.Close()
 		go func() {
 			defer close(p.stopped)
@@ -1109,26 +1620,30 @@ func (p *acpProcess) stop() {
 
 // acpEvent is one thing the agent sent about a session while a prompt runs.
 type acpEvent struct {
-	update     *acpSessionUpdate
-	permission *acpPermissionRequest
-	// reply takes the permission request's outcome (buffered, the first
-	// answer stands).
-	reply chan<- acpPermissionOutcome
+	update      *acpSessionUpdate
+	permission  *acpPermissionRequest
+	reply       chan<- acpPermissionOutcome
+	elicitation *acpElicitationRequest
+	elicitReply chan<- acpElicitationOutcome
 }
 
 // actedOn reports whether the event says the agent worked on the prompt:
-// text, thought, a tool call, a plan, a permission request. A status the
-// agent sends on its own (its commands, its usage, its title, its mode) does
-// not, so a prompt that failed after one alone is still safe to send again.
+// text, thought, a tool call, a plan, a permission or elicitation request. A
+// status the agent sends on its own (its commands, its usage, its title, its
+// mode) does not, so a prompt that failed after one alone is still safe to
+// send again.
 func (e acpEvent) actedOn() bool {
-	if e.permission != nil {
+	if e.permission != nil || e.elicitation != nil {
 		return true
 	}
 	if e.update == nil {
 		return false
 	}
 	switch e.update.SessionUpdate {
-	case "agent_message_chunk", "agent_thought_chunk", "tool_call", "tool_call_update", "plan":
+	case "agent_message_chunk", "agent_thought_chunk", "agent_message", "agent_thought",
+		"tool_call", "tool_call_update", "tool_call_content_chunk",
+		"terminal_update", "terminal_output_chunk",
+		"plan", "plan_update", "subagent_update", "session_message":
 		return true
 	}
 	return false

@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	"auth/internal/piagent"
 	"auth/internal/tooling"
@@ -139,6 +140,17 @@ func (t *Tool) Execute(
 	return t.result(name, result), nil
 }
 
+// maxStructuredDetailBytes bounds MCP structuredContent stored in tool result
+// details so a huge JSON payload cannot bloat SQLite entries or SSE events.
+const maxStructuredDetailBytes = 64 * 1024
+
+func capStructuredDetail(raw json.RawMessage) json.RawMessage {
+	if len(raw) <= maxStructuredDetailBytes {
+		return raw
+	}
+	return json.RawMessage(fmt.Sprintf(`{"truncated":true,"bytes":%d}`, len(raw)))
+}
+
 // result converts what the server answered into the loop's result type.
 func (t *Tool) result(name string, out reply) piagent.AgentToolResult {
 	if out.isError {
@@ -153,13 +165,19 @@ func (t *Tool) result(name string, out reply) piagent.AgentToolResult {
 			Content: piagent.ContentList{piagent.TextContent{
 				Text: tooling.ApplyOutputLimit(text, name, t.env),
 			}},
-			Details: out.structured,
+			Details: capStructuredDetail(out.structured),
 			IsError: true,
 		}
 	}
 
+	const (
+		maxMCPImagesPerCall    = 4
+		maxMCPImageBase64Bytes = 10 * 1024 * 1024
+	)
 	texts := make([]string, 0, len(out.parts))
 	blocks := make(piagent.ContentList, 0, len(out.parts))
+	imageBase64Bytes := 0
+	omittedImages := 0
 
 	for _, part := range out.parts {
 		switch part.kind {
@@ -167,13 +185,26 @@ func (t *Tool) result(name string, out reply) piagent.AgentToolResult {
 			texts = append(texts, part.text)
 		case partImage:
 			if block, note, ok := t.image(part); ok {
-				blocks = append(blocks, block)
+				imgBytes := 0
+				if img, isImg := block.(piagent.ImageContent); isImg {
+					imgBytes = len(img.Data)
+				}
+				if len(blocks) >= maxMCPImagesPerCall || imageBase64Bytes+imgBytes > maxMCPImageBase64Bytes {
+					omittedImages++
+					texts = append(texts, t.describeBinary(name, part))
+				} else {
+					imageBase64Bytes += imgBytes
+					blocks = append(blocks, block)
+				}
 			} else {
 				texts = append(texts, note)
 			}
 		default:
 			texts = append(texts, t.describeBinary(name, part))
 		}
+	}
+	if omittedImages > 0 {
+		texts = append(texts, fmt.Sprintf("[%d additional image(s) omitted to stay within request payload limits]", omittedImages))
 	}
 
 	content := make(piagent.ContentList, 0, len(blocks)+1)
@@ -189,5 +220,5 @@ func (t *Tool) result(name string, out reply) piagent.AgentToolResult {
 		content = append(content, piagent.TextContent{Text: "(the MCP tool returned nothing)"})
 	}
 
-	return piagent.AgentToolResult{Content: content, Details: out.structured}
+	return piagent.AgentToolResult{Content: content, Details: capStructuredDetail(out.structured)}
 }

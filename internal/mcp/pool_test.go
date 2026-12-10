@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -419,5 +420,44 @@ func TestAllToolsKeepsSwitchedOffTools(t *testing.T) {
 	all := pool.AllTools(cwd)
 	if len(all) != 2 {
 		t.Fatalf("AllTools = %+v, want both tools kept", all)
+	}
+}
+
+func TestDisconnectDuringDialDoesNotPanicNextCall(t *testing.T) {
+	fake := &fakeServer{tools: fakeTools()}
+	pool, cwd := testPool(t, TrustAllow, time.Minute, map[string]*fakeServer{"srv": fake})
+
+	dialStarted := make(chan struct{})
+	releaseDial := make(chan struct{})
+	origDial := pool.dial
+	var mu sync.Mutex
+	first := true
+	pool.dial = func(ctx context.Context, decl Declaration, dir string, onChanged func()) (*conn, error) {
+		mu.Lock()
+		isFirst := first
+		first = false
+		mu.Unlock()
+		if isFirst {
+			close(dialStarted)
+			select {
+			case <-releaseDial:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		return origDial(ctx, decl, dir, onChanged)
+	}
+
+	go pool.Flush(context.Background(), cwd)
+	<-dialStarted
+
+	if err := pool.Disconnect(context.Background(), cwd, "srv"); err != nil {
+		t.Fatalf("Disconnect: %v", err)
+	}
+	close(releaseDial)
+
+	// Calling immediately after Disconnect during dial must not panic with close of nil channel.
+	if _, err := pool.Call(context.Background(), cwd, "srv", "read_file", nil); err != nil {
+		t.Fatalf("Call after Disconnect during dial: %v", err)
 	}
 }

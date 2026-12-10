@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -26,6 +27,10 @@ const (
 
 	// catalogTimeout bounds reading one server's tools.
 	catalogTimeout = 30 * time.Second
+
+	// callTimeout bounds one MCP tool execution when the caller carries no tighter
+	// deadline, so a hung remote or stdio server cannot stall an agent turn forever.
+	callTimeout = 120 * time.Second
 
 	// defaultIdle is how long a connection nobody touches stays open.
 	defaultIdle = 300 * time.Second
@@ -91,6 +96,12 @@ type entry struct {
 	title string
 	// dialing marks an attempt in flight, so two turns cannot both start it.
 	dialing bool
+	// settled is the completion latch of the in-flight dial attempt, stored
+	// alongside dialing so a Disconnect transitioning phase to Idle never
+	// orphans a dialing=true entry with a nil channel.
+	settled chan struct{}
+	// dialCancel cancels the in-flight dial attempt on Disconnect/Close/Invalidate.
+	dialCancel context.CancelFunc
 	// stale marks a catalog a list_changed notification invalidated.
 	stale bool
 	// inFlight counts active Call invocations so idleTimer never closes a busy server.
@@ -196,6 +207,50 @@ func (p *Pool) Servers(dir string) []ServerInfo {
 		})
 	}
 
+	return out
+}
+
+// HTTPServerSpec describes a remote HTTP MCP server enabled for a workspace.
+type HTTPServerSpec struct {
+	Name    string
+	URL     string
+	Headers map[string]string
+}
+
+// HTTPServers returns remote HTTP MCP declarations that are enabled and
+// approved (or currently connected) in dir, suitable for forwarding to ACP
+// agents that advertise mcpCapabilities.http.
+func (p *Pool) HTTPServers(dir string) []HTTPServerSpec {
+	loaded := p.load(dir)
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	var out []HTTPServerSpec
+	for _, declaration := range loaded.Declarations {
+		if declaration.Disabled {
+			continue
+		}
+		url := strings.TrimSpace(declaration.URL)
+		if !strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://") {
+			continue
+		}
+		// Only forward servers the user has enabled/connected or global servers
+		// that don't require workspace trust approval.
+		current := p.entries[key(dir, declaration.Name)]
+		if declaration.Project && (current == nil || current.conn == nil) {
+			continue
+		}
+		headers := make(map[string]string, len(declaration.Headers))
+		for k, v := range declaration.Headers {
+			headers[k] = v
+		}
+		out = append(out, HTTPServerSpec{
+			Name:    declaration.Name,
+			URL:     url,
+			Headers: headers,
+		})
+	}
 	return out
 }
 
@@ -425,9 +480,14 @@ func (p *Pool) Disconnect(_ context.Context, dir, server string) error {
 	p.mu.Lock()
 	current := p.entries[key(dir, server)]
 	var release *conn
+	var cancelDial context.CancelFunc
 	if current != nil {
 		release = current.conn
+		cancelDial = current.dialCancel
 		current.conn = nil
+		current.dialing = false
+		current.settled = nil
+		current.dialCancel = nil
 		current.phase = Advance(current.phase, Retain{})
 		if _, ok := current.phase.(Starting); ok {
 			current.phase = Advance(current.phase, Settled{})
@@ -441,6 +501,9 @@ func (p *Pool) Disconnect(_ context.Context, dir, server string) error {
 		return fmt.Errorf("mcp server %q is not declared", server)
 	}
 
+	if cancelDial != nil {
+		cancelDial()
+	}
 	_ = release.Close()
 	return nil
 }
@@ -476,23 +539,38 @@ func (p *Pool) Call(ctx context.Context, dir, server, tool string, args json.Raw
 
 	p.beginCall(dir, server)
 	defer p.endCall(dir, server)
-	p.touch(dir, server)
-	return live.call(ctx, tool, args)
+	p.touch(ctx, dir, server)
+	callCtx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	return live.call(callCtx, tool, args)
 }
 
 // Close stops every connection this pool holds.
 func (p *Pool) Close() {
 	p.mu.Lock()
-	entries := make([]*entry, 0, len(p.entries))
+	conns := make([]*conn, 0, len(p.entries))
+	cancels := make([]context.CancelFunc, 0, len(p.entries))
 	for _, current := range p.entries {
 		current.stopIdle()
-		entries = append(entries, current)
+		if current.dialCancel != nil {
+			cancels = append(cancels, current.dialCancel)
+			current.dialCancel = nil
+		}
+		current.dialing = false
+		current.settled = nil
+		if current.conn != nil {
+			conns = append(conns, current.conn)
+			current.conn = nil
+		}
 	}
 	p.entries = make(map[string]*entry)
 	p.mu.Unlock()
 
-	for _, current := range entries {
-		_ = current.conn.Close()
+	for _, cancel := range cancels {
+		cancel()
+	}
+	for _, c := range conns {
+		_ = c.Close()
 	}
 }
 
@@ -513,20 +591,25 @@ func (p *Pool) connectionFor(ctx context.Context, dir string, declaration Declar
 		p.mu.Unlock()
 		return live, phase
 	}
-	dialing := current.dialing
-	settled := settleChannel(current.phase)
+	dialing := current.dialing && current.settled != nil
+	settled := current.settled
 	phase := current.phase
+	var dialCtx context.Context
+	var dialCancel context.CancelFunc
 	if !dialing {
 		// Claim single-flight ownership before dropping p.mu so concurrent calls
 		// join this dial instead of spawning duplicate MCP servers.
 		settled = make(chan struct{})
+		dialCtx, dialCancel = context.WithTimeout(ctx, dialTimeout)
 		current.dialing = true
+		current.settled = settled
+		current.dialCancel = dialCancel
 		current.phase = Advance(current.phase, Connecting{Started: time.Now().UnixMilli(), Settled: settled})
 	}
 	p.mu.Unlock()
 
 	// An attempt is already running: join it rather than starting a second.
-	if dialing && settled != nil {
+	if dialing {
 		select {
 		case <-settled:
 		case <-ctx.Done():
@@ -539,14 +622,13 @@ func (p *Pool) connectionFor(ctx context.Context, dir string, declaration Declar
 
 	// Nobody was dialing, so this call owns the dial and must close settled.
 	defer close(settled)
-	dialCtx, cancel := context.WithTimeout(ctx, dialTimeout)
-	defer cancel()
+	defer dialCancel()
 
 	live, err := p.open(dialCtx, dir, declaration)
 	if err != nil {
-		p.finish(dir, declaration, nil, err)
+		p.finish(dir, declaration, settled, nil, err)
 	} else {
-		p.finish(dir, declaration, live, nil)
+		p.finish(dir, declaration, settled, live, nil)
 	}
 
 	p.mu.Lock()
@@ -570,14 +652,20 @@ func (p *Pool) ensure(ctx context.Context, dir string, declaration Declaration) 
 	}
 	current.declaration = declaration
 
-	if current.conn != nil || current.dialing {
-		settle := settleChannel(current.phase)
+	if current.conn != nil || (current.dialing && current.settled != nil) {
+		settle := current.settled
+		if settle == nil {
+			settle = settleChannel(current.phase)
+		}
 		p.mu.Unlock()
 		return false, settle
 	}
 
 	settled := make(chan struct{})
+	dialCtx, dialCancel := context.WithTimeout(context.WithoutCancel(ctx), dialTimeout)
 	current.dialing = true
+	current.settled = settled
+	current.dialCancel = dialCancel
 	current.phase = Advance(current.phase, Connecting{Started: time.Now().UnixMilli(), Settled: settled})
 	p.mu.Unlock()
 
@@ -585,12 +673,11 @@ func (p *Pool) ensure(ctx context.Context, dir string, declaration Declaration) 
 	// seconds must not be abandoned at two, or it would restart on every turn
 	// and never finish.
 	go func() {
-		dialCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), dialTimeout)
-		defer cancel()
+		defer dialCancel()
+		defer close(settled)
 
 		live, err := p.open(dialCtx, dir, declaration)
-		p.finish(dir, declaration, live, err)
-		close(settled)
+		p.finish(dir, declaration, settled, live, err)
 	}()
 
 	return true, settled
@@ -634,10 +721,10 @@ func (p *Pool) open(ctx context.Context, dir string, declaration Declaration) (*
 }
 
 // finish records the outcome of one attempt.
-func (p *Pool) finish(dir string, declaration Declaration, live *conn, err error) {
+func (p *Pool) finish(dir string, declaration Declaration, attemptSettled chan struct{}, live *conn, err error) {
 	p.mu.Lock()
 	current := p.entries[key(dir, declaration.Name)]
-	if current == nil {
+	if current == nil || current.settled != attemptSettled {
 		p.mu.Unlock()
 		if live != nil {
 			_ = live.Close()
@@ -646,6 +733,8 @@ func (p *Pool) finish(dir string, declaration Declaration, live *conn, err error
 	}
 
 	current.dialing = false
+	current.settled = nil
+	current.dialCancel = nil
 
 	if err != nil {
 		// A failed dial keeps whatever tools were already known: the model was
@@ -712,7 +801,7 @@ func (p *Pool) watchSession(dir, server string, watched *conn) {
 }
 
 // touch records that the connection was just used, and revives a stale catalog.
-func (p *Pool) touch(dir, server string) {
+func (p *Pool) touch(ctx context.Context, dir, server string) {
 	p.mu.Lock()
 	current := p.entries[key(dir, server)]
 	if current == nil {
@@ -723,7 +812,7 @@ func (p *Pool) touch(dir, server string) {
 	p.mu.Unlock()
 
 	if stale {
-		p.refreshCatalog(context.Background(), dir, server)
+		p.refreshCatalog(ctx, dir, server)
 	}
 
 	p.mu.Lock()
@@ -925,13 +1014,23 @@ func (p *Pool) Invalidate(dir, name string) {
 	p.mu.Lock()
 	current := p.entries[key(dir, name)]
 	delete(p.entries, key(dir, name))
+	var release *conn
+	var cancelDial context.CancelFunc
+	if current != nil {
+		current.stopIdle()
+		cancelDial = current.dialCancel
+		current.dialCancel = nil
+		current.dialing = false
+		current.settled = nil
+		release = current.conn
+		current.conn = nil
+	}
 	p.mu.Unlock()
 
-	if current == nil {
-		return
+	if cancelDial != nil {
+		cancelDial()
 	}
-	current.stopIdle()
-	if err := current.conn.Close(); err != nil {
+	if err := release.Close(); err != nil {
 		p.log.Debug("mcp: closing a replaced server failed", "server", name, "error", err)
 	}
 }

@@ -207,3 +207,29 @@ test("buildElicitationAnswer", () => {
     buildElicitationAnswer([...fields, { key: "secret", type: "string", hidden: true, default: "x" }], draft),
   ).toEqual({ name: "Ada", count: 3, notify: false, areas: ["app"], auth: true })
 })
+
+test("buildElicitationAnswer appends custom text on custom multiselect fields", () => {
+  const customFields: FormInfo["fields"] = [
+    {
+      key: "areas",
+      type: "multiselect",
+      title: "Areas",
+      custom: true,
+      options: [
+        { value: "app", label: "App" },
+        { value: "tui", label: "TUI" },
+      ],
+    },
+  ]
+  const draft = selectElicitationDraft(
+    last(
+      [
+        { type: "list.toggle", key: "areas", value: "app", checked: true },
+        { type: "text.set", key: "areas", value: "  cli " },
+      ],
+      createElicitationDockState(customFields),
+    ).state,
+  )
+
+  expect(buildElicitationAnswer(customFields, draft)).toEqual({ areas: ["app", "cli"] })
+})

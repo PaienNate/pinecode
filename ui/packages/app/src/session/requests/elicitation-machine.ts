@@ -253,9 +253,11 @@ export function buildElicitationAnswer(fields: readonly ElicitationField[], draf
       if (field.type === "boolean") return [[field.key, draft.flag[field.key] ?? false]]
 
       if (field.type === "multiselect") {
-        const list = draft.list[field.key] ?? []
+        const list = [...(draft.list[field.key] ?? [])]
+        const custom = field.custom ? draft.text[field.key]?.trim() : ""
+        if (custom && !list.includes(custom)) list.push(custom)
 
-        return list.length ? [[field.key, [...list]]] : []
+        return list.length ? [[field.key, list]] : []
       }
 
       const text = (field.type === "string" ? draft.text[field.key] : draft.number[field.key])?.trim()

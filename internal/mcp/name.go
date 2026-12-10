@@ -53,6 +53,11 @@ func normalizeName(value string) string {
 // and stable across runs, which is what keeps the model's prompt cache valid.
 func ToolName(server, tool string) string {
 	name := normalizeName(server) + toolNameSeparator + normalizeName(tool)
+	// Providers such as Gemini require function names to start with a letter
+	// or underscore; prefix names starting with a digit or hyphen.
+	if name != "" && !((name[0] >= 'a' && name[0] <= 'z') || (name[0] >= 'A' && name[0] <= 'Z') || name[0] == '_') {
+		name = "mcp_" + name
+	}
 	if len(name) <= maxToolNameLength {
 		return name
 	}

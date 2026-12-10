@@ -275,6 +275,19 @@ func TestExecuteAppliesTheOutputLimit(t *testing.T) {
 	}
 }
 
+func TestCapStructuredDetailBoundsOversizedPayloads(t *testing.T) {
+	small := json.RawMessage(`{"ok":true}`)
+	if got := capStructuredDetail(small); string(got) != string(small) {
+		t.Fatalf("small detail changed: %s", got)
+	}
+
+	huge := json.RawMessage(`{"blob":"` + strings.Repeat("a", maxStructuredDetailBytes+1000) + `"}`)
+	got := capStructuredDetail(huge)
+	if len(got) >= 256 || !strings.Contains(string(got), `"truncated":true`) {
+		t.Fatalf("expected truncated summary for oversized structured detail, got %s", got)
+	}
+}
+
 // textOf joins the text blocks of a result.
 func textOf(content piagent.ContentList) string {
 	texts := make([]string, 0, len(content))

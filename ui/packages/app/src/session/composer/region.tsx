@@ -660,6 +660,7 @@ export function ActiveSessionComposerRegion(props: {
             <div class="@container">
               <Composer
                 model={props.model.composer}
+                sessionID={props.session.identity.params.id}
                 borderUnderlay
                 readOnly={props.model.queue.undoing()}
                 suggestionBoundary={props.suggestionBoundary}

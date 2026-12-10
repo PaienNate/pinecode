@@ -33,14 +33,16 @@ const settledLimit = 256
 
 // Option is one choice a reader picks.
 type Option struct {
+	Value       string
 	Label       string
 	Description string
 }
 
-// Field is one question in a form.
+// Field is one question or input in a form.
 //
-// Kind is "string" for a single-choice question and "multiselect" for one that
-// takes several. The session UI reads exactly those two.
+// Kind is one of "string", "multiselect", "boolean", "number", "integer", or
+// "external". Question docks use "string" and "multiselect"; elicitation docks
+// render all six.
 type Field struct {
 	Key         string
 	Title       string
@@ -48,6 +50,10 @@ type Field struct {
 	Kind        string
 	Options     []Option
 	Custom      bool
+	Required    *bool
+	Format      string
+	Default     any
+	URL         string
 }
 
 // Form is a batch of questions one tool call asks.
@@ -64,6 +70,9 @@ type Result struct {
 	// Answer maps a field key to the labels chosen for it. A single-choice
 	// question holds at most one value.
 	Answer map[string][]string
+	// RawAnswer holds the typed JSON answer values (string, []string, bool,
+	// float64) for callers that consume general elicitation schemas.
+	RawAnswer map[string]any
 	// Cancelled reports that the reader dismissed the form instead of answering.
 	Cancelled bool
 	// Message carries the reader's note on a cancellation, when one was sent.
@@ -144,13 +153,20 @@ func (s *Service) Ask(ctx context.Context, f Form) Result {
 
 // Reply answers a waiting form.
 func (s *Service) Reply(sessionID, formID string, answer map[string][]string) error {
+	return s.ReplyTyped(sessionID, formID, answer, nil)
+}
+
+// ReplyTyped answers a waiting form with both string-slice answers (for
+// question docks) and raw typed JSON values (for general elicitation forms).
+func (s *Service) ReplyTyped(sessionID, formID string, answer map[string][]string, raw map[string]any) error {
 	slot, err := s.take(sessionID, formID)
 	if err != nil {
 		return err
 	}
 
 	normalized := normalize(slot.form, answer)
-	slot.answer <- Result{Answer: normalized}
+	normalizedRaw := normalizeRaw(slot.form, raw)
+	slot.answer <- Result{Answer: normalized, RawAnswer: normalizedRaw}
 	publishReplied(slot.form, normalized)
 
 	return nil
@@ -244,6 +260,19 @@ func normalize(f Form, answer map[string][]string) map[string][]string {
 	return out
 }
 
+func normalizeRaw(f Form, raw map[string]any) map[string]any {
+	if len(raw) == 0 {
+		return nil
+	}
+	out := make(map[string]any, len(f.Fields))
+	for _, field := range f.Fields {
+		if val, ok := raw[field.Key]; ok {
+			out[field.Key] = val
+		}
+	}
+	return out
+}
+
 // NewID mints the frm_ id the contract's form schema requires.
 func NewID() string {
 	buf := make([]byte, 8)
@@ -258,28 +287,54 @@ func NewID() string {
 func (f Form) Info() map[string]any {
 	fields := make([]any, 0, len(f.Fields))
 	for _, field := range f.Fields {
-		options := make([]any, 0, len(field.Options))
-		for _, option := range field.Options {
-			entry := map[string]any{"label": option.Label, "value": option.Label}
-			if option.Description != "" {
-				entry["description"] = option.Description
-			}
-			options = append(options, entry)
-		}
-
 		kind := field.Kind
 		if kind == "" {
 			kind = "string"
 		}
-		fields = append(fields, map[string]any{
+		required := true
+		if field.Required != nil {
+			required = *field.Required
+		}
+		entry := map[string]any{
 			"key":         field.Key,
 			"title":       field.Title,
 			"description": field.Description,
 			"type":        kind,
-			"options":     options,
-			"custom":      field.Custom,
-			"required":    true,
-		})
+		}
+		switch kind {
+		case "external":
+			entry["url"] = field.URL
+		case "boolean", "number", "integer":
+			entry["required"] = required
+			if field.Default != nil {
+				entry["default"] = field.Default
+			}
+		default:
+			options := make([]any, 0, len(field.Options))
+			for _, option := range field.Options {
+				val := option.Value
+				if val == "" {
+					val = option.Label
+				}
+				opt := map[string]any{"label": option.Label, "value": val}
+				if option.Description != "" {
+					opt["description"] = option.Description
+				}
+				options = append(options, opt)
+			}
+			entry["required"] = required
+			entry["custom"] = field.Custom
+			if len(options) > 0 || kind == "multiselect" {
+				entry["options"] = options
+			}
+			if field.Format != "" {
+				entry["format"] = field.Format
+			}
+			if field.Default != nil {
+				entry["default"] = field.Default
+			}
+		}
+		fields = append(fields, entry)
 	}
 
 	info := map[string]any{
