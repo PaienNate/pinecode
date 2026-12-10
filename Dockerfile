@@ -15,8 +15,9 @@ RUN cd ui && pnpm install --frozen-lockfile && pnpm -C packages/app build
 
 FROM golang:1.25-alpine AS builder
 
-ENV GOOS=linux
+ENV GOOS=linux CGO_ENABLED=0
 WORKDIR /src
+RUN apk add --no-cache git && git config --global --add safe.directory /src
 
 ADD go.mod .
 ADD go.sum .
@@ -26,8 +27,7 @@ COPY . .
 COPY --from=ui /src/ui/packages/app/dist/ ./ui/dist/
 RUN find ./ui/dist -name '*.map' -delete
 
-RUN --mount=type=bind,source=.git,target=.git,readonly \
-    go build -trimpath -ldflags="-s -w" -o /build/binary . && \
+RUN go build -trimpath -ldflags="-s -w" -o /build/binary . && \
     chmod +x /build/binary
 
 

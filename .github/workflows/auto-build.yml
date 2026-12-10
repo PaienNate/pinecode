@@ -12,6 +12,10 @@ on:
     branches: [master]
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: write
 
@@ -34,6 +38,10 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
+      - name: Ensure embed placeholder exists
+        run: |
+          mkdir -p ui/dist
+          touch ui/dist/.gitkeep
       - name: Vet
         run: go vet ./...
       - name: Test
@@ -61,6 +69,7 @@ jobs:
           rm -rf ui/dist
           mkdir -p ui/dist
           cp -R ui/packages/app/dist/. ui/dist/
+          find ui/dist -name '*.map' -delete
       - uses: actions/upload-artifact@v4
         with:
           name: ui-dist
@@ -107,7 +116,7 @@ jobs:
           name="pinecode_${GOOS}_${GOARCH}"
           if [ "$GOOS" = "windows" ]; then name="${name}.exe"; fi
           go build -trimpath -ldflags "-s -w" -o "output/${name}" .
-          ls -l "output/${name}"
+          ls -lh "output/${name}"
       - uses: actions/upload-artifact@v4
         with:
           name: pinecode_${{ matrix.goos }}_${{ matrix.goarch }}
@@ -116,26 +125,75 @@ jobs:
 
   release:
     name: Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v')))
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
+          pattern: pinecode_*
           path: dist
           merge-multiple: true
       - name: Package
         run: |
           set -eu
-          cd dist
-          for file in *; do
-            case "$file" in
-              *.exe) zip -q "${file%.exe}.zip" "$file" ;;
-              *) tar -czf "${file}.tar.gz" "$file" ;;
-            esac
-          done
-          ls -lh
+          mkdir -p release
+          (
+            cd dist
+            for file in pinecode_*; do
+              case "$file" in
+                *.exe) zip -q "../release/${file%.exe}.zip" "$file" ;;
+                *)
+                  chmod +x "$file"
+                  tar -czf "../release/${file}.tar.gz" "$file"
+                  ;;
+              esac
+            done
+          )
+          (
+            cd release
+            sha256sum pinecode_* > SHA256SUMS.txt
+            ls -lh
+          )
+      - name: Prepare release metadata
+        id: meta
+        run: |
+          set -eu
+          short_sha="$(git rev-parse --short=7 "$GITHUB_SHA")"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            tag="${GITHUB_REF_NAME}"
+            name="${tag}"
+            if [[ "$tag" == *-* ]]; then
+              prerelease="true"
+              make_latest="false"
+            else
+              prerelease="false"
+              make_latest="true"
+            fi
+          else
+            tag="prerelease"
+            name="Pre-release (${short_sha})"
+            prerelease="true"
+            make_latest="false"
+            git tag -f "$tag" "$GITHUB_SHA"
+            git push -f origin "refs/tags/${tag}"
+          fi
+          {
+            echo "tag=${tag}"
+            echo "name=${name}"
+            echo "prerelease=${prerelease}"
+            echo "make_latest=${make_latest}"
+          } >> "$GITHUB_OUTPUT"
       - uses: softprops/action-gh-release@v2
         with:
-          files: dist/*
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: ${{ steps.meta.outputs.name }}
+          prerelease: ${{ steps.meta.outputs.prerelease }}
+          make_latest: ${{ steps.meta.outputs.make_latest }}
+          files: release/*
           generate_release_notes: true
