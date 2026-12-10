@@ -9,7 +9,6 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  onCleanup,
   type JSX,
   untrack,
 } from "solid-js"
@@ -26,9 +25,9 @@ import { ExternalLink } from "@/runtime/platform/external-link"
 import { usePlatform } from "@/runtime/platform/platform"
 import { ConsoleName, ConsoleReplaced, createConsoleSources } from "@/settings/providers/console-link"
 import { ProjectFolderMissing } from "./project-folder-missing"
-import { configuredLanguageServers } from "./project-lsp"
 import { SettingsList } from "@/settings/list"
-import { createExtensionLoad, ExtensionLoadFailed } from "@/settings/extension-load"
+import { ExtensionLoadFailed } from "@/settings/extension-load"
+import { SettingsLspSection } from "@/settings/lsp-section"
 import { createSkillSwitch } from "@/settings/skill-switch"
 import { DialogSkill } from "@/settings/skill-dialog"
 import { useDialog } from "@opencode/ui/context/dialog"
@@ -162,95 +161,8 @@ const SharedSection: Component<{
 }
 
 const ProjectLanguageServers: Component = () => {
-  const language = useLanguage()
-  const server = useServerSDK()
   const location = useWorkspaceLocation()
-
-  const config = createExtensionLoad({
-    key: () => location().directory,
-    task: (directory, signal) => server.api.config.get({ location: { directory } }, { signal }),
-  })
-
-  const view = config.view
-
-  const configured = createMemo(() => {
-    const current = view()
-
-    return configuredLanguageServers(current.status === "ready" ? current.value : [])
-  })
-
-  const empty = () => view().status === "ready" && configured().servers.length === 0
-  onCleanup(
-    server.event.on("config.updated", (event) => {
-      if (event.location && event.location.directory !== location().directory) return
-      config.invalidate()
-    }),
-  )
-
-  return (
-    <div class="project-settings-extension-section">
-      <div class="project-settings-extension-section-header">
-        <div class="project-settings-extension-section-copy">
-          <span>
-            {language.t(
-              empty()
-                ? configured().disabled
-                  ? "project.settings.extensions.lsp.disabled.title"
-                  : "project.settings.extensions.lsp.empty.title"
-                : "project.settings.extensions.lsp.configured",
-            )}
-          </span>
-          <Show when={empty()}>
-            <span class="project-settings-extension-empty-description">
-              {language.t(
-                configured().disabled
-                  ? "project.settings.extensions.lsp.disabled.description"
-                  : "project.settings.extensions.lsp.empty.description",
-              )}
-            </span>
-          </Show>
-        </div>
-        <span>{language.t("project.settings.extensions.lsp.description")}</span>
-      </div>
-      <Show
-        when={view().status !== "loading"}
-        fallback={<p class="project-settings-extension-empty-description">{language.t("common.loading")}</p>}
-      >
-        <Show
-          when={view().status !== "error"}
-          fallback={
-            <ExtensionLoadFailed
-              message={language.t("project.settings.extensions.lsp.loadFailed")}
-              retry={language.t("project.settings.extensions.lsp.retry")}
-              onRetry={config.retry}
-            />
-          }
-        >
-          <Show when={configured().servers.length > 0}>
-            <ExtensionCard>
-              <For each={configured().servers}>
-                {(item) => (
-                  <ExtensionRow
-                    icon="code"
-                    name={item.name}
-                    description={item.extensions.length ? <bdi dir="ltr">{item.extensions.join(", ")}</bdi> : undefined}
-                  >
-                    <span class="project-settings-extension-row-status">
-                      {language.t(
-                        item.disabled
-                          ? "project.settings.extensions.lsp.status.disabled"
-                          : "project.settings.extensions.lsp.status.enabled",
-                      )}
-                    </span>
-                  </ExtensionRow>
-                )}
-              </For>
-            </ExtensionCard>
-          </Show>
-        </Show>
-      </Show>
-    </div>
-  )
+  return <SettingsLspSection directory={location().directory} />
 }
 
 export const ProjectSettingsExtensions: Component<{
