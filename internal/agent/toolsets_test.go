@@ -6,7 +6,7 @@ import "testing"
 // 因此这里不写"大致包含"，而是逐项、按顺序比对。
 
 func TestLeaderToolFaceIsTheLockedList(t *testing.T) {
-	want := []string{"read", "glob", "grep", "list", "skill", "webfetch", "shell", "subagent", "canvas_inspect"}
+	want := []string{"read", "glob", "grep", "list", "skill", "webfetch", "websearch", "todowrite", "question", "propose", "shell", "subagent", "canvas_inspect"}
 
 	got := LeaderTools()
 	if len(got) != len(want) {

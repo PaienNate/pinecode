@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"auth/internal/hashline"
 	"auth/internal/piagent"
 )
 
@@ -38,14 +39,18 @@ var (
 		"write":       {},
 		"edit":        {},
 		"apply_patch": {},
+		"mv":          {},
+		"rm":          {},
+		"touch":       {},
 	}
 )
 
-// fileArgs is the part of a tool's arguments this extraction reads. Every tool
-// that names a file uses `path`, and the rest of a call's arguments are none of
-// its business.
+// fileArgs is the part of a tool's arguments this extraction reads.
 type fileArgs struct {
-	Path string `json:"path"`
+	Path  string `json:"path"`
+	Src   string `json:"src"`
+	Dst   string `json:"dst"`
+	Input string `json:"input"`
 }
 
 // ExtractFileOperations collects the files a folded range touched, in the order
@@ -81,7 +86,7 @@ func ExtractFileOperations(items []Item) FileOperations {
 				}
 
 			case contains(modifiedFileTools, call.Name):
-				if path := callPath(call.Arguments); path != "" {
+				for _, path := range callPaths(call.Name, call.Arguments) {
 					if _, seen := modifiedSeen[path]; !seen {
 						modifiedSeen[path] = struct{}{}
 						operations.Modified = append(operations.Modified, path)
@@ -109,7 +114,44 @@ func callPath(arguments json.RawMessage) string {
 	return strings.TrimSpace(args.Path)
 }
 
-// contains reports whether a tool name is in a set.
+// callPaths reads all file paths a modifying tool call names, including
+// hashline `edit` section headers and `MV` destinations.
+func callPaths(name string, arguments json.RawMessage) []string {
+	if len(arguments) == 0 {
+		return nil
+	}
+	var args fileArgs
+	if json.Unmarshal(arguments, &args) != nil {
+		return nil
+	}
+	if name == "edit" && strings.TrimSpace(args.Input) != "" {
+		patch, err := hashline.Parse(args.Input)
+		if err != nil {
+			return nil
+		}
+		out := make([]string, 0, len(patch.Sections))
+		for _, section := range patch.Sections {
+			if p := strings.TrimSpace(section.Path); p != "" {
+				out = append(out, p)
+			}
+			for _, op := range section.Ops {
+				if op.Kind == hashline.OpMove {
+					if dest := strings.TrimSpace(op.Dest); dest != "" {
+						out = append(out, dest)
+					}
+				}
+			}
+		}
+		return out
+	}
+	var out []string
+	for _, candidate := range []string{args.Path, args.Src, args.Dst} {
+		if p := strings.TrimSpace(candidate); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
 func contains(set map[string]struct{}, name string) bool {
 	_, ok := set[name]
 	return ok

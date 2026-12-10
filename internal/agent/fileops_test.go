@@ -126,3 +126,23 @@ func equalPaths(got, want []string) bool {
 
 	return true
 }
+
+func TestExtractFileOperationsIncludesHashlineEdits(t *testing.T) {
+	items := []Item{
+		{
+			Message: piagent.AssistantMessage{
+				Content: piagent.ContentList{
+					piagent.ToolCall{
+						Name:      "edit",
+						Arguments: []byte(`{"input":"[src/a.go#1A2B]\nPUT 1.=1:\n+x\n[src/old.go#2B3C]\nMV src/new.go\n"}`),
+					},
+				},
+			},
+		},
+	}
+	ops := ExtractFileOperations(items)
+	want := []string{"src/a.go", "src/old.go", "src/new.go"}
+	if !equalPaths(ops.Modified, want) {
+		t.Fatalf("Modified = %v, want %v", ops.Modified, want)
+	}
+}

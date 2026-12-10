@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -50,12 +51,19 @@ func EvictResults(messages []piagent.AgentMessage, options EvictOptions) []piage
 		options.MinBytes = DefaultEvictMinBytes
 	}
 
+	// Collect tool call IDs explicitly pinned with `"keep": true` so eviction
+	// respects the contract advertised in read/grep schemas.
+	pinned := pinnedToolCallIDs(messages)
+
 	// Walk backwards so the newest results are the ones that survive.
 	var out []piagent.AgentMessage
 	kept := 0
 	for index := len(messages) - 1; index >= 0; index-- {
 		result, ok := messages[index].(piagent.ToolResultMessage)
 		if !ok || !rereadableTools[result.ToolName] {
+			continue
+		}
+		if pinned[result.ToolCallID] {
 			continue
 		}
 
@@ -87,6 +95,34 @@ func EvictResults(messages []piagent.AgentMessage, options EvictOptions) []piage
 	}
 
 	return out
+}
+
+// pinnedToolCallIDs returns the set of tool call IDs whose arguments set
+// `"keep": true`.
+func pinnedToolCallIDs(messages []piagent.AgentMessage) map[string]bool {
+	var pinned map[string]bool
+	for _, msg := range messages {
+		assistant, ok := msg.(piagent.AssistantMessage)
+		if !ok {
+			continue
+		}
+		for _, block := range assistant.Content {
+			call, ok := block.(piagent.ToolCall)
+			if !ok || call.ID == "" || len(call.Arguments) == 0 {
+				continue
+			}
+			var args struct {
+				Keep bool `json:"keep"`
+			}
+			if json.Unmarshal(call.Arguments, &args) == nil && args.Keep {
+				if pinned == nil {
+					pinned = map[string]bool{}
+				}
+				pinned[call.ID] = true
+			}
+		}
+	}
+	return pinned
 }
 
 // contentText is the readable text of a block list.

@@ -56,6 +56,9 @@ var builtinBuilders = []func() *tooling.Tool{
 // sessions do not carry a `propose` tool they cannot use.
 var planToolNames = []string{"propose"}
 
+// searchToolNames are offered when web search is configured on the face.
+var searchToolNames = []string{"websearch"}
+
 // canvasToolNames are offered only to a session with a canvas, but they exist in
 // every build. A face may name them for a role that is never given a canvas
 // session: refusing the face would be rejecting a typo that is not one.
@@ -72,11 +75,12 @@ var delegatedToolNames = []string{subagent.ToolName}
 // answers "is that a real tool", which is the question a face validation asks,
 // and a session without a canvas still has the two canvas tools in the source.
 func KnownToolNames() []string {
-	names := make([]string, 0, len(builtinBuilders)+len(planToolNames)+len(canvasToolNames)+len(delegatedToolNames))
+	names := make([]string, 0, len(builtinBuilders)+len(planToolNames)+len(searchToolNames)+len(canvasToolNames)+len(delegatedToolNames))
 	for _, build := range builtinBuilders {
 		names = append(names, build().Definition.Name)
 	}
 	names = append(names, planToolNames...)
+	names = append(names, searchToolNames...)
 	names = append(names, canvasToolNames...)
 	names = append(names, delegatedToolNames...)
 	sort.Strings(names)
