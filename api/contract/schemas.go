@@ -33,8 +33,9 @@ type AgentInfo struct {
 
 // CommandInfo mirrors the contract schema "Command.Info".
 type CommandInfo struct {
-	Description *string `json:"description,omitempty"`
-	Name        string  `json:"name"`
+	Description *string     `json:"description,omitempty"`
+	Name        string      `json:"name"`
+	ProviderID  *ProviderID `json:"providerID,omitempty"`
 }
 
 type CommandExecutionErrorEncoded struct {
@@ -153,6 +154,7 @@ type ConfigInfoEncodedExperimental struct {
 	ImageGenerate        any                                         `json:"image_generate,omitempty"`
 	LocationIdleTimeout  any                                         `json:"location_idle_timeout,omitempty"`
 	Machines             *bool                                       `json:"machines,omitempty"`
+	MaxCostUSD           *float64                                    `json:"max_cost_usd,omitempty"`
 	MCPSkills            *bool                                       `json:"mcp_skills,omitempty"`
 	MediaBlob            *bool                                       `json:"media_blob,omitempty"`
 	ModelSpeeds          *bool                                       `json:"model_speeds,omitempty"`
@@ -331,8 +333,9 @@ type ConfigPatchAgents struct {
 
 // ConfigPatch mirrors the contract schema "Config.Patch".
 type ConfigPatch struct {
-	Agents *ConfigPatchAgents `json:"agents,omitempty"`
-	Shell  *string            `json:"shell,omitempty"`
+	Agents     *ConfigPatchAgents `json:"agents,omitempty"`
+	MaxCostUSD *float64           `json:"max_cost_usd,omitempty"`
+	Shell      *string            `json:"shell,omitempty"`
 }
 
 // ConfigPluginEntryEncoded mirrors the contract schema "Config.Plugin.EntryEncoded".
@@ -1648,6 +1651,7 @@ type ProviderInfo struct {
 	HasAPIKey       *bool                  `json:"hasAPIKey,omitempty"`
 	Activation      string                 `json:"activation"`
 	APIKey          *string                `json:"apiKey,omitempty"`
+	APIKeyCommand   *string                `json:"apiKeyCommand,omitempty"`
 	BaseURL         *string                `json:"baseURL,omitempty"`
 	Body            map[string]JSONValue   `json:"body,omitempty"`
 	Canonical       *ProviderID            `json:"canonical,omitempty"`
@@ -1662,6 +1666,13 @@ type ProviderInfo struct {
 	Settings        *ProviderSettings      `json:"settings,omitempty"`
 	Slug            *string                `json:"slug,omitempty"`
 	Type            *string                `json:"type,omitempty"`
+	Mode            *string                `json:"mode,omitempty"`
+	Region          *string                `json:"region,omitempty"`
+	KimiIdentity    *string                `json:"kimiIdentity,omitempty"`
+	UserAgent       *string                `json:"userAgent,omitempty"`
+	Proxy           *string                `json:"proxy,omitempty"`
+	TimeoutMS       *int                   `json:"timeoutMS,omitempty"`
+	ACP             *ProviderACPConfig     `json:"acp,omitempty"`
 	// WireAPI is the wire protocol an openai row speaks: "chat" (or absent) for
 	// /chat/completions, "responses" for the Responses API.
 	WireAPI *string `json:"wireAPI,omitempty"`
@@ -1674,6 +1685,10 @@ type ProviderModel struct {
 	ContextWindow *int64  `json:"context_window,omitempty"`
 	ID            string  `json:"id"`
 	Name          *string `json:"name,omitempty"`
+	// ReasoningLevels and DefaultReasoning carry provider-advertised thinking
+	// levels (such as ACP per-model thought_level options or Kimi levels).
+	ReasoningLevels  []string `json:"reasoning_levels,omitempty"`
+	DefaultReasoning *string  `json:"default_reasoning,omitempty"`
 }
 
 // ProviderRequest mirrors the contract schema "Provider.Request".
@@ -3493,6 +3508,7 @@ type ModelListResponseBody struct {
 // the file already had; a zero or empty value clears it.
 type ModelParams struct {
 	AllowReasoningOff *bool    `json:"allow_reasoning_off,omitempty"`
+	FallbackModels    []string `json:"fallback_models,omitempty"`
 	MaxContextTokens  *int64   `json:"max_context_tokens,omitempty"`
 	MaxTokens         *int64   `json:"max_tokens,omitempty"`
 	Model             string   `json:"model"`

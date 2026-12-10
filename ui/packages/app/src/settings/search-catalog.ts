@@ -380,6 +380,12 @@ export const serverSettings: Entry<SettingsServerTab | "servers">[] = [
   },
   { tab: "extensions", subtab: "skills", label: "settings.extensions.tab.skills" },
   {
+    tab: "extensions",
+    subtab: "lsps",
+    label: "settings.extensions.tab.lsps",
+    keywords: "language servers lsp gopls typescript python rust clangd",
+  },
+  {
     tab: "servers",
     label: "settings.general.row.shell.title",
     target: "settings-shell",
@@ -407,5 +413,10 @@ export const projectSettings: Entry<SettingsProjectTab>[] = [
     keywords: "model context protocol tools",
   },
   { tab: "extensions", subtab: "skills", label: "settings.extensions.tab.skills" },
-  { tab: "extensions", subtab: "lsps", label: "project.settings.extensions.tab.lsps", keywords: "language servers" },
+  {
+    tab: "extensions",
+    subtab: "lsps",
+    label: "project.settings.extensions.tab.lsps",
+    keywords: "language servers lsp gopls typescript python rust clangd",
+  },
 ]

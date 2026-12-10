@@ -8,6 +8,7 @@ import (
 
 	"auth/internal/hooks"
 	"auth/internal/piagent"
+	"auth/internal/tooling"
 )
 
 // turnHooks compiles the operator's hook list for one turn.
@@ -81,10 +82,16 @@ func refusedByHook(ctx context.Context, set *hooks.Set, event hooks.Event, input
 // cannot change the shape of the transcript: the tool call and its answer stay one
 // exchange, which is what the provider's tool-use protocol requires. A hook's note
 // is therefore readable by the model without ever becoming part of the record.
+const maxHookContextBytes = 16 * 1024
+
 func addHookContext(result piagent.AfterToolCallResult, extra string) piagent.AfterToolCallResult {
 	extra = strings.TrimSpace(extra)
 	if extra == "" {
 		return result
+	}
+	if len(extra) > maxHookContextBytes {
+		cut := tooling.SafeUTF8Prefix(extra, maxHookContextBytes)
+		extra = strings.TrimRight(extra[:cut], "\r\n") + "\n...[hook context truncated]"
 	}
 
 	block := piagent.TextContent{Text: "\n\n<hook-context>\n" + extra + "\n</hook-context>"}

@@ -98,12 +98,17 @@ func (d Deps) configGet() (any, error) {
 	out := &contract.ConfigGetResponse{}
 	out.Body = make([]contract.ConfigEntry, 0, 1)
 
+	exp := &contract.ConfigInfoEncodedExperimental{
+		Todo: boolPtr(true),
+	}
+	if agent.Experimental.MaxCostUSD > 0 {
+		capUSD := agent.Experimental.MaxCostUSD
+		exp.MaxCostUSD = &capUSD
+	}
 	info := contract.ConfigInfoEncoded{
 		Skills:       agent.Skills,
 		Instructions: agent.Instructions,
-		Experimental: &contract.ConfigInfoEncodedExperimental{
-			Todo: boolPtr(true),
-		},
+		Experimental: exp,
 	}
 
 	if shell := strings.TrimSpace(agent.Shell.Command); shell != "" {
@@ -150,6 +155,27 @@ func (d Deps) configGet() (any, error) {
 			agents[name] = encoded
 		}
 		info.Agents = agents
+	}
+
+	// Report built-in language servers in info.LSP so config readers see the
+	// effective enabled/disabled set alongside extensions.
+	if statuses := d.lspPool().Status(""); len(statuses) > 0 {
+		lspMap := make(map[string]contract.ConfigLSPServerEncoded, len(statuses))
+		for _, s := range statuses {
+			cmd := make([]string, 0, 1+len(s.Args))
+			cmd = append(cmd, s.Command)
+			cmd = append(cmd, s.Args...)
+			entry := contract.ConfigLSPServerEncoded{
+				Command:    cmd,
+				Extensions: s.Extensions,
+			}
+			if agent.LSP.IsDisabled(s.ID) {
+				off := true
+				entry.Disabled = &off
+			}
+			lspMap[s.ID] = entry
+		}
+		info.LSP = lspMap
 	}
 
 	path, err := filepath.Abs(configFilePath)
@@ -203,6 +229,15 @@ func (d Deps) experimentalConfigUpdate(in any) (any, error) {
 		changed = true
 	}
 
+	if req.Body.MaxCostUSD != nil {
+		val := *req.Body.MaxCostUSD
+		if val < 0 {
+			val = 0
+		}
+		cfg.Agent.Experimental.MaxCostUSD = val
+		changed = true
+	}
+
 	if !changed {
 		return &contract.ExperimentalConfigUpdateResponse{}, nil
 	}
@@ -238,6 +273,7 @@ func (d Deps) locationReload() (any, error) {
 		return nil, humaBadRequest("configuration could not be reloaded")
 	}
 	d.mcpPool().Close()
+	d.lspPool().SetDisabled(utils.Current().Agent.LSP.Disabled)
 	for _, event := range []string{"config.updated", "model.updated", "agent.updated", "command.updated", "skill.updated"} {
 		contract.PublishTypedEvent(event, map[string]any{})
 	}

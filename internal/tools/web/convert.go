@@ -110,7 +110,7 @@ func walk(node *html.Node, out *strings.Builder) {
 			switch {
 			case text == "":
 				walkChildren(node, out)
-			case href == "" || strings.HasPrefix(href, "#"):
+			case href == "" || strings.HasPrefix(href, "#") || strings.HasPrefix(strings.ToLower(strings.TrimSpace(href)), "data:"):
 				out.WriteString(text)
 			default:
 				out.WriteString("[" + text + "](" + href + ")")
@@ -118,9 +118,15 @@ func walk(node *html.Node, out *strings.Builder) {
 			return
 		case "img":
 			alt := strings.TrimSpace(attr(node, "alt"))
-			src := attr(node, "src")
+			src := strings.TrimSpace(attr(node, "src"))
 			if src != "" {
-				out.WriteString("![" + alt + "](" + src + ")")
+				if strings.HasPrefix(strings.ToLower(src), "data:") {
+					if alt != "" {
+						out.WriteString("![" + alt + "](inline-data-omitted)")
+					}
+				} else {
+					out.WriteString("![" + alt + "](" + src + ")")
+				}
 			}
 			return
 		case "blockquote":

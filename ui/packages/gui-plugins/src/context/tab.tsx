@@ -114,29 +114,43 @@ export default function SessionContextTab(props: { session: MountedSession }) {
       }),
   )
 
+  const acpUsage = createMemo(() => {
+    const raw = (info()?.metadata as Record<string, unknown> | undefined)?.acpUsage as
+      | { used?: unknown; size?: unknown }
+      | undefined
+    if (!raw || typeof raw !== "object") return undefined
+    const used = typeof raw.used === "number" && Number.isFinite(raw.used) && raw.used > 0 ? raw.used : 0
+    const size = typeof raw.size === "number" && Number.isFinite(raw.size) && raw.size > 0 ? raw.size : 0
+    if (used <= 0 && size <= 0) return undefined
+    return { used, size }
+  })
+
   // Same step as the TUI and the header button: after the last completed compaction and before an undo boundary.
   const context = createMemo(() => {
     const message = lastAssistantWithUsage(messages(), info()?.revert?.messageID)
+    const live = acpUsage()
 
     if (!message) return
     const entry = catalogModel(props.session, message.model)
 
-    const total =
+    const messageTotal =
       message.tokens.input +
       message.tokens.output +
       message.tokens.reasoning +
       message.tokens.cache.read +
       message.tokens.cache.write
+    const total = live && live.size > 0 && live.used > 0 ? live.used : messageTotal
+    const limit = live && live.size > 0 ? live.size : entry?.model?.limit.context
 
     return {
       message,
       tokens: message.tokens,
       providerLabel: entry?.provider.name ?? message.model.providerID,
       modelLabel: entry?.model?.name ?? message.model.id,
-      limit: entry?.model?.limit.context,
+      limit,
       input: message.tokens.input,
       total,
-      usage: entry?.model?.limit.context ? Math.round((total / entry.model.limit.context) * 100) : null,
+      usage: limit ? Math.round((total / limit) * 100) : null,
     }
   })
 
@@ -204,6 +218,21 @@ export default function SessionContextTab(props: { session: MountedSession }) {
     { label: "stats.totalCost", value: cost },
     { label: "stats.sessionCreated", value: () => formatter().time(info()?.time.created) },
     { label: "stats.lastActivity", value: () => formatter().time(context()?.message.time.created) },
+    {
+      label: "stats.acpSession",
+      value: () => {
+        const meta = info()?.metadata as Record<string, unknown> | undefined
+        const acp = meta?.acp as { sessionId?: unknown } | undefined
+        return typeof acp?.sessionId === "string" && acp.sessionId ? acp.sessionId : undefined
+      },
+    },
+    {
+      label: "stats.acpMode",
+      value: () => {
+        const meta = info()?.metadata as Record<string, unknown> | undefined
+        return typeof meta?.acpMode === "string" && meta.acpMode ? meta.acpMode : undefined
+      },
+    },
   ] satisfies { label: string; value: () => JSX.Element }[]
 
   const [exportState, setExportState] = createSignal(createSessionExportState())

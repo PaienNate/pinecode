@@ -10,6 +10,7 @@ export type Info = Schema.Schema.Type<typeof Info>
 export const Info = Schema.Struct({
   name: Schema.String,
   description: Schema.String.pipe(optional),
+  providerID: Schema.String.pipe(optional),
 }).annotate({ identifier: "Command.Info" })
 
 export const Event = {

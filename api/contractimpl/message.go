@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"auth/api/contract"
+	"auth/internal/piagent"
 	"auth/model"
 	"auth/service/session"
 )
@@ -53,7 +54,8 @@ func (d Deps) sessionMessageList(in any) (any, error) {
 	}
 	sessionID := string(req.SessionID)
 
-	if _, err := session.Get(rdb, sessionID); err != nil {
+	sessionRow, err := session.Get(rdb, sessionID)
+	if err != nil {
 		if errors.Is(err, session.ErrNotFound) {
 			return nil, sessionNotFound(sessionID)
 		}
@@ -65,11 +67,46 @@ func (d Deps) sessionMessageList(in any) (any, error) {
 		limit = parsed
 	}
 
+	// Fast path for opening a session (latest page, descending, no cursor/type
+	// filter): read only a bounded tail of entries instead of deserializing
+	// thousands of historical rows in multi-thousand-entry sessions.
+	if req.Cursor == "" && req.Type == "" && (req.Order == "" || req.Order == "desc") {
+		window := max(limit*4, 500)
+		tailRows, hasOlder, err := session.ListEntriesTail(rdb, sessionID, window)
+		if err != nil {
+			return nil, err
+		}
+		if !hasOlder {
+			page, err := messagePage(projectEntriesInDir(tailRows, sessionRow.Directory), req, limit)
+			if err != nil {
+				return nil, err
+			}
+			return &contract.SessionMessageListResponse{Body: page}, nil
+		}
+		// Align the slice start to a non-toolResult row so no leading toolResult
+		// is orphaned from its calling assistant message.
+		start := firstNonToolResultIndex(tailRows)
+		if start < len(tailRows) {
+			hasRealIdle := hasIdleRow(tailRows)
+			if !hasRealIdle {
+				hasRealIdle, _ = session.HasEntryType(rdb, sessionID, "idle")
+			}
+			projected := projectEntriesInDirWithIdle(tailRows[start:], sessionRow.Directory, hasRealIdle)
+			if len(projected) >= limit+2 {
+				page, err := messagePage(projected, req, limit)
+				if err != nil {
+					return nil, err
+				}
+				return &contract.SessionMessageListResponse{Body: page}, nil
+			}
+		}
+	}
+
 	rows, err := session.ListEntries(rdb, sessionID, "asc", 0)
 	if err != nil {
 		return nil, err
 	}
-	page, err := messagePage(projectEntries(rows), req, limit)
+	page, err := messagePage(projectEntriesInDir(rows, sessionRow.Directory), req, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -163,19 +200,55 @@ func projectedType(m contract.SessionMessageInfo) string {
 
 // projectEntries turns stored entries into contract messages.
 func projectEntries(rows []model.SessionEntryModel) []contract.SessionMessageInfo {
+	return projectEntriesInDir(rows, "")
+}
+
+// projectEntriesInDir turns stored entries into contract messages, normalizing
+// ACP tool file paths relative to cwd when available.
+func projectEntriesInDir(rows []model.SessionEntryModel, cwd string) []contract.SessionMessageInfo {
+	return projectEntriesInDirWithIdle(rows, cwd, hasIdleRow(rows))
+}
+
+func hasIdleRow(rows []model.SessionEntryModel) bool {
+	for _, row := range rows {
+		if row.Type == "idle" {
+			return true
+		}
+	}
+	return false
+}
+
+// isToolResultEntry reports whether a raw session_entry row is a toolResult
+// message without full JSON decoding of potentially huge non-toolResult payloads.
+func isToolResultEntry(row model.SessionEntryModel) bool {
+	if row.Type != "message" || row.Data == "" {
+		return false
+	}
+	if !strings.Contains(row.Data, `"role":"toolResult"`) && !strings.Contains(row.Data, `"role": "toolResult"`) {
+		return false
+	}
+	var head struct {
+		Role string `json:"role"`
+	}
+	return json.Unmarshal([]byte(row.Data), &head) == nil && head.Role == "toolResult"
+}
+
+func firstNonToolResultIndex(rows []model.SessionEntryModel) int {
+	for i, row := range rows {
+		if !isToolResultEntry(row) {
+			return i
+		}
+	}
+	return len(rows)
+}
+
+func projectEntriesInDirWithIdle(rows []model.SessionEntryModel, cwd string, hasRealIdle bool) []contract.SessionMessageInfo {
 	out := make([]contract.SessionMessageInfo, 0, len(rows))
 	tools := map[string]toolRef{}
 
 	// Legacy sessions written before idle markers were persisted have no idle
 	// rows at all; only synthesize implied boundaries for those sessions so
 	// modern sessions with real idle markers never split steered turns.
-	hasRealIdle := false
-	for _, row := range rows {
-		if row.Type == "idle" {
-			hasRealIdle = true
-			break
-		}
-	}
 	lastWasAssistant := false
 	var lastAssistant *contract.SessionMessageAssistant
 
@@ -197,7 +270,7 @@ func projectEntries(rows []model.SessionEntryModel) []contract.SessionMessageInf
 				}))
 			}
 			prevLen := len(out)
-			projectMessage(payload, row, &out, tools)
+			projectMessageInDir(payload, row, cwd, &out, tools)
 			if role == "assistant" && len(out) > prevLen {
 				if a, ok := out[len(out)-1].Value.(*contract.SessionMessageAssistant); ok {
 					lastAssistant = a
@@ -251,11 +324,44 @@ func (d Deps) sessionMessageGet(in any) (any, error) {
 	sessionID := string(req.SessionID)
 	messageID := string(req.MessageID)
 
-	if _, err := session.Get(rdb, sessionID); err != nil {
+	sessionRow, err := session.Get(rdb, sessionID)
+	if err != nil {
 		if errors.Is(err, session.ErrNotFound) {
 			return nil, sessionNotFound(sessionID)
 		}
 		return nil, err
+	}
+
+	// Fast path: locate the target entry on the active branch and read only its
+	// immediately following toolResult/idle rows instead of scanning the entire
+	// session log. Synthetic legacy idle IDs (ending in "_idle") fall back below.
+	const singleMessageWindow = 256
+	if slice, err := session.ListEntriesFromEntry(rdb, sessionID, messageID, singleMessageWindow); err == nil && len(slice) > 0 {
+		// Keep target + consecutive toolResults + an immediately trailing idle
+		// row (which may attach Snapshot.Files to the assistant message).
+		end := 1
+		complete := len(slice) < singleMessageWindow
+		for end < len(slice) {
+			if isToolResultEntry(slice[end]) {
+				end++
+				continue
+			}
+			if slice[end].Type == "idle" {
+				end++
+			}
+			complete = true
+			break
+		}
+		if complete {
+			for _, message := range projectEntriesInDir(slice[:end], sessionRow.Directory) {
+				if projectedMessageID(message) != messageID {
+					continue
+				}
+				out := &contract.SessionMessageGetResponse{}
+				out.Body = contract.SessionMessageGetResponseBody{Data: message}
+				return out, nil
+			}
+		}
 	}
 
 	rows, err := session.ListEntries(rdb, sessionID, "asc", 0)
@@ -263,7 +369,7 @@ func (d Deps) sessionMessageGet(in any) (any, error) {
 		return nil, err
 	}
 
-	for _, message := range projectEntries(rows) {
+	for _, message := range projectEntriesInDir(rows, sessionRow.Directory) {
 		if projectedMessageID(message) != messageID {
 			continue
 		}
@@ -341,6 +447,10 @@ func idleError(payload map[string]any) *contract.SessionStructuredError {
 
 // projectMessage handles the role-tagged entries: user, assistant and tool result.
 func projectMessage(payload map[string]any, row model.SessionEntryModel, out *[]contract.SessionMessageInfo, tools map[string]toolRef) {
+	projectMessageInDir(payload, row, "", out, tools)
+}
+
+func projectMessageInDir(payload map[string]any, row model.SessionEntryModel, cwd string, out *[]contract.SessionMessageInfo, tools map[string]toolRef) {
 	role, _ := payload["role"].(string)
 	created := createdAt(payload, row)
 
@@ -439,6 +549,7 @@ func projectMessage(payload map[string]any, row model.SessionEntryModel, out *[]
 			}
 		}
 		projectAssistantContent(message, payload["content"], row, messageIndex, tools)
+		projectAgentTools(message, payload["agentTools"], cwd, row)
 
 	case "toolResult", "tool_result":
 		// Merge into the assistant message that called the tool, so a tool call
@@ -523,6 +634,124 @@ func projectAssistantContent(message *contract.SessionMessageAssistant, content 
 	}
 }
 
+// maxProjectedToolOutputBytes bounds any single projected tool output sent over
+// HTTP to the browser so legacy multi-megabyte SQLite entries cannot freeze the UI.
+const maxProjectedToolOutputBytes = 128 * 1024
+
+// projectAgentTools projects persisted ACP agent tool records into assistant
+// tool content parts so reloaded transcripts match live SSE tool cards.
+func projectAgentTools(message *contract.SessionMessageAssistant, raw any, cwd string, row model.SessionEntryModel) {
+	items, ok := raw.([]any)
+	if !ok || len(items) == 0 {
+		return
+	}
+	for _, entry := range items {
+		item, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		id := stringOf(item["id"])
+		if id == "" {
+			continue
+		}
+		rawTitle := stringOf(item["title"])
+		rawKind := stringOf(item["kind"])
+		rawName := stringOf(item["name"])
+		explicitRawName := stringOf(item["rawName"])
+		output := stringOf(item["output"])
+		precomputedFiles, hasPrecomputedFiles := item["files"].([]any)
+		var diffs []piagent.AgentToolDiff
+		if !hasPrecomputedFiles || len(precomputedFiles) == 0 {
+			diffs = agentToolDiffsOf(item["diffs"])
+		}
+		projected := acpProjectToolEx(acpToolSource{
+			RawName:   explicitRawName,
+			Title:     rawTitle,
+			Kind:      rawKind,
+			Fallback:  rawName,
+			CWD:       cwd,
+			Input:     mapOfAny(item["input"]),
+			Locations: stringSliceOf(item["locations"]),
+			Diffs:     diffs,
+			Output:    output,
+		})
+		name := projected.Name
+		input := jsonValues(projected.Input)
+		metadata := map[string]contract.JSONValue{
+			"acp": {Value: true},
+		}
+		if title := acpSingleLine(rawTitle, 200); title != "" {
+			metadata["title"] = contract.JSONValue{Value: title}
+		}
+		if kind := rawKind; kind != "" {
+			metadata["kind"] = contract.JSONValue{Value: kind}
+		}
+		for k, v := range projected.Metadata {
+			metadata[k] = contract.JSONValue{Value: v}
+		}
+		if hasPrecomputedFiles && len(precomputedFiles) > 0 {
+			metadata["files"] = contract.JSONValue{Value: precomputedFiles}
+		}
+		_, hasFiles := metadata["files"]
+		created := float64(row.Created)
+		if stamp, ok := item["created"].(float64); ok && stamp > 0 {
+			created = stamp
+		}
+		toolTime := contract.SessionMessageAssistantToolTime{Created: created}
+		if stamp, ok := item["completed"].(float64); ok && stamp > 0 {
+			completed := stamp
+			toolTime.Completed = &completed
+		}
+
+		status := strings.ToLower(strings.TrimSpace(stringOf(item["status"])))
+		var state contract.SessionMessageToolState
+		switch status {
+		case "failed", "cancelled":
+			errType := "tool.execution"
+			errMsg := strings.TrimSpace(capToolOutputUTF8(output, maxProjectedToolOutputBytes))
+			if status == "cancelled" {
+				errType = "aborted"
+				if errMsg == "" {
+					errMsg = "Tool cancelled"
+				}
+			} else if errMsg == "" {
+				errMsg = "Tool failed"
+			}
+			state = contract.SessionMessageToolState{Value: contract.SessionMessageToolStateError{
+				Status:   "error",
+				Input:    input,
+				Error:    contract.SessionStructuredError{Type: errType, Message: errMsg},
+				Metadata: metadata,
+			}}
+		default:
+			outText := output
+			if hasFiles && len(outText) > maxRedundantDiffOutputBytes {
+				outText = ""
+			} else {
+				outText = capToolOutputUTF8(outText, maxProjectedToolOutputBytes)
+			}
+			if strings.TrimSpace(outText) == "" {
+				outText = "(no output)"
+			}
+			state = contract.SessionMessageToolState{Value: contract.SessionMessageToolStateCompleted{
+				Status:   "completed",
+				Input:    input,
+				Metadata: metadata,
+				Content:  []contract.ToolContent{{Value: contract.ToolTextContent{Type: "text", Text: outText}}},
+			}}
+		}
+
+		message.Content = append(message.Content, contentOf(contract.SessionMessageAssistantTool{
+			Type:     "tool",
+			ID:       id,
+			Name:     name,
+			State:    state,
+			Time:     toolTime,
+			Executed: boolPtr(true),
+		}))
+	}
+}
+
 // applyToolResult attaches a tool's output to the part that called it.
 func applyToolResult(out []contract.SessionMessageInfo, ref toolRef, payload map[string]any, created float64) {
 	if ref.message >= len(out) {
@@ -541,7 +770,7 @@ func applyToolResult(out []contract.SessionMessageInfo, ref toolRef, payload map
 	if isError, _ := payload["isError"].(bool); isError {
 		status = "failed"
 	}
-	output := flattenText(payload["content"])
+	output := capToolOutputUTF8(flattenText(payload["content"]), maxProjectedToolOutputBytes)
 	if strings.TrimSpace(output) == "" {
 		output = "(no output)"
 	}
@@ -626,9 +855,14 @@ func projectBashExecution(payload map[string]any, row model.SessionEntryModel, o
 	}
 	if output != "" {
 		truncated, _ := payload["truncated"].(bool)
+		origSize := int64(len(output))
+		if len(output) > maxProjectedToolOutputBytes {
+			output = capToolOutputUTF8(output, maxProjectedToolOutputBytes)
+			truncated = true
+		}
 		message.Output = &contract.SessionMessageShellOutput{
 			Output:    output,
-			Size:      int64(len(output)),
+			Size:      origSize,
 			Truncated: truncated,
 		}
 	}
@@ -652,7 +886,10 @@ func projectedToolContent(raw any, fallbackText string) []contract.ToolContent {
 		switch stringOf(block["type"]) {
 		case "text":
 			if text := stringOf(block["text"]); text != "" {
-				out = append(out, contract.ToolContent{Value: contract.ToolTextContent{Type: "text", Text: text}})
+				out = append(out, contract.ToolContent{Value: contract.ToolTextContent{
+					Type: "text",
+					Text: capToolOutputUTF8(text, maxProjectedToolOutputBytes),
+				}})
 			}
 		case "image":
 			data := stringOf(block["data"])

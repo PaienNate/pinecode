@@ -10,6 +10,7 @@ import (
 
 	"auth/api/contract"
 	"auth/internal/hashline"
+	"auth/internal/llm"
 	"auth/model"
 )
 
@@ -145,6 +146,8 @@ func (d Deps) treeSelect(req *contract.SessionTreeSelectRequest) (any, error) {
 		return nil, err
 	}
 	hashline.Forget(id)
+	llm.ForgetACPConversation(id)
+	switchACPBranchBinding(db, id, target)
 	d.Runs.forgetPrewalk(id)
 	contract.PublishTypedEvent("session.tree.selected", map[string]any{"sessionID": id, "leafID": target})
 	return &contract.SessionTreeSelectResponse{}, nil

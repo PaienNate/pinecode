@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"log"
@@ -78,8 +79,14 @@ func promptWithCatalog(base string, loadout []piagent.AgentTool, skillCatalog st
 	return strings.TrimRight(prompt.String(), "\n")
 }
 
+const (
+	maxMCPInstructionsPerServer = 8 * 1024
+	maxMCPInstructionsTotal     = 16 * 1024
+)
+
 // appendMCPInstructions appends handshake instructions returned by connected MCP
-// servers in deterministic server-name order so prompt caching stays stable.
+// servers in deterministic server-name order so prompt caching stays stable,
+// capping per-server and total size to prevent context blowup.
 func appendMCPInstructions(base string, instructions map[string]string) string {
 	if len(instructions) == 0 {
 		return base
@@ -97,12 +104,24 @@ func appendMCPInstructions(base string, instructions map[string]string) string {
 	var b strings.Builder
 	b.WriteString(strings.TrimRight(base, "\n"))
 	b.WriteString("\n\n<mcp_instructions>\n")
+	remaining := maxMCPInstructionsTotal
 	for _, name := range names {
+		if remaining <= 0 {
+			b.WriteString("...[additional MCP instructions omitted]\n")
+			break
+		}
+		body := strings.TrimSpace(instructions[name])
+		capBytes := min(maxMCPInstructionsPerServer, remaining)
+		if len(body) > capBytes {
+			cut := tooling.SafeUTF8Prefix(body, capBytes)
+			body = strings.TrimRight(body[:cut], "\r\n") + "\n...[truncated]"
+		}
 		b.WriteString("## ")
 		b.WriteString(name)
 		b.WriteByte('\n')
-		b.WriteString(strings.TrimSpace(instructions[name]))
+		b.WriteString(body)
 		b.WriteString("\n\n")
+		remaining -= len(body)
 	}
 	return strings.TrimRight(b.String(), "\n") + "\n</mcp_instructions>"
 }
@@ -188,7 +207,16 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		BaseURL:  providerRow.BaseURL,
 	}
 	resolver := newModelResolver(providers, row.Model)
-	resolver.seed(currentModel, streamProvider)
+	resolver.setOnFallback(func(from, to string, fbErr error) {
+		log.Printf("session %s model fallback: %s -> %s (%v)", sessionID, from, to, fbErr)
+		contract.PublishTypedEvent("session.model.fallback", map[string]any{
+			"sessionID": sessionID,
+			"from":      from,
+			"to":        to,
+			"error":     fbErr.Error(),
+		})
+	})
+	resolver.seed(currentModel, resolver.wrapWithFallbacks(providerRow, modelID, modelSettings, streamProvider))
 
 	ctx, stats := statistics.Begin(ctx, d.Statistics, statistics.Event{Session: sessionID, Project: row.ProjectID, Provider: providerRow.Name, Model: modelID, Source: "workbench", Requests: 1}, func(err error) { log.Printf("record workbench statistics: %v", err) })
 	defer stats.Finish()
@@ -212,6 +240,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 			return err
 		}
 	}
+	flushACPDetachedTurn(sessionID)
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	run := d.Runs.begin(sessionID, nil, cancel, nil, modelEpoch)
@@ -251,15 +280,6 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	contract.PublishTypedEvent("session.execution.started", map[string]any{"sessionID": sessionID})
 	executionStarted = true
 
-	// Fold before the request is built when the window is already close to full.
-	// A plain answer with no tool call ends a run without ever reaching
-	// PrepareNextTurn, so the between-steps check alone would let a conversation
-	// of ordinary questions grow past the window without ever folding.
-	if compactionEnabled {
-		compactBeforePrompt(runCtx, db, sessionID, streamProvider, providerRow.ID, modelID,
-			contextWindow, agent.DefaultReserveTokens, agent.DefaultThresholdPercent, keepRecentTokens)
-	}
-
 	replayed, err := replayMessages(db, sessionID)
 	if err != nil {
 		return err
@@ -283,9 +303,11 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		return nil
 	}
 	beforeSnapshot := d.captureTurn(ctx, row.Directory)
+	firstUserPromptText := ""
 	if !w.synthetic {
 		for _, message := range initial {
 			if text := titleText(message); text != "" {
+				firstUserPromptText = text
 				startSessionTitle(db, *row, text)
 				break
 			}
@@ -295,7 +317,13 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	// relative path points, so the tools carry this session's environment.
 	// The shell comes from the agent's configuration, so a reader who picks one
 	// in the settings runs the commands they expect.
-	toolEnv := &tooling.Env{SessionID: sessionID, CWD: row.Directory, Shell: agentConfig().Shell.Command}
+	toolEnv := &tooling.Env{
+		SessionID:        sessionID,
+		CWD:              row.Directory,
+		Shell:            agentConfig().Shell.Command,
+		OutputLineLimits: tooling.DefaultOutputLineLimits(),
+		ImageRefusal:     resolver.imageRefusal,
+	}
 
 	// Plan mode: a read-only phase that ends when a plan is approved. Its local
 	// root is per session, so two sessions planning at once cannot overwrite each
@@ -444,8 +472,20 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 			currentModel = *outcome.escalatedModel
 			currentThinking = outcome.escalatedThink
 			streamProvider = outcome.escalatedProvider
+			escSettings, _ := agentConfig().ModelSettingsFor(modelReference(providerRow, modelID))
+			escSettings = applyThinkingOverride(escSettings, currentThinking)
+			contextWindow, _ = effectiveWindow(escSettings, providerRow, modelID)
 			resolver = newModelResolver(providers, outcome.escalatedEncoded)
-			resolver.seed(currentModel, streamProvider)
+			resolver.setOnFallback(func(from, to string, fbErr error) {
+				log.Printf("session %s model fallback: %s -> %s (%v)", sessionID, from, to, fbErr)
+				contract.PublishTypedEvent("session.model.fallback", map[string]any{
+					"sessionID": sessionID,
+					"from":      from,
+					"to":        to,
+					"error":     fbErr.Error(),
+				})
+			})
+			resolver.seed(currentModel, resolver.wrapWithFallbacks(providerRow, modelID, escSettings, streamProvider))
 		}
 	}
 
@@ -493,6 +533,20 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		return err
 	}
 
+	// Fold before the request is built once we know the final model (after any
+	// auto-prewalk escalation), the rendered system prompt/tools catalog, and
+	// the claimed incoming prompt so their token overhead is counted accurately.
+	if compactionEnabled && providerRow.Type != "acp" {
+		if ref, prov, win, targetErr := resolver.target(); targetErr == nil && ref.API != "acp" {
+			extra := agent.EstimateText(turnPrompt) + agent.EstimateMessages(initial)
+			compactBeforePrompt(runCtx, db, sessionID, prov, ref.Provider, ref.ID,
+				win, agent.DefaultReserveTokens, agent.DefaultThresholdPercent, keepRecentTokens, extra)
+			if refreshed, replayErr := replayMessages(db, sessionID); replayErr == nil {
+				replayed = refreshed
+			}
+		}
+	}
+
 	// The turn streams to the client as it is produced: one step per assistant
 	// message, with the text, reasoning and tool blocks inside it, and one log
 	// entry at the end under the same id the stream used. A reload therefore
@@ -503,6 +557,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	}
 	turn := &streamTurn{
 		sessionID: sessionID,
+		cwd:       row.Directory,
 		agent:     turnAgent,
 		model: contract.ModelRef{
 			ID:         catalogModelID(providerRow.ID, modelID),
@@ -540,6 +595,30 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		})
 	}
 
+	// Per-turn loop guard (warns after 3 identical tool calls/batches, halts at 5)
+	// and optional per-session cost ceiling (agent.experimental.maxCostUSD).
+	loopGuard := agent.NewLoopGuard()
+	costBudget := agent.NewCostBudget(agentConfig().Experimental.MaxCostUSD, row.Cost)
+	var observedMu sync.Mutex
+	observedToolCalls := map[string]bool{}
+	markToolObserved := func(callID string) bool {
+		if callID == "" {
+			return false
+		}
+		observedMu.Lock()
+		defer observedMu.Unlock()
+		if observedToolCalls[callID] {
+			return true
+		}
+		observedToolCalls[callID] = true
+		return false
+	}
+	// Cooldown prevents autoCompact from re-calling the summarizer on every
+	// single step when a fold was refused (e.g. not_worth_folding or PreCompact hook).
+	autoCompactCooldownAt := -1
+
+	const maxAgentStepsPerTurn = 200
+
 	var appendErrors []error
 	agent := piagent.NewAgent(piagent.AgentOptions{
 		// Only steering prompts enter an active turn; queued follow-ups wait for
@@ -547,26 +626,42 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		// state and get their own idle boundary.
 		SteeringSource: func() ([]piagent.AgentMessage, error) { return d.claimPrompts(db, sessionID, "steer") },
 		SessionID:      sessionID,
+		MaxSteps:       maxAgentStepsPerTurn,
 		// Tool failures come back as error results, so a bad call is something the
 		// model can read and correct rather than a turn that dies.
 		Validate: tools.Validator{},
-		// Superseded tool results are rewritten for the request only: the stored
-		// transcript keeps every page a reader could ask for again. The plan rides
-		// along the same way, which is why it is appended here and never stored:
-		// the todo tool keeps no server state, so the transcript stays the single
-		// source of truth and a reminder cannot be replayed as if the person had
-		// said it.
+		// Superseded tool results are rewritten only once context pressure rises
+		// past 55% of the window so ordinary turns keep their prompt-cache prefix
+		// intact; stale tool images are always evicted past the 2 newest so base64
+		// payloads cannot accumulate into HTTP 413 errors. Ephemeral reminders and
+		// mode prompts travel as ephemeral user messages so providers place cache
+		// breakpoints before them instead of hoisting them into system instructions.
 		TransformContext: func(messages []piagent.AgentMessage) ([]piagent.AgentMessage, error) {
-			messages = agent.EvictResults(messages, evictionOptions())
+			messages = agent.EvictStaleImages(messages, 2)
+			_, _, win, _ := resolver.target()
+			if win <= 0 {
+				win = contextWindow
+			}
+			if win > 0 && agent.ContextTokens(messages) >= win*55/100 {
+				messages = agent.EvictResults(messages, evictionOptions())
+			}
 			messages = agent.InjectReminders(messages, turnReminders)
 			if !planActive {
 				if planYoloHandoffSlug != "" {
-					messages = append(messages, piagent.SystemMessage{Content: agent.WrapSystemReminder(planmode.YoloHandoffPrompt(planYoloHandoffSlug))})
+					slug := planYoloHandoffSlug
+					planYoloHandoffSlug = ""
+					messages = append(messages, piagent.UserMessage{
+						Content:   piagent.UserText(agent.WrapSystemReminder(planmode.YoloHandoffPrompt(slug))),
+						Ephemeral: true,
+					})
 				}
 				messages = injectPrewalkSteering(messages, handoff)
 			}
 			if planActive {
-				messages = append(messages, piagent.SystemMessage{Content: agent.WrapSystemReminder(planmode.Prompt)})
+				messages = append(messages, piagent.UserMessage{
+					Content:   piagent.UserText(agent.WrapSystemReminder(planmode.Prompt)),
+					Ephemeral: true,
+				})
 			}
 			return messages, nil
 		},
@@ -618,7 +713,13 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 			if err != nil {
 				return nil, err
 			}
+			if ref.API == "acp" {
+				return update, nil
+			}
 
+			if autoCompactCooldownAt >= 0 && len(turnCtx.Context.Messages) < autoCompactCooldownAt+4 {
+				return update, nil
+			}
 			compacted, err := autoCompact(
 				ctx, db, sessionID, provider, ref.Provider, ref.ID,
 				window,
@@ -630,24 +731,37 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 			if err != nil {
 				return nil, err
 			}
+			if compacted == nil && agent.ShouldCompact(agent.ContextTokens(turnCtx.Context.Messages), window, agent.DefaultReserveTokens, agent.DefaultThresholdPercent) {
+				autoCompactCooldownAt = len(turnCtx.Context.Messages)
+			} else if compacted != nil {
+				autoCompactCooldownAt = -1
+			}
 			return mergeTurnUpdates(update, compacted), nil
 		},
 		// A provider that refused the request as too large gets one fold and one
 		// retry. The tail is kept when it fits, so the exchange being answered
 		// survives the recovery.
 		RecoverOverflow: func(ctx context.Context, turn piagent.AgentTurnContext) (*piagent.AgentLoopTurnUpdate, error) {
-			ref, provider, _, err := resolver.target()
+			ref, provider, window, err := resolver.target()
 			if err != nil {
 				return nil, err
 			}
+			if ref.API == "acp" {
+				return nil, errors.New("acp agents manage their own context and cannot run external overflow compaction")
+			}
 
-			if _, err := runCompaction(ctx, db, sessionID, provider, compactionSettings{
+			fold, err := runCompaction(ctx, db, sessionID, provider, compactionSettings{
 				keepRecentTokens: keepRecentTokens,
+				contextWindow:    window,
 				force:            true,
 				model:            ref.ID,
 				providerID:       ref.Provider,
-			}); err != nil {
+			})
+			if err != nil {
 				return nil, err
+			}
+			if fold.EntryID == "" {
+				return nil, errors.New("overflow compaction produced no fold")
 			}
 
 			messages, err := replayMessages(db, sessionID)
@@ -663,6 +777,12 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		// Every call passes the reader once. Allowed actions run, denied ones come
 		// back to the model as a refusal, and the rest wait for an answer.
 		BeforeToolCall: func(ctx context.Context, call piagent.BeforeToolCallContext) (piagent.BeforeToolCallResult, error) {
+			if exceeded, _, _ := costBudget.Exceeded(); exceeded {
+				return piagent.BeforeToolCallResult{Block: true, Terminate: true, Reason: costBudget.BlockReason()}, nil
+			}
+			if stopped, reason := loopGuard.Stopped(); stopped {
+				return piagent.BeforeToolCallResult{Block: true, Terminate: true, Reason: reason}, nil
+			}
 			if planActive && !planToolAllowed(call.ToolCall.Name, call.Context.Tools, toolEnv) {
 				return piagent.BeforeToolCallResult{Block: true, Reason: "This tool is unavailable while plan mode is active."}, nil
 			}
@@ -704,20 +824,36 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		// rides on the result rather than arriving as its own message, so a hook can
 		// never change the shape of the transcript a provider has to accept.
 		AfterToolCall: func(ctx context.Context, call piagent.AfterToolCallContext) (piagent.AfterToolCallResult, error) {
-			if turnHookSet.Empty() {
-				return piagent.AfterToolCallResult{}, nil
+			resultContent := call.Result.Content
+			modified := false
+
+			// Feed completed tool result into the loop guard so repeated identical
+			// tool calls get an inline course-correction note at 3x and trip at 5x.
+			if encodedRes, encErr := json.Marshal(call.Result.Content); encErr == nil {
+				markToolObserved(call.ToolCall.ID)
+				if reps, warn, _ := loopGuard.ObserveCall(call.ToolCall.Name, call.Args, string(encodedRes)); warn {
+					resultContent = append(append(piagent.ContentList(nil), resultContent...), piagent.TextContent{
+						Text: loopGuard.WarningNote(reps),
+					})
+					modified = true
+				}
 			}
 
-			in := hookInput(ctx, sessionID, row.Directory, call.ToolCall.Name, call.Args)
-			if encoded, err := json.Marshal(call.Result); err == nil {
-				in.ToolResponse = encoded
-			}
-			decision := turnHookSet.Dispatch(ctx, hookspkg.EventPostToolUse, in)
-			if strings.TrimSpace(decision.AdditionalContext) == "" {
-				return piagent.AfterToolCallResult{}, nil
+			if !turnHookSet.Empty() {
+				in := hookInput(ctx, sessionID, row.Directory, call.ToolCall.Name, call.Args)
+				if encoded, err := json.Marshal(call.Result); err == nil {
+					in.ToolResponse = encoded
+				}
+				decision := turnHookSet.Dispatch(ctx, hookspkg.EventPostToolUse, in)
+				if strings.TrimSpace(decision.AdditionalContext) != "" {
+					return addHookContext(piagent.AfterToolCallResult{Content: resultContent}, decision.AdditionalContext), nil
+				}
 			}
 
-			return addHookContext(piagent.AfterToolCallResult{Content: call.Result.Content}, decision.AdditionalContext), nil
+			if modified {
+				return piagent.AfterToolCallResult{Content: resultContent}, nil
+			}
+			return piagent.AfterToolCallResult{}, nil
 		},
 		// Stop runs when the turn is about to end. A hook that refuses forces one
 		// more turn, which is how a deployment says "the tree is dirty, keep going"
@@ -803,8 +939,81 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		},
 		// The adapter resolves the provider from the reference it is handed, so a
 		// model change at a turn boundary moves the endpoint with it instead of
-		// only renaming the model on the wire.
-		StreamFn: piagentcoddy.NewStreamFn(resolver.Resolve),
+		// only renaming the model on the wire. Wrap with llm.Conversation so ACP
+		// providers bind this PineCode session, resume persisted ACP sessions,
+		// and forward permissions, elicitations, titles, usage, and HTTP MCPs.
+		StreamFn: wrapACPStreamFn(piagentcoddy.NewStreamFn(resolver.Resolve), func() llm.Conversation {
+			mode := "agent"
+			if planActive {
+				mode = "plan"
+			}
+			resumeID, resumeDigest, resumeExternal := loadACPSessionBinding(db, sessionID, providerRow.ID, row.Directory)
+			forkID, forkDigest := loadACPForkSource(db, sessionID, providerRow.ID, row.Directory)
+			fallbackTitle := fallbackTitleFromText(firstUserPromptText)
+			return llm.Conversation{
+				SessionID:             sessionID,
+				CWD:                   row.Directory,
+				Mode:                  mode,
+				ACPMode:               loadSessionACPMode(db, sessionID),
+				ACPConfig:             loadSessionACPConfig(db, sessionID),
+				PermissionMode:        readPermissionMode(),
+				ResumeSessionID:       resumeID,
+				ResumeAfterDigest:     resumeDigest,
+				ResumeExternal:        resumeExternal,
+				ForkFromSessionID:     forkID,
+				ForkAfterDigest:       forkDigest,
+				MCPServers:            acpMCPServers(d.mcpPool(), row.Directory),
+				MCPBridge:             acpMCPBridge(d.mcpPool(), row.Directory),
+				AdditionalDirectories: acpAdditionalDirectories(db, row, d.Directory),
+				SystemPromptAppend:    acpSystemPromptAppend(ctx, db, sessionID),
+				SteerWake:             run.steerCh,
+				ClaimSteer: func() ([]llm.Message, error) {
+					claimed, cerr := d.claimPrompts(db, sessionID, "steer")
+					if cerr != nil || len(claimed) == 0 {
+						return nil, cerr
+					}
+					piMsgs := make([]piagent.Message, 0, len(claimed))
+					for _, m := range claimed {
+						if pm, ok := m.(piagent.Message); ok {
+							piMsgs = append(piMsgs, pm)
+						}
+					}
+					return piagentcoddy.ToLLMMessagesForACP(piMsgs)
+				},
+				AskPermission: func(pctx context.Context, req llm.PermissionRequest) (llm.PermissionAnswer, error) {
+					return askACPPermission(pctx, sessionID, func() string { return turn.id }, func() permission.Policy {
+						return acpEffectivePolicy(db, row.ProjectID, row.Permissions)
+					}, unattendedTurn(), req)
+				},
+				AskElicitation: func(ectx context.Context, req llm.ElicitationRequest) (llm.ElicitationAnswer, error) {
+					return askACPElicitation(ectx, sessionID, unattendedTurn(), req)
+				},
+				OnSessionBound: func(acpSessionID, lastDigest string) {
+					saveACPSessionBinding(db, sessionID, providerRow.ID, row.Directory, acpSessionID, lastDigest)
+				},
+				OnModeChanged: func(modeID string) {
+					saveSessionACPMode(db, sessionID, modeID)
+				},
+				OnTitle: func(title string) {
+					applyACPSessionTitle(db, sessionID, title, fallbackTitle)
+				},
+				OnContextUsage: func(used, size int) {
+					recordACPContextUsage(db, sessionID, providerRow.ID, modelID, used, size)
+				},
+				OnNotice: func(notice llm.ACPNotice) {
+					publishACPNotice(sessionID, notice)
+				},
+				OnSubagent: func(ev llm.ACPSubagentUpdate) {
+					publishACPSubagent(sessionID, ev)
+				},
+				OnStateChange: func(ev llm.ACPStateUpdate) {
+					publishACPState(sessionID, ev)
+				},
+				OnDetachedEvent: func(ev llm.ACPDetachedEvent) {
+					d.handleACPDetachedEvent(db, sessionID, row.Directory, providerRow.ID, modelID, turnAgent, turn.model, fallbackTitle, ev)
+				},
+			}
+		}),
 		InitialState: &piagent.AgentInitialState{
 			SystemPrompt: turnPrompt,
 			Model:        currentModel,
@@ -815,7 +1024,11 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 
 	agent.Subscribe(func(_ context.Context, event piagent.AgentEvent) error {
 		switch event.Type {
+		case piagent.EventTurnStart:
+			loopGuard.StartTurn()
+			return nil
 		case piagent.EventTurnEnd:
+			loopGuard.EndTurn()
 			turn.end(event.Message)
 			return nil
 		case piagent.EventMessageStart:
@@ -841,6 +1054,12 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 			return nil
 
 		case piagent.EventToolExecutionEnd:
+			// Also observe calls that skipped AfterToolCall (unknown tool,
+			// schema validation error, BeforeToolCall block, StopLength, Execute err)
+			// so repeating a failing/blocked call cannot bypass LoopGuard.
+			if !markToolObserved(event.ToolCallID) {
+				loopGuard.ObserveCall(event.ToolName, event.Args, string(event.Result))
+			}
 			if !event.IsError {
 				w.tools++
 			}
@@ -889,7 +1108,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 			encoded, err := piagent.EncodeAgentMessage(event.Message)
 			if err != nil {
 				appendErrors = append(appendErrors, err)
-				return nil
+				return err
 			}
 
 			stopped := false
@@ -901,6 +1120,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 			payload := encoded
 			a, assistant := assistantOf(event.Message)
 			if assistant {
+				turn.closeOpenAgentTools(stopped)
 				turn.finishStream()
 				entryID = turn.id
 				payload = turn.stamped(finishedPayload(encoded, stopped), stepCostUSD(a.Model, a.Usage))
@@ -938,10 +1158,11 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 			}
 			if err != nil {
 				appendErrors = append(appendErrors, err)
-				return nil
+				return err
 			}
 			if assistant {
 				turn.appended = true
+				costBudget.Add(stepCostUSD(a.Model, a.Usage))
 				recordSessionUsage(db, sessionID, a.Model, a.Usage)
 			}
 
@@ -986,6 +1207,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	// the abort under that same id is what keeps the reader's row — and the
 	// knowledge that they stopped it — after a reload.
 	if aborted && !turn.appended && turn.id != "" {
+		turn.closeOpenAgentTools(true)
 		if encoded, encodeErr := piagent.EncodeAgentMessage(piagent.AssistantMessage{
 			Content:      piagent.ContentList{},
 			Model:        turn.model.ID,
@@ -1252,7 +1474,7 @@ func permissionForTool(name string, args json.RawMessage, cwd string) (string, [
 	}
 
 	switch name {
-	case "read", "glob", "grep", "list":
+	case "read", "glob", "grep", "list", "lsp_goto_definition", "lsp_find_references", "lsp_diagnostics":
 		if p := textField(fields, "path"); p != "" {
 			if outside := outsidePaths([]string{p}, cwd); len(outside) > 0 {
 				return "external_directory", outside, []string{"*"}
@@ -1267,7 +1489,7 @@ func permissionForTool(name string, args json.RawMessage, cwd string) (string, [
 	case "propose":
 		return "question", []string{"*"}, []string{"*"}
 
-	case "write", "edit", "apply_patch", "mkdir", "touch", "rm", "rmdir", "mv", "canvas_show":
+	case "write", "edit", "apply_patch", "mkdir", "touch", "rm", "rmdir", "mv", "canvas_show", "lsp_rename":
 		paths := changedPaths(name, fields)
 		if outside := outsidePaths(paths, cwd); len(outside) > 0 {
 			return "external_directory", outside, []string{"*"}

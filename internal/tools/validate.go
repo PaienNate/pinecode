@@ -25,6 +25,9 @@ func (Validator) Validate(_ json.RawMessage, args json.RawMessage) (json.RawMess
 	if object == nil {
 		return json.RawMessage(`{}`), nil
 	}
+	if _, malformed := object["__pinecode_invalid_json__"]; malformed {
+		return nil, fmt.Errorf("tool call arguments were malformed or truncated JSON; re-issue the tool call with valid JSON arguments")
+	}
 
 	return args, nil
 }

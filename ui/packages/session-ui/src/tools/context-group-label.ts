@@ -47,8 +47,25 @@ function toolTitle(tool: Summary["toolNames"][number], i18n: UiI18n) {
       return i18n.t("ui.tool.questions")
     case "skill":
       return i18n.t("ui.tool.skill")
-    default:
-      return tool.tool
+    case "acp_task":
+      return i18n.t("ui.tool.acpTask")
+    case "acp_schedule":
+      return i18n.t("ui.tool.acpSchedule")
+    case "acp_message":
+      return i18n.t("ui.tool.acpMessage")
+    case "acp_subagent_manage":
+      return i18n.t("ui.tool.acpSubagentManage")
+    case "acp_workflow":
+      return i18n.t("ui.tool.acpWorkflow")
+    case "acp_swarm":
+      return i18n.t("ui.tool.acpSwarm")
+    case "acp_mode":
+      return i18n.t("ui.tool.acpMode")
+    default: {
+      const clean = tool.tool.replace(/\s+/g, " ").trim()
+      if (!clean || clean.length > 32 || /\s/.test(clean)) return i18n.t("ui.tool.other")
+      return clean
+    }
   }
 }
 

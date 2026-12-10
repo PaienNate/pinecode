@@ -23,6 +23,7 @@ func Advance(g State, v Verdict, successfulTools, maxStalls int) State {
 	case "needs_user", "impossible":
 		g.Status = "paused"
 	default:
+		g.TotalRounds++
 		if successfulTools > 0 {
 			g.Rounds = 0
 			g.Stalls = 0
@@ -37,11 +38,15 @@ func Advance(g State, v Verdict, successfulTools, maxStalls int) State {
 		if v.NextStep != "" {
 			g.Reason += "\n" + v.NextStep
 		}
+		maxTotal := g.MaxRounds * 4
 		switch {
-		case g.Rounds >= g.MaxRounds:
+		case g.MaxRounds > 0 && g.Rounds >= g.MaxRounds:
 			g.Status = "paused"
 			g.Reason = "Continuation limit reached"
-		case g.Stalls >= maxStalls:
+		case maxTotal > 0 && g.TotalRounds >= maxTotal:
+			g.Status = "paused"
+			g.Reason = "Total continuation limit reached"
+		case maxStalls > 0 && g.Stalls >= maxStalls:
 			g.Status = "paused"
 			g.Reason = "Repeated lack of progress: " + v.Reason
 		}

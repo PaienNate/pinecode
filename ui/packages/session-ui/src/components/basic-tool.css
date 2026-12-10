@@ -87,6 +87,11 @@
 
   [data-slot="basic-tool-tool-title"] {
     flex-shrink: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: start;
     font-family: var(--font-family-sans);
     font-size: 13px;
     font-style: normal;
@@ -94,6 +99,11 @@
     line-height: var(--line-height-compact);
     letter-spacing: var(--letter-spacing-normal);
     color: var(--v2-text-text-base);
+
+    [data-component="text-shimmer"] {
+      max-width: 100%;
+      overflow: hidden;
+    }
 
     &.capitalize {
       text-transform: capitalize;

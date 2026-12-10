@@ -9,6 +9,7 @@ import (
 	"auth/internal/tooling"
 	"auth/internal/tools/canvastool"
 	"auth/internal/tools/fs"
+	lsptool "auth/internal/tools/lsp"
 	"auth/internal/tools/plan"
 	"auth/internal/tools/question"
 	"auth/internal/tools/shell"
@@ -50,6 +51,11 @@ var builtinBuilders = []func() *tooling.Tool{
 	web.WebFetchTool,
 	// Putting a decision to the reader mid-turn.
 	question.AskTool,
+	// Semantic code intelligence via pooled host language servers (LSP).
+	lsptool.GotoDefinitionTool,
+	lsptool.FindReferencesTool,
+	lsptool.DiagnosticsTool,
+	lsptool.RenameTool,
 }
 
 // planToolNames are offered only while plan mode is active, so ordinary
@@ -199,11 +205,30 @@ func Loadout(env *tooling.Env, face Face) []piagent.AgentTool {
 	// must not receive a stranger's tool either. The picks name the exception,
 	// tool by tool.
 	if env != nil {
+		var mcpTools []piagent.AgentTool
 		switch {
 		case allowed == nil:
-			tools = append(tools, mcpserver.Tools(mcpserver.Shared(), env.CWD, env)...)
+			mcpTools = mcpserver.Tools(mcpserver.Shared(), env.CWD, env)
 		case len(face.MCP) > 0:
-			tools = append(tools, mcpserver.ToolsWithin(mcpserver.Shared(), env.CWD, env, face.MCP)...)
+			mcpTools = mcpserver.ToolsWithin(mcpserver.Shared(), env.CWD, env, face.MCP)
+		}
+		if len(mcpTools) > 0 {
+			const maxTotalLoadoutTools = 128
+			seen := make(map[string]struct{}, len(tools)+len(mcpTools))
+			for _, existing := range tools {
+				seen[existing.Name()] = struct{}{}
+			}
+			for _, mt := range mcpTools {
+				if len(tools) >= maxTotalLoadoutTools {
+					break
+				}
+				name := mt.Name()
+				if _, dup := seen[name]; dup {
+					continue
+				}
+				seen[name] = struct{}{}
+				tools = append(tools, mt)
+			}
 		}
 	}
 

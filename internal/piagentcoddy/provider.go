@@ -47,7 +47,7 @@ func NewStreamFn(resolve Resolver) piagent.StreamFn {
 			return nil, err
 		}
 
-		converted, err := ToLLMMessages(messages)
+		converted, err := toLLMMessages(messages, model.API == "acp")
 		if err != nil {
 			return nil, err
 		}
@@ -82,6 +82,16 @@ func ToLLMTools(tools []piagent.AgentTool) []llm.ToolDefinition {
 // can express reaches coddy, and the only thing coddy cannot hold is the order
 // of blocks inside one assistant message (see the package comment).
 func ToLLMMessages(messages []piagent.Message) ([]llm.Message, error) {
+	return toLLMMessages(messages, false)
+}
+
+// ToLLMMessagesForACP converts messages while preserving structured resource
+// attachments for ACP embeddedContext blocks.
+func ToLLMMessagesForACP(messages []piagent.Message) ([]llm.Message, error) {
+	return toLLMMessages(messages, true)
+}
+
+func toLLMMessages(messages []piagent.Message, preserveResources bool) ([]llm.Message, error) {
 	out := make([]llm.Message, 0, len(messages))
 	var pendingCalls []string
 	var pendingImages []llm.ImagePart
@@ -120,8 +130,14 @@ func ToLLMMessages(messages []piagent.Message) ([]llm.Message, error) {
 
 		case piagent.UserMessage:
 			flushPending()
-			text, images := userParts(typed.Content)
-			out = append(out, llm.Message{Role: llm.RoleUser, Content: text, ImageParts: images})
+			text, images, resources := userParts(typed.Content, preserveResources)
+			out = append(out, llm.Message{
+				Role:          llm.RoleUser,
+				Content:       text,
+				ImageParts:    images,
+				ResourceParts: resources,
+				Ephemeral:     typed.Ephemeral,
+			})
 
 		case piagent.AssistantMessage:
 			flushPending()
@@ -137,14 +153,23 @@ func ToLLMMessages(messages []piagent.Message) ([]llm.Message, error) {
 			}
 
 		case piagent.ToolResultMessage:
+			// Drop orphan ToolResultMessages that have no matching pending
+			// tool call from the immediately preceding AssistantMessage so
+			// OpenAI/Anthropic/Gemini do not permanently reject the turn (400).
+			matched := false
 			if len(pendingCalls) > 0 && typed.ToolCallID != "" {
 				filtered := pendingCalls[:0]
 				for _, id := range pendingCalls {
-					if id != typed.ToolCallID {
-						filtered = append(filtered, id)
+					if !matched && id == typed.ToolCallID {
+						matched = true
+						continue
 					}
+					filtered = append(filtered, id)
 				}
 				pendingCalls = filtered
+			}
+			if !matched {
+				continue
 			}
 			text, images := contentParts(typed.Content)
 			if len(images) > 0 {
@@ -165,15 +190,17 @@ func ToLLMMessages(messages []piagent.Message) ([]llm.Message, error) {
 	return out, nil
 }
 
-// userParts splits a user body into text and images.
-func userParts(content piagent.UserContent) (string, []llm.ImagePart) {
+// userParts splits a user body into text, images, and (when preserveResources
+// is true) structured resource attachments.
+func userParts(content piagent.UserContent, preserveResources bool) (string, []llm.ImagePart, []llm.ResourcePart) {
 	switch typed := content.(type) {
 	case piagent.UserText:
-		return string(typed), nil
+		return string(typed), nil, nil
 
 	case piagent.UserBlocks:
 		var text string
 		var images []llm.ImagePart
+		var resources []llm.ResourcePart
 		for _, block := range typed {
 			switch part := block.(type) {
 			case piagent.TextContent:
@@ -183,12 +210,23 @@ func userParts(content piagent.UserContent) (string, []llm.ImagePart) {
 					DataURL:  fmt.Sprintf("data:%s;base64,%s", part.MIMEType, part.Data),
 					MIMEType: part.MIMEType,
 				})
+			case piagent.ResourceContent:
+				if preserveResources && strings.TrimSpace(part.URI) != "" {
+					resources = append(resources, llm.ResourcePart{
+						URI:      part.URI,
+						MIMEType: part.MIMEType,
+						Text:     part.Text,
+						Name:     part.Name,
+					})
+				} else {
+					text += "\n" + part.Text
+				}
 			}
 		}
-		return text, images
+		return text, images, resources
 	}
 
-	return "", nil
+	return "", nil, nil
 }
 
 // assistantMessage flattens an assistant message into coddy's shape.
@@ -208,6 +246,9 @@ func assistantMessage(message piagent.AssistantMessage) (llm.Message, error) {
 				signature = part.ThinkingSignature
 			}
 		case piagent.ToolCall:
+			if strings.TrimSpace(part.ID) == "" || strings.TrimSpace(part.Name) == "" {
+				continue
+			}
 			calls = append(calls, llm.ToolCall{
 				ID:        part.ID,
 				Name:      part.Name,
@@ -249,10 +290,16 @@ func contentParts(content piagent.ContentList) (string, []llm.ImagePart) {
 
 // sanitizeToolCallArgs ensures tool call arguments are valid JSON so marshaling
 // AssistantMessage or replaying it to providers never fails on truncated streams.
+// Empty/whitespace arguments normalize to "{}". Non-empty malformed JSON is
+// replaced with a sentinel JSON object so tools.Validator rejects it cleanly
+// instead of silently executing the tool with empty "{}" parameters.
 func sanitizeToolCallArgs(raw string) json.RawMessage {
 	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" || !json.Valid([]byte(trimmed)) {
+	if trimmed == "" {
 		return json.RawMessage("{}")
+	}
+	if !json.Valid([]byte(trimmed)) {
+		return json.RawMessage(`{"__pinecode_invalid_json__":true}`)
 	}
 	return json.RawMessage(trimmed)
 }
@@ -292,7 +339,7 @@ func (s *stream) run(provider llm.Provider, model piagent.ModelRef, messages []l
 		return
 	}
 
-	if response == nil || (response.Content == "" && response.Reasoning == "" && len(response.ToolCalls) == 0) {
+	if response == nil || (response.Content == "" && response.Reasoning == "" && len(response.ToolCalls) == 0 && !builder.sawAgentTool) {
 		s.send(item{err: errors.New("provider returned an empty response")})
 		return
 	}
@@ -383,14 +430,21 @@ type builder struct {
 	model piagent.ModelRef
 	send  func(item) bool
 
-	partial piagent.AssistantMessage
-	kind    blockKind
-	index   int
-	started bool
+	partial      piagent.AssistantMessage
+	kind         blockKind
+	index        int
+	toolIndices  map[string]int
+	started      bool
+	sawAgentTool bool
 }
 
 func newBuilder(model piagent.ModelRef, send func(item) bool) *builder {
-	return &builder{model: model, send: send, partial: piagent.AssistantMessage{StopReason: piagent.StopPending}}
+	return &builder{
+		model:       model,
+		send:        send,
+		partial:     piagent.AssistantMessage{StopReason: piagent.StopPending},
+		toolIndices: map[string]int{},
+	}
 }
 
 // chunk handles one streamed chunk.
@@ -407,55 +461,111 @@ func (b *builder) chunk(chunk llm.StreamChunk) {
 		b.emit(piagent.AssistantStreamEvent{Type: "text_delta", ContentIndex: b.index, Delta: chunk.TextDelta})
 	}
 
-	// Named, then fragments, then the complete call: coddy accumulates the
-	// arguments, so nothing is glued together here.
+	// Named, then fragments, then the complete call: track each parallel tool
+	// call by its ToolCall.ID so interleaved deltas and stream-end completions
+	// always target their own ContentIndex instead of overwriting another call.
 	if chunk.ToolCallNamed != nil {
 		b.closeBlock()
 		b.ensureStarted()
-		b.index = len(b.partial.Content)
-		started := piagent.ToolCall{
-			ID:   chunk.ToolCallNamed.ID,
-			Name: chunk.ToolCallNamed.Name,
+		idx, exists := b.toolIndices[chunk.ToolCallNamed.ID]
+		if !exists || chunk.ToolCallNamed.ID == "" {
+			idx = len(b.partial.Content)
+			started := piagent.ToolCall{
+				ID:   chunk.ToolCallNamed.ID,
+				Name: chunk.ToolCallNamed.Name,
+			}
+			b.partial.Content = append(b.partial.Content, started)
+			if chunk.ToolCallNamed.ID != "" {
+				b.toolIndices[chunk.ToolCallNamed.ID] = idx
+			}
+			b.index = idx
+			b.kind = blockTool
+			b.emit(piagent.AssistantStreamEvent{
+				Type:         "toolcall_start",
+				ContentIndex: idx,
+				ToolCall:     &started,
+			})
+		} else {
+			b.index = idx
+			b.kind = blockTool
 		}
-		b.partial.Content = append(b.partial.Content, started)
-		b.kind = blockTool
-		b.emit(piagent.AssistantStreamEvent{
-			Type:         "toolcall_start",
-			ContentIndex: b.index,
-			ToolCall:     &started,
-		})
 	}
 
 	if chunk.ToolCallDelta != nil {
-		if b.kind != blockTool {
-			b.closeBlock()
-			b.ensureStarted()
-			b.index = len(b.partial.Content)
-			b.partial.Content = append(b.partial.Content, piagent.ToolCall{})
-			b.kind = blockTool
-			b.emit(piagent.AssistantStreamEvent{Type: "toolcall_start", ContentIndex: b.index})
+		idx := -1
+		if chunk.ToolCallDelta.ID != "" {
+			if existing, ok := b.toolIndices[chunk.ToolCallDelta.ID]; ok {
+				idx = existing
+			}
+		}
+		if idx < 0 {
+			if b.kind == blockTool && b.index >= 0 && b.index < len(b.partial.Content) {
+				idx = b.index
+			} else {
+				b.closeBlock()
+				b.ensureStarted()
+				idx = len(b.partial.Content)
+				started := piagent.ToolCall{
+					ID:   chunk.ToolCallDelta.ID,
+					Name: chunk.ToolCallDelta.Name,
+				}
+				b.partial.Content = append(b.partial.Content, started)
+				if started.ID != "" {
+					b.toolIndices[started.ID] = idx
+				}
+				b.index = idx
+				b.kind = blockTool
+				b.emit(piagent.AssistantStreamEvent{
+					Type:         "toolcall_start",
+					ContentIndex: idx,
+					ToolCall:     &started,
+				})
+			}
 		}
 		var active *piagent.ToolCall
-		if tc, ok := b.partial.Content[b.index].(piagent.ToolCall); ok {
+		if tc, ok := b.partial.Content[idx].(piagent.ToolCall); ok {
 			copyTC := tc
 			active = &copyTC
 		}
 		b.emit(piagent.AssistantStreamEvent{
 			Type:         "toolcall_delta",
-			ContentIndex: b.index,
+			ContentIndex: idx,
 			ToolCall:     active,
 			Delta:        chunk.ToolCallDelta.InputJSON,
 		})
 	}
 
 	if chunk.ToolCall != nil {
-		if b.kind != blockTool {
+		idx := -1
+		if chunk.ToolCall.ID != "" {
+			if existing, ok := b.toolIndices[chunk.ToolCall.ID]; ok {
+				idx = existing
+			}
+		}
+		if idx < 0 {
+			if b.kind == blockTool && b.index >= 0 && b.index < len(b.partial.Content) {
+				if existingTC, ok := b.partial.Content[b.index].(piagent.ToolCall); ok && (existingTC.ID == "" || existingTC.ID == chunk.ToolCall.ID) {
+					idx = b.index
+				}
+			}
+		}
+		if idx < 0 {
 			b.closeBlock()
 			b.ensureStarted()
-			b.index = len(b.partial.Content)
-			b.partial.Content = append(b.partial.Content, piagent.ToolCall{})
-			b.kind = blockTool
-			b.emit(piagent.AssistantStreamEvent{Type: "toolcall_start", ContentIndex: b.index})
+			idx = len(b.partial.Content)
+			started := piagent.ToolCall{
+				ID:   chunk.ToolCall.ID,
+				Name: chunk.ToolCall.Name,
+			}
+			b.partial.Content = append(b.partial.Content, started)
+			if started.ID != "" {
+				b.toolIndices[started.ID] = idx
+			}
+			b.emit(piagent.AssistantStreamEvent{
+				Type:         "toolcall_start",
+				ContentIndex: idx,
+				ToolCall:     &started,
+			})
 		}
 		args := sanitizeToolCallArgs(chunk.ToolCall.InputJSON)
 		call := piagent.ToolCall{
@@ -463,15 +573,53 @@ func (b *builder) chunk(chunk llm.StreamChunk) {
 			Name:      chunk.ToolCall.Name,
 			Arguments: args,
 		}
-		b.partial.Content[b.index] = call
+		b.partial.Content[idx] = call
 		b.emit(piagent.AssistantStreamEvent{
 			Type:         "toolcall_end",
-			ContentIndex: b.index,
+			ContentIndex: idx,
 			ToolCall:     &call,
 			Content:      string(args),
 		})
-		b.kind = blockNone
-		b.index = len(b.partial.Content)
+		if b.index == idx {
+			b.kind = blockNone
+			b.index = len(b.partial.Content)
+		}
+	}
+
+	if chunk.AgentTool != nil {
+		b.closeBlock()
+		b.ensureStarted()
+		b.sawAgentTool = true
+		var diffs []piagent.AgentToolDiff
+		if len(chunk.AgentTool.Diffs) > 0 {
+			diffs = make([]piagent.AgentToolDiff, len(chunk.AgentTool.Diffs))
+			for i, d := range chunk.AgentTool.Diffs {
+				diffs[i] = piagent.AgentToolDiff{
+					Path:    d.Path,
+					OldText: d.OldText,
+					NewText: d.NewText,
+				}
+			}
+		}
+		var locs []string
+		if len(chunk.AgentTool.Locations) > 0 {
+			locs = append([]string(nil), chunk.AgentTool.Locations...)
+		}
+		call := &piagent.AgentToolEvent{
+			ID:        chunk.AgentTool.ID,
+			Name:      chunk.AgentTool.Name,
+			Title:     chunk.AgentTool.Title,
+			Kind:      chunk.AgentTool.Kind,
+			Status:    chunk.AgentTool.Status,
+			Input:     chunk.AgentTool.Input,
+			Output:    chunk.AgentTool.Output,
+			Locations: locs,
+			Diffs:     diffs,
+		}
+		b.emit(piagent.AssistantStreamEvent{
+			Type:      "agent_tool",
+			AgentTool: call,
+		})
 	}
 }
 
@@ -489,13 +637,17 @@ func (b *builder) finish(response *llm.Response) {
 // The blocks come from the response rather than from the deltas: deltas can be
 // dropped by a transport, the response cannot.
 func (b *builder) message(response *llm.Response) piagent.AssistantMessage {
+	modelID := b.model.ID
+	if response.Model != "" {
+		modelID = response.Model
+	}
 	message := piagent.AssistantMessage{
-		StopReason: toStopReason(response.StopReason),
-		Usage:      toUsage(response),
-		// The client renders which model answered, so the response names it.
-		Model:    b.model.ID,
-		Provider: b.model.Provider,
-		API:      b.model.API,
+		StopReason:    toStopReason(response.StopReason),
+		Usage:         toUsage(response),
+		Model:         modelID,
+		ResponseModel: response.Model,
+		Provider:      b.model.Provider,
+		API:           b.model.API,
 	}
 
 	if response.Reasoning != "" || response.ReasoningSignature != "" {
@@ -609,13 +761,12 @@ func toStopReason(reason string) piagent.StopReason {
 }
 
 // toUsage maps coddy's token counters onto pi's.
-//
-// CacheWrite has no counterpart: coddy reports cache reads but not writes.
 func toUsage(response *llm.Response) piagent.Usage {
 	usage := piagent.Usage{
-		Input:     response.InputTokens,
-		Output:    response.OutputTokens,
-		CacheRead: response.CachedInputTokens,
+		Input:      response.InputTokens,
+		Output:     response.OutputTokens,
+		CacheRead:  response.CachedInputTokens,
+		CacheWrite: response.CacheWriteInputTokens,
 	}
 	if response.ReasoningTokens > 0 {
 		reasoning := response.ReasoningTokens

@@ -198,10 +198,8 @@ func bound(text string, reserve int) string {
 	if keep < 0 {
 		keep = 0
 	}
-	cut := text[:keep]
-	if newline := strings.LastIndexByte(cut, '\n'); newline > 0 {
-		cut = cut[:newline]
-	}
+	cutIdx := tooling.SafeUTF8Prefix(text, keep)
+	cut := strings.TrimRight(text[:cutIdx], "\r\n")
 
 	return cut + "\n[truncated]"
 }

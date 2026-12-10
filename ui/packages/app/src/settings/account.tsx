@@ -1,4 +1,4 @@
-import { For, Show, createResource, createSignal, onCleanup } from "solid-js"
+import { For, Show, createResource, createSignal, onCleanup, onMount } from "solid-js"
 import { Badge } from "@opencode/ui/badge"
 import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
@@ -319,8 +319,11 @@ function DialogAccountManager() {
     }
   }
 
+  const usersLoaded = () => users.state === "ready" || users.state === "refreshing"
+  const usersData = () => (usersLoaded() ? users.latest : undefined)
+
   const totalPages = () => {
-    const list = users.latest
+    const list = usersData()
     if (!list || list.size <= 0) return 1
     return Math.max(1, Math.ceil(list.total / list.size))
   }
@@ -359,7 +362,7 @@ function DialogAccountManager() {
           </Button>
         </form>
 
-        <Show when={users.loading && !users.latest}>
+        <Show when={users.loading && !usersData()}>
           <div class="flex items-center justify-center gap-2 py-6 text-13-regular text-v2-text-text-muted">
             <Loader />
             <span>{language.t("auth.checking")}</span>
@@ -375,7 +378,7 @@ function DialogAccountManager() {
           </div>
         </Show>
 
-        <Show when={!users.error && users.latest}>
+        <Show when={!users.error && usersData()}>
           {(list) => (
             <div class="flex flex-col gap-3">
               <SettingsList>
@@ -472,6 +475,8 @@ function DialogAccountManager() {
   )
 }
 
+let cachedAccount: User | undefined
+
 export function AccountSettings() {
   const dialog = useDialog()
   const language = useLanguage()
@@ -479,11 +484,28 @@ export function AccountSettings() {
   onCleanup(() => abort.abort())
 
   const [signingOut, setSigningOut] = createSignal(false)
-  const [account] = createResource(async (): Promise<User | undefined> => {
-    const config = await apiJson("/api/v1/ui/config", "GET", undefined, abort.signal)
-    if (!config.ok || ((await config.json()) as { noAuth?: boolean }).noAuth) return
-    const response = await apiJson("/api/v1/user/info", "GET", undefined, abort.signal)
-    return response.ok ? ((await response.json()) as { user: User }).user : undefined
+  // Avoid createResource here: SettingsGeneral mounts inside the root Suspense
+  // boundary, so reading a pending resource blanks the whole settings screen
+  // every time the user switches back to the Preferences tab.
+  const [account, setAccount] = createSignal<User | undefined>(cachedAccount)
+
+  onMount(() => {
+    void (async () => {
+      try {
+        const config = await apiJson("/api/v1/ui/config", "GET", undefined, abort.signal)
+        if (!config.ok || ((await config.json()) as { noAuth?: boolean }).noAuth) {
+          cachedAccount = undefined
+          setAccount(undefined)
+          return
+        }
+        const response = await apiJson("/api/v1/user/info", "GET", undefined, abort.signal)
+        const next = response.ok ? ((await response.json()) as { user: User }).user : undefined
+        cachedAccount = next
+        setAccount(next)
+      } catch {
+        // Ignore aborts and transient network errors while switching tabs.
+      }
+    })()
   })
 
   const signout = async () => {
@@ -495,6 +517,7 @@ export function AccountSettings() {
         showToast({ variant: "error", title: await parseError(response, language.t("auth.actionFailed")) })
         return
       }
+      cachedAccount = undefined
       location.reload()
     } catch {
       showToast({ variant: "error", title: language.t("auth.actionFailed") })

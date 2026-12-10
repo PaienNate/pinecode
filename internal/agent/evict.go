@@ -73,7 +73,8 @@ func EvictResults(messages []piagent.AgentMessage, options EvictOptions) []piage
 		}
 
 		text := contentText(result.Content)
-		if len(text) <= options.MinBytes {
+		imgCount, imgBytes := contentImageStats(result.Content)
+		if imgCount == 0 && len(text) <= options.MinBytes {
 			continue
 		}
 
@@ -81,12 +82,19 @@ func EvictResults(messages []piagent.AgentMessage, options EvictOptions) []piage
 			out = append([]piagent.AgentMessage(nil), messages...)
 		}
 		evicted := result
-		evicted.Content = piagent.ContentList{piagent.TextContent{
-			Text: fmt.Sprintf(
+		var note string
+		if imgCount > 0 {
+			note = fmt.Sprintf(
+				"[%s result omitted: %d characters, %d image(s) (%d bytes). The call can be repeated if the content is needed again.]",
+				result.ToolName, len(text), imgCount, imgBytes,
+			)
+		} else {
+			note = fmt.Sprintf(
 				"[%s result omitted: %d characters. The call can be repeated if the content is needed again.]",
 				result.ToolName, len(text),
-			),
-		}}
+			)
+		}
+		evicted.Content = piagent.ContentList{piagent.TextContent{Text: note}}
 		out[index] = evicted
 	}
 
@@ -125,12 +133,86 @@ func pinnedToolCallIDs(messages []piagent.AgentMessage) map[string]bool {
 	return pinned
 }
 
-// contentText is the readable text of a block list.
+// EvictStaleImages strips ImageContent blocks from older ToolResultMessages
+// (keeping the newest keepRecent image-bearing tool results intact) so base64
+// images from read/MCP tools cannot accumulate across turns and trigger HTTP 413
+// request_too_large errors while leaving text history untouched for prompt caching.
+func EvictStaleImages(messages []piagent.AgentMessage, keepRecent int) []piagent.AgentMessage {
+	if len(messages) == 0 {
+		return messages
+	}
+	if keepRecent < 0 {
+		keepRecent = 0
+	}
+	var out []piagent.AgentMessage
+	kept := 0
+	for index := len(messages) - 1; index >= 0; index-- {
+		result, ok := messages[index].(piagent.ToolResultMessage)
+		if !ok {
+			continue
+		}
+		imgCount, imgBytes := contentImageStats(result.Content)
+		if imgCount == 0 {
+			continue
+		}
+		kept++
+		if kept <= keepRecent {
+			continue
+		}
+		if out == nil {
+			out = append([]piagent.AgentMessage(nil), messages...)
+		}
+		filtered := make(piagent.ContentList, 0, len(result.Content))
+		for _, block := range result.Content {
+			if _, isImg := block.(piagent.ImageContent); isImg {
+				continue
+			}
+			filtered = append(filtered, block)
+		}
+		filtered = append(filtered, piagent.TextContent{
+			Text: fmt.Sprintf("[%s: %d earlier image(s) omitted (%d bytes) to stay within request payload limits; repeat the tool call if needed]",
+				result.ToolName, imgCount, imgBytes),
+		})
+		evicted := result
+		evicted.Content = filtered
+		out[index] = evicted
+	}
+	if out == nil {
+		return messages
+	}
+	return out
+}
+
+func contentImageStats(blocks piagent.ContentList) (count, bytes int) {
+	for _, block := range blocks {
+		if img, ok := block.(piagent.ImageContent); ok {
+			count++
+			bytes += len(img.Data)
+		}
+	}
+	return count, bytes
+}
+
+// contentText is the readable text of a block list, including inlined file
+// resources so compaction transcripts do not silently drop attached files.
 func contentText(blocks piagent.ContentList) string {
 	var b strings.Builder
 	for _, block := range blocks {
-		if text, ok := block.(piagent.TextContent); ok {
-			b.WriteString(text.Text)
+		switch part := block.(type) {
+		case piagent.TextContent:
+			b.WriteString(part.Text)
+		case piagent.ResourceContent:
+			label := strings.TrimSpace(part.Name)
+			if label == "" {
+				label = strings.TrimSpace(part.URI)
+			}
+			if b.Len() > 0 {
+				b.WriteByte('\n')
+			}
+			if label != "" {
+				fmt.Fprintf(&b, "[file: %s]\n", label)
+			}
+			b.WriteString(part.Text)
 		}
 	}
 

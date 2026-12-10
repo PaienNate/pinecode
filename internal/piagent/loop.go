@@ -211,6 +211,7 @@ func runLoop(
 	var lastCompletedTurn *AgentTurnContext
 	explicitContinuation := false
 	overflowRecovered := false
+	steps := 0
 	pendingMessages, err := readMessages(config.GetSteeringMessages)
 	if err != nil {
 		return err
@@ -279,26 +280,34 @@ func runLoop(
 				}
 			}
 
+			if config.MaxSteps > 0 && steps >= config.MaxSteps {
+				return fmt.Errorf("agent loop reached maximum step limit (%d)", config.MaxSteps)
+			}
+			steps++
+
 			message, started, err := streamAssistantResponse(ctx, currentContext, config, emit, streamFunction)
 			if err != nil {
 				// A provider that refused the request for its size is not a dead
 				// end: the context can be shortened once and the step retried.
 				if recovery, ok := recoverFromOverflow(ctx, config, *currentContext, *newMessages, err, &overflowRecovered); ok {
 					if started {
-						// Close the open streaming message so subscribers see a balanced
-						// MessageStart/MessageEnd before the retried step starts.
+						// Close the open streaming message as an empty pending placeholder
+						// so subscribers see a balanced MessageStart/MessageEnd without
+						// persisting a ghost StopError row after the compaction boundary.
 						aborted := AssistantMessage{
-							API:          config.Model.API,
-							Provider:     config.Model.Provider,
-							Model:        config.Model.ID,
-							StopReason:   StopError,
-							ErrorMessage: err.Error(),
-							Timestamp:    time.Now().UnixMilli(),
+							API:        config.Model.API,
+							Provider:   config.Model.Provider,
+							Model:      config.Model.ID,
+							StopReason: StopPending,
+							Timestamp:  time.Now().UnixMilli(),
 						}
 						_ = emit(AgentEvent{Type: EventMessageEnd, Message: aborted})
 					}
 					*currentContext = *recovery
 					lastCompletedTurn = nil
+					// Keep the inner loop alive even when this step was triggered by
+					// steering (which cleared pendingMessages with hasMoreToolCalls=false).
+					hasMoreToolCalls = true
 					continue
 				}
 				return err
@@ -721,6 +730,18 @@ func streamAssistantResponse(
 			}); err != nil {
 				return AssistantMessage{}, addedPartial, err
 			}
+		case "agent_tool":
+			if partial == nil {
+				continue
+			}
+			event.Partial = partial
+			if err := emit(AgentEvent{
+				Type:                  EventMessageUpdate,
+				AssistantMessageEvent: &event,
+				Message:               *partial,
+			}); err != nil {
+				return AssistantMessage{}, addedPartial, err
+			}
 		case "done", "error":
 			final, err := finalMessage(event, partial, config)
 			if err != nil {
@@ -830,6 +851,34 @@ func finalMessage(event AssistantStreamEvent, partial *AssistantMessage, config 
 	default:
 		return AssistantMessage{}, errors.New("stream ended without a message")
 	}
+}
+
+// stripIncompleteToolCalls removes tool call blocks from an interrupted or
+// failed streaming assistant message so persisting it never leaves dangling
+// tool_use blocks without matching tool_result rows in session history.
+func stripIncompleteToolCalls(message AssistantMessage) AssistantMessage {
+	if len(message.Content) == 0 {
+		return message
+	}
+	hasCalls := false
+	for _, block := range message.Content {
+		if _, ok := block.(ToolCall); ok {
+			hasCalls = true
+			break
+		}
+	}
+	if !hasCalls {
+		return message
+	}
+	filtered := make(ContentList, 0, len(message.Content))
+	for _, block := range message.Content {
+		if _, ok := block.(ToolCall); ok {
+			continue
+		}
+		filtered = append(filtered, block)
+	}
+	message.Content = filtered
+	return message
 }
 
 // sanitizeAssistantMessage replaces any malformed ToolCall.Arguments JSON
@@ -1017,7 +1066,13 @@ func executeToolCallsParallel(
 			defer wg.Done()
 			defer func() {
 				if r := recover(); r != nil {
-					errs[index] = fmt.Errorf("tool %s panicked: %v", toolCall.Name, r)
+					outcome := AgentToolCallOutcome{
+						ToolCall: toolCall,
+						Result:   createErrorToolResult(fmt.Sprintf("tool %s panicked: %v", toolCall.Name, r)),
+						IsError:  true,
+					}
+					errs[index] = emitToolExecutionEnd(emit, outcome)
+					outcomes[index] = outcome
 				}
 			}()
 			if ctx.Err() != nil {
@@ -1223,9 +1278,9 @@ func executePreparedToolCall(
 			lock.Unlock()
 			return
 		}
+		updates.Add(1)
 		lock.Unlock()
 
-		updates.Add(1)
 		go func() {
 			defer updates.Done()
 			defer func() {
@@ -1249,7 +1304,16 @@ func executePreparedToolCall(
 		}()
 	}
 
-	result, err := prepared.tool.Execute(ctx, prepared.toolCall, prepared.args, onUpdate)
+	var result AgentToolResult
+	var err error
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				err = fmt.Errorf("tool %s panicked: %v", prepared.toolCall.Name, r)
+			}
+		}()
+		result, err = prepared.tool.Execute(ctx, prepared.toolCall, prepared.args, onUpdate)
+	}()
 
 	lock.Lock()
 	accepting = false
@@ -1370,6 +1434,7 @@ func emitToolExecutionEnd(emit AgentEventSink, outcome AgentToolCallOutcome) err
 		Type:       EventToolExecutionEnd,
 		ToolCallID: outcome.ToolCall.ID,
 		ToolName:   outcome.ToolCall.Name,
+		Args:       outcome.ToolCall.Arguments,
 		Result:     mustMarshal(outcome.Result),
 		IsError:    outcome.IsError,
 	})

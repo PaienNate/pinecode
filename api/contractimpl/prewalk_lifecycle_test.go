@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -17,6 +18,7 @@ import (
 	"auth/internal/prewalk"
 	"auth/internal/statistics"
 	"auth/model"
+	"auth/utils"
 )
 
 func seedPrewalkProviders(t *testing.T, db *gorm.DB, rows ...model.ProviderModel) {
@@ -373,5 +375,144 @@ func TestPrewalkEscalateModeInitialTargetAndJudgeStatistics(t *testing.T) {
 	}
 	if !foundJudge {
 		t.Fatalf("expected prewalk-judge usage record with 120 input tokens, got %+v", recorded)
+	}
+}
+
+func withTempPrewalkConfig(t *testing.T, prewalkCfg agentconfig.Prewalk) {
+	t.Helper()
+	prevDir, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("getwd: %v", err)
+	}
+	tmp := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(tmp, "data"), 0o755); err != nil {
+		t.Fatalf("mkdir data: %v", err)
+	}
+	if err := os.Chdir(tmp); err != nil {
+		t.Fatalf("chdir tmp: %v", err)
+	}
+	prevCfg := utils.Current()
+	nextCfg := *prevCfg
+	nextCfg.Agent.Prewalk = prewalkCfg
+	if err := utils.WriteConfig(&nextCfg); err != nil {
+		_ = os.Chdir(prevDir)
+		t.Fatalf("write temp config: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = utils.WriteConfig(prevCfg)
+		_ = os.Chdir(prevDir)
+	})
+}
+
+func TestPrewalkSlashCommandWithTrailingPrompt(t *testing.T) {
+	db := newCompactionDB(t)
+	if err := db.AutoMigrate(&model.SessionInboxModel{}); err != nil {
+		t.Fatalf("migrate inbox: %v", err)
+	}
+	seedPrewalkProviders(t, db,
+		model.ProviderModel{ID: "prv_big", Name: "big", Type: "openai", BaseURL: "http://127.0.0.1:1/v1", Enabled: true, DefaultModel: "opus"},
+		model.ProviderModel{ID: "prv_smol", Name: "smol", Type: "openai", BaseURL: "http://127.0.0.1:2/v1", Enabled: true, DefaultModel: "mini"},
+	)
+
+	const sid = "ses_test"
+	initialModel, _ := json.Marshal(contract.ModelRef{ID: "opus", ProviderID: "prv_big"})
+	db.Model(&model.SessionModel{}).Where("id = ?", sid).Update("model", string(initialModel))
+
+	deps := Deps{DB: db, Runs: newRunRegistry()}
+
+	// 1. Without a configured default target, natural-language text after `/prewalk`
+	// must NOT fail with `model "...": want provider/model`; it must report that
+	// no default prewalk target is configured.
+	withTempPrewalkConfig(t, agentconfig.Prewalk{})
+	if _, _, err := deps.prewalkCommandWithPrompt(db, sid, "你能给我演示一下吗"); err == nil {
+		t.Fatal("expected error when prewalk.into is empty")
+	} else if strings.Contains(err.Error(), "want provider/model") {
+		t.Fatalf("unexpected provider/model parse error for natural language prompt: %v", err)
+	} else if !strings.Contains(err.Error(), "not configured") {
+		t.Fatalf("expected target-not-configured hint, got: %v", err)
+	}
+
+	// 2. With default `prewalk.into = "smol/mini"`, `/prewalk 你能给我演示一下吗`
+	// arms smol/mini and returns the trailing text as followUpPrompt.
+	withTempPrewalkConfig(t, agentconfig.Prewalk{Into: "smol/mini"})
+	notice, followUp, err := deps.prewalkCommandWithPrompt(db, sid, "你能给我演示一下吗")
+	if err != nil {
+		t.Fatalf("/prewalk <prompt>: %v", err)
+	}
+	if !strings.Contains(notice, "Prewalk on") {
+		t.Fatalf("unexpected notice: %q", notice)
+	}
+	if followUp != "你能给我演示一下吗" {
+		t.Fatalf("followUp = %q, want %q", followUp, "你能给我演示一下吗")
+	}
+	state := deps.Runs.prewalkState(sid)
+	if state.manualArm == nil || state.manualArm.Target.ID != "mini" {
+		t.Fatalf("expected manualArm=mini, got %+v", state.manualArm)
+	}
+
+	// 3. Explicit provider/model followed by multi-line prompt preserves newlines.
+	_, _ = deps.prewalkCommand(db, sid, "off")
+	notice, followUp, err = deps.prewalkCommandWithPrompt(db, sid, "smol/mini 请演示一下\n第二行要求")
+	if err != nil {
+		t.Fatalf("/prewalk smol/mini <prompt>: %v", err)
+	}
+	if !strings.Contains(notice, "Prewalk on") || followUp != "请演示一下\n第二行要求" {
+		t.Fatalf("got notice=%q followUp=%q", notice, followUp)
+	}
+
+	// 4. Prompt starting with a relative file path (not matching any configured provider)
+	// is treated as prompt text rather than an unknown provider selector.
+	_, _ = deps.prewalkCommand(db, sid, "off")
+	notice, followUp, err = deps.prewalkCommandWithPrompt(db, sid, "api/contractimpl/prewalk.go 请解释这个文件")
+	if err != nil {
+		t.Fatalf("/prewalk <file path prompt>: %v", err)
+	}
+	if !strings.Contains(notice, "Prewalk on") || followUp != "api/contractimpl/prewalk.go 请解释这个文件" {
+		t.Fatalf("got notice=%q followUp=%q", notice, followUp)
+	}
+
+	// 5. `/prewalk restart big/opus smol/mini <prompt>` restarts, arms, and returns prompt.
+	_, _ = deps.prewalkCommand(db, sid, "off")
+	notice, followUp, err = deps.prewalkCommandWithPrompt(db, sid, "restart big/opus smol/mini 重新规划并实现")
+	if err != nil {
+		t.Fatalf("/prewalk restart <from> <into> <prompt>: %v", err)
+	}
+	if !strings.Contains(notice, "Prewalk restarted") || followUp != "重新规划并实现" {
+		t.Fatalf("got notice=%q followUp=%q", notice, followUp)
+	}
+
+	// 6. End-to-end sessionPrompt with `/prewalk 你能给我演示一下吗` (Resume=false so no worker runs)
+	// arms prewalk, publishes the notice, and admits the stripped prompt to inbox.
+	_, _ = deps.prewalkCommand(db, sid, "off")
+	events, cancel := contract.SubscribeEvents()
+	defer cancel()
+	noResume := false
+	resAny, err := deps.sessionPrompt(context.Background(), &contract.SessionPromptRequest{
+		SessionID: sid,
+		Body: contract.SessionPromptRequestBody{
+			Text:   "/prewalk 你能给我演示一下吗",
+			Resume: &noResume,
+		},
+	})
+	if err != nil {
+		t.Fatalf("sessionPrompt /prewalk <prompt>: %v", err)
+	}
+	res := resAny.(*contract.SessionPromptResponse)
+	if res.Body.Data.Payload.Text != "你能给我演示一下吗" {
+		t.Fatalf("admitted text = %q, want %q", res.Body.Data.Payload.Text, "你能给我演示一下吗")
+	}
+	if state.manualArm == nil || state.manualArm.Target.ID != "mini" {
+		t.Fatalf("sessionPrompt did not arm prewalk: %+v", state.manualArm)
+	}
+	var inbox []model.SessionInboxModel
+	if err := db.Where("session_id = ?", sid).Find(&inbox).Error; err != nil {
+		t.Fatalf("query inbox: %v", err)
+	}
+	if len(inbox) != 1 || !strings.Contains(inbox[0].Payload, "你能给我演示一下吗") {
+		t.Fatalf("expected 1 inbox entry with follow-up prompt, got %+v", inbox)
+	}
+	evs := drainEvents(events)
+	if !hasEvent(evs, "session.prewalk.armed") || !hasEvent(evs, "session.synthetic") {
+		t.Fatalf("expected session.prewalk.armed and session.synthetic events, got %+v", evs)
 	}
 }

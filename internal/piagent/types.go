@@ -155,6 +155,20 @@ type ImageContent struct {
 // ContentType implements Content.
 func (ImageContent) ContentType() string { return "image" }
 
+// ResourceContent is a text file attachment carrying its source URI and MIME
+// type so ACP agents that advertise promptCapabilities.embeddedContext can
+// receive it as a native embedded resource block while other providers fall
+// back to plain text.
+type ResourceContent struct {
+	URI      string `json:"uri"`
+	MIMEType string `json:"mimeType,omitempty"`
+	Text     string `json:"text"`
+	Name     string `json:"name,omitempty"`
+}
+
+// ContentType implements Content.
+func (ResourceContent) ContentType() string { return "resource" }
+
 // ToolCall is the model asking for a tool.
 type ToolCall struct {
 	ID string `json:"id"`
@@ -239,6 +253,10 @@ func (m SystemMessage) MarshalJSON() ([]byte, error) {
 type UserMessage struct {
 	Content   UserContent `json:"content"`
 	Timestamp int64       `json:"timestamp"`
+	// Ephemeral marks request-only background messages (such as todo reminders or
+	// mode prompts) that are appended for one model call and never persisted.
+	// Providers place prompt-cache breakpoints before trailing ephemeral messages.
+	Ephemeral bool `json:"ephemeral,omitempty"`
 }
 
 // Role implements AgentMessage.
@@ -565,6 +583,10 @@ type AgentLoopConfig struct {
 
 	ToolExecution ToolExecutionMode
 
+	// MaxSteps caps the number of LLM request iterations in one run to prevent
+	// runaway token-burning loops. Zero disables the cap.
+	MaxSteps int
+
 	// Validate checks the model's arguments against a tool's schema. pi uses
 	// pi-schema and coerces first; the port keeps the seam so our validator can
 	// be swapped for a full JSON Schema engine without touching the loop.
@@ -697,6 +719,29 @@ const (
 	EventToolExecutionEnd    AgentEventType = "tool_execution_end"
 )
 
+// AgentToolDiff is a structured file diff reported by an external agent tool.
+type AgentToolDiff struct {
+	Path    string `json:"path"`
+	OldText string `json:"old_text,omitempty"`
+	NewText string `json:"new_text,omitempty"`
+}
+
+// AgentToolEvent reports progress or completion of a tool executed internally
+// by an external agent provider (such as an ACP agent). Unlike ToolCall, the
+// loop never executes it locally; subscribers render and persist it alongside
+// the assistant message.
+type AgentToolEvent struct {
+	ID        string          `json:"id"`
+	Name      string          `json:"name,omitempty"`
+	Title     string          `json:"title,omitempty"`
+	Kind      string          `json:"kind,omitempty"`
+	Status    string          `json:"status,omitempty"`
+	Input     string          `json:"input,omitempty"`
+	Output    string          `json:"output,omitempty"`
+	Locations []string        `json:"locations,omitempty"`
+	Diffs     []AgentToolDiff `json:"diffs,omitempty"`
+}
+
 // AssistantStreamEvent is one delta of a streaming model response.
 //
 // A block is empty at its start event and grows through its deltas; the end
@@ -710,6 +755,8 @@ type AssistantStreamEvent struct {
 	Content      string `json:"content,omitempty"`
 	// ToolCall is set by a toolcall_end event.
 	ToolCall *ToolCall `json:"toolCall,omitempty"`
+	// AgentTool is set by an agent_tool event (external agent tool activity).
+	AgentTool *AgentToolEvent `json:"agentTool,omitempty"`
 	// Partial is the message as it stands, for message_update.
 	Partial *AssistantMessage `json:"partial,omitempty"`
 	// Message is the finished response, for done and error.
@@ -783,6 +830,12 @@ func DecodeContent(raw json.RawMessage) (Content, error) {
 		var block ImageContent
 		if err := json.Unmarshal(raw, &block); err != nil {
 			return nil, fmt.Errorf("decode image content: %w", err)
+		}
+		return block, nil
+	case "resource":
+		var block ResourceContent
+		if err := json.Unmarshal(raw, &block); err != nil {
+			return nil, fmt.Errorf("decode resource content: %w", err)
 		}
 		return block, nil
 	case "toolCall":

@@ -70,6 +70,32 @@ type Config struct {
 	// and in the workspace, because they are a list a reader adds rows to and
 	// not a shape the settings page edits.
 	MCP MCP `yaml:"mcp,omitempty" json:"mcp,omitempty"`
+
+	// LSP holds lightweight settings for built-in language servers (such as
+	// which servers are disabled).
+	LSP LSP `yaml:"lsp,omitempty" json:"lsp,omitempty" mapstructure:"lsp"`
+
+	// ModelCatalog configures background syncing of the models.dev metadata
+	// catalog (context windows, output limits, multimodal capability, prices)
+	// with automatic offline fallback to the cached/embedded snapshot.
+	ModelCatalog ModelCatalog `yaml:"model_catalog,omitempty" json:"model_catalog,omitempty" mapstructure:"model_catalog"`
+}
+
+// ModelCatalog controls how PineCode refreshes its model specification catalog.
+type ModelCatalog struct {
+	// AutoSync enables background async fetching of models.dev/api.json with
+	// automatic offline fallback. Nil defaults to true.
+	AutoSync *bool `yaml:"auto_sync,omitempty" json:"auto_sync,omitempty" mapstructure:"auto_sync"`
+
+	// SourceURL optionally overrides the default https://models.dev/api.json
+	// endpoint (for mirrors or private registries).
+	SourceURL string `yaml:"source_url,omitempty" json:"source_url,omitempty" mapstructure:"source_url"`
+}
+
+// AutoSyncEnabled reports whether background models.dev syncing is active.
+// Unset defaults to true.
+func (m ModelCatalog) AutoSyncEnabled() bool {
+	return m.AutoSync == nil || *m.AutoSync
 }
 
 // MCP is the discovery policy for MCP servers.
@@ -87,6 +113,27 @@ type MCP struct {
 	// running before it is stopped. Nil means the default (300); 0 stops a
 	// server as soon as the last session lets it go.
 	IdleTimeoutSeconds *int `yaml:"idle_timeout_seconds,omitempty" json:"idle_timeout_seconds,omitempty" mapstructure:"idle_timeout_seconds"`
+}
+
+// LSP holds settings for built-in language servers.
+type LSP struct {
+	// Disabled lists built-in language server IDs (e.g. "gopls", "typescript")
+	// that should not be started automatically.
+	Disabled []string `yaml:"disabled,omitempty" json:"disabled,omitempty" mapstructure:"disabled"`
+}
+
+// IsDisabled reports whether a built-in language server ID is disabled.
+func (l LSP) IsDisabled(id string) bool {
+	target := strings.ToLower(strings.TrimSpace(id))
+	if target == "" {
+		return false
+	}
+	for _, item := range l.Disabled {
+		if strings.ToLower(strings.TrimSpace(item)) == target {
+			return true
+		}
+	}
+	return false
 }
 
 // ModelSettings is one logical model's settings, keyed by Model:
@@ -128,6 +175,11 @@ type ModelSettings struct {
 
 	// Toolset names the toolset a session on this model is offered.
 	Toolset string `yaml:"toolset,omitempty" json:"toolset,omitempty"`
+
+	// FallbackModels is an ordered list of logical model refs ("<providerID>/<modelID>")
+	// tried automatically when the primary model fails before producing output
+	// (e.g. 429 rate limits, 5xx outages, quota exhaustion, or context overflow).
+	FallbackModels []string `yaml:"fallback_models,omitempty" json:"fallback_models,omitempty" mapstructure:"fallback_models"`
 }
 
 // ModelSettingsFor returns the entry a model reference names, if the file has one.
@@ -190,6 +242,10 @@ type Experimental struct {
 	// Unattended refuses a call that would ask instead of waiting for an answer
 	// nobody is there to give.
 	Unattended *bool `yaml:"unattended,omitempty" json:"unattended,omitempty"`
+
+	// MaxCostUSD caps estimated USD spend per session before halting tool
+	// execution. 0 disables the cap.
+	MaxCostUSD float64 `yaml:"maxCostUSD,omitempty" json:"maxCostUSD,omitempty" mapstructure:"maxCostUSD"`
 }
 
 // Default is the configuration a fresh install starts from.

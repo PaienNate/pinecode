@@ -1,7 +1,6 @@
 package fs
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -10,11 +9,17 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
+	"auth/internal/platform"
 	"auth/internal/tooling"
 )
 
-const globMaxFiles = 100
+const (
+	globMaxFiles       = 100
+	globMaxRawPaths    = 10_000
+	globCommandTimeout = 30 * time.Second
+)
 
 type fileWithMtime struct {
 	path  string
@@ -85,10 +90,18 @@ func executeGlob(ctx context.Context, argsJSON string, env *tooling.Env) (string
 
 	var paths []string
 	if rgPath, lookupErr := exec.LookPath("rg"); lookupErr == nil {
-		cmd := exec.CommandContext(ctx, rgPath, rgArgs...)
-		var stdout, stderr bytes.Buffer
-		cmd.Stdout = &stdout
-		cmd.Stderr = &stderr
+		rgCtx, rgCancel := context.WithTimeout(ctx, globCommandTimeout)
+		defer rgCancel()
+		cmd := exec.CommandContext(rgCtx, rgPath, rgArgs...)
+		stdout := &limitedBuffer{cap: maxRipgrepOutputBytes}
+		stderr := &limitedBuffer{cap: 64 * 1024}
+		cmd.Stdout = stdout
+		cmd.Stderr = stderr
+		platform.DetachProcessGroup(cmd)
+		cmd.Cancel = func() error {
+			return platform.TerminateProcessGroup(cmd, 2*time.Second)
+		}
+		cmd.WaitDelay = 2 * time.Second
 		tooling.AdaptCommand(cmd)
 		if err := cmd.Run(); err != nil {
 			exitErr := &exec.ExitError{}
@@ -97,6 +110,9 @@ func executeGlob(ctx context.Context, argsJSON string, env *tooling.Env) (string
 					return "(no files matched)", nil
 				}
 				return "", fmt.Errorf("glob: %s", stderr.String())
+			}
+			if rgCtx.Err() != nil && ctx.Err() == nil {
+				return "", fmt.Errorf("glob: ripgrep timed out after %s", globCommandTimeout)
 			}
 			// Fall through to the built-in walker if rg disappeared after lookup.
 			paths, err = nativeGlob(ctx, searchPath, pattern, sessionStoreRoot(env.SessionDir))
@@ -108,6 +124,9 @@ func executeGlob(ctx context.Context, argsJSON string, env *tooling.Env) (string
 				line = strings.TrimSpace(line)
 				if line != "" {
 					paths = append(paths, line)
+					if len(paths) >= globMaxRawPaths {
+						break
+					}
 				}
 			}
 		}
@@ -120,6 +139,9 @@ func executeGlob(ctx context.Context, argsJSON string, env *tooling.Env) (string
 	// Hide Coddy's own session store (before the cap) so other sessions' files
 	// neither leak into results nor crowd out real workspace files.
 	paths = dropStorePaths(paths, sessionStoreRoot(env.SessionDir))
+	if len(paths) > globMaxRawPaths {
+		paths = paths[:globMaxRawPaths]
+	}
 	if len(paths) == 0 {
 		env.SetDetail("count", 0)
 		return "(no files matched)", nil

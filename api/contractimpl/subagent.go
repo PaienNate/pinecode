@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"gorm.io/gorm"
@@ -186,19 +187,29 @@ func (d Deps) subagentTool(db *gorm.DB, row *model.SessionModel, team agentconfi
 				canvasSession = parentID
 			}
 		}
-		memberCtx, cancel := memberContext(ctx, time.Duration(member.TimeoutSeconds)*time.Second)
+		limit := time.Duration(member.TimeoutSeconds) * time.Second
+		if limit <= 0 {
+			limit = defaultMemberTimeout
+		}
+		memberCtx, cancel := memberContext(ctx, limit)
 		defer cancel()
+		var parentCost float64
+		if row != nil {
+			parentCost = row.Cost
+		}
 		result := runMember(memberCtx, memberRun{
-			canvasSession: canvasSession,
-			db:            db,
-			statistics:    d.Statistics,
-			mcpPool:       d.mcpPool(),
-			runs:          d.Runs,
-			parentID:      parentID,
-			child:         child,
-			providerRow:   providerRow,
-			apiModel:      apiModel,
-			variant:       memberVariant,
+			canvasSession:         canvasSession,
+			db:                    db,
+			statistics:            d.Statistics,
+			mcpPool:               d.mcpPool(),
+			runs:                  d.Runs,
+			parentID:              parentID,
+			parentCost:            parentCost,
+			child:                 child,
+			providerRow:           providerRow,
+			apiModel:              apiModel,
+			variant:               memberVariant,
+			contextWindowOverride: member.ContextWindowOverride,
 
 			directory: directory,
 			projectID: projectID,
@@ -212,6 +223,8 @@ func (d Deps) subagentTool(db *gorm.DB, row *model.SessionModel, team agentconfi
 		return result, nil
 	}
 }
+
+const defaultMemberTimeout = 10 * time.Minute
 
 func memberContext(parent context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
 	if limit <= 0 {
@@ -240,20 +253,22 @@ func teamMember(team agentconfig.Team, requested string) (agentconfig.Member, er
 
 // memberRun is everything one member run needs.
 type memberRun struct {
-	canvasSession string
-	db            *gorm.DB
-	statistics    *statistics.Store
-	mcpPool       *mcp.Pool
-	runs          *runRegistry
-	parentID      string
-	child         *model.SessionModel
-	providerRow   model.ProviderModel
-	apiModel      string
-	variant       string
-	directory     string
-	projectID     string
-	req           subagent.Request
-	team          agentconfig.Team
+	canvasSession         string
+	db                    *gorm.DB
+	statistics            *statistics.Store
+	mcpPool               *mcp.Pool
+	runs                  *runRegistry
+	parentID              string
+	parentCost            float64
+	child                 *model.SessionModel
+	providerRow           model.ProviderModel
+	apiModel              string
+	variant               string
+	contextWindowOverride int
+	directory             string
+	projectID             string
+	req                   subagent.Request
+	team                  agentconfig.Team
 }
 
 // runMember runs one member turn and folds the outcome into a report.
@@ -288,19 +303,24 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 	resolver := newModelResolver([]model.ProviderModel{in.providerRow}, "")
 	resolver.setCurrentTarget(currentModel, in.variant)
 	resolver.seed(currentModel, streamProvider)
+	if in.contextWindowOverride > 0 {
+		resolver.setWindowOverride(currentModel, in.contextWindowOverride)
+	}
 
 	picks, err := tooling.ParsePicks(in.team.Staff.Scope.MCP)
 	if err != nil {
 		return subagent.Result{Status: "blocked", Blocked: err.Error(), TranscriptID: in.child.ID}
 	}
 	toolEnv := &tooling.Env{
-		SessionID:     in.child.ID,
-		CWD:           in.directory,
-		SessionDir:    localRoot(in.child.ID),
-		LocalDir:      localRoot(in.parentID),
-		CanvasSession: in.canvasSession,
-		Shell:         agentConfig().Shell.Command,
-		AttachImage:   func(_, _ string, _ []byte) error { return nil },
+		SessionID:        in.child.ID,
+		CWD:              in.directory,
+		SessionDir:       localRoot(in.child.ID),
+		LocalDir:         localRoot(in.parentID),
+		CanvasSession:    in.canvasSession,
+		Shell:            agentConfig().Shell.Command,
+		OutputLineLimits: tooling.DefaultOutputLineLimits(),
+		AttachImage:      func(_, _ string, _ []byte) error { return nil },
+		ImageRefusal:     resolver.imageRefusal,
 	}
 
 	// The member's clearance: its own tool face, its own skills, its own MCP
@@ -355,13 +375,125 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 		if pool == nil {
 			pool = mcp.Shared()
 		}
-		systemPrompt = appendMCPInstructions(systemPrompt, pool.Instructions(in.directory))
+		allInstructions := pool.Instructions(in.directory)
+		allowedServers := make(map[string]bool, len(picks))
+		for _, pick := range picks {
+			if pick.Server != "" {
+				allowedServers[pick.Server] = true
+			}
+		}
+		filteredInstructions := make(map[string]string, len(allowedServers))
+		for srv, body := range allInstructions {
+			if allowedServers[srv] {
+				filteredInstructions[srv] = body
+			}
+		}
+		systemPrompt = appendMCPInstructions(systemPrompt, filteredInstructions)
 	}
 	policy := permissionSet(in.db, in.projectID)
+	compactionCfg := agentConfig().Compaction
+	compactionEnabled := compactionCfg.Auto == nil || *compactionCfg.Auto
+	keepRecentTokens := agent.DefaultKeepRecentTokens
+	loopGuard := agent.NewLoopGuard()
+	costBudget := agent.NewCostBudget(agentConfig().Experimental.MaxCostUSD, in.parentCost)
+	var observedMu sync.Mutex
+	observedToolCalls := map[string]bool{}
+	markToolObserved := func(callID string) bool {
+		if callID == "" {
+			return false
+		}
+		observedMu.Lock()
+		defer observedMu.Unlock()
+		if observedToolCalls[callID] {
+			return true
+		}
+		observedToolCalls[callID] = true
+		return false
+	}
+	autoCompactCooldownAt := -1
+	const maxMemberSteps = 80
+	var turn *streamTurn
 	child := piagent.NewAgent(piagent.AgentOptions{
 		SessionID: in.child.ID,
+		MaxSteps:  maxMemberSteps,
 		Validate:  tools.Validator{},
+		TransformContext: func(messages []piagent.AgentMessage) ([]piagent.AgentMessage, error) {
+			messages = agent.EvictStaleImages(messages, 2)
+			_, _, win, _ := resolver.target()
+			if win > 0 && agent.ContextTokens(messages) >= win*55/100 {
+				messages = agent.EvictResults(messages, evictionOptions())
+			}
+			return messages, nil
+		},
+		PrepareNextTurn: func(ctx context.Context, turnCtx piagent.AgentTurnContext) (*piagent.AgentLoopTurnUpdate, error) {
+			if !compactionEnabled {
+				return nil, nil
+			}
+			ref, prov, window, err := resolver.target()
+			if err != nil {
+				return nil, err
+			}
+			if ref.API == "acp" {
+				return nil, nil
+			}
+			if autoCompactCooldownAt >= 0 && len(turnCtx.Context.Messages) < autoCompactCooldownAt+4 {
+				return nil, nil
+			}
+			compacted, err := autoCompact(
+				ctx, in.db, in.child.ID, prov, ref.Provider, ref.ID,
+				window,
+				agent.DefaultReserveTokens,
+				agent.DefaultThresholdPercent,
+				keepRecentTokens,
+				turnCtx,
+			)
+			if err != nil {
+				return nil, err
+			}
+			if compacted == nil && agent.ShouldCompact(agent.ContextTokens(turnCtx.Context.Messages), window, agent.DefaultReserveTokens, agent.DefaultThresholdPercent) {
+				autoCompactCooldownAt = len(turnCtx.Context.Messages)
+			} else if compacted != nil {
+				autoCompactCooldownAt = -1
+			}
+			return compacted, nil
+		},
+		RecoverOverflow: func(ctx context.Context, turnCtx piagent.AgentTurnContext) (*piagent.AgentLoopTurnUpdate, error) {
+			ref, prov, window, err := resolver.target()
+			if err != nil {
+				return nil, err
+			}
+			if ref.API == "acp" {
+				return nil, errors.New("acp agents manage their own context and cannot run external overflow compaction")
+			}
+			fold, err := runCompaction(ctx, in.db, in.child.ID, prov, compactionSettings{
+				keepRecentTokens: keepRecentTokens,
+				contextWindow:    window,
+				force:            true,
+				model:            ref.ID,
+				providerID:       ref.Provider,
+			})
+			if err != nil {
+				return nil, err
+			}
+			if fold.EntryID == "" {
+				return nil, errors.New("overflow compaction produced no fold")
+			}
+			messages, err := replayMessages(in.db, in.child.ID)
+			if err != nil {
+				return nil, err
+			}
+			messages = preserveLeadingSystemPrompt(turnCtx.Context.Messages, messages)
+			return &piagent.AgentLoopTurnUpdate{
+				Context: &piagent.AgentContext{Messages: messages, Tools: turnCtx.Context.Tools},
+			}, nil
+		},
 		BeforeToolCall: func(ctx context.Context, call piagent.BeforeToolCallContext) (piagent.BeforeToolCallResult, error) {
+			if exceeded, _, _ := costBudget.Exceeded(); exceeded {
+				return piagent.BeforeToolCallResult{Block: true, Terminate: true, Reason: costBudget.BlockReason()}, nil
+			}
+			if stopped, reason := loopGuard.Stopped(); stopped {
+				return piagent.BeforeToolCallResult{Block: true, Terminate: true, Reason: reason}, nil
+			}
 			action, resources, _ := permissionForTool(call.ToolCall.Name, call.Args, in.directory)
 			decision := permissions.Ask(ctx, permission.Request{
 				SessionID: in.child.ID,
@@ -381,7 +513,42 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 			}
 			return piagent.BeforeToolCallResult{}, nil
 		},
-		StreamFn: piagentcoddy.NewStreamFn(resolver.Resolve),
+		AfterToolCall: func(ctx context.Context, call piagent.AfterToolCallContext) (piagent.AfterToolCallResult, error) {
+			if encodedRes, encErr := json.Marshal(call.Result.Content); encErr == nil {
+				markToolObserved(call.ToolCall.ID)
+				if reps, warn, _ := loopGuard.ObserveCall(call.ToolCall.Name, call.Args, string(encodedRes)); warn {
+					content := append(append(piagent.ContentList(nil), call.Result.Content...), piagent.TextContent{
+						Text: loopGuard.WarningNote(reps),
+					})
+					return piagent.AfterToolCallResult{Content: content}, nil
+				}
+			}
+			return piagent.AfterToolCallResult{}, nil
+		},
+		StreamFn: wrapACPStreamFn(piagentcoddy.NewStreamFn(resolver.Resolve), func() llm.Conversation {
+			return llm.Conversation{
+				SessionID:      in.child.ID,
+				CWD:            in.directory,
+				Mode:           "agent",
+				PermissionMode: readPermissionMode(),
+				MCPServers:     acpMCPServers(in.mcpPool, in.directory),
+				MCPBridge:      acpMCPBridge(in.mcpPool, in.directory),
+				OnNotice: func(notice llm.ACPNotice) {
+					publishACPNotice(in.child.ID, notice)
+				},
+				OnSubagent: func(ev llm.ACPSubagentUpdate) {
+					publishACPSubagent(in.child.ID, ev)
+				},
+				AskPermission: func(pctx context.Context, req llm.PermissionRequest) (llm.PermissionAnswer, error) {
+					return askACPPermission(pctx, in.child.ID, func() string {
+						if turn == nil {
+							return ""
+						}
+						return turn.id
+					}, nil, true, req)
+				},
+			}
+		}),
 		InitialState: &piagent.AgentInitialState{
 			SystemPrompt: systemPrompt,
 			Model:        currentModel,
@@ -392,7 +559,7 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 	var finalText strings.Builder
 	var runErr error
 
-	turn := &streamTurn{
+	turn = &streamTurn{
 		sessionID: in.child.ID,
 		agent:     defaultAgent().ID,
 		model: contract.ModelRef{
@@ -420,7 +587,11 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 
 	child.Subscribe(func(_ context.Context, event piagent.AgentEvent) error {
 		switch event.Type {
+		case piagent.EventTurnStart:
+			loopGuard.StartTurn()
+			return nil
 		case piagent.EventTurnEnd:
+			loopGuard.EndTurn()
 			turn.end(event.Message)
 			return nil
 		case piagent.EventMessageStart:
@@ -443,6 +614,9 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 			})
 			return nil
 		case piagent.EventToolExecutionEnd:
+			if !markToolObserved(event.ToolCallID) {
+				loopGuard.ObserveCall(event.ToolName, event.Args, string(event.Result))
+			}
 			details := toolResultDetails(event.Result)
 			if event.IsError {
 				errMsg := toolErrorMessage(event.Result)
@@ -484,6 +658,7 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 			entryID := newMessageID()
 			payload := encoded
 			if msg, ok := assistantOf(event.Message); ok {
+				turn.closeOpenAgentTools(stopped)
 				turn.finishStream()
 				if turn.id != "" {
 					entryID = turn.id
@@ -504,6 +679,7 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 					return err
 				}
 				turn.appended = true
+				costBudget.Add(cost)
 				recordSessionUsage(in.db, in.child.ID, msg.Model, msg.Usage)
 				contract.PublishTypedEvent("message.updated", map[string]any{
 					"sessionID": in.child.ID,

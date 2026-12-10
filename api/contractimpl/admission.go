@@ -249,10 +249,35 @@ func promptMessage(p contract.SessionInboxUserPayload, created int64) (piagent.U
 		if err != nil {
 			return m, err
 		}
+		if uri := promptFileSourceURI(f.Source); uri != "" {
+			name := ""
+			if f.Name != nil {
+				name = *f.Name
+			}
+			blocks = append(blocks, piagent.ResourceContent{
+				URI:      uri,
+				MIMEType: f.Mime,
+				Text:     string(raw),
+				Name:     name,
+			})
+			continue
+		}
 		blocks = append(blocks, piagent.TextContent{Text: "\n" + string(raw)})
 	}
 	m.Content = blocks
 	return m, nil
+}
+
+func promptFileSourceURI(src contract.PromptFileSource) string {
+	switch m := src.(type) {
+	case map[string]string:
+		return strings.TrimSpace(m["uri"])
+	case map[string]any:
+		if u, ok := m["uri"].(string); ok {
+			return strings.TrimSpace(u)
+		}
+	}
+	return ""
 }
 func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 	// The prompt states the user's language, and this header is the only place
@@ -285,11 +310,17 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 		return d.finishSlashPrompt(sid, req.Body.ID, "goal", text), nil
 	}
 	if args, ok := prewalkPrefix(req.Body.Text); ok {
-		text, err := d.prewalkCommand(db, sid, args)
+		notice, followUp, err := d.prewalkCommandWithPrompt(db, sid, args)
 		if err != nil {
 			return nil, err
 		}
-		return d.finishSlashPrompt(sid, req.Body.ID, "prewalk", text), nil
+		if followUp == "" {
+			return d.finishSlashPrompt(sid, req.Body.ID, "prewalk", notice), nil
+		}
+		publishCommandNotice(sid, "prewalk", notice)
+		body := req.Body
+		body.Text = followUp
+		return d.admitUserPrompt(ctx, db, row, body)
 	}
 	if args, ok := planPrefix(req.Body.Text); ok {
 		text, err := d.planCommand(args)
@@ -299,6 +330,11 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 		return d.finishSlashPrompt(sid, req.Body.ID, "plan", text), nil
 	}
 
+	return d.admitUserPrompt(ctx, db, row, req.Body)
+}
+
+func (d Deps) admitUserPrompt(ctx context.Context, db *gorm.DB, row *model.SessionModel, body contract.SessionPromptRequestBody) (*contract.SessionPromptResponse, error) {
+	sid := row.ID
 	// An operator may refuse a prompt before it is queued. Refusing here, ahead of
 	// admission, is what makes it a refusal rather than a silent drop: the prompt
 	// never enters the inbox, so the reader keeps their text and reads why it was
@@ -307,22 +343,22 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 	if refused, why := refusedByHook(ctx, turnHooks(), hookspkg.EventUserPromptSubmit, hookspkg.Input{
 		SessionID:  sid,
 		ProjectDir: row.Directory,
-		Prompt:     req.Body.Text,
+		Prompt:     body.Text,
 	}); refused {
 		return nil, huma.NewError(http.StatusForbidden, why)
 	}
 
-	p, err := d.preparePayload(row, req.Body)
+	p, err := d.preparePayload(row, body)
 	if err != nil {
 		return nil, err
 	}
 	id := newMessageID()
-	if req.Body.ID != nil {
-		id = string(*req.Body.ID)
+	if body.ID != nil {
+		id = string(*body.ID)
 	}
 	delivery := contract.SessionInboxDeliverySteer
-	if req.Body.Delivery != nil {
-		delivery = *req.Body.Delivery
+	if body.Delivery != nil {
+		delivery = *body.Delivery
 	}
 	if delivery != "queue" && delivery != "steer" {
 		return nil, humaBadRequest("invalid delivery")
@@ -367,7 +403,12 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if req.Body.Resume == nil || *req.Body.Resume {
+	if delivery == contract.SessionInboxDeliverySteer {
+		if active := d.Runs.active(sid); active != nil {
+			active.notifySteer()
+		}
+	}
+	if body.Resume == nil || *body.Resume {
 		d.wakePrompts(context.WithoutCancel(ctx), db, sid)
 	}
 	out := admittedPrompt(id, sid, delivery, p.Text, created)

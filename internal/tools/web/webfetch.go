@@ -82,7 +82,7 @@ func executeWebFetch(ctx context.Context, argsJSON string, _ *tooling.Env) (stri
 	}
 
 	maxChars := args.MaxChars
-	if maxChars <= 0 {
+	if maxChars <= 0 || maxChars > fetchDefaultMaxChars {
 		maxChars = fetchDefaultMaxChars
 	}
 
@@ -99,7 +99,8 @@ func executeWebFetch(ctx context.Context, argsJSON string, _ *tooling.Env) (stri
 		return "", fmt.Errorf("no readable text at %s", finalURL)
 	}
 	if len(text) > maxChars {
-		text = text[:maxChars] + "\n\n...truncated..."
+		cut := tooling.SafeUTF8Prefix(text, maxChars)
+		text = strings.TrimRight(text[:cut], "\r\n") + "\n\n...truncated..."
 	}
 
 	return text, nil

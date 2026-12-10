@@ -12,8 +12,10 @@ import (
 	"gorm.io/gorm"
 
 	"auth/api/contract"
+	"auth/internal/llm"
 	"auth/internal/skills"
 	"auth/model"
+	"auth/service/provider"
 	"auth/service/session"
 	"auth/utils"
 )
@@ -119,7 +121,7 @@ func (d Deps) commandList(in any) (any, error) {
 	}
 
 	goalDesc := "Set, inspect, pause, resume, or clear a session goal"
-	prewalkDesc := "Arm, restart, or cancel a one-shot model handoff"
+	prewalkDesc := "Arm, restart, or cancel a one-shot model handoff (/prewalk [provider/model] [prompt] | restart | off)"
 	planDesc := "Toggle or inspect read-only plan mode"
 	data := []contract.CommandInfo{
 		{Name: "goal", Description: &goalDesc},
@@ -153,6 +155,41 @@ func (d Deps) commandList(in any) (any, error) {
 			Name:        skill.Name,
 			Description: &description,
 		})
+	}
+
+	// Merge slash commands advertised by connected ACP agents, tagged with
+	// their owning providerID so the composer only exposes ACP-exclusive
+	// commands (e.g. /grill-me, /boost, /teamwork, /browser) when that exact
+	// ACP provider is selected — never leaking them onto direct API models or
+	// other ACP providers.
+	if rdb, rerr := d.rdb(); rerr == nil {
+		if rows, perr := provider.List(rdb); perr == nil {
+			for _, row := range rows {
+				if row.Type != "acp" || !row.Enabled {
+					continue
+				}
+				acpCmds := llm.ACPAvailableCommandsFor(row.Name)
+				if len(acpCmds) == 0 {
+					continue
+				}
+				sort.SliceStable(acpCmds, func(i, j int) bool { return acpCmds[i].Name < acpCmds[j].Name })
+				provSeen := map[string]bool{}
+				pid := contract.ProviderID(row.ID)
+				for _, cmd := range acpCmds {
+					if seen[cmd.Name] || provSeen[cmd.Name] {
+						continue
+					}
+					provSeen[cmd.Name] = true
+					description := cmd.Description
+					providerID := pid
+					data = append(data, contract.CommandInfo{
+						Name:        cmd.Name,
+						Description: &description,
+						ProviderID:  &providerID,
+					})
+				}
+			}
+		}
 	}
 
 	out := &contract.CommandListResponse{}
@@ -203,11 +240,28 @@ func (d Deps) sessionCommand(ctx context.Context, in any) (any, error) {
 		return &contract.SessionCommandResponse{}, nil
 	}
 	if name == "prewalk" {
-		text, err := d.prewalkCommand(db, sessionID, arguments)
+		notice, followUp, err := d.prewalkCommandWithPrompt(db, sessionID, arguments)
 		if err != nil {
 			return nil, err
 		}
-		publishCommandNotice(sessionID, "prewalk", text)
+		publishCommandNotice(sessionID, "prewalk", notice)
+		if followUp == "" {
+			return &contract.SessionCommandResponse{}, nil
+		}
+		text := followUp
+		if len(req.Body.AttachmentReferences) > 0 {
+			text += "\n\n" + strings.Join(req.Body.AttachmentReferences, "\n")
+		}
+		body := contract.SessionPromptRequestBody{
+			Text:     text,
+			Delivery: req.Body.Delivery,
+			Agents:   req.Body.Agents,
+			Files:    req.Body.Files,
+			Skills:   req.Body.Skills,
+		}
+		if _, err := d.admitUserPrompt(ctx, db, row, body); err != nil {
+			return nil, err
+		}
 		return &contract.SessionCommandResponse{}, nil
 	}
 	if name == "plan" {
@@ -246,15 +300,26 @@ func (d Deps) sessionCommand(ctx context.Context, in any) (any, error) {
 		}
 		skill, found := skills.Find(all, name)
 		if !found {
-			return nil, humaNotFound("command not found: " + name)
-		}
-		if _, off := disabled[skill.Name]; off {
-			return nil, humaBadRequest("skill is disabled: " + name)
-		}
+			// Forward slash commands to ACP agents when the session runs on an
+			// ACP provider (scoped to that provider so multiple ACP agents do
+			// not leak commands across providers).
+			if acpProv, isACP := sessionACPProvider(db, row.Model); isACP || llm.HasACPCommandFor(acpProv.Name, name) {
+				text = "/" + name
+				if arguments != "" {
+					text += " " + arguments
+				}
+			} else {
+				return nil, humaNotFound("command not found: " + name)
+			}
+		} else {
+			if _, off := disabled[skill.Name]; off {
+				return nil, humaBadRequest("skill is disabled: " + name)
+			}
 
-		text = "Use the skill `" + skill.Name + "` for this request."
-		if arguments != "" {
-			text += "\n\n" + arguments
+			text = "Use the skill `" + skill.Name + "` for this request."
+			if arguments != "" {
+				text += "\n\n" + arguments
+			}
 		}
 	}
 
@@ -278,6 +343,29 @@ func (d Deps) sessionCommand(ctx context.Context, in any) (any, error) {
 	}
 
 	return &contract.SessionCommandResponse{}, nil
+}
+
+func sessionACPProvider(db *gorm.DB, sessionModel string) (model.ProviderModel, bool) {
+	if db == nil {
+		return model.ProviderModel{}, false
+	}
+	rows, err := provider.List(db)
+	if err != nil {
+		return model.ProviderModel{}, false
+	}
+	selected, _, err := pickProviderModel(rows, sessionModel)
+	if err != nil {
+		return model.ProviderModel{}, false
+	}
+	if selected.Enabled && selected.Type == "acp" {
+		return selected, true
+	}
+	return model.ProviderModel{}, false
+}
+
+func sessionUsesACPProvider(db *gorm.DB, sessionModel string) bool {
+	_, ok := sessionACPProvider(db, sessionModel)
+	return ok
 }
 
 // publishCommandNotice surfaces a local slash-command result (such as /plan,

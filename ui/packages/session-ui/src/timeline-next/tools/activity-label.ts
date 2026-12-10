@@ -215,7 +215,17 @@ function toolTitle(name: string, i18n: UiI18n) {
     patch: "ui.tool.patch",
     question: "ui.tool.questions",
     skill: "ui.tool.skill",
+    acp_task: "ui.tool.acpTask",
+    acp_schedule: "ui.tool.acpSchedule",
+    acp_message: "ui.tool.acpMessage",
+    acp_subagent_manage: "ui.tool.acpSubagentManage",
+    acp_workflow: "ui.tool.acpWorkflow",
+    acp_swarm: "ui.tool.acpSwarm",
+    acp_mode: "ui.tool.acpMode",
   }[name]
 
-  return key ? i18n.t(key) : name
+  if (key) return i18n.t(key)
+  const clean = name.replace(/\s+/g, " ").trim()
+  if (!clean || clean.length > 32 || /\s/.test(clean)) return i18n.t("ui.timeline.activity.otherTool")
+  return clean
 }

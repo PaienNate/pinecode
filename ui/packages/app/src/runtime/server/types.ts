@@ -97,6 +97,7 @@ type Model = {
     context: number
     input?: number
     output: number
+    estimated?: boolean
   }
   status: "alpha" | "beta" | "deprecated" | "active"
   options: Record<string, unknown>

@@ -358,3 +358,110 @@ func eventTypes(events []piagent.AssistantStreamEvent) []string {
 	}
 	return types
 }
+
+func TestStreamForwardsAgentToolEvents(t *testing.T) {
+	provider := &fakeProvider{
+		chunks: []llm.StreamChunk{
+			{AgentTool: &llm.AgentToolCall{ID: "t1", Title: "read README.md", Kind: "read", Status: "in_progress", Input: `{"path":"README.md"}`}},
+			{AgentTool: &llm.AgentToolCall{ID: "t1", Title: "read README.md", Kind: "read", Status: "completed", Input: `{"path":"README.md"}`, Output: "# Hello"}},
+			{TextDelta: "Done"},
+		},
+		response: &llm.Response{Content: "Done", StopReason: "end_turn"},
+	}
+	streamFn := NewStreamFn(func(piagent.ModelRef) (llm.Provider, error) { return provider, nil })
+	s, err := streamFn(context.Background(), piagent.ModelRef{ID: "m", Provider: "p"}, nil, piagent.StreamOptions{})
+	if err != nil {
+		t.Fatalf("streamFn: %v", err)
+	}
+	events, msg := drain(t, s)
+	got := eventTypes(events)
+	want := []string{"start", "agent_tool", "agent_tool", "text_start", "text_delta", "text_end", "done"}
+	if len(got) != len(want) {
+		t.Fatalf("events = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("event[%d] = %q, want %q (all=%v)", i, got[i], want[i], got)
+		}
+	}
+	if events[1].AgentTool == nil || events[1].AgentTool.ID != "t1" || events[1].AgentTool.Status != "in_progress" {
+		t.Fatalf("first agent_tool = %+v", events[1].AgentTool)
+	}
+	if events[2].AgentTool == nil || events[2].AgentTool.Status != "completed" || events[2].AgentTool.Output != "# Hello" {
+		t.Fatalf("second agent_tool = %+v", events[2].AgentTool)
+	}
+	if len(msg.Content) != 1 {
+		t.Fatalf("final content blocks = %d, want 1 (agent tools must not become local ToolCalls)", len(msg.Content))
+	}
+}
+
+func TestStreamParallelToolCallsPreserveContentIndices(t *testing.T) {
+	provider := &fakeProvider{
+		chunks: []llm.StreamChunk{
+			{ToolCallNamed: &llm.ToolCall{ID: "call_1", Name: "read"}},
+			{ToolCallNamed: &llm.ToolCall{ID: "call_2", Name: "grep"}},
+			{ToolCallDelta: &llm.ToolCall{ID: "call_1", Name: "read", InputJSON: `{"path":"a.go"}`}},
+			{ToolCallDelta: &llm.ToolCall{ID: "call_2", Name: "grep", InputJSON: `{"pattern":"foo"}`}},
+			{ToolCall: &llm.ToolCall{ID: "call_1", Name: "read", InputJSON: `{"path":"a.go"}`}},
+			{ToolCall: &llm.ToolCall{ID: "call_2", Name: "grep", InputJSON: `{"pattern":"foo"}`}},
+		},
+		response: &llm.Response{
+			StopReason: "tool_use",
+			ToolCalls: []llm.ToolCall{
+				{ID: "call_1", Name: "read", InputJSON: `{"path":"a.go"}`},
+				{ID: "call_2", Name: "grep", InputJSON: `{"pattern":"foo"}`},
+			},
+		},
+	}
+	s := newStream(context.Background(), provider, testModel, nil, nil, piagent.StreamOptions{})
+	events, _ := drain(t, s)
+
+	startIdx := map[string]int{}
+	endIdx := map[string]int{}
+	deltaIdx := map[string]int{}
+	for _, ev := range events {
+		switch ev.Type {
+		case "toolcall_start":
+			if ev.ToolCall == nil || ev.ToolCall.ID == "" {
+				t.Fatalf("spurious empty toolcall_start at index %d", ev.ContentIndex)
+			}
+			startIdx[ev.ToolCall.ID] = ev.ContentIndex
+		case "toolcall_delta":
+			if ev.ToolCall != nil {
+				deltaIdx[ev.ToolCall.ID] = ev.ContentIndex
+			}
+		case "toolcall_end":
+			if ev.ToolCall != nil {
+				endIdx[ev.ToolCall.ID] = ev.ContentIndex
+			}
+		}
+	}
+	for _, id := range []string{"call_1", "call_2"} {
+		if startIdx[id] != deltaIdx[id] || startIdx[id] != endIdx[id] {
+			t.Fatalf("%s indices mismatched: start=%d delta=%d end=%d", id, startIdx[id], deltaIdx[id], endIdx[id])
+		}
+	}
+	if startIdx["call_1"] == startIdx["call_2"] {
+		t.Fatalf("parallel calls collided on index %d", startIdx["call_1"])
+	}
+}
+
+func TestToLLMMessagesPropagatesEphemeralDropsOrphanToolAndFlagsInvalidJSON(t *testing.T) {
+	msgs := []piagent.Message{
+		piagent.ToolResultMessage{ToolCallID: "orphan_id", ToolName: "read", Content: piagent.ContentList{piagent.TextContent{Text: "drop me"}}},
+		piagent.UserMessage{Content: piagent.UserText("reminder"), Ephemeral: true},
+	}
+	got, err := ToLLMMessages(msgs)
+	if err != nil {
+		t.Fatalf("ToLLMMessages: %v", err)
+	}
+	if len(got) != 1 || got[0].Role != llm.RoleUser || !got[0].Ephemeral {
+		t.Fatalf("got = %+v, want single ephemeral user message with orphan dropped", got)
+	}
+	if args := string(sanitizeToolCallArgs(`{"path":"unterminated`)); !strings.Contains(args, "__pinecode_invalid_json__") {
+		t.Fatalf("sanitizeToolCallArgs(truncated) = %q, want invalid JSON sentinel", args)
+	}
+	if args := string(sanitizeToolCallArgs("")); args != "{}" {
+		t.Fatalf("sanitizeToolCallArgs(empty) = %q, want {}", args)
+	}
+}

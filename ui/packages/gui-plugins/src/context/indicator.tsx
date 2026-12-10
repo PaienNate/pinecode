@@ -45,22 +45,39 @@ export function SessionContextUsage(props: {
   )
 
   // Same step as the TUI: after the last completed compaction and before an undo boundary.
+  // For ACP sessions that emit live usage_update {used, size}, prefer the agent's
+  // reported context size (and live used count when available).
+  const acpUsage = createMemo(() => {
+    const raw = (info()?.metadata as Record<string, unknown> | undefined)?.acpUsage as
+      | { used?: unknown; size?: unknown }
+      | undefined
+    if (!raw || typeof raw !== "object") return undefined
+    const used = typeof raw.used === "number" && Number.isFinite(raw.used) && raw.used > 0 ? raw.used : 0
+    const size = typeof raw.size === "number" && Number.isFinite(raw.size) && raw.size > 0 ? raw.size : 0
+    if (used <= 0 && size <= 0) return undefined
+    return { used, size }
+  })
+
   const context = createMemo(() => {
     const message = lastAssistantWithUsage(messages(), info()?.revert?.messageID)
+    const live = acpUsage()
 
-    if (!message) return
-    const model = catalogModel(props.session, message.model)?.model
+    if (!message && !live) return
+    const model = message ? catalogModel(props.session, message.model)?.model : undefined
 
-    const total =
-      message.tokens.input +
-      message.tokens.output +
-      message.tokens.reasoning +
-      message.tokens.cache.read +
-      message.tokens.cache.write
+    const messageTotal = message
+      ? message.tokens.input +
+        message.tokens.output +
+        message.tokens.reasoning +
+        message.tokens.cache.read +
+        message.tokens.cache.write
+      : 0
+    const total = live && live.size > 0 && live.used > 0 ? live.used : messageTotal
+    const limit = live && live.size > 0 ? live.size : model?.limit.context
 
     return {
       total,
-      usage: model?.limit.context ? Math.round((total / model.limit.context) * 100) : null,
+      usage: limit ? Math.round((total / limit) * 100) : null,
     }
   })
 

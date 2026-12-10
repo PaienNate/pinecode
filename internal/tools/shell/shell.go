@@ -18,15 +18,19 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"auth/internal/platform"
 	"auth/internal/tooling"
 )
 
 // defaultTimeout bounds a command that named none, so a hung process cannot hold
-// a turn open forever.
+// a turn open forever. maxTimeout caps caller-provided timeout_ms so a model
+// cannot stall a turn for hours or overflow time.Duration.
 const (
 	defaultTimeout        = 2 * time.Minute
+	maxTimeout            = 10 * time.Minute
+	maxTimeoutMS          = int(maxTimeout / time.Millisecond)
 	progressFlushInterval = 150 * time.Millisecond
 	maxProgressBytes      = 64 * 1024
 	maxShellOutputBytes   = 4 * 1024 * 1024
@@ -83,7 +87,11 @@ func (w *streamingBuffer) Write(p []byte) (int, error) {
 		if len(p) <= remaining {
 			_, _ = w.buf.Write(p)
 		} else {
-			_, _ = w.buf.Write(p[:remaining])
+			cut := remaining
+			for cut > 0 && remaining-cut < utf8.UTFMax && !utf8.RuneStart(p[cut]) {
+				cut--
+			}
+			_, _ = w.buf.Write(p[:cut])
 			w.truncated = true
 		}
 	} else if len(p) > 0 {
@@ -95,7 +103,11 @@ func (w *streamingBuffer) Write(p []byte) (int, error) {
 		w.last = now
 		raw := w.buf.Bytes()
 		if len(raw) > maxProgressBytes {
-			raw = raw[len(raw)-maxProgressBytes:]
+			start := len(raw) - maxProgressBytes
+			for start < len(raw) && start-(len(raw)-maxProgressBytes) < utf8.UTFMax && !utf8.RuneStart(raw[start]) {
+				start++
+			}
+			raw = raw[start:]
 		}
 		snapshot = string(raw)
 	}
@@ -185,7 +197,11 @@ func execute(ctx context.Context, argsJSON string, env *tooling.Env) (string, er
 
 	timeout := defaultTimeout
 	if args.Timeout > 0 {
-		timeout = time.Duration(args.Timeout) * time.Millisecond
+		ms := args.Timeout
+		if ms > maxTimeoutMS {
+			ms = maxTimeoutMS
+		}
+		timeout = time.Duration(ms) * time.Millisecond
 	}
 
 	runCtx, cancel := context.WithTimeout(ctx, timeout)

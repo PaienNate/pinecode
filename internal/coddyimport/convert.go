@@ -555,7 +555,7 @@ func (b *entryBuilder) emitUser(msg coddyMessage, ts int64) {
 }
 
 func (b *entryBuilder) emitAssistant(msg coddyMessage, ts int64) {
-	blocks := make([]any, 0, len(msg.ToolCalls)+len(msg.AgentTools)+2)
+	blocks := make([]any, 0, len(msg.ToolCalls)+2)
 
 	if msg.Reasoning != "" || msg.ReasoningSignature != "" {
 		tb := map[string]any{
@@ -599,46 +599,62 @@ func (b *entryBuilder) emitAssistant(msg coddyMessage, ts int64) {
 	}
 
 	// ACP agent_tools are self-contained tool executions reported inside an
-	// assistant turn; emit both the toolCall block and immediate toolResult rows.
-	type synthesizedAgentTool struct {
-		id      string
-		name    string
-		output  string
-		isError bool
-	}
-	var acpResults []synthesizedAgentTool
+	// assistant turn. Persist them under the assistant entry's "agentTools" key
+	// (matching native PineCode ACP turns) so UI reloads render the same tool
+	// cards without injecting megabytes of synthetic toolCall/toolResult rows
+	// into LLM replay.
+	var agentTools []map[string]any
 	for idx, at := range msg.AgentTools {
-		callID := strings.TrimSpace(at.ID)
+		rawID := strings.TrimSpace(at.ID)
+		callID := rawID
 		if callID == "" {
 			callID = fmt.Sprintf("acp_%d_%d", b.seq, idx)
+		} else if !strings.HasPrefix(callID, "acp_") {
+			callID = "acp_" + callID
 		}
-		name := strings.TrimSpace(at.Kind)
+		title := strings.TrimSpace(at.Title)
+		kind := strings.TrimSpace(at.Kind)
+		name := title
 		if name == "" {
-			name = strings.TrimSpace(at.Title)
+			name = kind
 		}
 		if name == "" {
-			name = "tool"
+			name = "acp_tool"
 		}
-		args := normalizeJSONObject(at.Input)
-		blocks = append(blocks, map[string]any{
-			"type":      "toolCall",
+		var inputMap map[string]any
+		if rawArgs := strings.TrimSpace(at.Input); rawArgs != "" {
+			_ = json.Unmarshal(normalizeJSONObject(rawArgs), &inputMap)
+		}
+		outText := at.Output
+		if strings.TrimSpace(outText) == "" && rawID != "" {
+			if diskOut := b.readToolResultFile(rawID); diskOut != "" {
+				outText = diskOut
+			}
+		}
+		status := strings.ToLower(strings.TrimSpace(at.Status))
+		if status == "" {
+			status = "completed"
+		}
+		item := map[string]any{
 			"id":        callID,
 			"name":      name,
-			"arguments": json.RawMessage(args),
-		})
-		outText := at.Output
-		if diskOut := b.readToolResultFile(callID); diskOut != "" {
-			outText = diskOut
+			"status":    status,
+			"created":   ts,
+			"completed": ts,
 		}
-		if outText == "" {
-			outText = at.Title
+		if title != "" {
+			item["title"] = title
 		}
-		acpResults = append(acpResults, synthesizedAgentTool{
-			id:      callID,
-			name:    name,
-			output:  outText,
-			isError: at.Status == "failed" || at.Status == "cancelled",
-		})
+		if kind != "" {
+			item["kind"] = kind
+		}
+		if len(inputMap) > 0 {
+			item["input"] = inputMap
+		}
+		if outText != "" {
+			item["output"] = outText
+		}
+		agentTools = append(agentTools, item)
 	}
 
 	stopReason := piagent.StopStop
@@ -657,6 +673,9 @@ func (b *entryBuilder) emitAssistant(msg coddyMessage, ts int64) {
 		"streamed":   ts,
 		"agent":      "build",
 	}
+	if len(agentTools) > 0 {
+		payload["agentTools"] = agentTools
+	}
 	if provID != "" {
 		payload["provider"] = provID
 	}
@@ -674,17 +693,6 @@ func (b *entryBuilder) emitAssistant(msg coddyMessage, ts int64) {
 	}
 
 	b.emit("message", ts, payload)
-
-	for _, ar := range acpResults {
-		res := piagent.ToolResultMessage{
-			ToolCallID: ar.id,
-			ToolName:   ar.name,
-			Content:    piagent.ContentList{piagent.TextContent{Text: ar.output}},
-			IsError:    ar.isError,
-			Timestamp:  ts,
-		}
-		b.emit("message", ts, res)
-	}
 }
 
 func (b *entryBuilder) emitToolResult(msg coddyMessage, ts int64) {

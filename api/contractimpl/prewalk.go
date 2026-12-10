@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"gorm.io/gorm"
 
@@ -348,7 +349,13 @@ func injectPrewalkSteering(messages []piagent.AgentMessage, handoff *prewalk.Coo
 		return messages
 	}
 
-	return append(messages, piagent.SystemMessage{Content: agent.WrapSystemReminder(body)})
+	// Emit as an ephemeral user message rather than a system message so
+	// providers do not hoist it into the top-level system prompt and bust the
+	// prompt cache prefix.
+	return append(messages, piagent.UserMessage{
+		Content:   piagent.UserText(agent.WrapSystemReminder(body)),
+		Ephemeral: true,
+	})
 }
 
 // takePrewalkUpdate turns a fired hand-off into the loop update that applies it,
@@ -393,9 +400,23 @@ func mergeTurnUpdates(handoff, compacted *piagent.AgentLoopTurnUpdate) *piagent.
 	}
 
 	if compacted.Context != nil {
-		if handoff.Context != nil && len(handoff.Context.Tools) > 0 {
+		if handoff.Context != nil && (len(handoff.Context.Tools) > 0 || len(handoff.Context.Messages) > 0) {
 			mergedCtx := *compacted.Context
-			mergedCtx.Tools = handoff.Context.Tools
+			if len(handoff.Context.Tools) > 0 {
+				mergedCtx.Tools = handoff.Context.Tools
+			}
+			// Preserve a refreshed leading system prompt (e.g. after exiting
+			// plan mode and restoring the full tool catalog) over the stale
+			// prompt preserved by autoCompact.
+			if len(handoff.Context.Messages) > 0 && len(mergedCtx.Messages) > 0 {
+				if sys, ok := handoff.Context.Messages[0].(piagent.SystemMessage); ok && strings.TrimSpace(sys.Content) != "" {
+					if _, targetHasSys := mergedCtx.Messages[0].(piagent.SystemMessage); targetHasSys {
+						msgsCopy := append([]piagent.AgentMessage(nil), mergedCtx.Messages...)
+						msgsCopy[0] = sys
+						mergedCtx.Messages = msgsCopy
+					}
+				}
+			}
 			handoff.Context = &mergedCtx
 		} else {
 			handoff.Context = compacted.Context
@@ -651,39 +672,131 @@ func prewalkPrefix(text string) (string, bool) {
 	if trimmed == "/prewalk" {
 		return "", true
 	}
-	if strings.HasPrefix(trimmed, "/prewalk ") || strings.HasPrefix(trimmed, "/prewalk\t") {
-		return strings.TrimSpace(trimmed[len("/prewalk"):]), true
+	if strings.HasPrefix(trimmed, "/prewalk") {
+		rest := trimmed[len("/prewalk"):]
+		if len(rest) > 0 {
+			r, _ := utf8FirstRune(rest)
+			if unicode.IsSpace(r) {
+				return strings.TrimSpace(rest), true
+			}
+		}
 	}
 	return "", false
 }
 
-const prewalkCommandUsage = "Usage: /prewalk [into] | restart [from] [into] | off"
+func utf8FirstRune(s string) (rune, int) {
+	for _, r := range s {
+		return r, len(string(r))
+	}
+	return 0, 0
+}
+
+func cutFirstField(s string) (string, string) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "", ""
+	}
+	idx := strings.IndexFunc(s, unicode.IsSpace)
+	if idx < 0 {
+		return s, ""
+	}
+	return s[:idx], strings.TrimSpace(s[idx:])
+}
+
+// looksLikePrewalkSelector reports whether token has the syntactic shape of a
+// provider/model selector (or a comma-separated fallback list of selectors).
+// It rejects filesystem paths (/..., ./..., ../..., ~/...) and URLs (://).
+func looksLikePrewalkSelector(token string) bool {
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return false
+	}
+	parts := strings.Split(token, ",")
+	seen := 0
+	for _, raw := range parts {
+		candidate := strings.TrimSpace(raw)
+		if candidate == "" {
+			return false
+		}
+		if strings.HasPrefix(candidate, "/") ||
+			strings.HasPrefix(candidate, "./") ||
+			strings.HasPrefix(candidate, "../") ||
+			strings.HasPrefix(candidate, "~/") ||
+			strings.Contains(candidate, "://") {
+			return false
+		}
+		base, _ := parsePrewalkSelector(candidate)
+		providerName, apiModel := splitModelRef(base)
+		if providerName == "" || apiModel == "" {
+			return false
+		}
+		seen++
+	}
+	return seen > 0
+}
+
+// matchesPrewalkProvider reports whether token syntactically looks like a
+// prewalk selector and at least one candidate names a configured provider ID or
+// name. When trailing prompt text is present, this prevents relative file paths
+// such as `api/contractimpl/prewalk.go explain this` from being mistaken for a
+// model selector.
+func matchesPrewalkProvider(providers []model.ProviderModel, token string) bool {
+	if !looksLikePrewalkSelector(token) {
+		return false
+	}
+	for _, raw := range strings.Split(token, ",") {
+		base, _ := parsePrewalkSelector(strings.TrimSpace(raw))
+		providerName, _ := splitModelRef(base)
+		for _, row := range providers {
+			if row.ID == providerName || row.Name == providerName {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func consumePrewalkSelector(providers []model.ProviderModel, input string) (string, string, bool) {
+	tok, rest := cutFirstField(input)
+	if tok == "" {
+		return "", "", false
+	}
+	if rest == "" {
+		if looksLikePrewalkSelector(tok) {
+			return tok, "", true
+		}
+		return "", strings.TrimSpace(input), false
+	}
+	if matchesPrewalkProvider(providers, tok) {
+		return tok, rest, true
+	}
+	return "", strings.TrimSpace(input), false
+}
+
+const prewalkCommandUsage = "Usage: /prewalk [provider/model] [prompt] | /prewalk restart [from] [into] [prompt] | /prewalk off"
 
 // prewalkCommand runs the action slash commands `/prewalk [into]`,
 // `/prewalk restart [from] [into]`, and `/prewalk off`.
 func (d Deps) prewalkCommand(db *gorm.DB, sessionID, rawArgs string) (string, error) {
-	fields := strings.Fields(strings.TrimSpace(rawArgs))
+	notice, _, err := d.prewalkCommandWithPrompt(db, sessionID, rawArgs)
+	return notice, err
+}
+
+// prewalkCommandWithPrompt runs `/prewalk` and returns both the command notice
+// and any trailing natural-language prompt to immediately submit in the same
+// turn (e.g. `/prewalk 你能给我演示一下吗` or `/prewalk smol/mini 请演示`).
+func (d Deps) prewalkCommandWithPrompt(db *gorm.DB, sessionID, rawArgs string) (string, string, error) {
+	first, rest := cutFirstField(rawArgs)
 	var verb string
-	var args []string
-	if len(fields) > 0 {
-		switch strings.ToLower(fields[0]) {
-		case "restart", "off":
-			verb = strings.ToLower(fields[0])
-			args = fields[1:]
-		default:
-			args = fields
-		}
+	remaining := strings.TrimSpace(rawArgs)
+	switch strings.ToLower(first) {
+	case "restart", "off":
+		verb = strings.ToLower(first)
+		remaining = rest
 	}
 
-	maxArgs := 1
-	switch verb {
-	case "restart":
-		maxArgs = 2
-	case "off":
-		maxArgs = 0
-	}
-	if len(args) > maxArgs {
-		return "", humaBadRequest(prewalkCommandUsage)
+	if verb == "off" && remaining != "" {
+		return "", "", humaBadRequest(prewalkCommandUsage)
 	}
 
 	state := d.Runs.prewalkState(sessionID)
@@ -713,38 +826,54 @@ func (d Deps) prewalkCommand(db *gorm.DB, sessionID, rawArgs string) (string, er
 		}
 		if wasArmed {
 			publishPrewalkDisarmed(sessionID, disarmedArm, "command_off")
-			return "Prewalk off: canceled this session's pending handoff; keeping the active model.", nil
+			return "Prewalk off: canceled this session's pending handoff; keeping the active model.", "", nil
 		}
-		return "Prewalk already off for this session; keeping the active model.", nil
+		return "Prewalk already off for this session; keeping the active model.", "", nil
 	}
 
 	row, err := d.sessionAt(db, sessionID)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	providers, err := provider.List(db)
 	if err != nil {
-		return "", err
+		return "", "", err
+	}
+	if curProv, _, pErr := pickProviderModel(providers, row.Model); pErr == nil && curProv.Type == "acp" {
+		return "", "", humaBadRequest("Prewalk 模型交接仅适用于直连 API 模型；当前会话使用 ACP 代理，由代理自身管理工具循环与模型切换")
 	}
 	cfg := agentConfig().Prewalk.Defaults()
 
+	var fromSelector string
 	var intoSelector string
+	var followUpPrompt string
 	if verb == "restart" {
-		if len(args) >= 2 {
-			intoSelector = args[1]
-		} else {
-			intoSelector = cfg.Into
+		fromSelector = cfg.From
+		intoSelector = cfg.Into
+		if sel, after, ok := consumePrewalkSelector(providers, remaining); ok {
+			fromSelector = sel
+			remaining = after
+			if sel2, after2, ok2 := consumePrewalkSelector(providers, remaining); ok2 {
+				intoSelector = sel2
+				remaining = after2
+			}
 		}
+		followUpPrompt = strings.TrimSpace(remaining)
 	} else {
-		if len(args) >= 1 {
-			intoSelector = args[0]
-		} else {
-			intoSelector = cfg.Into
+		intoSelector = cfg.Into
+		if sel, after, ok := consumePrewalkSelector(providers, remaining); ok {
+			intoSelector = sel
+			remaining = after
 		}
+		followUpPrompt = strings.TrimSpace(remaining)
+	}
+
+	if strings.TrimSpace(intoSelector) == "" {
+		return "", "", humaBadRequest("prewalk target model is not configured: set a hand-off target in Settings -> Model Handoff, or pass /prewalk <provider/model> [prompt]")
 	}
 	target, targetThinking, err := resolvePrewalkTarget(providers, intoSelector)
 	if err != nil {
-		return "", humaBadRequest(err.Error())
+		return "", "", humaBadRequest(err.Error())
 	}
 
 	// Inspect any currently armed handoff (pending manualArm or active run coordinator).
@@ -786,7 +915,7 @@ func (d Deps) prewalkCommand(db *gorm.DB, sessionID, rawArgs string) (string, er
 				}
 				state.mu.Unlock()
 			}
-			return fmt.Sprintf("Prewalk: already armed for %s/%s, waiting for the first edit/write.", existing.Target.Provider, existing.Target.ID), nil
+			return fmt.Sprintf("Prewalk: already armed for %s/%s, waiting for the first edit/write.", existing.Target.Provider, existing.Target.ID), followUpPrompt, nil
 		}
 
 		curProvider, curModelID, err := pickProviderModel(providers, row.Model)
@@ -797,7 +926,7 @@ func (d Deps) prewalkCommand(db *gorm.DB, sessionID, rawArgs string) (string, er
 			curThinking := prewalk.NormalizeThinking(curSettings.ReasoningDefault)
 			if prewalk.WouldBeNoop(curRef, curThinking, target, targetThinking) {
 				publishPrewalkDisarmed(sessionID, prewalk.Arm{Target: target, Thinking: targetThinking, Source: "manual"}, "noop")
-				return fmt.Sprintf("Prewalk: target %s/%s already matches the active model and thinking level; nothing to switch.", target.Provider, target.ID), nil
+				return fmt.Sprintf("Prewalk: target %s/%s already matches the active model and thinking level; nothing to switch.", target.Provider, target.ID), followUpPrompt, nil
 			}
 		}
 
@@ -806,20 +935,16 @@ func (d Deps) prewalkCommand(db *gorm.DB, sessionID, rawArgs string) (string, er
 		state.manualArm = &arm
 		state.mu.Unlock()
 		publishPrewalkArmed(sessionID, arm)
-		return fmt.Sprintf("Prewalk on: switching to %s/%s at the next edit/write (todo-gated).", target.Provider, target.ID), nil
+		return fmt.Sprintf("Prewalk on: switching to %s/%s at the next edit/write (todo-gated).", target.Provider, target.ID), followUpPrompt, nil
 	}
 
-	// `/prewalk restart [from] [into]`
-	fromSelector := cfg.From
-	if len(args) >= 1 {
-		fromSelector = args[0]
-	}
+	// `/prewalk restart [from] [into] [prompt]`
 	var source piagent.ModelRef
 	var sourceThinking string
 	if strings.TrimSpace(fromSelector) != "" {
 		source, sourceThinking, err = resolvePrewalkTarget(providers, fromSelector)
 		if err != nil {
-			return "", humaBadRequest(err.Error())
+			return "", "", humaBadRequest(err.Error())
 		}
 	} else if def := agentConfig().Model; strings.TrimSpace(def.ID) != "" && strings.TrimSpace(def.ProviderID) != "" {
 		ref := def.ProviderID + "/" + def.ID
@@ -828,12 +953,12 @@ func (d Deps) prewalkCommand(db *gorm.DB, sessionID, rawArgs string) (string, er
 		}
 		source, sourceThinking, err = resolvePrewalkTarget(providers, ref)
 		if err != nil {
-			return "", humaBadRequest(err.Error())
+			return "", "", humaBadRequest(err.Error())
 		}
 	} else {
 		pRow, mID, pickErr := pickProviderModel(providers, "")
 		if pickErr != nil {
-			return "", humaBadRequest(pickErr.Error())
+			return "", "", humaBadRequest(pickErr.Error())
 		}
 		source = piagent.ModelRef{ID: mID, Provider: pRow.ID, API: pRow.Type, BaseURL: pRow.BaseURL}
 		settings, _ := agentConfig().ModelSettingsFor(modelReference(pRow, mID))
@@ -843,7 +968,7 @@ func (d Deps) prewalkCommand(db *gorm.DB, sessionID, rawArgs string) (string, er
 	// Reject a conflicting active arm BEFORE changing the active model.
 	if existing, _ := currentArm(); existing != nil {
 		if existing.Target.ID != target.ID || existing.Target.Provider != target.Provider || existing.Thinking != targetThinking {
-			return "", humaBadRequest(fmt.Sprintf("Prewalk: already armed for %s/%s; run /prewalk off before switching target.", existing.Target.Provider, existing.Target.ID))
+			return "", "", humaBadRequest(fmt.Sprintf("Prewalk: already armed for %s/%s; run /prewalk off before switching target.", existing.Target.Provider, existing.Target.ID))
 		}
 	}
 
@@ -851,7 +976,7 @@ func (d Deps) prewalkCommand(db *gorm.DB, sessionID, rawArgs string) (string, er
 		_, err := persistSessionPrewalkModel(db, sessionID, prewalkModelSpec{Model: source, Thinking: sourceThinking}, map[string]any{"restarted": true})
 		return err
 	}); err != nil {
-		return "", fmt.Errorf("restart prewalk model: %w", err)
+		return "", "", fmt.Errorf("restart prewalk model: %w", err)
 	}
 	state.mu.Lock()
 	state.handoff = nil
@@ -862,7 +987,7 @@ func (d Deps) prewalkCommand(db *gorm.DB, sessionID, rawArgs string) (string, er
 		state.manualArm = nil
 		state.mu.Unlock()
 		publishPrewalkDisarmed(sessionID, prewalk.Arm{Target: target, Thinking: targetThinking, Source: "manual"}, "noop")
-		return fmt.Sprintf("Prewalk reset: using %s/%s; target matches the same model and thinking level, so no handoff was armed.", source.Provider, source.ID), nil
+		return fmt.Sprintf("Prewalk reset: using %s/%s; target matches the same model and thinking level, so no handoff was armed.", source.Provider, source.ID), followUpPrompt, nil
 	}
 
 	arm := prewalk.Arm{Target: target, Thinking: targetThinking, Source: "manual"}
@@ -870,7 +995,7 @@ func (d Deps) prewalkCommand(db *gorm.DB, sessionID, rawArgs string) (string, er
 	state.manualArm = &arm
 	state.mu.Unlock()
 	publishPrewalkArmed(sessionID, arm)
-	return fmt.Sprintf("Prewalk restarted: using %s/%s for planning, then switching to %s/%s at the next edit/write (todo-gated).", source.Provider, source.ID, target.Provider, target.ID), nil
+	return fmt.Sprintf("Prewalk restarted: using %s/%s for planning, then switching to %s/%s at the next edit/write (todo-gated).", source.Provider, source.ID, target.Provider, target.ID), followUpPrompt, nil
 }
 
 // applyStartupPrewalk applies CLI startup flags (--prewalk, --no-prewalk,

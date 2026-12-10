@@ -49,6 +49,10 @@ func EstimateContent(blocks piagent.ContentList) int {
 			// A picture is billed by its tiles, which we cannot see from here; a
 			// flat charge is closer than zero and keeps the estimate monotone.
 			total += 1000
+		case piagent.ResourceContent:
+			// Attached workspace files are inlined into user prompts for non-ACP
+			// providers, so they must count toward context size and cut budgets.
+			total += EstimateText(part.Text) + EstimateText(part.URI) + 8
 		}
 	}
 

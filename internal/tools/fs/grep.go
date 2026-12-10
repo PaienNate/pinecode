@@ -14,7 +14,11 @@ import (
 	"auth/internal/tooling"
 )
 
-const defaultGrepMaxResults = 100
+const (
+	defaultGrepMaxResults = 100
+	maxGrepMaxResults     = 1000
+	maxRipgrepOutputBytes = 2 * 1024 * 1024
+)
 
 // GrepTool returns the grep built-in: recursive content search that uses a
 // system ripgrep when available and the built-in Go engine otherwise.
@@ -24,10 +28,9 @@ func GrepTool() *tooling.Tool {
 			Name: "grep",
 			Description: "Search file contents recursively with regular expressions. " +
 				"Uses system ripgrep when available and a built-in cross-platform search engine otherwise. " +
-				"Returns path:line:content records. Output is capped by tools.output_limits.grep; if it is " +
+				"Returns path:line:content records. Large outputs are truncated; if output is " +
 				"truncated, narrow the pattern or path. Results are ephemeral: once you move on, an unmarked " +
-				"grep collapses to a placeholder and is dropped as stale after you write to a file it matched. " +
-				"Set keep:true (or call keep_result) to pin results you will need later.",
+				"grep collapses to a placeholder. Set keep:true to pin results you will need later.",
 			InputSchema: map[string]interface{}{
 				"type": "object",
 				"properties": map[string]interface{}{
@@ -116,6 +119,9 @@ func executeGrepWithRunner(ctx context.Context, argsJSON string, env *tooling.En
 	if maxResults <= 0 {
 		maxResults = defaultGrepMaxResults
 	}
+	if maxResults > maxGrepMaxResults {
+		maxResults = maxGrepMaxResults
+	}
 	storeRoot := sessionStoreRoot(env.SessionDir)
 
 	// System ripgrep receives the pattern untouched: its regex engine is a
@@ -201,11 +207,31 @@ func systemRGArgs(args grepArgs, searchPath string, maxResults int) []string {
 	return append(rgArgs, "--", args.Pattern, searchPath)
 }
 
+type limitedBuffer struct {
+	buf bytes.Buffer
+	cap int
+}
+
+func (b *limitedBuffer) Write(p []byte) (int, error) {
+	remaining := b.cap - b.buf.Len()
+	if remaining > 0 {
+		if len(p) <= remaining {
+			_, _ = b.buf.Write(p)
+		} else {
+			_, _ = b.buf.Write(p[:remaining])
+		}
+	}
+	return len(p), nil
+}
+
+func (b *limitedBuffer) String() string { return b.buf.String() }
+
 func runSystemRipgrep(ctx context.Context, executable string, args []string) (string, int, error) {
 	cmd := exec.CommandContext(ctx, executable, args...)
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
+	stdout := &limitedBuffer{cap: maxRipgrepOutputBytes}
+	stderr := &limitedBuffer{cap: 64 * 1024}
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
 	tooling.AdaptCommand(cmd)
 	if err := cmd.Run(); err != nil {
 		var exitErr *exec.ExitError

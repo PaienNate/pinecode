@@ -50,10 +50,6 @@ func EditTool() *tooling.Tool {
 							"[src/a.go#1A2B]\nPUT 4.=5:\n+new line 4\n+new line 5\nCUT 9.=9",
 					},
 				},
-				"anyOf": []map[string]interface{}{
-					{"required": []string{"path", "newString"}},
-					{"required": []string{"input"}},
-				},
 			},
 		},
 		RequiresPermission: false,

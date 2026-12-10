@@ -112,6 +112,14 @@ export function SettingsPrewalk(props: { headerAction?: JSX.Element }) {
     }
   }
 
+  const formatTargetLabel = (modelRef: string, modelName?: string, providerName?: string) => {
+    const m = modelName?.trim()
+    const p = providerName?.trim()
+    if (m && p) return `${m} · ${p}`
+    if (m) return m
+    return modelRef
+  }
+
   const targetOptions = createMemo<ModelOption[]>(() => {
     const list = settings()?.targets ?? []
     return list.map((target) => {
@@ -120,15 +128,36 @@ export function SettingsPrewalk(props: { headerAction?: JSX.Element }) {
       if (target.netTokens) parts.push(`${Math.round(target.netTokens / 1000)}k`)
       return {
         value: target.model,
-        label: target.model,
+        label: formatTargetLabel(target.model, target.modelName, target.providerName),
         meta: parts.join(" · ") || undefined,
       }
     })
   })
 
+  const fallbackLabel = (currentValue: string): string => {
+    const targets = settings()?.targets ?? []
+    const slash = currentValue.indexOf("/")
+    if (slash <= 0) return currentValue
+    const providerKey = currentValue.slice(0, slash)
+    const rest = currentValue.slice(slash + 1)
+    const colon = rest.lastIndexOf(":")
+    const bareModel = colon > 0 ? rest.slice(0, colon) : rest
+    const variant = colon > 0 ? rest.slice(colon + 1) : ""
+    const exact = targets.find((t) => t.model === `${providerKey}/${bareModel}`)
+    if (exact) {
+      const base = formatTargetLabel(exact.model, exact.modelName, exact.providerName)
+      return variant ? `${base} (${variant})` : base
+    }
+    const sameProvider = targets.find((t) => t.model.startsWith(`${providerKey}/`) && t.providerName)
+    if (sameProvider?.providerName) {
+      return `${bareModel}${variant ? ` (${variant})` : ""} · ${sameProvider.providerName}`
+    }
+    return currentValue
+  }
+
   const withFallback = (base: ModelOption[], currentValue: string): ModelOption[] => {
     if (!currentValue || base.some((o) => o.value === currentValue)) return base
-    return [...base, { value: currentValue, label: currentValue }]
+    return [...base, { value: currentValue, label: fallbackLabel(currentValue) }]
   }
 
   const intoOptions = createMemo<ModelOption[]>(() => {
@@ -211,6 +240,9 @@ export function SettingsPrewalk(props: { headerAction?: JSX.Element }) {
         <Show when={settings()}>
           {(current) => (
             <div class="flex flex-col gap-6">
+              <div class="rounded-lg border-[0.5px] border-v2-border-border-base bg-v2-background-bg-layer-01 px-3.5 py-2.5 text-12-regular text-v2-text-text-muted">
+                {t("settings.prewalk.acpNote")}
+              </div>
               <section class="settings-section">
                 <h3 class="settings-section-title">{t("settings.prewalk.section.rules")}</h3>
                 <SettingsList>

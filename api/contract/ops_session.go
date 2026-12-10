@@ -19,6 +19,8 @@ func RegisterSession(api huma.API, h Handler) {
 	registerSessionGoal(api, h)
 	huma.Register(api, ExperimentalSessionWaitOp, wrap[ExperimentalSessionWaitRequest, ExperimentalSessionWaitResponse]("experimental.session.wait", h))
 	huma.Register(api, SessionActiveOp, wrap[SessionActiveRequest, SessionActiveResponse]("session.active", h))
+	huma.Register(api, SessionACPModeSetOp, wrap[SessionACPModeSetRequest, SessionACPModeSetResponse]("session.acpMode.set", h))
+	huma.Register(api, SessionACPConfigSetOp, wrap[SessionACPConfigSetRequest, SessionACPConfigSetResponse]("session.acpConfig.set", h))
 	huma.Register(api, SessionBackgroundOp, wrap[SessionBackgroundRequest, SessionBackgroundResponse]("session.background", h))
 	huma.Register(api, SessionCommandOp, wrap[SessionCommandRequest, SessionCommandResponse]("session.command", h))
 	huma.Register(api, SessionCompactOp, wrap[SessionCompactRequest, SessionCompactResponse]("session.compact", h))
@@ -97,6 +99,63 @@ var SessionBackgroundOp = huma.Operation{
 	Path:        "/api/session/{sessionID}/background",
 	OperationID: "session.background",
 	Summary:     "Background blocking session tools",
+	Tags:        []string{"session"},
+}
+
+// SessionACPModeSetRequestBody sets or clears the explicit ACP mode ID for a session.
+type SessionACPModeSetRequestBody struct {
+	Mode string `json:"mode"`
+}
+
+// SessionACPModeSetRequest is the request for POST /api/session/{sessionID}/acp-mode.
+type SessionACPModeSetRequest struct {
+	SessionID SessionID `path:"sessionID" required:"true"`
+	Body      SessionACPModeSetRequestBody
+}
+
+// SessionACPModeSetResponse confirms the stored ACP mode ID.
+type SessionACPModeSetResponse struct {
+	Body struct {
+		Mode string `json:"mode"`
+	}
+}
+
+var SessionACPModeSetOp = huma.Operation{
+	Method:      http.MethodPost,
+	Path:        "/api/session/{sessionID}/acp-mode",
+	OperationID: "session.acpMode.set",
+	Summary:     "Set session ACP mode",
+	Tags:        []string{"session"},
+}
+
+// SessionACPConfigSetRequestBody sets or clears one dynamic ACP configOption on a session.
+type SessionACPConfigSetRequestBody struct {
+	ConfigID  string  `json:"configID" required:"true"`
+	Value     *string `json:"value,omitempty"`
+	BoolValue *bool   `json:"boolValue,omitempty"`
+}
+
+// SessionACPConfigSetRequest is the request for POST /api/session/{sessionID}/acp-config.
+type SessionACPConfigSetRequest struct {
+	SessionID SessionID `path:"sessionID" required:"true"`
+	Body      SessionACPConfigSetRequestBody
+}
+
+// SessionACPConfigSetResponse confirms the updated ACP config map and whether
+// it was applied live to an active ACP session.
+type SessionACPConfigSetResponse struct {
+	Body struct {
+		ConfigID string         `json:"configID"`
+		Applied  bool           `json:"applied"`
+		Config   map[string]any `json:"config"`
+	}
+}
+
+var SessionACPConfigSetOp = huma.Operation{
+	Method:      http.MethodPost,
+	Path:        "/api/session/{sessionID}/acp-config",
+	OperationID: "session.acpConfig.set",
+	Summary:     "Set session ACP dynamic config option",
 	Tags:        []string{"session"},
 }
 

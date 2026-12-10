@@ -219,6 +219,48 @@ func TestTrimReplayKeepsToolCallsWithTheirResults(t *testing.T) {
 	}
 }
 
+func TestReplayStripsLegacySyntheticACPTools(t *testing.T) {
+	db := newCompactionDB(t)
+	appendMessage(t, db, "ent_u1", piagent.UserMessage{Content: piagent.UserText("hello")})
+	appendMessage(t, db, "ent_a1", piagent.AssistantMessage{
+		StopReason: piagent.StopStop,
+		Content: piagent.ContentList{
+			piagent.TextContent{Text: "done"},
+			piagent.ToolCall{ID: "acp_call_1", Name: "edit", Arguments: json.RawMessage(`{"path":"a.go"}`)},
+			piagent.ToolCall{ID: "call_real", Name: "read", Arguments: json.RawMessage(`{"path":"b.go"}`)},
+		},
+	})
+	appendMessage(t, db, "ent_tr_acp", piagent.ToolResultMessage{
+		ToolCallID: "acp_call_1",
+		ToolName:   "edit",
+		Content:    piagent.ContentList{piagent.TextContent{Text: strings.Repeat("diff", 10000)}},
+	})
+	appendMessage(t, db, "ent_tr_real", piagent.ToolResultMessage{
+		ToolCallID: "call_real",
+		ToolName:   "read",
+		Content:    piagent.ContentList{piagent.TextContent{Text: "package b"}},
+	})
+
+	replayed, err := replayMessages(db, "ses_test")
+	if err != nil {
+		t.Fatalf("replayMessages: %v", err)
+	}
+	if len(replayed) != 3 {
+		t.Fatalf("replayed %d messages, want 3 (user + assistant + real toolResult)", len(replayed))
+	}
+	asst, ok := replayed[1].(piagent.AssistantMessage)
+	if !ok {
+		t.Fatalf("replayed[1] = %T, want AssistantMessage", replayed[1])
+	}
+	if len(asst.Content) != 2 {
+		t.Fatalf("assistant content len = %d, want 2 (text + real toolCall)", len(asst.Content))
+	}
+	tr, ok := replayed[2].(piagent.ToolResultMessage)
+	if !ok || tr.ToolCallID != "call_real" {
+		t.Fatalf("replayed[2] = %#v, want call_real toolResult", replayed[2])
+	}
+}
+
 // agentSummaryText is the readable text of a message, for assertions.
 func agentSummaryText(message piagent.AgentMessage) string {
 	switch typed := message.(type) {
@@ -361,6 +403,56 @@ func TestCompactBeforePromptFoldsAConversationOverTheThreshold(t *testing.T) {
 	}
 }
 
+func TestReplayClearsStalePreCompactionUsageOnKeptTail(t *testing.T) {
+	db := newCompactionDB(t)
+
+	appendMessage(t, db, "ent_u1", piagent.UserMessage{Content: piagent.UserText("early")})
+	appendMessage(t, db, "ent_a1", piagent.AssistantMessage{
+		Content: piagent.ContentList{piagent.TextContent{Text: "early reply"}},
+		Usage:   piagent.Usage{Input: 150_000, Output: 500},
+	})
+	appendMessage(t, db, "ent_u2", piagent.UserMessage{Content: piagent.UserText("recent question")})
+	appendMessage(t, db, "ent_a2", piagent.AssistantMessage{
+		Content: piagent.ContentList{piagent.TextContent{Text: "recent answer"}},
+		Usage:   piagent.Usage{Input: 175_000, Output: 400},
+	})
+	appendFold(t, db, "cmp_1", "## Goal\nshort summary", "ent_u2")
+
+	replayed, err := replayMessages(db, "ses_test")
+	if err != nil {
+		t.Fatalf("replayMessages: %v", err)
+	}
+	if got := agent.ContextTokens(replayed); got > 5_000 {
+		t.Fatalf("ContextTokens after compaction = %d, want small re-estimated value (stale pre-compaction Usage.Input was not cleared)", got)
+	}
+
+	summarizer := &fakeSummarizer{summary: "should not be called"}
+	compactBeforePrompt(context.Background(), db, "ses_test", summarizer, "mock", "test-model",
+		200_000, agent.DefaultReserveTokens, agent.DefaultThresholdPercent, agent.DefaultKeepRecentTokens)
+	if summarizer.calls != 0 {
+		t.Fatalf("compactBeforePrompt called summarizer %d times immediately after compaction", summarizer.calls)
+	}
+}
+
+func TestReplayDropsLeadingOrphanToolResult(t *testing.T) {
+	db := newCompactionDB(t)
+
+	appendMessage(t, db, "ent_tr_orphan", piagent.ToolResultMessage{
+		ToolCallID: "call_missing",
+		ToolName:   "read",
+		Content:    piagent.ContentList{piagent.TextContent{Text: "orphan output"}},
+	})
+	appendMessage(t, db, "ent_u1", piagent.UserMessage{Content: piagent.UserText("next turn")})
+
+	replayed, err := replayMessages(db, "ses_test")
+	if err != nil {
+		t.Fatalf("replayMessages: %v", err)
+	}
+	if len(replayed) != 1 || replayed[0].Role() != "user" {
+		t.Fatalf("replayed = %#v, want leading orphan toolResult dropped", replayed)
+	}
+}
+
 // A conversation well inside the window is left alone: a fold costs a model
 // call and detail the reader still needs.
 func TestCompactBeforePromptLeavesASmallConversationAlone(t *testing.T) {
@@ -376,6 +468,88 @@ func TestCompactBeforePromptLeavesASmallConversationAlone(t *testing.T) {
 		t.Fatalf("the summarizer was called %d times on a small conversation", summarizer.calls)
 	}
 }
+
+// Reproduces the single-turn giant tool-result scenario: the newest tool result
+// alone exceeds keepRecentTokens, so FindCut cannot keep any tail. autoCompact
+// must fall back to a forced fold rather than silently returning nil and letting
+// the next provider request crash with HTTP 400.
+func TestAutoCompactForcesFoldWhenTailExceedsKeepRecent(t *testing.T) {
+	db := newCompactionDB(t)
+
+	appendMessage(t, db, "ent_u1", piagent.UserMessage{Content: piagent.UserText("inspect opencode db")})
+	appendMessage(t, db, "ent_a1", piagent.AssistantMessage{
+		Content: piagent.ContentList{
+			piagent.ToolCall{ID: "c1", Name: "shell", Arguments: json.RawMessage(`{"command":"python3 ..."}`)},
+		},
+		Usage: piagent.Usage{Input: 1000, Output: 100},
+	})
+	hugeToolResult := piagent.ToolResultMessage{
+		ToolCallID: "c1",
+		ToolName:   "shell",
+		Content:    piagent.ContentList{piagent.TextContent{Text: strings.Repeat("x", 120_000)}},
+	}
+	appendMessage(t, db, "ent_tr1", hugeToolResult)
+
+	turnMessages := []piagent.AgentMessage{
+		piagent.SystemMessage{Content: "base system prompt"},
+		piagent.UserMessage{Content: piagent.UserText("inspect opencode db")},
+		piagent.AssistantMessage{
+			Content: piagent.ContentList{
+				piagent.ToolCall{ID: "c1", Name: "shell", Arguments: json.RawMessage(`{"command":"python3 ..."}`)},
+			},
+			Usage: piagent.Usage{Input: 1000, Output: 100},
+		},
+		hugeToolResult,
+	}
+
+	summarizer := &fakeSummarizer{summary: "## Goal\ncompacted oversized tool turn"}
+	update, err := autoCompact(
+		context.Background(), db, "ses_test", summarizer, "mock", "test-model",
+		30_000, 4_000, agent.DefaultThresholdPercent, 20_000,
+		piagent.AgentTurnContext{Context: piagent.AgentContext{Messages: turnMessages}},
+	)
+	if err != nil {
+		t.Fatalf("autoCompact: %v", err)
+	}
+	if summarizer.calls != 1 {
+		t.Fatalf("summarizer calls = %d, want 1", summarizer.calls)
+	}
+	if update == nil || update.Context == nil {
+		t.Fatalf("expected autoCompact to return compacted context update, got nil")
+	}
+	if len(update.Context.Messages) != 2 {
+		t.Fatalf("compacted messages = %d, want 2 (system prompt + summary)", len(update.Context.Messages))
+	}
+	if !strings.Contains(agentSummaryText(update.Context.Messages[1]), "compacted oversized tool turn") {
+		t.Fatalf("expected summary message after forced fold, got %#v", update.Context.Messages[1])
+	}
+}
+
+func TestModelResolverImageRefusal(t *testing.T) {
+	prov := model.ProviderModel{ID: "prv_1", Name: "dafeiyu", Type: "openai", Enabled: true}
+	r := newModelResolver([]model.ProviderModel{prov}, "")
+
+	r.setCurrentTarget(piagent.ModelRef{ID: "deepseek-chat", Provider: prov.ID, API: "openai"}, "")
+	if err := r.imageRefusal(); err == nil {
+		t.Fatalf("expected imageRefusal to reject text-only model deepseek-chat")
+	}
+
+	r.setCurrentTarget(piagent.ModelRef{ID: "unknown-text-model", Provider: prov.ID, API: "openai"}, "")
+	if err := r.imageRefusal(); err == nil {
+		t.Fatalf("expected imageRefusal to reject unmarked unknown model")
+	}
+
+	r.setCurrentTarget(piagent.ModelRef{ID: "gpt-4o", Provider: prov.ID, API: "openai"}, "")
+	if err := r.imageRefusal(); err != nil {
+		t.Fatalf("expected imageRefusal to allow multimodal model gpt-4o, got %v", err)
+	}
+
+	r.setCurrentTarget(piagent.ModelRef{ID: "custom-acp", Provider: prov.ID, API: "acp"}, "")
+	if err := r.imageRefusal(); err != nil {
+		t.Fatalf("expected imageRefusal to allow acp model, got %v", err)
+	}
+}
+
 func mustJSON(t *testing.T, value any) string {
 	t.Helper()
 

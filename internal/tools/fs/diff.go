@@ -31,10 +31,20 @@ func displayDiffPath(absPath string, fallback string, env *tooling.Env) string {
 	return filepath.ToSlash(absPath)
 }
 
+const (
+	maxDiffInputBytes = 256 * 1024
+	maxDiffPatchBytes = 64 * 1024
+)
+
 func buildFileDiff(file, oldText, newText, status string) fileDiffEntry {
 	entry := fileDiffEntry{
 		File:   file,
 		Status: status,
+	}
+	// Skip expensive O(N*M) unified diff computation on huge files so writing
+	// or editing large generated files cannot stall CPU or bloat Details/SSE.
+	if len(oldText) > maxDiffInputBytes || len(newText) > maxDiffInputBytes {
+		return entry
 	}
 	aLines := diffTextLines(oldText)
 	bLines := diffTextLines(newText)
@@ -62,6 +72,10 @@ func buildFileDiff(file, oldText, newText, status string) fileDiffEntry {
 		ToFile:   right,
 		Context:  3,
 	}); err == nil {
+		if len(patch) > maxDiffPatchBytes {
+			cut := tooling.SafeUTF8Prefix(patch, maxDiffPatchBytes)
+			patch = strings.TrimRight(patch[:cut], "\r\n") + "\n...[diff truncated]\n"
+		}
 		entry.Patch = patch
 	}
 	return entry

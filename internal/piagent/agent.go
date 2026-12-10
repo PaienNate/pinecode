@@ -171,6 +171,7 @@ type AgentOptions struct {
 	FollowUpMode  QueueMode
 	SessionID     string
 	ToolExecution ToolExecutionMode
+	MaxSteps      int
 }
 
 // activeRun is the run in flight, if any.
@@ -211,6 +212,7 @@ type Agent struct {
 	validate        ArgumentValidator
 	sessionID       string
 	toolExecution   ToolExecutionMode
+	maxSteps        int
 
 	run *activeRun
 }
@@ -267,6 +269,7 @@ func NewAgent(options AgentOptions) *Agent {
 		validate:         options.Validate,
 		sessionID:        options.SessionID,
 		toolExecution:    toolExecution,
+		maxSteps:         options.MaxSteps,
 	}
 
 	// A system prompt and a tool loadout become the leading declaration, unless
@@ -575,6 +578,7 @@ func (a *Agent) loopConfig(skipInitialSteeringPoll bool) AgentLoopConfig {
 		RecoverOverflow:  a.recoverOverflow,
 		Validate:         a.validate,
 		ToolExecution:    a.toolExecution,
+		MaxSteps:         a.maxSteps,
 		GetSteeringMessages: func() ([]AgentMessage, error) {
 			if skipPoll {
 				skipPoll = false
@@ -656,7 +660,7 @@ func (a *Agent) handleRunFailure(ctx context.Context, failure error) {
 
 	var message AssistantMessage
 	if hasStreaming {
-		message = sanitizeAssistantMessage(streaming)
+		message = stripIncompleteToolCalls(sanitizeAssistantMessage(streaming))
 		if message.API == "" {
 			message.API = model.API
 		}

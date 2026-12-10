@@ -19,11 +19,13 @@ func RegisterPrewalk(api huma.API, h Handler) {
 // PrewalkTarget is one candidate hand-off target with the economics the choice
 // trades: what it can hold and what it costs.
 type PrewalkTarget struct {
-	Model      string   `json:"model"`
-	NetTokens  int64    `json:"netTokens"`
-	Price      string   `json:"price,omitempty"`
-	Estimated  bool     `json:"estimated,omitempty"`
-	PriceInput *float64 `json:"priceInput,omitempty"`
+	Model        string   `json:"model"`
+	ProviderName string   `json:"providerName,omitempty"`
+	ModelName    string   `json:"modelName,omitempty"`
+	NetTokens    int64    `json:"netTokens"`
+	Price        string   `json:"price,omitempty"`
+	Estimated    bool     `json:"estimated,omitempty"`
+	PriceInput   *float64 `json:"priceInput,omitempty"`
 }
 
 type PrewalkSettings struct {

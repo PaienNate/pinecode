@@ -254,7 +254,7 @@ func TestScanAndImportEndToEnd(t *testing.T) {
 		t.Fatalf("list entries: %v", err)
 	}
 
-	var compactions, idles, toolResults int
+	var compactions, idles, toolResults, agentToolCount int
 	foundMergedAssistant := false
 	for _, ent := range entries {
 		switch ent.Type {
@@ -286,6 +286,18 @@ func TestScanAndImportEndToEnd(t *testing.T) {
 					if tc, ok := block.(piagent.TextContent); ok && tc.Text == "Part 1 Part 2 done." {
 						foundMergedAssistant = true
 					}
+					if call, ok := block.(piagent.ToolCall); ok && call.ID == "acp_1" {
+						t.Fatalf("ACP agent_tool should not be emitted as replayable ToolCall block")
+					}
+				}
+				var rawPayload struct {
+					AgentTools []struct {
+						ID     string `json:"id"`
+						Output string `json:"output"`
+					} `json:"agentTools"`
+				}
+				if err := json.Unmarshal([]byte(ent.Data), &rawPayload); err == nil {
+					agentToolCount += len(rawPayload.AgentTools)
 				}
 			}
 		}
@@ -296,9 +308,12 @@ func TestScanAndImportEndToEnd(t *testing.T) {
 	if idles < 2 {
 		t.Fatalf("expected >= 2 idle boundary entries, got %d", idles)
 	}
-	// call_1 (real) + call_orphan (synthesized) + acp_1 (synthesized from agent_tools) = 3 tool results!
-	if toolResults != 3 {
-		t.Fatalf("expected 3 toolResult entries (1 real + 1 orphan + 1 acp), got %d", toolResults)
+	// call_1 (real) + call_orphan (synthesized) = 2 tool results; acp_1 stays in agentTools.
+	if toolResults != 2 {
+		t.Fatalf("expected 2 toolResult entries (1 real + 1 orphan), got %d", toolResults)
+	}
+	if agentToolCount != 1 {
+		t.Fatalf("expected 1 persisted agentTool on assistant entry, got %d", agentToolCount)
 	}
 	if !foundMergedAssistant {
 		t.Fatalf("expected truncated assistant parts merged into 'Part 1 Part 2 done.'")

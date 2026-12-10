@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -35,7 +36,7 @@ func ReadTool() *tooling.Tool {
 	return &tooling.Tool{
 		Definition: tooling.Definition{
 			Name:        "read",
-			Description: "Read a file as text, or list a directory's entries. Text in another encoding (UTF-16, a legacy code page) is converted to UTF-8. A PNG, JPEG, GIF or WebP image (told by its content, not its name) is shown to you as a picture when your model accepts images: use it to look at a screenshot, a diagram or a rendered page instead of guessing from its name; up to 3.75 MB and 8000 pixels a side, a GIF as its first frame. Any other binary file (a PDF, an archive), and a picture your model cannot take, is refused with its type and size instead of its bytes. For files, optional offset and limit select a 1-based line range (offset defaults to 1). For directories, list immediate children or recurse with recursive. Output is capped by tools.output_limits.read; if it is truncated, page with offset/limit. Read results are ephemeral: once you move on, an unmarked page collapses to a placeholder and is dropped as stale after you write to that file. Set keep:true (or call keep_result) to pin a page whose contents you will need later.",
+			Description: "Read a file as text, or list a directory's entries. Text in another encoding (UTF-16, a legacy code page) is converted to UTF-8. A PNG, JPEG, GIF or WebP image (told by its content, not its name) is shown to you as a picture when your model accepts images: use it to look at a screenshot, a diagram or a rendered page instead of guessing from its name; up to 3.75 MB and 8000 pixels a side, a GIF as its first frame. Any other binary file (a PDF, an archive), and a picture your model cannot take, is refused with its type and size instead of its bytes. For files, optional offset and limit select a 1-based line range (offset defaults to 1). For directories, list immediate children or recurse with recursive. Large outputs are truncated; if a file read is truncated, page with offset/limit. Read results are ephemeral: once you move on, an unmarked page collapses to a placeholder. Set keep:true to pin a page whose contents you will need later.",
 			InputSchema: map[string]interface{}{
 				"type": "object",
 				"properties": map[string]interface{}{
@@ -105,7 +106,10 @@ func executeRead(_ context.Context, argsJSON string, env *tooling.Env) (string, 
 	}
 
 	if st.IsDir() {
-		return listDirContent(path, args.Recursive, args.ShowHidden)
+		return listDirContent(path, args.Recursive, args.ShowHidden, sessionStoreRoot(env.SessionDir))
+	}
+	if !st.Mode().IsRegular() {
+		return "", fmt.Errorf("read: %s is not a regular file (mode %s)", args.Path, st.Mode().Type())
 	}
 
 	// A picture over the limit is refused by its size on disk, before the
@@ -119,7 +123,7 @@ func executeRead(_ context.Context, argsJSON string, env *tooling.Env) (string, 
 		return "", fmt.Errorf("read: %s is too large (%d bytes, limit %d bytes); inspect it with targeted commands or offset/limit tools",
 			args.Path, st.Size(), readTextMaxBytes)
 	}
-	data, err := os.ReadFile(path)
+	data, err := readRegularFileBounded(path, readTextMaxBytes)
 	if err != nil {
 		return "", fmt.Errorf("read: %w", err)
 	}
@@ -137,7 +141,13 @@ func executeRead(_ context.Context, argsJSON string, env *tooling.Env) (string, 
 	// "you never read that line" a checkable claim rather than a nag.
 	full := content
 	lines := hashline.SplitLines(full)
-	window := hashline.Window(len(lines), args.Offset, args.Limit)
+	limit := args.Limit
+	if limit <= 0 && env != nil {
+		if lineCap := env.OutputLineLimit("read"); lineCap > 0 {
+			limit = lineCap
+		}
+	}
+	window := hashline.Window(len(lines), args.Offset, limit)
 	if args.Offset > max(1, len(lines)) {
 		return "", fmt.Errorf("read: offset %d is beyond end of file (%d lines)", args.Offset, len(lines))
 	}
@@ -153,7 +163,34 @@ func executeRead(_ context.Context, argsJSON string, env *tooling.Env) (string, 
 		return hashline.Header(args.Path, tag), nil
 	}
 	shown := lines[window.Start-1 : window.End]
-	return hashline.Header(args.Path, tag) + "\n" + hashline.NumberLines(shown, window.Start), nil
+	out := hashline.Header(args.Path, tag) + "\n" + hashline.NumberLines(shown, window.Start)
+	if args.Limit <= 0 && window.End < len(lines) {
+		out += fmt.Sprintf("\n[showing lines %d-%d of %d; use offset/limit to read further]", window.Start, window.End, len(lines))
+	}
+	return out, nil
+}
+
+func readRegularFileBounded(path string, maxBytes int64) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", path)
+	}
+	data, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > maxBytes {
+		return nil, fmt.Errorf("%s exceeds %d byte limit", path, maxBytes)
+	}
+	return data, nil
 }
 
 // binarySniffLen is how much of a file decodeText looks for a NUL byte in,
@@ -201,9 +238,14 @@ func sniffKind(data []byte) string {
 	return kind
 }
 
-func listDirContent(dirPath string, recursive, showHidden bool) (string, error) {
+const readDirMaxEntries = 2000
+
+var errDirLimitReached = errors.New("directory entry limit reached")
+
+func listDirContent(dirPath string, recursive, showHidden bool, storeRoot string) (string, error) {
 	var entries []string
 	var err error
+	truncated := false
 	if recursive {
 		err = filepath.Walk(dirPath, func(p string, info os.FileInfo, errWalk error) error {
 			if errWalk != nil {
@@ -213,11 +255,24 @@ func listDirContent(dirPath string, recursive, showHidden bool) (string, error) 
 			if relErr != nil || rel == "." {
 				return nil //nolint:nilerr // an unreadable entry is skipped, not fatal
 			}
+			if storeRoot != "" && isWithinDir(p, storeRoot) {
+				if info.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if info.IsDir() && info.Name() == "node_modules" {
+				return filepath.SkipDir
+			}
 			if !showHidden && relPathHasHiddenSegment(rel) {
 				if info.IsDir() {
 					return filepath.SkipDir
 				}
 				return nil
+			}
+			if len(entries) >= readDirMaxEntries {
+				truncated = true
+				return errDirLimitReached
 			}
 			if info.IsDir() {
 				entries = append(entries, rel+"/")
@@ -226,12 +281,22 @@ func listDirContent(dirPath string, recursive, showHidden bool) (string, error) 
 			}
 			return nil
 		})
+		if errors.Is(err, errDirLimitReached) {
+			err = nil
+		}
 	} else {
 		var des []os.DirEntry
 		des, err = os.ReadDir(dirPath)
 		for _, de := range des {
+			if storeRoot != "" && isWithinDir(filepath.Join(dirPath, de.Name()), storeRoot) {
+				continue
+			}
 			if !showHidden && strings.HasPrefix(de.Name(), ".") {
 				continue
+			}
+			if len(entries) >= readDirMaxEntries {
+				truncated = true
+				break
 			}
 			if de.IsDir() {
 				entries = append(entries, de.Name()+"/")
@@ -245,5 +310,9 @@ func listDirContent(dirPath string, recursive, showHidden bool) (string, error) 
 		return "", fmt.Errorf("read: %w", err)
 	}
 
-	return strings.Join(entries, "\n"), nil
+	out := strings.Join(entries, "\n")
+	if truncated {
+		out += fmt.Sprintf("\n\n(truncated at %d entries; target a subdirectory or use list/glob)", readDirMaxEntries)
+	}
+	return out, nil
 }

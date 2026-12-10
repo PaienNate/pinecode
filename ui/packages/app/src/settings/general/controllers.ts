@@ -151,6 +151,39 @@ export function createServerShellController(server: Accessor<ServerConnection.An
   }
 }
 
+export function createServerMaxCostController(server: Accessor<ServerConnection.Any>) {
+  const language = useLanguage()
+
+  const setting = createOptimisticSetting({
+    source: useServerCtx(server),
+    initial: 0,
+    initialMeta: undefined,
+    load: async (context) => {
+      const entries = await context.sdk.api.config.get().catch(() => [])
+      const value =
+        globalConfigDocuments(entries)
+          .flatMap((entry) =>
+            typeof entry.info.experimental?.max_cost_usd === "number" ? [entry.info.experimental.max_cost_usd] : [],
+          )
+          .at(-1) ?? 0
+      return { value, meta: undefined }
+    },
+    write: async (value, context) => {
+      await context.sdk.api.experimental.config.update({ max_cost_usd: value })
+      showToast({
+        variant: "success",
+        title: language.t("settings.general.row.maxCostUSD.saved"),
+      })
+    },
+    onError: (failure) => notifyServerSettingError(language, failure),
+  })
+
+  return {
+    current: setting.value,
+    select: setting.select,
+  }
+}
+
 export function createAppearanceSettingsController() {
   const settings = useSettings()
   const platform = usePlatform()

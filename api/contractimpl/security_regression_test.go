@@ -7,6 +7,7 @@ import (
 
 	"auth/model"
 	"auth/service/session"
+	"auth/utils"
 )
 
 func TestProviderDTORedactsAPIKey(t *testing.T) {
@@ -42,6 +43,46 @@ func TestSessionValidateIDRejectsPathTraversal(t *testing.T) {
 		if err := session.ValidateID(id); err != nil {
 			t.Errorf("ValidateID(%q) = %v, want nil", id, err)
 		}
+	}
+}
+
+func TestFileRootAllowsProjectOutsideWorkspaceRoot(t *testing.T) {
+	serverDir := t.TempDir()
+	defaultWS := filepath.Join(serverDir, "workspace")
+	if err := os.MkdirAll(defaultWS, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(serverDir, "data"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(serverDir, "data", "config.yaml"), []byte("workspaceRoot: "+defaultWS+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	otherProject := t.TempDir()
+
+	oldCwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(serverDir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(oldCwd) })
+	if _, err := utils.ReadConfig(); err != nil {
+		t.Fatalf("ReadConfig: %v", err)
+	}
+	t.Setenv("PINECODE_FILE_ROOT", "")
+
+	d := Deps{Directory: defaultWS}
+	root, err := d.fileRoot(otherProject)
+	if err != nil {
+		t.Fatalf("fileRoot(otherProject) = %v, want nil (WorkspaceRoot is default dir, not a jail)", err)
+	}
+	_ = root.Close()
+
+	if root, err := d.fileRoot(filepath.Join(serverDir, "data")); err == nil {
+		_ = root.Close()
+		t.Fatalf("fileRoot(./data) succeeded, want error")
 	}
 }
 

@@ -30,8 +30,16 @@ func TestGoalGuards(t *testing.T) {
 	}
 	g = State{Status: "active", MaxRounds: 8, Rounds: 7, Stalls: 2}
 	g = Advance(g, Verdict{Verdict: "not_met", Reason: "again"}, 1, 3)
-	if g.Status != "active" || g.Rounds != 0 || g.Stalls != 0 {
+	if g.Status != "active" || g.Rounds != 0 || g.Stalls != 0 || g.TotalRounds != 1 {
 		t.Fatal(g)
+	}
+	// TotalRounds still bounds autonomous loops even when tools succeed every round.
+	capped := State{Status: "active", MaxRounds: 2}
+	for range 8 {
+		capped = Advance(capped, Verdict{Verdict: "not_met", Reason: "spinning"}, 1, 3)
+	}
+	if capped.Status != "paused" || capped.TotalRounds != 8 {
+		t.Fatalf("expected goal to pause at MaxRounds*4 total rounds, got %+v", capped)
 	}
 	g.TokenBudget = 12
 	g.TokensUsed = 12

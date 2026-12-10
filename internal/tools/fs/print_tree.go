@@ -34,7 +34,7 @@ func ListTool() *tooling.Tool {
 			Name: "list",
 			Description: "Print a directory tree (like the `tree` command): files and subdirectories under `path`, " +
 				"indented, up to `depth` levels deep. Skips .git and node_modules. Prefer this over `ls -R` or " +
-				"`run_command` to explore a repository's layout.",
+				"`shell` to explore a repository's layout.",
 			InputSchema: map[string]interface{}{
 				"type": "object",
 				"properties": map[string]interface{}{

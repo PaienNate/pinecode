@@ -2,11 +2,13 @@ package contractimpl
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 
 	"auth/api/contract"
 	"auth/internal/piagent"
+	"auth/internal/tooling"
 )
 
 // streamTurn publishes one assistant message while it is being produced.
@@ -16,8 +18,49 @@ import (
 // Without these events the reply exists only in the log: the client never learns
 // the message id, and the answer reaches the reader only on the next transcript
 // read.
+// storedAgentTool is one tool call executed internally by an external agent
+// provider (such as an ACP agent) during a step. Persisted under the assistant
+// entry's "agentTools" key so reload renders the same tool cards without
+// feeding fake ToolCalls back into piagent's replay.
+const (
+	// maxStoredAgentToolOutputBytes bounds ACP tool text persisted in SQLite so
+	// noisy agent commands cannot bloat session_entry rows to multiple megabytes.
+	maxStoredAgentToolOutputBytes = 64 * 1024
+	// maxRedundantDiffOutputBytes is the threshold above which an ACP edit's
+	// redundant plain-text output dump is dropped once structured Files diffs
+	// have been captured.
+	maxRedundantDiffOutputBytes = 4 * 1024
+)
+
+type storedAgentTool struct {
+	ID        string                  `json:"id"`
+	Name      string                  `json:"name"`
+	RawName   string                  `json:"rawName,omitempty"`
+	Title     string                  `json:"title,omitempty"`
+	Kind      string                  `json:"kind,omitempty"`
+	Status    string                  `json:"status"`
+	Input     map[string]any          `json:"input,omitempty"`
+	Locations []string                `json:"locations,omitempty"`
+	Diffs     []piagent.AgentToolDiff `json:"diffs,omitempty"`
+	Files     []map[string]any        `json:"files,omitempty"`
+	Output    string                  `json:"output,omitempty"`
+	Created   int64                   `json:"created,omitempty"`
+	Completed int64                   `json:"completed,omitempty"`
+	ended     bool
+}
+
+func capToolOutputUTF8(text string, limit int) string {
+	if limit <= 0 || len(text) <= limit {
+		return text
+	}
+	cut := tooling.SafeUTF8Prefix(text, limit)
+	return strings.TrimRight(text[:cut], "\r\n") +
+		fmt.Sprintf("\n\n[output truncated: showing first %d of %d bytes]", cut, len(text))
+}
+
 type streamTurn struct {
 	sessionID string
+	cwd       string
 	agent     contract.AgentID
 	model     contract.ModelRef
 	id        string
@@ -35,6 +78,8 @@ type streamTurn struct {
 	toolInputs     map[string]bool
 	streamed       int64
 	reasoningTimes map[int][2]int64
+	agentTools     []*storedAgentTool
+	agentToolByID  map[string]*storedAgentTool
 }
 
 // start mints the message id and tells the client to create the row.
@@ -42,6 +87,8 @@ func (t *streamTurn) start() {
 	t.firstTokenSet, t.firstToken, t.streamed = false, 0, 0
 	t.toolInputs = make(map[string]bool)
 	t.reasoningTimes = make(map[int][2]int64)
+	t.agentTools = nil
+	t.agentToolByID = make(map[string]*storedAgentTool)
 	t.id = newMessageID()
 	t.appended = false
 	t.started = time.Now().UnixMilli()
@@ -76,7 +123,7 @@ func (t *streamTurn) stream(event piagent.AssistantStreamEvent) {
 	// Every kind of output starts the clock: the wait for it is time to first
 	// token and must not be divided into the rate.
 	case "text_start", "text_delta", "thinking_start", "thinking_delta",
-		"toolcall_start", "toolcall_delta", "toolcall_end":
+		"toolcall_start", "toolcall_delta", "toolcall_end", "agent_tool":
 		t.markOutput()
 	}
 
@@ -130,6 +177,247 @@ func (t *streamTurn) stream(event piagent.AssistantStreamEvent) {
 		t.publish("session.tool.called", map[string]any{
 			"id":       call.ID,
 			"input":    objectOf(call.Arguments),
+			"executed": true,
+		})
+
+	case "agent_tool":
+		if event.AgentTool != nil {
+			t.streamAgentTool(*event.AgentTool)
+		}
+	}
+}
+
+func (t *streamTurn) streamAgentTool(ev piagent.AgentToolEvent) {
+	id := acpToolID(ev.ID)
+	if id == "" {
+		return
+	}
+	if t.agentToolByID == nil {
+		t.agentToolByID = make(map[string]*storedAgentTool)
+	}
+	now := time.Now().UnixMilli()
+	rawInputMap := map[string]any{}
+	if strings.TrimSpace(ev.Input) != "" {
+		if parsed, ok := objectOf(json.RawMessage(ev.Input)).(map[string]any); ok {
+			rawInputMap = parsed
+		}
+	}
+	cleanTitle := acpSingleLine(ev.Title, 200)
+
+	row, exists := t.agentToolByID[id]
+	var projected acpProjectedTool
+	if !exists {
+		projected = acpProjectToolEx(acpToolSource{
+			RawName:   ev.Name,
+			Title:     ev.Title,
+			Kind:      ev.Kind,
+			CWD:       t.cwd,
+			Input:     rawInputMap,
+			Locations: ev.Locations,
+			Diffs:     ev.Diffs,
+			Output:    ev.Output,
+		})
+		row = &storedAgentTool{
+			ID:        id,
+			Name:      projected.Name,
+			RawName:   strings.TrimSpace(ev.Name),
+			Title:     cleanTitle,
+			Kind:      strings.TrimSpace(ev.Kind),
+			Status:    "running",
+			Input:     projected.Input,
+			Locations: append([]string(nil), ev.Locations...),
+			Diffs:     append([]piagent.AgentToolDiff(nil), ev.Diffs...),
+			Created:   now,
+		}
+		t.agentToolByID[id] = row
+		t.agentTools = append(t.agentTools, row)
+
+		rawInput, _ := json.Marshal(projected.Input)
+		t.publish("session.tool.input.started", map[string]any{"id": id, "name": projected.Name})
+		t.publish("session.tool.input.ended", map[string]any{"id": id, "text": string(rawInput)})
+		t.publish("session.tool.called", map[string]any{
+			"id":       id,
+			"input":    projected.Input,
+			"executed": true,
+		})
+	} else {
+		if row.ended {
+			return
+		}
+		if strings.TrimSpace(ev.Name) != "" {
+			row.RawName = strings.TrimSpace(ev.Name)
+		}
+		if cleanTitle != "" {
+			row.Title = cleanTitle
+		}
+		if strings.TrimSpace(ev.Kind) != "" {
+			row.Kind = strings.TrimSpace(ev.Kind)
+		}
+		if len(ev.Locations) > 0 {
+			row.Locations = append([]string(nil), ev.Locations...)
+		}
+		if len(ev.Diffs) > 0 {
+			row.Diffs = append([]piagent.AgentToolDiff(nil), ev.Diffs...)
+		}
+		inputForProjection := rawInputMap
+		if len(inputForProjection) == 0 {
+			inputForProjection = row.Input
+		}
+		projected = acpProjectToolEx(acpToolSource{
+			RawName:   row.RawName,
+			Title:     row.Title,
+			Kind:      row.Kind,
+			Fallback:  row.Name,
+			CWD:       t.cwd,
+			Input:     inputForProjection,
+			Locations: row.Locations,
+			Diffs:     row.Diffs,
+			Output:    ev.Output,
+		})
+		prevName := row.Name
+		prevInputJSON, _ := json.Marshal(row.Input)
+		nextInputJSON, _ := json.Marshal(projected.Input)
+		row.Name = projected.Name
+		row.Input = projected.Input
+		if prevName != projected.Name {
+			t.publish("session.tool.input.started", map[string]any{"id": id, "name": projected.Name})
+			t.publish("session.tool.input.ended", map[string]any{"id": id, "text": string(nextInputJSON)})
+			t.publish("session.tool.called", map[string]any{
+				"id":       id,
+				"input":    projected.Input,
+				"executed": true,
+			})
+		} else if string(prevInputJSON) != string(nextInputJSON) {
+			t.publish("session.tool.called", map[string]any{
+				"id":       id,
+				"input":    projected.Input,
+				"executed": true,
+			})
+		}
+	}
+	if ev.Output != "" {
+		row.Output = capToolOutputUTF8(ev.Output, maxStoredAgentToolOutputBytes)
+	}
+	if files, ok := projected.Metadata["files"].([]map[string]any); ok && len(files) > 0 {
+		row.Files = files
+	}
+
+	meta := map[string]any{
+		"acp":   true,
+		"title": row.Title,
+		"kind":  row.Kind,
+	}
+	for k, v := range projected.Metadata {
+		meta[k] = v
+	}
+
+	switch strings.ToLower(strings.TrimSpace(ev.Status)) {
+	case "completed":
+		row.Status = "completed"
+		row.Completed = now
+		row.ended = true
+		if len(row.Files) > 0 {
+			// Compact unified diffs are already stored in row.Files; drop the
+			// raw full-file old_text/new_text blobs and any redundant diff dump.
+			row.Diffs = nil
+			if len(row.Output) > maxRedundantDiffOutputBytes {
+				row.Output = ""
+			}
+		}
+		outText := row.Output
+		if strings.TrimSpace(outText) == "" {
+			outText = "(no output)"
+		}
+		t.publish("session.tool.success", map[string]any{
+			"id":       id,
+			"metadata": meta,
+			"content":  []map[string]any{{"type": "text", "text": outText}},
+			"executed": true,
+		})
+	case "failed", "cancelled":
+		status := strings.ToLower(strings.TrimSpace(ev.Status))
+		row.Status = status
+		row.Completed = now
+		row.ended = true
+		if len(row.Files) > 0 {
+			row.Diffs = nil
+		}
+		errType := "tool.execution"
+		errMsg := strings.TrimSpace(row.Output)
+		if status == "cancelled" {
+			errType = "aborted"
+			if errMsg == "" {
+				errMsg = "Tool cancelled"
+			}
+		} else if errMsg == "" {
+			errMsg = "Tool failed"
+		}
+		t.publish("session.tool.failed", map[string]any{
+			"id":       id,
+			"error":    map[string]any{"type": errType, "message": errMsg},
+			"metadata": meta,
+			"executed": true,
+		})
+	default:
+		if row.Output != "" {
+			meta["output"] = row.Output
+		}
+		if exists {
+			t.publish("session.tool.progress", map[string]any{
+				"id":       id,
+				"metadata": meta,
+			})
+		}
+	}
+}
+
+// closeOpenAgentTools settles any ACP agent tools that were still running when
+// the step finished or was aborted so their cards never spin indefinitely.
+func (t *streamTurn) closeOpenAgentTools(aborted bool) {
+	if len(t.agentTools) == 0 {
+		return
+	}
+	now := time.Now().UnixMilli()
+	for _, row := range t.agentTools {
+		if row.ended {
+			continue
+		}
+		row.ended = true
+		row.Completed = now
+		if len(row.Files) > 0 {
+			row.Diffs = nil
+		}
+		meta := map[string]any{
+			"acp":   true,
+			"title": row.Title,
+			"kind":  row.Kind,
+		}
+		if len(row.Files) > 0 {
+			meta["files"] = row.Files
+		}
+		if aborted {
+			row.Status = "cancelled"
+			errMsg := strings.TrimSpace(row.Output)
+			if errMsg == "" {
+				errMsg = "Step interrupted"
+			}
+			t.publish("session.tool.failed", map[string]any{
+				"id":       row.ID,
+				"error":    map[string]any{"type": "aborted", "message": errMsg},
+				"metadata": meta,
+				"executed": true,
+			})
+			continue
+		}
+		row.Status = "completed"
+		outText := row.Output
+		if strings.TrimSpace(outText) == "" {
+			outText = "(no output)"
+		}
+		t.publish("session.tool.success", map[string]any{
+			"id":       row.ID,
+			"metadata": meta,
+			"content":  []map[string]any{{"type": "text", "text": outText}},
 			"executed": true,
 		})
 	}
@@ -302,6 +590,9 @@ func (t *streamTurn) stamped(encoded []byte, cost float64) json.RawMessage {
 				}
 			}
 		}
+	}
+	if len(t.agentTools) > 0 {
+		payload["agentTools"] = t.agentTools
 	}
 	out, err := json.Marshal(payload)
 	if err != nil {

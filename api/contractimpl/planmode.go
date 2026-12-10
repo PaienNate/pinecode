@@ -165,7 +165,7 @@ func (s planToolSurface) restore() []piagent.AgentTool {
 
 func planToolAllowed(name string, loadout []piagent.AgentTool, env *tooling.Env) bool {
 	switch name {
-	case "read", "grep", "glob", "list", "write", "edit", "propose", "todowrite", "question", "skill", "webfetch", "websearch":
+	case "read", "grep", "glob", "list", "write", "edit", "propose", "todowrite", "question", "skill", "webfetch", "websearch", "lsp_goto_definition", "lsp_find_references", "lsp_diagnostics":
 	default:
 		return false
 	}

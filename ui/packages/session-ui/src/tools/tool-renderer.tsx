@@ -32,7 +32,7 @@ import { type UiI18n, useI18n } from "@opencode/ui/context/i18n"
 import { BasicTool, GenericTool } from "../components/basic-tool"
 import { createDisclosure } from "../components/disclosure"
 import { FileIcon } from "@opencode/ui/file-icon"
-import { Icon } from "@opencode/ui/icon"
+import { Icon, type IconProps } from "@opencode/ui/icon"
 import { ToolErrorCard } from "../components/tool-error-card"
 import { DiffChanges } from "@opencode/ui/diff-changes"
 import { Markdown } from "../components/markdown"
@@ -125,7 +125,7 @@ export function ShellSubmessage(props: { text: string; animate?: boolean }) {
             data-slot="shell-submessage-value"
             style={props.animate ? { opacity: 0, filter: "blur(2px)" } : undefined}
           >
-            {props.text}
+            {props.text.replace(/\s+/g, " ").trim()}
           </span>
         </span>
       </span>
@@ -3218,6 +3218,66 @@ ToolRegistry.register({
     )
   },
 })
+
+const acpControlTools: ReadonlyArray<{
+  name: string
+  icon: IconProps["name"]
+  titleKey:
+    | "ui.tool.acpTask"
+    | "ui.tool.acpSchedule"
+    | "ui.tool.acpMessage"
+    | "ui.tool.acpSubagentManage"
+    | "ui.tool.acpWorkflow"
+    | "ui.tool.acpSwarm"
+    | "ui.tool.acpMode"
+}> = [
+  { name: "acp_task", icon: "terminal", titleKey: "ui.tool.acpTask" },
+  { name: "acp_schedule", icon: "task", titleKey: "ui.tool.acpSchedule" },
+  { name: "acp_message", icon: "comment", titleKey: "ui.tool.acpMessage" },
+  { name: "acp_subagent_manage", icon: "task", titleKey: "ui.tool.acpSubagentManage" },
+  { name: "acp_workflow", icon: "bullet-list", titleKey: "ui.tool.acpWorkflow" },
+  { name: "acp_swarm", icon: "task", titleKey: "ui.tool.acpSwarm" },
+  { name: "acp_mode", icon: "mcp", titleKey: "ui.tool.acpMode" },
+]
+
+for (const spec of acpControlTools) {
+  ToolRegistry.register({
+    name: spec.name,
+    render(props) {
+      const i18n = useI18n()
+      const subtitle = createMemo(() => {
+        const raw = props.input?.title ?? props.input?.description
+        if (typeof raw !== "string") return undefined
+        const clean = raw.replace(/\s+/g, " ").trim()
+        return clean || undefined
+      })
+      const output = createMemo(() => {
+        const text = props.output?.trim()
+        if (!text || text === "(no output)") return undefined
+        return props.output
+      })
+      return (
+        <BasicTool
+          {...props}
+          icon={spec.icon}
+          hasContent={Boolean(output())}
+          trigger={{
+            title: i18n.t(spec.titleKey),
+            subtitle: subtitle(),
+          }}
+        >
+          <Show when={output()}>
+            {(text) => (
+              <div data-component="tool-output" data-scrollable tabIndex={-1} role="region">
+                <pre style={{ margin: "0", "white-space": "pre-wrap", "word-break": "break-word" }}>{text()}</pre>
+              </div>
+            )}
+          </Show>
+        </BasicTool>
+      )
+    },
+  })
+}
 
 /** One section of a hashline payload, as much of it as a preview needs. */
 type HashlineSection = { path: string; additions: number; deletions: number; body: string[]; deleted?: boolean }

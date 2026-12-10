@@ -23,9 +23,10 @@ import (
 )
 
 // defaultContextWindow is the budget a fold measures against when neither the
-// model's settings nor its provider report a window. Without one there is no
-// way to say the context is "close to full", so a fold would never be due.
-const defaultContextWindow = 128_000
+// model's settings, its provider, the models.dev catalog, nor family heuristics
+// report a window. Without one there is no way to say the context is "close to
+// full", so a fold would never be due.
+const defaultContextWindow = 256_000
 
 // errNothingToCompact reports a fold with no whole turn to remove.
 var errNothingToCompact = errors.New("nothing to compact")
@@ -55,6 +56,11 @@ type compactionData struct {
 type compactionFold struct {
 	// Start is the index in the log where the replayed tail begins.
 	Start int
+	// EntryIndex is the index of the compaction row itself in rows (-1 if none).
+	// Kept assistant messages predating EntryIndex carry stale pre-compaction
+	// Usage.Input and must have their Usage cleared during replay so ContextTokens
+	// does not immediately re-trigger compaction.
+	EntryIndex int
 	// Summary is the distilled prefix, empty on a log that was never folded.
 	Summary string
 	// Files are the files the folded prefix named.
@@ -66,7 +72,7 @@ type compactionFold struct {
 // A log that was never folded returns the zero fold, which starts a replay at
 // the first row with no summary in front of it.
 func compactionWindow(rows []model.SessionEntryModel) compactionFold {
-	fold := compactionFold{}
+	fold := compactionFold{EntryIndex: -1}
 
 	for index, row := range rows {
 		if row.Type != "compaction" {
@@ -94,8 +100,9 @@ func compactionWindow(rows []model.SessionEntryModel) compactionFold {
 			}
 		}
 		fold = compactionFold{
-			Start:   from,
-			Summary: data.Summary,
+			Start:      from,
+			EntryIndex: index,
+			Summary:    data.Summary,
 			Files: agent.FileOperations{
 				Read:     data.ReadFiles,
 				Modified: data.ModifiedFiles,
@@ -116,7 +123,7 @@ func replayItems(db *gorm.DB, sessionID string) ([]agent.Item, compactionFold, e
 	fold := compactionWindow(rows)
 
 	items := make([]agent.Item, 0, len(rows))
-	for _, row := range rows[fold.Start:] {
+	for offset, row := range rows[fold.Start:] {
 		if row.Type != "message" {
 			continue
 		}
@@ -126,10 +133,85 @@ func replayItems(db *gorm.DB, sessionID string) ([]agent.Item, compactionFold, e
 			// rest of the conversation carry on.
 			continue
 		}
+		// Assistant messages kept verbatim from before the latest compaction entry
+		// still hold their pre-compaction Usage.Input. Clear it on the in-memory
+		// replay copy so agent.ContextTokens estimates the compacted context
+		// accurately instead of immediately re-triggering compaction.
+		if fold.EntryIndex >= 0 && fold.Start+offset < fold.EntryIndex {
+			if asst, ok := message.(piagent.AssistantMessage); ok {
+				asst.Usage = piagent.Usage{}
+				message = asst
+			}
+		}
 		items = append(items, agent.Item{EntryID: row.ID, Message: message})
 	}
 
+	items = stripSyntheticACPTools(items)
+	// Never start a replay on orphan ToolResultMessages (e.g. when replayLimit
+	// sliced off the calling AssistantMessage or a corrupt assistant row was skipped).
+	for len(items) > 0 && items[0].Message.Role() == "toolResult" {
+		items = items[1:]
+	}
 	return items, fold, nil
+}
+
+// stripSyntheticACPTools drops legacy coddyimport synthetic ACP toolCall blocks
+// and their paired toolResult rows (IDs prefixed with "acp_") from replay.
+// Native PineCode ACP turns store agentTools outside piagent's content blocks;
+// stripping legacy synthetic rows keeps UI transcripts untouched while stopping
+// megabytes of internal ACP tool logs from bloating LLM/ACP replay.
+func stripSyntheticACPTools(items []agent.Item) []agent.Item {
+	hasACP := false
+	for _, item := range items {
+		switch m := item.Message.(type) {
+		case piagent.ToolResultMessage:
+			if strings.HasPrefix(m.ToolCallID, "acp_") {
+				hasACP = true
+			}
+		case piagent.AssistantMessage:
+			for _, block := range m.Content {
+				if call, ok := block.(piagent.ToolCall); ok && strings.HasPrefix(call.ID, "acp_") {
+					hasACP = true
+					break
+				}
+			}
+		}
+		if hasACP {
+			break
+		}
+	}
+	if !hasACP {
+		return items
+	}
+
+	out := make([]agent.Item, 0, len(items))
+	for _, item := range items {
+		switch m := item.Message.(type) {
+		case piagent.ToolResultMessage:
+			if strings.HasPrefix(m.ToolCallID, "acp_") {
+				continue
+			}
+			out = append(out, item)
+		case piagent.AssistantMessage:
+			filtered := make(piagent.ContentList, 0, len(m.Content))
+			changed := false
+			for _, block := range m.Content {
+				if call, ok := block.(piagent.ToolCall); ok && strings.HasPrefix(call.ID, "acp_") {
+					changed = true
+					continue
+				}
+				filtered = append(filtered, block)
+			}
+			if changed {
+				m.Content = filtered
+				item.Message = m
+			}
+			out = append(out, item)
+		default:
+			out = append(out, item)
+		}
+	}
+	return out
 }
 
 // replayMessages turns the stored log back into agent messages.
@@ -162,6 +244,8 @@ type compactionSettings struct {
 	inputID, reason string
 	// keepRecentTokens is how much of the newest conversation stays verbatim.
 	keepRecentTokens int
+	// contextWindow bounds both keepRecentTokens and the summarizer input budget.
+	contextWindow int
 	// force folds even when no whole turn fits the budget (a manual /compact).
 	force bool
 	// model names the summarizer, for the entry's own record.
@@ -188,7 +272,8 @@ func runCompaction(
 		return agent.Result{}, errNothingToCompact
 	}
 
-	cut, ok := agent.FindCut(items, settings.keepRecentTokens)
+	keepRecent := agent.EffectiveKeepRecentTokens(settings.contextWindow, settings.keepRecentTokens)
+	cut, ok := agent.FindCut(items, keepRecent)
 	if !ok {
 		if !settings.force {
 			return agent.Result{}, errNothingToCompact
@@ -202,6 +287,11 @@ func runCompaction(
 	}
 
 	toFold := items[:cut]
+	// Empty system messages (tool-change declarations) carry no transcript text.
+	// Refuse early rather than sending an empty user body to the summarizer.
+	if strings.TrimSpace(agent.Transcript(toFold)) == "" && strings.TrimSpace(previous.Summary) == "" {
+		return agent.Result{}, errNothingToCompact
+	}
 	tokensBefore := agent.EstimateMessages(agent.MessagesOf(items))
 
 	// What the folded range touched, on top of what the previous fold already
@@ -245,15 +335,33 @@ func runCompaction(
 		return agent.Result{}, nil
 	}
 
-	messages := agent.SummaryRequest(toFold, previous.Summary)
 	key := "summary"
 	if previous.Summary != "" {
 		key = "summary-update"
 	}
-	messages[0].Content = prompts.Source(key, templates.Overrides)
-	response, err := summarizer.Complete(ctx, messages, nil)
-	if err != nil {
-		return agent.Result{}, fmt.Errorf("summarize: %w", err)
+	sysPrompt := prompts.Source(key, templates.Overrides)
+	budgetWindow := settings.contextWindow
+	var response *llm.Response
+	for attempt := range 3 {
+		messages := agent.SummaryRequestWithBudget(toFold, previous.Summary, budgetWindow)
+		messages[0].Content = sysPrompt
+		response, err = summarizer.Complete(ctx, messages, nil)
+		if err == nil {
+			break
+		}
+		if !llm.IsContextOverflow(err) || attempt == 2 {
+			return agent.Result{}, fmt.Errorf("summarize: %w", err)
+		}
+		// Progressively halve the summarizer input budget on overflow so
+		// compaction can recover even on smaller-window models.
+		if budgetWindow <= 0 {
+			budgetWindow = 64_000
+		} else {
+			budgetWindow /= 2
+		}
+		if budgetWindow < 8_000 {
+			budgetWindow = 8_000
+		}
 	}
 	summary := strings.TrimSpace(response.Content)
 	if summary == "" {
@@ -386,6 +494,9 @@ func (d Deps) summarizerFor(db *gorm.DB, row model.SessionModel) (llm.Provider, 
 	if err != nil {
 		return nil, "", "", humaBadRequest(err.Error())
 	}
+	if providerRow.Type == "acp" {
+		return nil, "", "", humaBadRequest("ACP 代理模型仅支持会话内对话，上下文由代理自行管理，不支持外部压缩摘要或评估；请改用其他类型模型")
+	}
 
 	settings, _ := agentConfig().ModelSettingsFor(modelReference(providerRow, modelID))
 	settings = applySessionVariant(settings, row.Model)
@@ -396,6 +507,23 @@ func (d Deps) summarizerFor(db *gorm.DB, row model.SessionModel) (llm.Provider, 
 	}
 
 	return summarizer, providerRow.ID, modelID, nil
+}
+
+// sessionContextWindow resolves the effective context window for a session's
+// current model so manual compaction scales its budgets accurately.
+func sessionContextWindow(db *gorm.DB, row model.SessionModel) int {
+	providers, err := provider.List(db)
+	if err != nil {
+		return 0
+	}
+	providerRow, modelID, err := pickProviderModel(providers, row.Model)
+	if err != nil {
+		return 0
+	}
+	settings, _ := agentConfig().ModelSettingsFor(modelReference(providerRow, modelID))
+	settings = applySessionVariant(settings, row.Model)
+	window, _ := effectiveWindow(settings, providerRow, modelID)
+	return window
 }
 
 // reportedWindow reads the context window a provider's cached listing reports
@@ -448,9 +576,23 @@ func autoCompact(
 
 	fold, err := runCompaction(ctx, db, sessionID, summarizer, compactionSettings{
 		keepRecentTokens: keepRecent,
+		contextWindow:    window,
 		model:            modelName,
 		providerID:       providerID,
 	})
+	if errors.Is(err, errNothingToCompact) {
+		// Context is already past the compaction threshold, yet FindCut found no
+		// boundary within keepRecent (for example, the newest tool-call step alone
+		// is larger than keepRecent). Force a retain-none fold instead of leaving
+		// the next request to crash with context overflow.
+		fold, err = runCompaction(ctx, db, sessionID, summarizer, compactionSettings{
+			keepRecentTokens: keepRecent,
+			contextWindow:    window,
+			force:            true,
+			model:            modelName,
+			providerID:       providerID,
+		})
+	}
 	if err != nil {
 		return nil, nil //nolint:nilerr // a fold that cannot run never fails the turn
 	}
@@ -507,6 +649,7 @@ func compactBeforePrompt(
 	providerID string,
 	modelName string,
 	window, reserve, threshold, keepRecent int,
+	extraTokens ...int,
 ) {
 	if summarizer == nil || window <= 0 {
 		return
@@ -516,13 +659,29 @@ func compactBeforePrompt(
 	if err != nil {
 		return
 	}
-	if !agent.ShouldCompact(agent.ContextTokens(messages), window, reserve, threshold) {
+	extra := 0
+	for _, n := range extraTokens {
+		if n > 0 {
+			extra += n
+		}
+	}
+	if !agent.ShouldCompact(agent.ContextTokens(messages)+extra, window, reserve, threshold) {
 		return
 	}
 
-	_, _ = runCompaction(ctx, db, sessionID, summarizer, compactionSettings{
+	_, err = runCompaction(ctx, db, sessionID, summarizer, compactionSettings{
 		keepRecentTokens: keepRecent,
+		contextWindow:    window,
 		model:            modelName,
 		providerID:       providerID,
 	})
+	if errors.Is(err, errNothingToCompact) {
+		_, _ = runCompaction(ctx, db, sessionID, summarizer, compactionSettings{
+			keepRecentTokens: keepRecent,
+			contextWindow:    window,
+			force:            true,
+			model:            modelName,
+			providerID:       providerID,
+		})
+	}
 }

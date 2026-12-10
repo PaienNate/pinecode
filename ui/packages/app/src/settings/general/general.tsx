@@ -1,7 +1,8 @@
-import { type Component, Show, createMemo } from "solid-js"
+import { type Component, Show, createEffect, createMemo, createSignal } from "solid-js"
 import { createMediaQuery } from "@solid-primitives/media"
 import { Select } from "@opencode/ui/select"
 import { Switch } from "@opencode/ui/switch"
+import { TextInput } from "@opencode/ui/text-input"
 import { Icon } from "@opencode/ui/icon"
 import { TimelineDetailControl } from "@/settings/timeline-detail"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -20,7 +21,8 @@ import { formatKeybind } from "@/shell/commands/command"
 import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
 import { createShellOptions } from "./behavior"
-import { createOptimisticSetting, type ShellSettingsController } from "./controllers"
+import { createOptimisticSetting, createServerMaxCostController, type ShellSettingsController } from "./controllers"
+import type { ServerConnection } from "@/runtime/server/registry"
 import { NavigationSettingsSection } from "@/shell/navigation/settings-page"
 import { InterfaceModeSetting } from "./interface-mode"
 import { AccountSettings } from "@/settings/account"
@@ -39,6 +41,55 @@ const AutoApprovePermissionsSetting: Component = () => {
         <Switch
           checked={settings.permissions.autoApproveDefault()}
           onChange={(checked) => settings.permissions.setAutoApproveDefault(checked)}
+        />
+      </div>
+    </SettingsRow>
+  )
+}
+
+const MaxCostUSDSetting: Component<{ server: ServerConnection.Any }> = (props) => {
+  const language = useLanguage()
+  const controller = createServerMaxCostController(() => props.server)
+  const [text, setText] = createSignal("")
+
+  createEffect(() => {
+    const val = controller.current()
+    setText(val > 0 ? String(val) : "")
+  })
+
+  const commit = () => {
+    const raw = text().trim()
+    const parsed = raw === "" ? 0 : Number(raw)
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      const current = controller.current()
+      setText(current > 0 ? String(current) : "")
+      return
+    }
+    if (parsed !== controller.current()) {
+      controller.select(parsed)
+    }
+  }
+
+  return (
+    <SettingsRow
+      title={language.t("settings.general.row.maxCostUSD.title")}
+      description={language.t("settings.general.row.maxCostUSD.description")}
+    >
+      <div class="flex items-center gap-1.5" data-action="settings-max-cost-usd">
+        <span class="text-12-regular text-v2-text-text-muted">$</span>
+        <TextInput
+          class="!w-28"
+          numeric
+          inputMode="decimal"
+          value={text()}
+          placeholder={language.t("settings.general.row.maxCostUSD.placeholder")}
+          onInput={(e) => setText(e.currentTarget.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.currentTarget.blur()
+            }
+          }}
         />
       </div>
     </SettingsRow>
@@ -259,7 +310,7 @@ const LanguageSetting = () => {
   )
 }
 
-export const SettingsGeneral: Component = () => {
+export const SettingsGeneral: Component<{ server?: ServerConnection.Any }> = (props) => {
   const language = useLanguage()
   const platform = usePlatform()
   const settings = useSettings()
@@ -311,6 +362,7 @@ export const SettingsGeneral: Component = () => {
 
         <WorkspaceDestinationSetting />
         <AutoApprovePermissionsSetting />
+        <Show when={props.server}>{(server) => <MaxCostUSDSetting server={server()} />}</Show>
 
         <SettingsRow
           title={language.t("settings.general.row.showCustomAgents.title")}

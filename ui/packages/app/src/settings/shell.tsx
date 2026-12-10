@@ -268,7 +268,7 @@ function RootSettings() {
       onChange={change}
     >
       <SettingsPanel value="general">
-        <SettingsGeneral />
+        <SettingsGeneral server={reachable()} />
       </SettingsPanel>
       <SettingsPanel value="appearance">
         <SettingsAppearance />

@@ -13,9 +13,16 @@ import (
 	"strings"
 
 	"github.com/bmatcuk/doublestar/v4"
+
+	"auth/internal/tooling"
 )
 
-const maxSearchLineBytes = 10 * 1024 * 1024
+const (
+	maxSearchLineBytes       = 1024 * 1024
+	maxNativeGrepLineEmit    = 4 * 1024
+	maxNativeGrepOutputBytes = 2 * 1024 * 1024
+	maxNativeGlobPaths       = 10_000
+)
 
 // nativeGrepSearch is the built-in content-search engine used when no system
 // ripgrep is available. It walks regular files under root, skips binaries, and
@@ -51,12 +58,16 @@ func nativeGrepSearch(ctx context.Context, root, glob, storeRoot string, matcher
 				if !matcher.MatchString(line) {
 					continue
 				}
+				if len(line) > maxNativeGrepLineEmit {
+					cut := tooling.SafeUTF8Prefix(line, maxNativeGrepLineEmit)
+					line = line[:cut] + "...[line truncated]"
+				}
 				if output.Len() > 0 {
 					output.WriteByte('\n')
 				}
 				fmt.Fprintf(&output, "%s:%d:%s", filePath, lineNumber, line)
 				matchCount++
-				if matchCount >= maxResults {
+				if matchCount >= maxResults || output.Len() >= maxNativeGrepOutputBytes {
 					return errStopSearch
 				}
 			}
@@ -76,10 +87,17 @@ func nativeGlob(ctx context.Context, root, pattern, storeRoot string) ([]string,
 		return nil, err
 	}
 	var paths []string
+	errStopGlob := errors.New("glob path limit reached")
 	err := walkSearchFiles(ctx, root, pattern, storeRoot, func(filePath string) error {
 		paths = append(paths, filePath)
+		if len(paths) >= maxNativeGlobPaths {
+			return errStopGlob
+		}
 		return nil
 	})
+	if errors.Is(err, errStopGlob) {
+		err = nil
+	}
 	return paths, err
 }
 
@@ -127,7 +145,14 @@ func walkSearchFiles(ctx context.Context, root, pattern, storeRoot string, visit
 			}
 			return nil
 		}
-		if entry.IsDir() || entry.Type()&os.ModeSymlink != 0 {
+		if entry.IsDir() {
+			switch entry.Name() {
+			case "node_modules", "vendor", "dist", "target", "__pycache__":
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if entry.Type()&os.ModeSymlink != 0 {
 			return nil
 		}
 		rel, err := filepath.Rel(root, filePath)

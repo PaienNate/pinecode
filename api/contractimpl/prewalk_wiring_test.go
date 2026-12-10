@@ -60,8 +60,9 @@ func TestInjectPrewalkSteeringCarriesTheNudgeThenTheChecklist(t *testing.T) {
 	if len(withNudge) != 1 {
 		t.Fatalf("steering = %d messages, want the plan nudge", len(withNudge))
 	}
-	if _, ok := withNudge[0].(piagent.SystemMessage); !ok {
-		t.Errorf("the nudge is %T, want a system message so the model reads it as background", withNudge[0])
+	nudgeMsg, ok := withNudge[0].(piagent.UserMessage)
+	if !ok || !nudgeMsg.Ephemeral {
+		t.Errorf("the nudge is %#v, want an ephemeral user message so prompt caching stays intact", withNudge[0])
 	}
 
 	coordinator.Observe([]piagent.AgentMessage{piagent.ToolResultMessage{ToolName: "edit"}})
@@ -72,7 +73,11 @@ func TestInjectPrewalkSteeringCarriesTheNudgeThenTheChecklist(t *testing.T) {
 	if len(withChecklist) != 1 {
 		t.Fatalf("steering = %d messages, want the checklist", len(withChecklist))
 	}
-	if withChecklist[0].(piagent.SystemMessage).Content == withNudge[0].(piagent.SystemMessage).Content {
+	checklistMsg, ok := withChecklist[0].(piagent.UserMessage)
+	if !ok || !checklistMsg.Ephemeral {
+		t.Fatalf("the checklist is %#v, want an ephemeral user message", withChecklist[0])
+	}
+	if checklistMsg.Content == nudgeMsg.Content {
 		t.Error("the checklist is the plan nudge again")
 	}
 }

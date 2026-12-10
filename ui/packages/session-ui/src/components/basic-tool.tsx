@@ -19,6 +19,10 @@ export type TriggerTitle = {
 const isTriggerTitle = (value: TriggerTitle | JSX.Element): value is TriggerTitle =>
   value instanceof Object && !("nodeType" in value) && "title" in value
 
+function singleLine(value: string) {
+  return value.replace(/\s+/g, " ").trim()
+}
+
 export interface BasicToolProps {
   icon: IconProps["name"]
   trigger: TriggerTitle | JSX.Element | ((open: Accessor<boolean>) => JSX.Element)
@@ -101,7 +105,7 @@ export function BasicTool(props: BasicToolProps) {
                         [title().titleClass ?? ""]: !!title().titleClass,
                       }}
                     >
-                      <TextShimmer text={title().title} active={pending()} />
+                      <TextShimmer text={singleLine(title().title)} active={pending()} />
                     </span>
                     <Show when={!pending() || title().subtitle || title().args?.length}>
                       <Show when={title().subtitle}>
@@ -118,7 +122,7 @@ export function BasicTool(props: BasicToolProps) {
                             }
                           }}
                         >
-                          {title().subtitle}
+                          {singleLine(title().subtitle!)}
                         </span>
                       </Show>
                       <Show when={title().args?.length}>
@@ -130,7 +134,7 @@ export function BasicTool(props: BasicToolProps) {
                                 [title().argsClass ?? ""]: !!title().argsClass,
                               }}
                             >
-                              {arg}
+                              {singleLine(arg)}
                             </span>
                           )}
                         </For>
@@ -245,21 +249,46 @@ export function GenericTool(props: {
   status?: string
   hideDetails?: boolean
   input?: GenericToolInput
+  output?: string
   action?: JSX.Element
 }) {
   const i18n = useI18n()
+  const rawTool = createMemo(() => singleLine(props.tool))
+  const shortTool = createMemo(() => {
+    const value = rawTool()
+    return value.length > 48 ? `${value.slice(0, 48)}…` : value
+  })
+  const subtitle = createMemo(() => {
+    const picked = label(props.input)
+    if (picked) return singleLine(picked)
+    return rawTool().length > 48 ? rawTool() : undefined
+  })
+  const output = createMemo(() => {
+    const text = props.output?.trim()
+    if (!text || text === "(no output)") return undefined
+    return props.output
+  })
 
   return (
     <BasicTool
       icon="mcp"
       status={props.status}
+      hasContent={Boolean(output())}
       trigger={{
-        title: i18n.t("ui.basicTool.called", { tool: props.tool }),
-        subtitle: label(props.input),
+        title: i18n.t("ui.basicTool.called", { tool: shortTool() }),
+        subtitle: subtitle(),
         args: args(props.input),
       }}
       hideDetails={props.hideDetails}
       action={props.action}
-    />
+    >
+      <Show when={output()}>
+        {(text) => (
+          <div data-component="tool-output" data-scrollable tabIndex={-1} role="region">
+            <pre style={{ margin: "0", "white-space": "pre-wrap", "word-break": "break-word" }}>{text()}</pre>
+          </div>
+        )}
+      </Show>
+    </BasicTool>
   )
 }

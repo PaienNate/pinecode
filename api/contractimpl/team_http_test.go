@@ -170,7 +170,7 @@ func TestTeamSavePickerRoundTrip(t *testing.T) {
 		seat := list.Data[0].Staff.Members[0]
 		effective := window
 		if effective == 0 {
-			effective = 128000
+			effective = 256000
 		}
 		if seat.WindowEstimated != (window == 0) || seat.ContextWindowOverride != window || seat.ContextWindow != int64(effective) || seat.NetTokens <= 0 || seat.NetTokens >= int64(effective) {
 			t.Fatalf("window %d: %+v", window, seat)

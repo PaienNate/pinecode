@@ -1,7 +1,6 @@
 package fs
 
 import (
-	"os"
 	"strconv"
 	"strings"
 
@@ -129,16 +128,17 @@ func spansOf(lines []int) []hashline.Span {
 	return spans
 }
 
-// readTextFile reads a file the way read does, so a tag computed here matches
-// the one a read would print.
+// readTextFile reads a regular text file up to readTextMaxBytes the way read
+// does, so a tag computed here matches the one a read would print without
+// hanging on FIFOs or loading multi-hundred-MB binaries into memory.
 func readTextFile(path string) (string, error) {
-	data, err := os.ReadFile(path)
+	data, err := readRegularFileBounded(path, readTextMaxBytes)
 	if err != nil {
 		return "", err
 	}
 	text, err := decodeText(data)
 	if err != nil {
-		return string(data), nil //nolint:nilerr // fall back to raw bytes when text encoding detection fails
+		return "", err
 	}
 	return text, nil
 }

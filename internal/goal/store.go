@@ -23,6 +23,7 @@ type State struct {
 	Status      string   `json:"status"`
 	Reason      string   `json:"reason,omitempty"`
 	Rounds      int      `json:"rounds"`
+	TotalRounds int      `json:"totalRounds,omitempty"`
 	MaxRounds   int      `json:"maxRounds"`
 	Stalls      int      `json:"stalls"`
 	Boot        string   `json:"boot"`
@@ -38,14 +39,15 @@ type Store struct {
 }
 
 type progress struct {
-	Failures   int      `json:"failures,omitempty"`
-	LastCheck  *Verdict `json:"lastCheck,omitempty"`
-	Status     string   `json:"status"`
-	Reason     string   `json:"reason"`
-	Rounds     int      `json:"rounds"`
-	Stalls     int      `json:"stalls"`
-	TokensUsed int64    `json:"tokensUsed"`
-	UpdatedAt  int64    `json:"updatedAt"`
+	Failures    int      `json:"failures,omitempty"`
+	LastCheck   *Verdict `json:"lastCheck,omitempty"`
+	Status      string   `json:"status"`
+	Reason      string   `json:"reason"`
+	Rounds      int      `json:"rounds"`
+	TotalRounds int      `json:"totalRounds,omitempty"`
+	Stalls      int      `json:"stalls"`
+	TokensUsed  int64    `json:"tokensUsed"`
+	UpdatedAt   int64    `json:"updatedAt"`
 }
 type record struct {
 	Kind     string    `json:"kind"`
@@ -88,7 +90,7 @@ func Latest(db *gorm.DB, sid string) (*State, error) {
 	p := e.Progress
 	g.LastCheck = p.LastCheck
 	g.Failures = p.Failures
-	g.Status, g.Reason, g.Rounds, g.Stalls, g.TokensUsed, g.UpdatedAt = p.Status, p.Reason, p.Rounds, p.Stalls, p.TokensUsed, p.UpdatedAt
+	g.Status, g.Reason, g.Rounds, g.TotalRounds, g.Stalls, g.TokensUsed, g.UpdatedAt = p.Status, p.Reason, p.Rounds, p.TotalRounds, p.Stalls, p.TokensUsed, p.UpdatedAt
 	return g, nil
 }
 func version(g *State) int64 {
@@ -142,6 +144,7 @@ func (s Store) Apply(db *gorm.DB, sid string, c Command, reason string) (*State,
 			g.Status = "active"
 			g.Boot = s.Boot
 			g.Rounds = 0
+			g.TotalRounds = 0
 			g.Stalls = 0
 			g.LastCheck = nil
 			g.Failures = 0
@@ -199,5 +202,5 @@ func ChargeWork(tx *gorm.DB, sid, id string, tokens int64) error {
 	return appendProgress(tx, sid, g)
 }
 func appendProgress(tx *gorm.DB, sid string, g *State) error {
-	return appendRecord(tx, sid, record{Kind: "event", ID: g.ID, Progress: &progress{Failures: g.Failures, LastCheck: g.LastCheck, Status: g.Status, Reason: g.Reason, Rounds: g.Rounds, Stalls: g.Stalls, TokensUsed: g.TokensUsed, UpdatedAt: g.UpdatedAt}})
+	return appendRecord(tx, sid, record{Kind: "event", ID: g.ID, Progress: &progress{Failures: g.Failures, LastCheck: g.LastCheck, Status: g.Status, Reason: g.Reason, Rounds: g.Rounds, TotalRounds: g.TotalRounds, Stalls: g.Stalls, TokensUsed: g.TokensUsed, UpdatedAt: g.UpdatedAt}})
 }

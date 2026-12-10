@@ -110,7 +110,7 @@ describe("settings route", () => {
       type: "root",
       tab: "extensions",
       server: undefined,
-      subtab: undefined,
+      subtab: "lsps",
     })
   })
 })

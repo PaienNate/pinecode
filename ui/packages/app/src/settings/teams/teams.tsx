@@ -63,6 +63,7 @@ export function SettingsTeams(props: { directory?: string; headerAction?: JSX.El
           <div class="flex min-w-0 flex-col gap-1">
             <h2 class="settings-tab-title">{language.t("settings.teams.title")}</h2>
             <p class="m-0 text-12-regular text-v2-text-text-muted">{language.t("settings.teams.workflowDescription")}</p>
+            <p class="m-0 text-11-regular text-v2-text-text-faint">{language.t("settings.teams.acpNote")}</p>
           </div>
           <div class="settings-tab-header-actions">
             {props.headerAction}

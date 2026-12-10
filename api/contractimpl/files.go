@@ -16,22 +16,18 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humagin"
 
 	"auth/api/contract"
-	"auth/utils"
 )
 
-// fileRoot opens the directory the client named, enforcing configured workspace
-// root boundaries and preventing access to PineCode's own runtime data or
-// personal files directory through workspace file APIs.
+// fileRoot opens the directory the client named. A self-hosted server works on
+// the machine the user is sitting at, so projects and the folder picker may
+// open any directory on the host unless the operator explicitly confines file
+// APIs with PINECODE_FILE_ROOT. PineCode's own runtime data directory (./data)
+// is always blocked.
 func (d Deps) fileRoot(directory string) (*os.Root, error) {
 	cleanDir := filepath.Clean(directory)
 	resolvedDir := cleanDir
 	if eval, err := filepath.EvalSymlinks(cleanDir); err == nil {
 		resolvedDir = eval
-	}
-	if root := strings.TrimSpace(utils.Current().WorkspaceRoot); root != "" {
-		if !pathWithinRoot(resolvedDir, root) {
-			return nil, humaBadRequest("path is outside configured workspaceRoot")
-		}
 	}
 	if root := strings.TrimSpace(os.Getenv("PINECODE_FILE_ROOT")); root != "" {
 		if !pathWithinRoot(resolvedDir, root) {

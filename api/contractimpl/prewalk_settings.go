@@ -36,17 +36,31 @@ func (d Deps) prewalkView() (*contract.PrewalkSettingsResponse, error) {
 		if ref == "" || seenTargets[ref] {
 			return
 		}
-		if _, _, err := resolveTeamModel(providers, ref); err != nil {
+		row, apiModel, err := resolveTeamModel(providers, ref)
+		if err != nil {
 			return
 		}
 		seenTargets[ref] = true
+		providerName := strings.TrimSpace(row.DisplayName)
+		if providerName == "" {
+			providerName = strings.TrimSpace(row.Name)
+		}
+		modelName := apiModel
+		for _, kept := range provider.KeptModels(row) {
+			if kept.ID == apiModel && strings.TrimSpace(kept.Name) != "" {
+				modelName = strings.TrimSpace(kept.Name)
+				break
+			}
+		}
 		info := memberInfo(providers, agentconfig.Member{Model: ref}, agent.StaffTools())
 		targets = append(targets, contract.PrewalkTarget{
-			Model:      ref,
-			NetTokens:  info.NetTokens,
-			Price:      formatPrice(info.PriceInput),
-			Estimated:  info.WindowEstimated,
-			PriceInput: info.PriceInput,
+			Model:        ref,
+			ProviderName: providerName,
+			ModelName:    modelName,
+			NetTokens:    info.NetTokens,
+			Price:        formatPrice(info.PriceInput),
+			Estimated:    info.WindowEstimated,
+			PriceInput:   info.PriceInput,
 		})
 	}
 	for _, entry := range agentConfig().Models {

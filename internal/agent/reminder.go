@@ -78,7 +78,7 @@ func InjectReminders(messages []piagent.AgentMessage, providers []ReminderProvid
 
 	injected := make([]piagent.AgentMessage, 0, len(messages)+1)
 	injected = append(injected, messages...)
-	injected = append(injected, piagent.UserMessage{Content: piagent.UserText(WrapSystemReminder(body))})
+	injected = append(injected, piagent.UserMessage{Content: piagent.UserText(WrapSystemReminder(body)), Ephemeral: true})
 
 	return injected
 }

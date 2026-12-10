@@ -11,6 +11,36 @@ import (
 // guard. Disabled line limits remain fully unlimited.
 const hardMaxLimitedOutputBytes = 64 * 1024
 
+// Built-in default per-tool line ceilings applied to tool results and errors
+// before they enter the model's context. Each positive limit also engages
+// hardMaxLimitedOutputBytes so single-line blobs cannot slip past a line cap.
+const (
+	DefaultOutputLimitRead      = 1000
+	DefaultOutputLimitGrep      = 200
+	DefaultOutputLimitGlob      = 300
+	DefaultOutputLimitList      = 400
+	DefaultOutputLimitShell     = 500
+	DefaultOutputLimitWebFetch  = 800
+	DefaultOutputLimitWebSearch = 200
+	DefaultOutputLimitDefault   = 1000
+)
+
+// DefaultOutputLineLimits returns a fresh copy of the default per-tool line
+// limits for production tool environments. The empty-string key carries the
+// fallback ceiling for unlisted tools (including LSP and MCP tools).
+func DefaultOutputLineLimits() map[string]int {
+	return map[string]int{
+		"read":      DefaultOutputLimitRead,
+		"grep":      DefaultOutputLimitGrep,
+		"glob":      DefaultOutputLimitGlob,
+		"list":      DefaultOutputLimitList,
+		"shell":     DefaultOutputLimitShell,
+		"webfetch":  DefaultOutputLimitWebFetch,
+		"websearch": DefaultOutputLimitWebSearch,
+		"":          DefaultOutputLimitDefault,
+	}
+}
+
 // TruncateLines caps out to at most maxLines lines and, while that limit is
 // enabled, to hardMaxLimitedOutputBytes. When it truncates it appends a marker
 // naming the config knob (hint) and how much was dropped, so the model knows the
@@ -79,34 +109,41 @@ func safeBytePrefix(out string, limit int) int {
 	if nl := strings.LastIndexByte(out[:cut], '\n'); nl >= cut/2 {
 		cut = nl + 1
 	}
-	for cut > 0 && cut < len(out) && !utf8.RuneStart(out[cut]) {
+	// Bound the backwards walk to at most utf8.UTFMax-1 bytes so invalid
+	// non-UTF-8 continuation byte runs cannot collapse cut down to 0.
+	start := cut
+	for cut > 0 && cut < len(out) && start-cut < utf8.UTFMax-1 && !utf8.RuneStart(out[cut]) {
 		cut--
 	}
 	return cut
 }
 
-// outputLimitHint names the config knob for a tool and how to fetch the rest of a
-// truncated result. MCP and unlisted tools fall through to the default knob.
+// SafeUTF8Prefix returns a byte offset no larger than limit that never splits a
+// UTF-8 rune. When a newline sits in the second half of the budget, it cuts at
+// that line boundary instead so multi-line output does not end mid-line.
+func SafeUTF8Prefix(out string, limit int) int {
+	return safeBytePrefix(out, limit)
+}
+
+// outputLimitHint names how the model can narrow a truncated result for a tool.
 func outputLimitHint(tool string) string {
 	switch tool {
 	case "read":
-		return "tools.output_limits.read; use offset/limit to read further"
+		return "use offset/limit to read further"
 	case "grep":
-		return "tools.output_limits.grep; narrow the pattern or path, or raise the limit"
+		return "narrow the pattern or path"
 	case "glob":
-		return "tools.output_limits.glob; narrow the pattern, or raise the limit"
+		return "narrow the pattern or path"
 	case "list":
-		return "tools.output_limits.list; target a subdirectory, or raise the limit"
-	case "run_command":
-		return "tools.output_limits.run_command; filter the command output, or raise the limit"
-	case "ssh_run_command":
-		return "tools.output_limits.ssh_run_command; filter the command output, or raise the limit"
+		return "target a subdirectory or smaller depth"
+	case "shell", "run_command", "ssh_run_command":
+		return "filter or pipe the command output, e.g. with head/tail/grep"
 	case "webfetch":
-		return "tools.output_limits.webfetch; raise the limit if you need more"
+		return "fetch a more specific page or section"
 	case "websearch":
-		return "tools.output_limits.websearch; use page for more results, or raise the limit"
+		return "narrow the query"
 	default:
-		return "tools.output_limits.default; raise the limit if you need more"
+		return "narrow the query or parameters"
 	}
 }
 

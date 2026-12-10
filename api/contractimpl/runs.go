@@ -51,7 +51,21 @@ type sessionRun struct {
 	// rather than `failed`: pi swallows the run error and only leaves the abort
 	// on the last message, which is not enough to tell a crash from a Stop.
 	aborted atomic.Bool
+	// steerCh is signalled whenever a mid-turn steering prompt is admitted to
+	// the session inbox so ACP agents supporting native steering can pick it up
+	// immediately without waiting for the turn to settle.
+	steerCh chan struct{}
 	started time.Time
+}
+
+func (run *sessionRun) notifySteer() {
+	if run == nil || run.steerCh == nil {
+		return
+	}
+	select {
+	case run.steerCh <- struct{}{}:
+	default:
+	}
 }
 
 func (run *sessionRun) finishPrewalk(results []piagent.AgentMessage, persist func(prewalk.Arm) error, apply func(prewalk.Arm)) error {
@@ -207,7 +221,7 @@ func (r *runRegistry) begin(sessionID string, agent *piagent.Agent, cancel conte
 	selection := r.selectionFor(sessionID)
 	selection.mu.Lock()
 	defer selection.mu.Unlock()
-	run := &sessionRun{agent: agent, cancel: cancel, started: time.Now(), prewalk: coordinator}
+	run := &sessionRun{agent: agent, cancel: cancel, started: time.Now(), prewalk: coordinator, steerCh: make(chan struct{}, 1)}
 	if selection.epoch != expectedEpoch && coordinator != nil {
 		if arm, ok := coordinator.Arm(); ok {
 			coordinator.Disarm()
@@ -369,22 +383,26 @@ func (r *runRegistry) interrupt(sessionID string, resume bool) bool {
 		r.mu.Unlock()
 		return false
 	}
+	var cancelFn context.CancelFunc
+	var agentRef *piagent.Agent
 	if runInterrupted {
 		r.afterStop[sessionID] = "paused"
 		if resume {
 			r.afterStop[sessionID] = "steer"
 		}
+		cancelFn = run.cancel
+		agentRef = run.agent
 	}
 	r.mu.Unlock()
 	for _, cancel := range shellCancels {
 		cancel()
 	}
 	if runInterrupted {
-		if run.cancel != nil {
-			run.cancel()
+		if cancelFn != nil {
+			cancelFn()
 		}
-		if run.agent != nil {
-			run.agent.Abort()
+		if agentRef != nil {
+			agentRef.Abort()
 		}
 	}
 	return true

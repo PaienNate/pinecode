@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"strings"
 
 	"auth/internal/piagent"
@@ -54,6 +55,19 @@ func (t *Tool) ExecutionMode() piagent.ToolExecutionMode {
 // against the schema after this, and none of the ported tools rewrites them.
 func (t *Tool) PrepareArguments(raw json.RawMessage) json.RawMessage { return raw }
 
+const (
+	maxToolDetailsBytes     = 64 * 1024
+	maxToolImagesPerCall    = 4
+	maxToolImageBase64Bytes = 10 * 1024 * 1024
+)
+
+func capToolDetails(raw json.RawMessage) json.RawMessage {
+	if len(raw) <= maxToolDetailsBytes {
+		return raw
+	}
+	return json.RawMessage(fmt.Sprintf(`{"truncated":true,"bytes":%d}`, len(raw)))
+}
+
 // Execute implements piagent.AgentTool.
 //
 // A tool failure is reported as an error result rather than a returned error:
@@ -66,6 +80,8 @@ func (t *Tool) Execute(
 ) (piagent.AgentToolResult, error) {
 	var callEnv *tooling.Env
 	var attached []piagent.Content
+	var attachedImageBytes int
+	var omittedImages int
 	if t.Env != nil {
 		copied := *t.Env
 		copied.ToolCallID = call.ID
@@ -84,8 +100,14 @@ func (t *Tool) Execute(
 					return err
 				}
 			}
+			encoded := base64.StdEncoding.EncodeToString(data)
+			if len(attached) >= maxToolImagesPerCall || attachedImageBytes+len(encoded) > maxToolImageBase64Bytes {
+				omittedImages++
+				return nil
+			}
+			attachedImageBytes += len(encoded)
 			attached = append(attached, piagent.ImageContent{
-				Data:     base64.StdEncoding.EncodeToString(data),
+				Data:     encoded,
 				MIMEType: mimeType,
 				Name:     name,
 			})
@@ -98,7 +120,7 @@ func (t *Tool) Execute(
 	var details json.RawMessage
 	if callEnv != nil && len(callEnv.Details) > 0 {
 		if encoded, mErr := json.Marshal(callEnv.Details); mErr == nil {
-			details = encoded
+			details = capToolDetails(encoded)
 		}
 	}
 	if err != nil {
@@ -114,8 +136,12 @@ func (t *Tool) Execute(
 		}, nil
 	}
 
+	text := tooling.ApplyOutputLimit(out, t.Tool.Definition.Name, callEnv)
+	if omittedImages > 0 {
+		text += fmt.Sprintf("\n[%d additional image(s) omitted to stay within request payload limits]", omittedImages)
+	}
 	content := piagent.ContentList{piagent.TextContent{
-		Text: tooling.ApplyOutputLimit(out, t.Tool.Definition.Name, callEnv),
+		Text: text,
 	}}
 	content = append(content, attached...)
 	return piagent.AgentToolResult{
