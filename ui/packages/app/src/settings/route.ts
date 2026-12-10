@@ -1,7 +1,9 @@
 import { canHoldProjectRoute, type SettingsServerAvailability } from "./servers/machine"
 
 export type SettingsRootTab =
-  | "prewalk" | "general"
+  | "prewalk"
+  | "migration"
+  | "general"
   | "appearance"
   | "notifications"
   | "shortcuts"
@@ -23,7 +25,7 @@ declare const pluginTab: unique symbol
 export type SettingsPluginTab = string & { readonly [pluginTab]: true }
 
 /** Root pages that show one server's settings: the selected server, or the default one. */
-export type SettingsServerTab = "projects" | "workspaces" | "providers" | "models" | "teams" | "prompts" | "extensions" | "websearch"
+export type SettingsServerTab = "projects" | "workspaces" | "providers" | "models" | "teams" | "prompts" | "extensions" | "websearch" | "prewalk" | "migration"
 
 export type SettingsProjectTab = "general" | "workspaces" | "extensions"
 
@@ -58,6 +60,7 @@ const rootTabs: Record<SettingsRootTab, true> = {
   providers: true,
   websearch: true,
   prewalk: true,
+  migration: true,
   models: true,
   teams: true,
   prompts: true,

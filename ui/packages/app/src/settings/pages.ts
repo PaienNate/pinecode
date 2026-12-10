@@ -13,11 +13,12 @@ export const pageIcons = {
   websearch: "search",
   models: "models",
   teams: "branch-out",
-  prompts: "sliders",
+  prompts: "file-document",
   extensions: "extensions",
   servers: "server",
   experimental: "flask",
-  prewalk: "branch-out",
+  prewalk: "chevron-double-right",
+  migration: "cloud-upload",
   about: "info",
 } as const satisfies Record<SettingsRootTab, IconProps["name"]>
 
@@ -37,5 +38,6 @@ export const pageLabels = {
   servers: "settings.section.server",
   experimental: "settings.tab.experimental",
   prewalk: "settings.prewalk.title",
+  migration: "settings.migration.title",
   about: "settings.tab.about",
 } as const satisfies Record<SettingsRootTab, Parameters<ReturnType<typeof useLanguage>["t"]>[0]>

@@ -19,6 +19,7 @@ import { SettingsModels } from "./models/models"
 import { SettingsPrompts } from "./prompts/prompts"
 import { SettingsTeams } from "./teams/teams"
 import { SettingsPrewalk } from "./prewalk/prewalk"
+import { SettingsMigration } from "./migration/migration"
 import { SettingsWebSearch } from "./websearch/websearch"
 import { SettingsServerGeneral, SettingsServerList } from "./servers/servers"
 import { SettingsServerSwitcher } from "./servers/switcher"
@@ -48,21 +49,23 @@ const rootClientTabs = [
 ] as const
 
 const serverTabs = [
-  { value: "websearch", icon: pageIcons.websearch, label: "settings.websearch.title" },
-  { value: "prewalk", icon: pageIcons.prewalk, label: "settings.prewalk.title" },
   { value: "providers", icon: pageIcons.providers, label: "settings.providers.title" },
-	{ value: "models", icon: pageIcons.models, label: "settings.models.title" },
-  { value: "prompts", icon: pageIcons.prompts, label: "settings.prompts.title" },
-	{ value: "teams", icon: pageIcons.teams, label: "settings.teams.title" },
-	{ value: "extensions", icon: pageIcons.extensions, label: "settings.tab.extensions" },
+  { value: "models", icon: pageIcons.models, label: "settings.models.title" },
   { value: "projects", icon: pageIcons.projects, label: "settings.tab.projects" },
   { value: "workspaces", icon: pageIcons.workspaces, label: "settings.tab.workspaces" },
+  { value: "extensions", icon: pageIcons.extensions, label: "settings.tab.extensions" },
+  { value: "teams", icon: pageIcons.teams, label: "settings.teams.title" },
+  { value: "prompts", icon: pageIcons.prompts, label: "settings.prompts.title" },
+  { value: "prewalk", icon: pageIcons.prewalk, label: "settings.prewalk.title" },
+  { value: "websearch", icon: pageIcons.websearch, label: "settings.websearch.title" },
+  { value: "migration", icon: pageIcons.migration, label: "settings.migration.title" },
 ] as const
 
 // The heading of each per-server page, which its unreachable state keeps.
 const serverPages = {
   websearch: { title: "settings.websearch.title", description: "settings.websearch.description" },
   prewalk: { title: "settings.prewalk.title", description: "settings.prewalk.description" },
+  migration: { title: "settings.migration.title", description: "settings.migration.description" },
   providers: { title: "settings.providers.title", description: "settings.providers.description" },
   models: { title: "settings.models.title", description: "settings.models.description" },
   prompts: { title: "settings.prompts.title", description: "settings.prompts.description" },
@@ -317,6 +320,11 @@ function RootSettings() {
             <SettingsPanel value="prewalk">
               <Show when={surface.view().tab === "prewalk"}>
                 <SettingsPrewalk headerAction={<SettingsServerSwitcher />} />
+              </Show>
+            </SettingsPanel>
+            <SettingsPanel value="migration">
+              <Show when={surface.view().tab === "migration"}>
+                <SettingsMigration headerAction={<SettingsServerSwitcher />} />
               </Show>
             </SettingsPanel>
             <SettingsPanel value="providers">
