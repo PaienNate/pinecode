@@ -164,12 +164,9 @@ func TestPersonalFiles(t *testing.T) {
 		}
 	}
 	const base = "/api/personal/files/"
-	check(call(http.MethodGet, base+"list", nil, true), 404)
-	t.Setenv("PINECODE_PERSONAL_FILE_PASSWORD", "test-password")
-	check(call(http.MethodGet, base+"list", nil, false), 401)
+	check(call(http.MethodGet, base+"list", nil, true), 200)
 	check(call(http.MethodPost, base+"mkdir?path=docs", nil, true), 204)
 	data := []byte{0, 10, 255}
-	check(call(http.MethodPost, base+"upload?path=docs/note.bin", data, false), 401)
 	check(call(http.MethodPost, base+"upload?path=docs/note.bin", data, true), 200)
 	check(call(http.MethodPost, base+"upload?path=docs/note.bin", nil, true), 409)
 	check(call(http.MethodPost, base+"upload?path=docs/empty.bin", nil, true), 200)

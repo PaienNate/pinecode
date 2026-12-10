@@ -19,7 +19,7 @@ const (
 
 // RegisterAdmin 注册 OAuth 应用管理路由（管理员）
 func RegisterAdmin(api huma.API, cfg *utils.AppConfig) {
-	adminMiddleware := h.AdminTokenMiddleware(cfg.AdminTokens)
+	adminMiddleware := h.AdminOrUserTokenMiddleware(cfg.AdminTokens)
 
 	// 列出所有 OAuth 应用
 	huma.Register(api, huma.Operation{

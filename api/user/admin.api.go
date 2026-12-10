@@ -168,7 +168,15 @@ type adminUserCreateOutput struct {
 	Body UserResponse `json:"body"`
 }
 
+func adminActor(ctx context.Context) (string, string) {
+	if u := h.GetUserInfo(ctx); u != nil {
+		return u.ID, u.Username
+	}
+	return "", "admin"
+}
+
 func adminUserCreateHandler(ctx context.Context, input *adminUserCreateInput) (*adminUserCreateOutput, error) {
+	actorID, actorName := adminActor(ctx)
 	user, err := userService.UserCreateWithID(
 		input.Body.Id,
 		input.Body.Username,
@@ -176,11 +184,11 @@ func adminUserCreateHandler(ctx context.Context, input *adminUserCreateInput) (*
 		input.Body.Nickname,
 	)
 	if err != nil {
-		audit.LogFailure("", "admin", audit.ActionAdminUserCreate, "user", "", h.GetClientIP(ctx), h.GetUserAgent(ctx), err.Error(), map[string]string{"username": input.Body.Username})
+		audit.LogFailure(actorID, actorName, audit.ActionAdminUserCreate, "user", "", h.GetClientIP(ctx), h.GetUserAgent(ctx), err.Error(), map[string]string{"username": input.Body.Username})
 		return nil, mapError(err)
 	}
 
-	audit.LogSuccess("", "admin", audit.ActionAdminUserCreate, "user", user.ID, h.GetClientIP(ctx), h.GetUserAgent(ctx), map[string]string{"username": user.Username})
+	audit.LogSuccess(actorID, actorName, audit.ActionAdminUserCreate, "user", user.ID, h.GetClientIP(ctx), h.GetUserAgent(ctx), map[string]string{"username": user.Username})
 
 	return &adminUserCreateOutput{
 		Body: UserResponse{Item: userService.ToUserDTO(user)},
@@ -198,13 +206,14 @@ type adminUserMessageOutput struct {
 }
 
 func adminUserDisableHandler(ctx context.Context, input *adminUserIdInput) (*adminUserMessageOutput, error) {
+	actorID, actorName := adminActor(ctx)
 	_, err := userService.UserDisable(input.Id, true)
 	if err != nil {
-		audit.LogFailure("", "admin", audit.ActionAdminUserDisable, "user", input.Id, h.GetClientIP(ctx), h.GetUserAgent(ctx), err.Error(), nil)
+		audit.LogFailure(actorID, actorName, audit.ActionAdminUserDisable, "user", input.Id, h.GetClientIP(ctx), h.GetUserAgent(ctx), err.Error(), nil)
 		return nil, mapError(err)
 	}
 
-	audit.LogSuccess("", "admin", audit.ActionAdminUserDisable, "user", input.Id, h.GetClientIP(ctx), h.GetUserAgent(ctx), nil)
+	audit.LogSuccess(actorID, actorName, audit.ActionAdminUserDisable, "user", input.Id, h.GetClientIP(ctx), h.GetUserAgent(ctx), nil)
 
 	return &adminUserMessageOutput{
 		Body: struct {
@@ -214,13 +223,14 @@ func adminUserDisableHandler(ctx context.Context, input *adminUserIdInput) (*adm
 }
 
 func adminUserEnableHandler(ctx context.Context, input *adminUserIdInput) (*adminUserMessageOutput, error) {
+	actorID, actorName := adminActor(ctx)
 	_, err := userService.UserDisable(input.Id, false)
 	if err != nil {
-		audit.LogFailure("", "admin", audit.ActionAdminUserEnable, "user", input.Id, h.GetClientIP(ctx), h.GetUserAgent(ctx), err.Error(), nil)
+		audit.LogFailure(actorID, actorName, audit.ActionAdminUserEnable, "user", input.Id, h.GetClientIP(ctx), h.GetUserAgent(ctx), err.Error(), nil)
 		return nil, mapError(err)
 	}
 
-	audit.LogSuccess("", "admin", audit.ActionAdminUserEnable, "user", input.Id, h.GetClientIP(ctx), h.GetUserAgent(ctx), nil)
+	audit.LogSuccess(actorID, actorName, audit.ActionAdminUserEnable, "user", input.Id, h.GetClientIP(ctx), h.GetUserAgent(ctx), nil)
 
 	return &adminUserMessageOutput{
 		Body: struct {
@@ -230,13 +240,14 @@ func adminUserEnableHandler(ctx context.Context, input *adminUserIdInput) (*admi
 }
 
 func adminUserGrantAdminHandler(ctx context.Context, input *adminUserIdInput) (*adminUserMessageOutput, error) {
+	actorID, actorName := adminActor(ctx)
 	_, err := userService.UserSetAdmin(input.Id, true)
 	if err != nil {
-		audit.LogFailure("", "admin", audit.ActionAdminUserUpdate, "user", input.Id, h.GetClientIP(ctx), h.GetUserAgent(ctx), err.Error(), map[string]string{"action": "grant_admin"})
+		audit.LogFailure(actorID, actorName, audit.ActionAdminUserUpdate, "user", input.Id, h.GetClientIP(ctx), h.GetUserAgent(ctx), err.Error(), map[string]string{"action": "grant_admin"})
 		return nil, mapError(err)
 	}
 
-	audit.LogSuccess("", "admin", audit.ActionAdminUserUpdate, "user", input.Id, h.GetClientIP(ctx), h.GetUserAgent(ctx), map[string]string{"action": "grant_admin"})
+	audit.LogSuccess(actorID, actorName, audit.ActionAdminUserUpdate, "user", input.Id, h.GetClientIP(ctx), h.GetUserAgent(ctx), map[string]string{"action": "grant_admin"})
 
 	return &adminUserMessageOutput{
 		Body: struct {
@@ -246,13 +257,14 @@ func adminUserGrantAdminHandler(ctx context.Context, input *adminUserIdInput) (*
 }
 
 func adminUserRevokeAdminHandler(ctx context.Context, input *adminUserIdInput) (*adminUserMessageOutput, error) {
+	actorID, actorName := adminActor(ctx)
 	_, err := userService.UserSetAdmin(input.Id, false)
 	if err != nil {
-		audit.LogFailure("", "admin", audit.ActionAdminUserUpdate, "user", input.Id, h.GetClientIP(ctx), h.GetUserAgent(ctx), err.Error(), map[string]string{"action": "revoke_admin"})
+		audit.LogFailure(actorID, actorName, audit.ActionAdminUserUpdate, "user", input.Id, h.GetClientIP(ctx), h.GetUserAgent(ctx), err.Error(), map[string]string{"action": "revoke_admin"})
 		return nil, mapError(err)
 	}
 
-	audit.LogSuccess("", "admin", audit.ActionAdminUserUpdate, "user", input.Id, h.GetClientIP(ctx), h.GetUserAgent(ctx), map[string]string{"action": "revoke_admin"})
+	audit.LogSuccess(actorID, actorName, audit.ActionAdminUserUpdate, "user", input.Id, h.GetClientIP(ctx), h.GetUserAgent(ctx), map[string]string{"action": "revoke_admin"})
 
 	return &adminUserMessageOutput{
 		Body: struct {
@@ -276,6 +288,7 @@ type adminUserPasswordResetOutput struct {
 }
 
 func adminUserPasswordResetHandler(ctx context.Context, input *adminUserPasswordResetInput) (*adminUserPasswordResetOutput, error) {
+	actorID, actorName := adminActor(ctx)
 	password := input.Body.Password
 	if password == "" {
 		const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
@@ -292,11 +305,11 @@ func adminUserPasswordResetHandler(ctx context.Context, input *adminUserPassword
 	}
 
 	if err := userService.UserUpdatePassword(input.Id, password); err != nil {
-		audit.LogFailure("", "admin", audit.ActionAdminUserUpdate, "user", input.Id, h.GetClientIP(ctx), h.GetUserAgent(ctx), err.Error(), map[string]string{"action": "password_reset"})
+		audit.LogFailure(actorID, actorName, audit.ActionAdminUserUpdate, "user", input.Id, h.GetClientIP(ctx), h.GetUserAgent(ctx), err.Error(), map[string]string{"action": "password_reset"})
 		return nil, mapError(err)
 	}
 
-	audit.LogSuccess("", "admin", audit.ActionAdminUserUpdate, "user", input.Id, h.GetClientIP(ctx), h.GetUserAgent(ctx), map[string]string{"action": "password_reset"})
+	audit.LogSuccess(actorID, actorName, audit.ActionAdminUserUpdate, "user", input.Id, h.GetClientIP(ctx), h.GetUserAgent(ctx), map[string]string{"action": "password_reset"})
 
 	output := &adminUserPasswordResetOutput{}
 	output.Body.Message = "密码重置成功"
@@ -305,12 +318,13 @@ func adminUserPasswordResetHandler(ctx context.Context, input *adminUserPassword
 }
 
 func adminUserDeleteHandler(ctx context.Context, input *adminUserIdInput) (*adminUserMessageOutput, error) {
+	actorID, actorName := adminActor(ctx)
 	if err := userService.UserDelete(input.Id); err != nil {
-		audit.LogFailure("", "admin", audit.ActionAdminUserDelete, "user", input.Id, h.GetClientIP(ctx), h.GetUserAgent(ctx), err.Error(), nil)
+		audit.LogFailure(actorID, actorName, audit.ActionAdminUserDelete, "user", input.Id, h.GetClientIP(ctx), h.GetUserAgent(ctx), err.Error(), nil)
 		return nil, mapError(err)
 	}
 
-	audit.LogSuccess("", "admin", audit.ActionAdminUserDelete, "user", input.Id, h.GetClientIP(ctx), h.GetUserAgent(ctx), nil)
+	audit.LogSuccess(actorID, actorName, audit.ActionAdminUserDelete, "user", input.Id, h.GetClientIP(ctx), h.GetUserAgent(ctx), nil)
 
 	return &adminUserMessageOutput{
 		Body: struct {

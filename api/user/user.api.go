@@ -96,7 +96,7 @@ func Register(api huma.API, cfg *utils.AppConfig) {
 		Description: "获取当前登录用户的详细信息",
 		OperationID: "user-info",
 		Tags:        []string{userTag},
-		Middlewares: huma.Middlewares{h.HumaUserMiddleware},
+		Middlewares: huma.Middlewares{withCookieMeta, h.HumaUserMiddleware},
 	}, userInfoHandler)
 
 	huma.Register(api, huma.Operation{
@@ -158,10 +158,7 @@ func userSigninHandler(ctx context.Context, input *signinInput) (*signinOutput, 
 	}
 	userService.RecordSigninSuccess(input.Body.Username, ip)
 
-	// 删除旧 token 并生成新 token
-	if err := userService.AccessTokenDeleteAllByUserID(user.ID); err != nil {
-		return nil, humanaError(http.StatusInternalServerError, err.Error())
-	}
+	// 允许同一账号多端并发登录：保留已有会话 Token，仅在修改密码、禁用或删除时全量吊销。
 	token, err := userService.AccessTokenGenerate(user.ID)
 	if err != nil {
 		return nil, humanaError(http.StatusInternalServerError, "生成 token 失败")
@@ -437,7 +434,8 @@ type infoInput struct {
 }
 
 type infoOutput struct {
-	Body UserInfoResponse `json:"body"`
+	SetCookie string           `header:"Set-Cookie,omitempty"`
+	Body      UserInfoResponse `json:"body"`
 }
 
 func userInfoHandler(ctx context.Context, input *infoInput) (*infoOutput, error) {
@@ -458,10 +456,33 @@ func userInfoHandler(ctx context.Context, input *infoInput) (*infoOutput, error)
 		},
 	}
 
-	if input.Detail && user.AccessToken != nil {
-		resp.Body.TokenInfo = &TokenInfo{
-			ExpiredAt: user.AccessToken.ExpiredAt.Unix(),
-			Now:       time.Now().Unix(),
+	if user.AccessToken != nil {
+		// 剩余有效期不足一半时自动滑动续期，避免活跃用户 15 天后被静默踢出。
+		if time.Until(user.AccessToken.ExpiredAt) < userService.AccessTokenTTL/2 {
+			if err := userService.AccessTokenExtend(user.AccessToken.ID, userService.AccessTokenTTL); err == nil {
+				user.AccessToken.ExpiredAt = time.Now().Add(userService.AccessTokenTTL)
+				hasCookie, _ := ctx.Value(cookiePresentKey{}).(bool)
+				if rawToken := h.GetToken(ctx); hasCookie && rawToken != "" {
+					secure, _ := ctx.Value(cookieTransportKey{}).(bool)
+					c := http.Cookie{ //nolint:gosec // HttpOnly, Secure and SameSite are all set
+						Name:     "Authorization",
+						Value:    rawToken,
+						Path:     "/",
+						HttpOnly: true,
+						Secure:   secure,
+						SameSite: http.SameSiteLaxMode,
+						MaxAge:   int(userService.AccessTokenTTL / time.Second),
+						Expires:  user.AccessToken.ExpiredAt,
+					}
+					resp.SetCookie = c.String()
+				}
+			}
+		}
+		if input.Detail {
+			resp.Body.TokenInfo = &TokenInfo{
+				ExpiredAt: user.AccessToken.ExpiredAt.Unix(),
+				Now:       time.Now().Unix(),
+			}
 		}
 	}
 

@@ -69,6 +69,23 @@ func AccessTokenGenerateWithTTL(userID string, ttl time.Duration) (string, error
 	return token, nil
 }
 
+// AccessTokenExtend 原地滑动续期当前 access token（不轮换 ID，避免多标签页并发竞态）。
+func AccessTokenExtend(tokenID string, ttl time.Duration) error {
+	if tokenID == "" {
+		return ErrInvalidToken
+	}
+	if ttl <= 0 {
+		ttl = AccessTokenTTL
+	}
+	now := time.Now()
+	return model.GetDB().Model(&model.AccessTokenModel{}).
+		Where("id = ?", tokenID).
+		Updates(map[string]interface{}{
+			"expired_at": now.Add(ttl),
+			"updated_at": now,
+		}).Error
+}
+
 // AccessTokenVerify 验证 access token
 func AccessTokenVerify(tokenString string) (*model.UserModel, error) {
 	if tokenString == "" {

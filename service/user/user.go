@@ -149,6 +149,66 @@ func createUser(id, username, password, nickname string, admin bool) (*model.Use
 	return user, nil
 }
 
+// ErrAlreadyInitialized 表示系统已存在用户，不能再执行首次初始化。
+var ErrAlreadyInitialized = errors.New("system already initialized")
+
+// UserCount 返回当前数据库中的用户总数。
+func UserCount() (int64, error) {
+	var count int64
+	if err := model.GetDB().Model(&model.UserModel{}).Count(&count).Error; err != nil {
+		return 0, err
+	}
+	return count, nil
+}
+
+// UserBootstrap 仅在数据库无任何用户时原子创建首个账号（管理员）。
+func UserBootstrap(username, password, nickname string) (*model.UserModel, error) {
+	username = strings.TrimSpace(username)
+	if username == "" || password == "" {
+		return nil, ErrInvalidCredentials
+	}
+	if !validateUsername(username) {
+		return nil, ErrInvalidUsername
+	}
+	hashedPassword, err := HashPassword(password)
+	if err != nil {
+		return nil, err
+	}
+	nickname = strings.TrimSpace(nickname)
+	now := time.Now()
+	user := &model.UserModel{
+		Nickname: nickname,
+		Username: username,
+		Password: hashedPassword,
+		Disabled: false,
+		IsAdmin:  true,
+	}
+	user.ID = utils.NewID()
+	user.CreatedAt = now
+	user.UpdatedAt = now
+
+	err = model.GetDB().Transaction(func(tx *gorm.DB) error {
+		var count int64
+		if err := tx.Model(&model.UserModel{}).Count(&count).Error; err != nil {
+			return err
+		}
+		if count > 0 {
+			return ErrAlreadyInitialized
+		}
+		if err := tx.Create(user).Error; err != nil {
+			if isUniqueConstraintError(err) {
+				return ErrUsernameTaken
+			}
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return user, nil
+}
+
 // UserAuthenticate 验证用户登录，支持用户名或已绑定邮箱
 func UserAuthenticate(identifier, password string) (*model.UserModel, error) {
 	db := model.GetDB()

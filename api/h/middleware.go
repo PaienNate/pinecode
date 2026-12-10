@@ -89,18 +89,23 @@ func GetUserAgent(ctx context.Context) string {
 func getToken(c *gin.Context) string {
 	auth := c.GetHeader("Authorization")
 	if auth != "" {
-		token := strings.TrimSpace(auth)
-		if after, ok := strings.CutPrefix(auth, "Bearer "); ok {
-			token = strings.TrimSpace(after)
-		}
-		if strings.EqualFold(strings.TrimSpace(c.GetHeader("X-Auth-Token-Encoding")), "base64") {
-			decoded, err := base64.StdEncoding.DecodeString(token)
-			if err != nil {
-				return ""
+		trimmed := strings.TrimSpace(auth)
+		// Basic auth is never a PineCode user session token; fall through to
+		// Cookie so legacy Basic headers never clobber an active browser login.
+		if !strings.HasPrefix(strings.ToLower(trimmed), "basic ") {
+			token := trimmed
+			if after, ok := strings.CutPrefix(trimmed, "Bearer "); ok {
+				token = strings.TrimSpace(after)
 			}
-			return string(decoded)
+			if strings.EqualFold(strings.TrimSpace(c.GetHeader("X-Auth-Token-Encoding")), "base64") {
+				decoded, err := base64.StdEncoding.DecodeString(token)
+				if err != nil {
+					return ""
+				}
+				return string(decoded)
+			}
+			return token
 		}
-		return token
 	}
 
 	if cookie, err := c.Cookie("Authorization"); err == nil && cookie != "" {
@@ -122,7 +127,7 @@ func authenticateUser(ctx huma.Context, token string, next func(huma.Context)) {
 	if token == "" {
 		ctx.SetStatus(http.StatusUnauthorized)
 		ctx.SetHeader("Content-Type", "application/json")
-		_, _ = ctx.BodyWriter().Write([]byte(`{"code":"MISSING_TOKEN","message":"缺少认证凭证"}`))
+		_, _ = ctx.BodyWriter().Write([]byte(`{"_tag":"UnauthorizedError","code":"MISSING_TOKEN","message":"缺少认证凭证"}`))
 		return
 	}
 
@@ -132,7 +137,7 @@ func authenticateUser(ctx huma.Context, token string, next func(huma.Context)) {
 		case errors.Is(err, userService.ErrTokenExpired):
 			ctx.SetStatus(http.StatusUnauthorized)
 			ctx.SetHeader("Content-Type", "application/json")
-			_, _ = ctx.BodyWriter().Write([]byte(`{"code":"TOKEN_EXPIRED","message":"认证凭证已过期，请重新登录"}`))
+			_, _ = ctx.BodyWriter().Write([]byte(`{"_tag":"UnauthorizedError","code":"TOKEN_EXPIRED","message":"认证凭证已过期，请重新登录"}`))
 		case errors.Is(err, userService.ErrAccountDisabled):
 			ctx.SetStatus(http.StatusForbidden)
 			ctx.SetHeader("Content-Type", "application/json")
@@ -140,7 +145,7 @@ func authenticateUser(ctx huma.Context, token string, next func(huma.Context)) {
 		default:
 			ctx.SetStatus(http.StatusUnauthorized)
 			ctx.SetHeader("Content-Type", "application/json")
-			_, _ = ctx.BodyWriter().Write([]byte(`{"code":"INVALID_TOKEN","message":"认证凭证无效，请重新登录"}`))
+			_, _ = ctx.BodyWriter().Write([]byte(`{"_tag":"UnauthorizedError","code":"INVALID_TOKEN","message":"认证凭证无效，请重新登录"}`))
 		}
 		return
 	}
@@ -154,6 +159,12 @@ func authenticateUser(ctx huma.Context, token string, next func(huma.Context)) {
 func GetUserInfo(ctx context.Context) *model.UserModel {
 	userInfo, _ := ctx.Value(ctxUserKey).(*model.UserModel)
 	return userInfo
+}
+
+// GetToken 从 Huma Context 获取当前已验证的原始 Token。
+func GetToken(ctx context.Context) string {
+	token, _ := ctx.Value(ctxTokenKey).(string)
+	return token
 }
 
 // HumaRecoverMiddleware Huma 版本的 panic 恢复中间件。
@@ -248,7 +259,8 @@ func AdminTokenMiddleware(adminTokens []string) func(huma.Context, func(huma.Con
 	}
 }
 
-// AdminOrUserTokenMiddleware 管理员 Token 或管理员用户 Token 验证中间件。
+// AdminOrUserTokenMiddleware 允许任意已登录用户或有效的静态管理员 Token 访问。
+// 遵循“登录即开放全部能力、未登录一律拒绝”的统一门禁规则。
 func AdminOrUserTokenMiddleware(adminTokens []string) func(huma.Context, func(huma.Context)) {
 	return func(ctx huma.Context, next func(huma.Context)) {
 		if !protectCookieWrite(ctx) {
@@ -260,7 +272,7 @@ func AdminOrUserTokenMiddleware(adminTokens []string) func(huma.Context, func(hu
 		if token == "" {
 			ctx.SetStatus(http.StatusUnauthorized)
 			ctx.SetHeader("Content-Type", "application/json")
-			_, _ = ctx.BodyWriter().Write([]byte(`{"code":"MISSING_TOKEN","message":"无权限"}`))
+			_, _ = ctx.BodyWriter().Write([]byte(`{"_tag":"UnauthorizedError","code":"MISSING_TOKEN","message":"缺少认证凭证"}`))
 			return
 		}
 
@@ -270,17 +282,66 @@ func AdminOrUserTokenMiddleware(adminTokens []string) func(huma.Context, func(hu
 		}
 
 		u, err := userService.AccessTokenVerify(token)
-		if err == nil && u.IsAdmin {
+		if err == nil {
 			ctx = huma.WithValue(ctx, ctxUserKey, u)
 			ctx = huma.WithValue(ctx, ctxTokenKey, token)
 			next(ctx)
 			return
 		}
 
+		if errors.Is(err, userService.ErrAccountDisabled) {
+			ctx.SetStatus(http.StatusForbidden)
+			ctx.SetHeader("Content-Type", "application/json")
+			_, _ = ctx.BodyWriter().Write([]byte(`{"code":"ACCOUNT_DISABLED","message":"账号已被禁用"}`))
+			return
+		}
+
 		ctx.SetStatus(http.StatusUnauthorized)
 		ctx.SetHeader("Content-Type", "application/json")
-		_, _ = ctx.BodyWriter().Write([]byte(`{"code":"UNAUTHORIZED","message":"无权限"}`))
+		_, _ = ctx.BodyWriter().Write([]byte(`{"_tag":"UnauthorizedError","code":"UNAUTHORIZED","message":"认证凭证无效，请重新登录"}`))
 	}
+}
+
+// ProtectOpenAPIDocs 在开启鉴权时保护 OpenAPI 文档与 Schema 路由。
+func ProtectOpenAPIDocs(router *gin.Engine, docsPath string, adminTokens []string, noAuth bool) {
+	if noAuth {
+		return
+	}
+	docs := strings.TrimSpace(docsPath)
+	if docs == "" {
+		docs = "/docs"
+	}
+	isDocPath := func(p string) bool {
+		if p == docs || strings.HasPrefix(p, docs+"/") {
+			return true
+		}
+		if strings.HasPrefix(p, "/openapi") || strings.HasPrefix(p, "/schemas/") || p == "/schemas" {
+			return true
+		}
+		return false
+	}
+	router.Use(func(c *gin.Context) {
+		if !isDocPath(c.Request.URL.Path) {
+			c.Next()
+			return
+		}
+		token := getToken(c)
+		if token != "" {
+			if matchAdminToken(adminTokens, token) {
+				c.Next()
+				return
+			}
+			if _, err := userService.AccessTokenVerify(token); err == nil {
+				c.Next()
+				return
+			}
+		}
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
+			"_tag":    "UnauthorizedError",
+			"code":    "UNAUTHORIZED",
+			"message": "请先登录后访问 API 文档",
+		})
+	})
 }
 
 // parseAddr 解析对端地址，解析失败时返回零值，调用方据此跳过可信代理判断。

@@ -19,7 +19,7 @@ const (
 
 // Register 注册审计日志路由
 func Register(api huma.API, cfg *utils.AppConfig) {
-	adminMiddleware := h.AdminTokenMiddleware(cfg.AdminTokens)
+	adminMiddleware := h.AdminOrUserTokenMiddleware(cfg.AdminTokens)
 
 	huma.Register(api, huma.Operation{
 		Method:      http.MethodGet,

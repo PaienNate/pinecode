@@ -148,7 +148,10 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 		)
 	}
 
-	// 初始化 Huma API
+	// 初始化 Huma API（先挂 OpenAPI 文档鉴权保护，避免在开启 openapiEnabled 时未登录暴露文档）
+	if config.OpenAPIEnabled {
+		h.ProtectOpenAPIDocs(router, config.DocsPath, config.AdminTokens, noAuth)
+	}
 	h.HumaValidatePatch()
 	api, _ := h.NewAPI(router, config)
 
@@ -223,11 +226,18 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 		if allowedRedirectHosts == nil {
 			allowedRedirectHosts = []string{}
 		}
+		needsBootstrap := false
+		if !noAuth {
+			if count, err := userService.UserCount(); err == nil && count == 0 {
+				needsBootstrap = true
+			}
+		}
 		c.JSON(http.StatusOK, gin.H{
 			"title":                title,
 			"allowedRedirectHosts": allowedRedirectHosts,
 			"registerOpen":         config.RegisterOpen,
 			"noAuth":               noAuth,
+			"needsBootstrap":       needsBootstrap,
 		})
 	})
 

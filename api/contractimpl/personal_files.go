@@ -2,8 +2,6 @@ package contractimpl
 
 import (
 	"context"
-	"crypto/sha256"
-	"crypto/subtle"
 	"io/fs"
 	"mime"
 	"net/http"
@@ -16,17 +14,10 @@ import (
 	"auth/api/contract"
 )
 
-func (d Deps) personalRoot(header string) (*os.Root, error) {
+func (d Deps) personalRoot(_ string) (*os.Root, error) {
 	base := os.Getenv("PINECODE_PERSONAL_FILE_ROOT")
-	password := os.Getenv("PINECODE_PERSONAL_FILE_PASSWORD")
-	if !filepath.IsAbs(base) || password == "" {
+	if !filepath.IsAbs(base) {
 		return nil, huma.Error404NotFound("personal files are not configured")
-	}
-	req := http.Request{Header: http.Header{"Authorization": {header}}}
-	user, provided, ok := req.BasicAuth()
-	expected, actual := sha256.Sum256([]byte(password)), sha256.Sum256([]byte(provided))
-	if !ok || user != "opencode" || subtle.ConstantTimeCompare(expected[:], actual[:]) != 1 {
-		return nil, huma.Error401Unauthorized("personal files require the server password")
 	}
 	canonical, err := filepath.EvalSymlinks(base)
 	if err != nil {

@@ -25,11 +25,7 @@ func ProtectWorkbench(api huma.API, noAuth bool) {
 			next(ctx)
 			return
 		}
-		verify := HumaUserMiddleware
-		if strings.HasPrefix(op.OperationID, "personal.files.") {
-			verify = authenticatePersonalFilesUser
-		}
-		verify(ctx, func(authenticated huma.Context) {
+		HumaUserMiddleware(ctx, func(authenticated huma.Context) {
 			if op.OperationID == "event.subscribe" {
 				token, _ := authenticated.Context().Value(ctxTokenKey).(string)
 				authenticated = huma.WithValue(authenticated, contract.StreamAuthorizationKey, func() bool {
@@ -40,25 +36,6 @@ func ProtectWorkbench(api huma.API, noAuth bool) {
 			next(authenticated)
 		})
 	})
-}
-
-func authenticatePersonalFilesUser(ctx huma.Context, next func(huma.Context)) {
-	r := humagin.Unwrap(ctx).Request
-	if _, _, basic := r.BasicAuth(); !basic {
-		HumaUserMiddleware(ctx, next)
-		return
-	}
-	// Basic is the file root credential, not the user session.
-	cookie, err := r.Cookie("Authorization")
-	if err != nil {
-		authenticateUser(ctx, "", next)
-		return
-	}
-	if !safeMethod(r.Method) && !SameOrigin(r) {
-		rejectCookieOrigin(ctx)
-		return
-	}
-	authenticateUser(ctx, cookie.Value, next)
 }
 
 func safeMethod(method string) bool {
