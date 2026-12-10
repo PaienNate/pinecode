@@ -100,3 +100,47 @@ func TestReloadRuntimeConfigPreservesStartupSettings(t *testing.T) {
 		t.Fatal("failed reload disturbed active settings")
 	}
 }
+
+func TestReadConfigLoadsPlanModePrewalkHooksAndMCPSnakeCase(t *testing.T) {
+	cfg := readTestConfig(t, `agent:
+  plan_mode:
+    enabled: true
+    yolo: true
+    autosave: true
+    autosave_dir: ".custom/plans"
+  prewalk:
+    enabled: true
+    from: "p/opus"
+    into: "p/mini"
+    auto: "escalate"
+    auto_target: "@initial"
+    escalate_timeout_ms: 1500
+    threshold: 0.75
+    judge_timeout: 9
+    judge_url: "https://judge.example"
+    judge_key: "secret-key"
+    judge_model: "judge-v1"
+  hooks:
+    - event: "PreToolUse"
+      command: "/bin/true"
+      timeout_seconds: 25
+  mcp:
+    project_trust: "allow"
+    idle_timeout_seconds: 42
+`)
+	if !cfg.Agent.PlanMode.Enabled || !cfg.Agent.PlanMode.Yolo || !cfg.Agent.PlanMode.Autosave || cfg.Agent.PlanMode.AutosaveDir != ".custom/plans" {
+		t.Fatalf("plan_mode not loaded: %+v", cfg.Agent.PlanMode)
+	}
+	pw := cfg.Agent.Prewalk
+	if !pw.Enabled || pw.AutoTarget != "@initial" || pw.EscalateTimeoutMs != 1500 ||
+		pw.JudgeTimeout != 9 || pw.JudgeURL != "https://judge.example" ||
+		pw.JudgeKey != "secret-key" || pw.JudgeModel != "judge-v1" {
+		t.Fatalf("prewalk snake_case fields dropped: %+v", pw)
+	}
+	if len(cfg.Agent.Hooks) != 1 || cfg.Agent.Hooks[0].TimeoutSeconds != 25 {
+		t.Fatalf("hook timeout_seconds dropped: %+v", cfg.Agent.Hooks)
+	}
+	if cfg.Agent.MCP.ProjectTrust != "allow" || cfg.Agent.MCP.IdleTimeoutSeconds == nil || *cfg.Agent.MCP.IdleTimeoutSeconds != 42 {
+		t.Fatalf("mcp snake_case fields dropped: %+v", cfg.Agent.MCP)
+	}
+}

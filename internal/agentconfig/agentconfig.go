@@ -40,7 +40,7 @@ type Config struct {
 	Providers map[string]Provider `yaml:"providers" json:"providers"`
 
 	// PlanMode is the read-only planning phase.
-	PlanMode PlanMode `yaml:"plan_mode" json:"plan_mode"`
+	PlanMode PlanMode `yaml:"plan_mode" json:"plan_mode" mapstructure:"plan_mode"`
 
 	// Prewalk is the one-shot hand-off from the session's model to a cheaper
 	// one, at the moment planning ends and implementation starts.
@@ -80,12 +80,12 @@ type MCP struct {
 	//
 	// A workspace declaration is repository content: it arrives with a clone and
 	// may name any command to run. That is why the default is not "allow".
-	ProjectTrust string `yaml:"project_trust,omitempty" json:"project_trust,omitempty"`
+	ProjectTrust string `yaml:"project_trust,omitempty" json:"project_trust,omitempty" mapstructure:"project_trust"`
 
 	// IdleTimeoutSeconds is how long a server that no session holds keeps
 	// running before it is stopped. Nil means the default (300); 0 stops a
 	// server as soon as the last session lets it go.
-	IdleTimeoutSeconds *int `yaml:"idle_timeout_seconds,omitempty" json:"idle_timeout_seconds,omitempty"`
+	IdleTimeoutSeconds *int `yaml:"idle_timeout_seconds,omitempty" json:"idle_timeout_seconds,omitempty" mapstructure:"idle_timeout_seconds"`
 }
 
 // ModelSettings is one logical model's settings, keyed by Model:

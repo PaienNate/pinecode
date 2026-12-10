@@ -43,7 +43,7 @@ type Config struct {
 	// Args are appended to Command.
 	Args []string `yaml:"args,omitempty" json:"args,omitempty"`
 	// TimeoutSeconds bounds the run. Zero uses DefaultTimeout.
-	TimeoutSeconds int `yaml:"timeout_seconds,omitempty" json:"timeout_seconds,omitempty"`
+	TimeoutSeconds int `yaml:"timeout_seconds,omitempty" json:"timeout_seconds,omitempty" mapstructure:"timeout_seconds"`
 	// Env adds environment variables for this hook only. It can add, never remove:
 	// the cleaned base environment is always inherited.
 	Env map[string]string `yaml:"env,omitempty" json:"env,omitempty"`
