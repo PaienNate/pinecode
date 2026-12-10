@@ -34,9 +34,14 @@ export function useConfiguredModel() {
       const modelID = ref.providerID && rawID.startsWith(`${ref.providerID}/`) ? rawID : `${ref.providerID}/${rawID}`
       return { providerID: ref.providerID, modelID, variant: ref.variant }
     }
-    const [providerID, ...parts] = model.split("/")
+    const trimmed = model.trim()
+    const hash = trimmed.indexOf("#")
+    const base = hash === -1 ? trimmed : trimmed.slice(0, hash)
+    const variant = hash === -1 ? undefined : trimmed.slice(hash + 1) || undefined
+    const slash = base.indexOf("/")
+    if (slash <= 0) return
 
-    return { providerID, modelID: parts.join("/"), variant: undefined }
+    return { providerID: base.slice(0, slash), modelID: base, variant }
   })
 
   return Object.assign(model, { ready: () => documents() !== undefined })

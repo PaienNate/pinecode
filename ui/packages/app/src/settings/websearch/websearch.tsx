@@ -27,7 +27,7 @@ export function SettingsWebSearch(props: { headerAction?: JSX.Element }) {
   const [reports, setReports] = createSignal<Record<string, Report>>({})
   const [loading, setLoading] = createSignal(true)
   const [busy, setBusy] = createSignal(false)
-  const [probingEngine, setProbingEngine] = createSignal<string | "all" | undefined>()
+  const [probingEngine, setProbingEngine] = createSignal<string | undefined>()
   const [loadError, setLoadError] = createSignal<string>()
   const controller = new AbortController()
   onCleanup(() => controller.abort())

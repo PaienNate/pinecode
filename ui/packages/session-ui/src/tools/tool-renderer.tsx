@@ -210,7 +210,21 @@ const decodeDiagnostic = Schema.decodeUnknownOption(
 type Diagnostic = Option.Option.Value<ReturnType<typeof decodeDiagnostic>>
 
 function questions(input: ToolInput) {
-  return (input.questions ?? []).flatMap((question) => Option.toArray(decodeQuestion(question)))
+  const raw: unknown = input.questions
+  let items: readonly unknown[] = []
+  if (Array.isArray(raw)) {
+    items = raw
+  } else if (typeof raw === "string" && raw.trim() !== "") {
+    try {
+      const parsed: unknown = JSON.parse(raw)
+      items = Array.isArray(parsed) ? parsed : [parsed]
+    } catch {
+      items = [{ question: raw }]
+    }
+  } else if (raw && typeof raw === "object") {
+    items = [raw]
+  }
+  return items.flatMap((question) => Option.toArray(decodeQuestion(question)))
 }
 
 function getDiagnostics(diagnosticsByFile: ToolMetadata["diagnostics"], filePath: string | undefined) {
@@ -1744,7 +1758,8 @@ export function toolErrorSubtitle(props: ToolProps, i18n: UiI18n) {
     if (input.path) return getFilename(input.path)
     if (typeof input.input === "string" && input.input.trim() !== "") {
       const sections = hashlineSections(input.input)
-      if (sections.length === 1) return getFilename(sections[0]!.path)
+      const first = sections[0]
+      if (sections.length === 1 && first) return getFilename(first.path)
       if (sections.length > 1) return `${sections.length} ${i18n.plural("ui.common.file", sections.length)}`
     }
     return undefined
@@ -2018,6 +2033,12 @@ ToolRegistry.register({
     const pending = createMemo(() => props.status === "streaming" || props.status === "running")
 
     const url = createMemo(() => toolInput(props.input).url ?? "")
+    const safeHref = createMemo(() => {
+      const raw = url()
+      if (!raw || !URL.canParse(raw)) return undefined
+      const protocol = new URL(raw).protocol
+      return protocol === "http:" || protocol === "https:" ? raw : undefined
+    })
 
     return (
       <BasicTool
@@ -2031,17 +2052,28 @@ ToolRegistry.register({
                 <TextShimmer text={i18n.t("ui.tool.webfetch")} active={pending()} />
               </span>
               <Show when={props.status !== "streaming" && url()}>
-                <a
-                  data-slot="basic-tool-tool-subtitle"
-                  class="webfetch-link"
-                  href={url()}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(event) => event.stopPropagation()}
+                <Show
+                  when={safeHref()}
+                  fallback={
+                    <span data-slot="basic-tool-tool-subtitle" class="webfetch-link">
+                      <span data-slot="webfetch-link-text">{url()}</span>
+                    </span>
+                  }
                 >
-                  <span data-slot="webfetch-link-text">{url()}</span>
-                  <Icon name="outline-square-arrow" class="webfetch-link-icon" />
-                </a>
+                  {(href) => (
+                    <a
+                      data-slot="basic-tool-tool-subtitle"
+                      class="webfetch-link"
+                      href={href()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <span data-slot="webfetch-link-text">{url()}</span>
+                      <Icon name="outline-square-arrow" class="webfetch-link-icon" />
+                    </a>
+                  )}
+                </Show>
               </Show>
             </div>
           </div>
@@ -2689,6 +2721,14 @@ ToolRegistry.register({
       return <ConsoleOutput command={view().command} output={view().output} />
     }
 
+    const shellFailureBadge = createMemo(() => {
+      if (view().pending) return undefined
+      if (props.metadata.timeout === true) return "timeout"
+      const exit = props.metadata.exit
+      if (typeof exit === "number" && exit !== 0) return `exit ${exit}`
+      return undefined
+    })
+
     return (
       <BasicTool
         {...props}
@@ -2704,6 +2744,9 @@ ToolRegistry.register({
               <span data-slot="basic-tool-tool-title">
                 <TextShimmer text={i18n.t("ui.tool.shell")} active={view().pending} />
               </span>
+              <Show when={shellFailureBadge()}>
+                {(badge) => <Badge variant="danger">{badge()}</Badge>}
+              </Show>
               <Show when={!open()}>
                 <Show
                   when={view().command}
@@ -2790,6 +2833,7 @@ ToolRegistry.register({
       return typeof payload === "string" && payload.trim() !== "" ? hashlineSections(payload) : []
     })
     const inputPath = () => input().path ?? hashline()[0]?.path ?? ""
+    const multiFiles = createMemo(() => patchFileGroups(metadata().files))
     const diff = createMemo(() => metadata().files?.find(changedFileDiff))
     const diagnostics = createMemo(() => getDiagnostics(metadata().diagnostics, inputPath()))
     const path = createMemo(() => diff()?.file ?? inputPath())
@@ -2843,31 +2887,76 @@ ToolRegistry.register({
 
     return (
       <div data-component="edit-tool">
-        <FileTool {...props} title={i18n.t("ui.messagePart.title.edit")} count={path() ? 1 : 0}>
-          <Show when={path()}>
-            <ToolFileAccordion
-              path={path()}
-              defaultOpen={props.defaultOpen}
-              open={props.open}
-              onOpenChange={props.onOpenChange}
-              forceOpen={props.forceOpen}
-              defer={props.deferContent !== false}
-              actions={
-                <Show when={!pending() ? diff() : undefined}>
-                  {(diff) => <DiffChanges appearance="standard" changes={diff()} />}
-                </Show>
-              }
-            >
-              <div data-component="edit-content">
-                <Dynamic
-                  component={fileComponent}
-                  mode="diff"
-                  virtualize={props.virtualizeDiff}
-                  onRendered={props.onContentRendered}
-                  {...fileCompProps()}
-                />
-              </div>
-            </ToolFileAccordion>
+        <FileTool
+          {...props}
+          title={i18n.t("ui.messagePart.title.edit")}
+          count={multiFiles().length > 1 ? multiFiles().length : path() ? 1 : 0}
+        >
+          <Show
+            when={multiFiles().length > 1}
+            fallback={
+              <Show when={path()}>
+                <ToolFileAccordion
+                  path={path()}
+                  defaultOpen={props.defaultOpen}
+                  open={props.open}
+                  onOpenChange={props.onOpenChange}
+                  forceOpen={props.forceOpen}
+                  defer={props.deferContent !== false}
+                  actions={
+                    <Show when={!pending() ? diff() : undefined}>
+                      {(diff) => <DiffChanges appearance="standard" changes={diff()} />}
+                    </Show>
+                  }
+                >
+                  <div data-component="edit-content">
+                    <Dynamic
+                      component={fileComponent}
+                      mode="diff"
+                      virtualize={props.virtualizeDiff}
+                      onRendered={props.onContentRendered}
+                      {...fileCompProps()}
+                    />
+                  </div>
+                </ToolFileAccordion>
+              </Show>
+            }
+          >
+            <FileAccordionGroup>
+              <For each={multiFiles()}>
+                {(file) => (
+                  <ToolFileAccordion
+                    path={file.path}
+                    defaultOpen={props.defaultOpen}
+                    forceOpen={props.forceOpen}
+                    defer={props.deferContent !== false}
+                    actions={
+                      <Show when={!pending()}>
+                        <DiffChanges
+                          appearance="standard"
+                          changes={{ additions: file.additions, deletions: file.deletions }}
+                        />
+                      </Show>
+                    }
+                  >
+                    <div data-component="edit-content">
+                      <For each={file.views}>
+                        {(view) => (
+                          <Dynamic
+                            component={fileComponent}
+                            mode="diff"
+                            virtualize={props.virtualizeDiff}
+                            fileDiff={view.fileDiff}
+                            hunkSeparators={view.fileDiff.isPartial ? "simple" : "line-info-basic"}
+                            onRendered={props.onContentRendered}
+                          />
+                        )}
+                      </For>
+                    </div>
+                  </ToolFileAccordion>
+                )}
+              </For>
+            </FileAccordionGroup>
           </Show>
           <DiagnosticsDisplay diagnostics={diagnostics()} />
         </FileTool>
@@ -2886,7 +2975,7 @@ ToolRegistry.register({
 
     return (
       <div data-component="write-tool">
-        <Show when={content() && path()}>
+        <Show when={path()}>
           <ToolFileAccordion
             path={path()}
             defaultOpen={props.defaultOpen}
@@ -2895,19 +2984,21 @@ ToolRegistry.register({
             forceOpen={props.forceOpen}
             defer={props.deferContent !== false}
           >
-            <div data-component="write-content">
-              <Dynamic
-                component={fileComponent}
-                mode="text"
-                file={{
-                  name: path(),
-                  contents: content(),
-                  cacheKey: checksum(content()),
-                }}
-                overflow="scroll"
-                onRendered={props.onContentRendered}
-              />
-            </div>
+            <Show when={content()}>
+              <div data-component="write-content">
+                <Dynamic
+                  component={fileComponent}
+                  mode="text"
+                  file={{
+                    name: path(),
+                    contents: content(),
+                    cacheKey: checksum(content()),
+                  }}
+                  overflow="scroll"
+                  onRendered={props.onContentRendered}
+                />
+              </div>
+            </Show>
           </ToolFileAccordion>
         </Show>
         <DiagnosticsDisplay diagnostics={diagnostics()} />
@@ -3167,13 +3258,15 @@ export function hashlineSections(payload: string): HashlineSection[] {
     const move = /^MV\s+(.+)$/.exec(trimmed)
     if (move) {
       current.deleted = true
-      const dest = move[1]!.trim()
+      const dest = (move[1] ?? "").trim()
       if (dest) sections.push({ path: dest, additions: 0, deletions: 0, body: [] })
       continue
     }
-    const range = /^(?:PUT|CUT)\s+(\d+)\.=(\d+)/.exec(trimmed)
+    const range = /^(?:PUT|CUT)\s+(\d+)\.=(\d+)(?::|\s|$)/.exec(trimmed)
     if (range) {
-      current.deletions += Number(range[2]) - Number(range[1]) + 1
+      const start = Number(range[1])
+      const end = Number(range[2])
+      if (end >= start) current.deletions += end - start + 1
       continue
     }
     // Single-line PUT N: / CUT N or block op PUT N* / CUT N*.

@@ -145,12 +145,15 @@ export type SubagentRunProps = {
   readonly status: string | undefined
   /** The child session is busy, which outlives the call because every subagent runs in the background. */
   readonly childBusy: boolean
+  /** The backend metadata status (e.g. "failed" | "error" | "cancelled" | "completed"). */
+  readonly metadataStatus?: string
 }
 
 export function subagentRunProps(tool: SubagentTool, childBusy: boolean): SubagentRunProps {
   return {
     status: tool.status,
     childBusy,
+    metadataStatus: tool.metadata.status,
   }
 }
 
@@ -168,8 +171,13 @@ export function transitionSubagentRun(state: SubagentRunState, event: SubagentRu
 
   if (props.status === "streaming") return INITIAL_SUBAGENT_RUN_STATE
 
+  const metaFailed = props.metadataStatus === "failed" || props.metadataStatus === "error"
   const status =
-    props.status === "running" || props.childBusy ? "running" : props.status === "error" ? "error" : "completed"
+    props.status === "running" || props.childBusy
+      ? "running"
+      : props.status === "error" || metaFailed
+        ? "error"
+        : "completed"
 
   if (state.status === status) return state
 

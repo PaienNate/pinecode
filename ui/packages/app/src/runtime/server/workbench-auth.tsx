@@ -1,10 +1,17 @@
 import { Match, Switch, Show, createSignal, onCleanup, onMount, type ParentProps } from "solid-js"
+import { useQueryClient } from "@tanstack/solid-query"
 import { Button } from "@opencode/ui/button"
+import { useDialog } from "@opencode/ui/context/dialog"
 import { Field } from "@opencode/ui/field"
 import { Loader } from "@opencode/ui/loader"
 import { TextInput } from "@opencode/ui/text-input"
 import { useLanguage } from "@/runtime/i18n/language"
 import { withBasePath } from "@/runtime/platform/base-path"
+
+function formField(fields: FormData, key: string): string {
+  const value = fields.get(key)
+  return typeof value === "string" ? value : ""
+}
 
 type CaptchaData = { id: string; contentType: string; data: string }
 
@@ -32,8 +39,25 @@ async function readErrorMessage(response: Response, fallback: string): Promise<s
 
 export function WorkbenchAuth(props: ParentProps) {
   const language = useLanguage()
+  let dialog: ReturnType<typeof useDialog> | undefined
+  let queryClient: ReturnType<typeof useQueryClient> | undefined
+  try {
+    dialog = useDialog()
+  } catch {
+    // Rendered outside DialogProvider (e.g. unit test).
+  }
+  try {
+    queryClient = useQueryClient()
+  } catch {
+    // Rendered outside QueryClientProvider (e.g. unit test).
+  }
+  const clearSessionUI = () => {
+    dialog?.close()
+    queryClient?.clear()
+  }
   const [state, setState] = createSignal<AuthState>({ phase: "checking" })
   const controller = new AbortController()
+  let loginInFlight = false
   const request = (path: string, options?: RequestInit) =>
     fetch(withBasePath(path), {
       ...options,
@@ -43,17 +67,24 @@ export function WorkbenchAuth(props: ParentProps) {
     })
 
   async function loginScreen(error?: string) {
-    const response = await request("/api/v1/captcha/config")
-    if (!response.ok) throw new Error("captcha configuration unavailable")
-    const config = (await response.json()) as { loginEnabled: boolean }
-    if (!config.loginEnabled) return setState({ phase: "login", error })
-    const image = await request("/api/v1/captcha/generate")
-    if (!image.ok) throw new Error("captcha unavailable")
-    setState({
-      phase: "login",
-      error,
-      captcha: (await image.json()) as CaptchaData,
-    })
+    if (loginInFlight && error === undefined) return
+    loginInFlight = true
+    try {
+      clearSessionUI()
+      const response = await request("/api/v1/captcha/config")
+      if (!response.ok) throw new Error("captcha configuration unavailable")
+      const config = (await response.json()) as { loginEnabled: boolean }
+      if (!config.loginEnabled) return setState({ phase: "login", error })
+      const image = await request("/api/v1/captcha/generate")
+      if (!image.ok) throw new Error("captcha unavailable")
+      setState({
+        phase: "login",
+        error,
+        captcha: (await image.json()) as CaptchaData,
+      })
+    } finally {
+      loginInFlight = false
+    }
   }
 
   async function verify(initial = false) {
@@ -63,7 +94,10 @@ export function WorkbenchAuth(props: ParentProps) {
         if (!response.ok) throw new Error("workbench configuration unavailable")
         const config = (await response.json()) as { noAuth?: boolean; needsBootstrap?: boolean }
         if (config.noAuth) return setState({ phase: "local" })
-        if (config.needsBootstrap) return setState({ phase: "bootstrap" })
+        if (config.needsBootstrap) {
+          clearSessionUI()
+          return setState({ phase: "bootstrap" })
+        }
       }
       const response = await request("/api/v1/user/info")
       if (response.ok) return setState({ phase: "ready" })
@@ -77,9 +111,10 @@ export function WorkbenchAuth(props: ParentProps) {
   onMount(() => {
     void verify(true)
     const onUnauthorized = () => {
-      const phase = state().phase
-      if (phase === "ready") {
-        void loginScreen().catch(() => {
+      if (state().phase === "ready") {
+        // Verify against the local workbench auth endpoint so a 401 from an
+        // external/secondary server never evicts a valid local session.
+        void verify().catch(() => {
           if (!controller.signal.aborted) setState({ phase: "failed" })
         })
       }
@@ -125,9 +160,9 @@ export function WorkbenchAuth(props: ParentProps) {
     const current = state()
     if (current.phase !== "bootstrap") return
     const fields = new FormData(event.currentTarget)
-    const username = String(fields.get("username") ?? "").trim()
-    const password = String(fields.get("password") ?? "")
-    const confirm = String(fields.get("confirmPassword") ?? "")
+    const username = formField(fields, "username").trim()
+    const password = formField(fields, "password")
+    const confirm = formField(fields, "confirmPassword")
     if (password !== confirm) {
       setState({ phase: "bootstrap", error: language.t("auth.passwordMismatch") })
       return

@@ -72,7 +72,10 @@ function tryParseEntryObject(raw: string): Record<string, unknown> | undefined {
 function formatKeyValues(record: unknown, sep: string): string {
   if (!record || typeof record !== "object" || Array.isArray(record)) return ""
   return Object.entries(record as Record<string, unknown>)
-    .map(([k, v]) => `${k}${sep}${typeof v === "string" ? v : String(v ?? "")}`)
+    .map(([k, v]) => {
+      const text = typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" ? String(v) : ""
+      return `${k}${sep}${text}`
+    })
     .join("\n")
 }
 
@@ -102,7 +105,23 @@ export const DialogMcpEditor: Component<{
   const [state, setState] = createSignal<McpEditorState>(INITIAL_MCP_EDITOR_STATE)
   const [mode, setMode] = createSignal<"form" | "json">("form")
   const [modeHint, setModeHint] = createSignal("")
+  const [headersDraft, setHeadersDraft] = createSignal("")
+  const [argsDraft, setArgsDraft] = createSignal("")
+  const [envDraft, setEnvDraft] = createSignal("")
   const runs = new Map<number, AbortController>()
+
+  const syncFormTextDrafts = (entry: Record<string, unknown> | undefined) => {
+    setHeadersDraft(formatKeyValues(entry?.headers, ": "))
+    setArgsDraft(
+      Array.isArray(entry?.args)
+        ? (entry.args as unknown[])
+            .filter((item): item is string | number | boolean => typeof item === "string" || typeof item === "number" || typeof item === "boolean")
+            .map(String)
+            .join("\n")
+        : "",
+    )
+    setEnvDraft(formatKeyValues(entry?.env, "="))
+  }
 
   const dispatch = (event: McpEditorEvent) => {
     const previous = untrack(state)
@@ -136,6 +155,7 @@ export const DialogMcpEditor: Component<{
           (response) => {
             if (lost()) return
             dispatch({ type: "load.succeeded", attempt, detail: response.data })
+            syncFormTextDrafts(tryParseEntryObject(selectMcpEditorDraft(untrack(state))?.json ?? ""))
           },
           (cause) => {
             if (lost()) return
@@ -170,7 +190,10 @@ export const DialogMcpEditor: Component<{
       .finally(() => runs.delete(attempt))
   }
 
-  onMount(() => dispatch({ type: "opened", target: props.target }))
+  onMount(() => {
+    dispatch({ type: "opened", target: props.target })
+    syncFormTextDrafts(tryParseEntryObject(selectMcpEditorDraft(untrack(state))?.json ?? ""))
+  })
   onCleanup(() => {
     runs.forEach((controller) => controller.abort())
     runs.clear()
@@ -212,9 +235,13 @@ export const DialogMcpEditor: Component<{
   }
 
   const switchMode = (next: "form" | "json") => {
-    if (next === "form" && !parsedEntry()) {
-      setModeHint(language.t("settings.mcp.editor.form.invalidJson"))
-      return
+    if (next === "form") {
+      const parsed = parsedEntry()
+      if (!parsed) {
+        setModeHint(language.t("settings.mcp.editor.form.invalidJson"))
+        return
+      }
+      syncFormTextDrafts(parsed)
     }
     setModeHint("")
     setMode(next)
@@ -382,6 +409,7 @@ export const DialogMcpEditor: Component<{
                                   delete obj.env
                                   if (typeof obj.url !== "string") obj.url = ""
                                 }
+                                syncFormTextDrafts(obj)
                               })
                             }}
                           />
@@ -414,14 +442,16 @@ export const DialogMcpEditor: Component<{
                                   spellcheck={false}
                                   disabled={saving()}
                                   placeholder="Authorization: Bearer ..."
-                                  value={formatKeyValues(entry().headers, ": ")}
-                                  onInput={(e) =>
+                                  value={headersDraft()}
+                                  onInput={(e) => {
+                                    const raw = e.currentTarget.value
+                                    setHeadersDraft(raw)
                                     mutateEntry((obj) => {
-                                      const parsed = parseKeyValues(e.currentTarget.value, ":")
+                                      const parsed = parseKeyValues(raw, ":")
                                       if (Object.keys(parsed).length > 0) obj.headers = parsed
                                       else delete obj.headers
                                     })
-                                  }
+                                  }}
                                 />
                               </Field>
                             </>
@@ -449,17 +479,19 @@ export const DialogMcpEditor: Component<{
                               spellcheck={false}
                               disabled={saving()}
                               placeholder={"-y\n@modelcontextprotocol/server-example"}
-                              value={Array.isArray(entry().args) ? (entry().args as unknown[]).map(String).join("\n") : ""}
-                              onInput={(e) =>
+                              value={argsDraft()}
+                              onInput={(e) => {
+                                const raw = e.currentTarget.value
+                                setArgsDraft(raw)
                                 mutateEntry((obj) => {
-                                  const args = e.currentTarget.value
+                                  const args = raw
                                     .split("\n")
                                     .map((line) => line.trim())
                                     .filter(Boolean)
                                   if (args.length > 0) obj.args = args
                                   else delete obj.args
                                 })
-                              }
+                              }}
                             />
                           </Field>
                           <Field>
@@ -470,14 +502,16 @@ export const DialogMcpEditor: Component<{
                               spellcheck={false}
                               disabled={saving()}
                               placeholder="API_KEY=..."
-                              value={formatKeyValues(entry().env, "=")}
-                              onInput={(e) =>
+                              value={envDraft()}
+                              onInput={(e) => {
+                                const raw = e.currentTarget.value
+                                setEnvDraft(raw)
                                 mutateEntry((obj) => {
-                                  const env = parseKeyValues(e.currentTarget.value, "=")
+                                  const env = parseKeyValues(raw, "=")
                                   if (Object.keys(env).length > 0) obj.env = env
                                   else delete obj.env
                                 })
-                              }
+                              }}
                             />
                           </Field>
                         </Show>

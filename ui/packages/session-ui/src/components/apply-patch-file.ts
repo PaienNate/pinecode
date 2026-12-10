@@ -32,7 +32,7 @@ export function changedFileDiff(value: unknown): value is FileDiffInfo {
 
   if (value.status !== "added" && value.status !== "deleted" && value.status !== "modified") return false
 
-  return value.additions > 0 || value.deletions > 0
+  return value.additions > 0 || value.deletions > 0 || value.status === "added" || value.status === "deleted"
 }
 
 /** `context` is how many unchanged lines the diff keeps around each change. */

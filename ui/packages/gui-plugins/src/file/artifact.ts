@@ -97,6 +97,18 @@ export function bytesFromContent(content: FileContent) {
   return base64ToBytes(content.content)
 }
 
+/** Build a data URL for SVG previews so SVG documents never get a same-origin blob: URL. */
+export function svgDataUrlFromContent(content: FileContent) {
+  if (content.encoding === "base64") return `data:image/svg+xml;base64,${content.content}`
+
+  if (content.bytes !== undefined) {
+    const text = new TextDecoder().decode(content.bytes)
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`
+  }
+
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(content.content)}`
+}
+
 /** Build a blob URL from loaded content. Callers revoke it when the viewer unmounts. */
 export function blobUrlFromContent(content: FileContent) {
   const type = content.mimeType ?? "application/octet-stream"

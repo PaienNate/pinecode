@@ -6,6 +6,7 @@ import { createMemo, createSignal, Show, type Accessor } from "solid-js"
 import { useProviders } from "@/providers/catalog/providers"
 import type { ModelSelection } from "@/providers/models/selection"
 import { useLanguage } from "@/runtime/i18n/language"
+import { useData } from "@/runtime/server/current"
 import { Persistence } from "@/runtime/persistence/schema"
 import { Persist, persisted } from "@/runtime/persistence/storage"
 import { createPresence } from "@/runtime/presence"
@@ -42,6 +43,7 @@ export function ProviderTip(props: {
 }) {
   const language = useLanguage()
   const dialog = useDialog()
+  const data = useData()
   const [ref, setRef] = createSignal<HTMLDivElement>()
 
   const presence = createPresence({
@@ -53,13 +55,16 @@ export function ProviderTip(props: {
     if (!props.tip.visible()) return
     const directory = props.tip.directory()
 
-    void import("@/providers/connect/dialog").then(({ DialogConnectProvider }) => {
+    void import("@/settings/providers/add-dialog").then(({ AddProviderDialog }) => {
       void dialog.show(() => (
-        <DialogConnectProvider
-          directory={directory}
-          defaultLocation={directory === undefined}
-          selection={props.selection}
-          onDone={props.onDone}
+        <AddProviderDialog
+          onDone={() => {
+            const loc = directory ? { directory } : data.location.default()
+            data.location.provider.invalidate(loc)
+            data.location.model.invalidate(loc)
+            void Promise.all([data.location.provider.sync(loc), data.location.model.sync(loc)])
+            props.onDone?.()
+          }}
         />
       ))
     })

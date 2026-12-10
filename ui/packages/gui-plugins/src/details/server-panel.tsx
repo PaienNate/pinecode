@@ -778,7 +778,7 @@ function useCatalog(
     (current) =>
       onCleanup(
         current.on(service === "plugins" ? "plugin.updated" : "skill.updated", (event) => {
-          if (event.location?.directory === props.directory) load.invalidate()
+          if (!event.location || event.location.directory === props.directory) load.invalidate()
         }),
       ),
   )

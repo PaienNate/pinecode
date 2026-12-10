@@ -31,6 +31,7 @@ export type ClientConnectionOptions = {
 
 const connectTimeout = 2_000
 const reconnectDelay = 1_000
+const maxReconnectDelay = 30_000
 const connectionHistoryLimit = 50
 export const defaultIdleTimeout = 45_000
 // Longer than one server keepalive interval: a stream that is silent this long when the page
@@ -183,7 +184,9 @@ export function createClientConnection(initialApi: OpenCodeClient, options: Clie
         forced = false
         continue
       }
-      await wait(reconnectDelay, controller.signal)
+      const base = Math.min(maxReconnectDelay, reconnectDelay * 2 ** Math.min(Math.max(0, attempt - 1), 5))
+      const jitter = 0.8 + Math.random() * 0.4
+      await wait(Math.round(base * jitter), controller.signal)
     }
   }
 
@@ -209,6 +212,11 @@ export function createClientConnection(initialApi: OpenCodeClient, options: Clie
     started = false
     generation += 1
     stream?.abort()
+    if (flushTimer) {
+      clearTimeout(flushTimer)
+      flushTimer = undefined
+    }
+    pending = []
     // Nothing is listening once stopped, so consumers must treat their data as stale until start() reconnects.
     setConnection({ status: "connecting", attempt: 0, error: undefined })
   }

@@ -1,5 +1,6 @@
+import { writeClipboard } from "@opencode/session-ui/copy"
 import { createBrowserDraftStore } from "@/runtime/persistence/drafts"
-import { basePath } from "./base-path"
+import { basePath, withBasePath } from "./base-path"
 import type { Platform } from "./platform"
 
 const SETTINGS_WINDOW_NAME = "opencode-settings"
@@ -25,6 +26,10 @@ export function createWebPlatform(version: string | undefined) {
       if (url.protocol !== "http:" && url.protocol !== "https:" && url.protocol !== "mailto:") return
       window.open(url.href, "_blank", "noopener,noreferrer")
     },
+    async writeClipboardText(text) {
+      const ok = await writeClipboard(text)
+      if (!ok) throw new Error("Clipboard write failed")
+    },
     restart: () => Promise.resolve(window.location.reload()),
     async notify(title, description, onClick) {
       if (!("Notification" in window)) return
@@ -40,7 +45,7 @@ export function createWebPlatform(version: string | undefined) {
 
       const notification = new Notification(title, {
         body: description ?? "",
-        icon: "https://opencode.ai/favicon-96x96-v3.png",
+        icon: withBasePath("/favicon.ico"),
       })
 
       notification.onclick = () => {

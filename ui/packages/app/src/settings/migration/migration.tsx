@@ -6,6 +6,7 @@ import { Select } from "@opencode/ui/select"
 import { Switch } from "@opencode/ui/switch"
 import { TextInput } from "@opencode/ui/text-input"
 import { For, Show, createMemo, createSignal, onCleanup, onMount, type JSX } from "solid-js"
+import { useQueryClient } from "@tanstack/solid-query"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
 import { useData } from "@/runtime/server/current"
@@ -20,6 +21,7 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
   const language = useLanguage()
   const sdk = useServerSDK()
   const data = useData()
+  const queryClient = useQueryClient()
   const api = sdk.api.migration.coddy
 
   type ScanResult = Awaited<ReturnType<typeof api.scan>>
@@ -32,6 +34,7 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
   const [mode, setMode] = createSignal<ConflictMode>("skip")
 
   const [scanning, setScanning] = createSignal(false)
+  const [starting, setStarting] = createSignal(false)
   const [scanResult, setScanResult] = createSignal<ScanResult>()
   const [job, setJob] = createSignal<JobState>({ status: "idle", done: 0, total: 0 })
   const [error, setError] = createSignal<string>()
@@ -40,9 +43,11 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
 
   const controller = new AbortController()
   let pollTimer: number | undefined
+  let pollGeneration = 0
   const stopPolling = () => {
+    pollGeneration += 1
     if (pollTimer !== undefined) {
-      window.clearInterval(pollTimer)
+      window.clearTimeout(pollTimer)
       pollTimer = undefined
     }
   }
@@ -51,7 +56,7 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
     controller.abort()
   })
 
-  const importing = () => job().status === "running"
+  const importing = () => starting() || job().status === "running"
 
   const scan = async (overrideDir?: string) => {
     if (scanning() || importing()) return
@@ -84,47 +89,69 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
 
   const startPolling = (dir: string) => {
     stopPolling()
-    pollTimer = window.setInterval(() => {
-      void api
-        .status(undefined, { signal: controller.signal })
-        .then((next) => {
-          setJob(next)
-          if (next.status === "running") return
-          stopPolling()
-          if (next.status === "completed" && next.result) {
-            showToast({
-              variant: next.result.failed > 0 ? "default" : "success",
-              title: language.t("settings.migration.doneToast", {
-                imported: next.result.imported,
-                updated: next.result.updated,
-                skipped: next.result.skipped,
-              }),
-            })
-            void data.project.sync().catch(() => undefined)
-            void scan(dir)
-          } else if (next.status === "failed") {
-            const msg = next.error || language.t("common.requestFailed")
-            setError(msg)
-            showToast({ variant: "error", title: msg })
-          }
-        })
-        .catch(() => {
-          stopPolling()
-        })
-    }, 500)
+    const gen = pollGeneration
+    let failures = 0
+    const poll = async () => {
+      if (controller.signal.aborted || gen !== pollGeneration) return
+      try {
+        const next = await api.status(undefined, { signal: controller.signal })
+        if (controller.signal.aborted || gen !== pollGeneration) return
+        failures = 0
+        setJob(next)
+        if (next.status === "running") {
+          pollTimer = window.setTimeout(() => void poll(), 500)
+          return
+        }
+        stopPolling()
+        if (next.status === "completed" && next.result) {
+          showToast({
+            variant: next.result.failed > 0 ? "default" : "success",
+            title: language.t("settings.migration.doneToast", {
+              imported: next.result.imported,
+              updated: next.result.updated,
+              skipped: next.result.skipped,
+            }),
+          })
+          void data.project.sync().catch(() => undefined)
+          void queryClient.invalidateQueries().catch(() => undefined)
+          void scan(dir)
+        } else if (next.status === "failed") {
+          const msg = next.error || language.t("common.requestFailed")
+          setError(msg)
+          showToast({ variant: "error", title: msg })
+        }
+      } catch (err) {
+        if (controller.signal.aborted || gen !== pollGeneration) return
+        failures += 1
+        if (failures < 5) {
+          pollTimer = window.setTimeout(() => void poll(), 500 * failures)
+          return
+        }
+        stopPolling()
+        const msg = formatServerError(err, language.t)
+        setJob((prev) => ({ ...prev, status: "failed", error: msg }))
+        setError(msg)
+        showToast({ variant: "error", title: msg })
+      }
+    }
+    pollTimer = window.setTimeout(() => void poll(), 500)
   }
 
   onMount(() => {
-    void scan()
     void api
       .status(undefined, { signal: controller.signal })
       .then((current) => {
+        if (controller.signal.aborted) return
         setJob(current)
         if (current.status === "running") {
           startPolling(current.sourceDir || sourceDir())
+        } else {
+          void scan()
         }
       })
-      .catch(() => undefined)
+      .catch(() => {
+        if (!controller.signal.aborted) void scan()
+      })
   })
 
   const runImport = async () => {
@@ -134,6 +161,7 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
     const chosen = Array.from(selectedCWDs())
     if (current && current.projects.length > 0 && chosen.length === 0) return
 
+    setStarting(true)
     setError(undefined)
     try {
       const allSelected = !!current && chosen.length === current.projects.length
@@ -158,6 +186,8 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
         setError(msg)
         showToast({ variant: "error", title: msg })
       }
+    } finally {
+      if (!controller.signal.aborted) setStarting(false)
     }
   }
 

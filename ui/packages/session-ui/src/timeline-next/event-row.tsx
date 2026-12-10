@@ -4,7 +4,6 @@ import { For, Show, createMemo } from "solid-js"
 import { BasicTool } from "../components/basic-tool"
 import { useData } from "../context/data"
 import { taskAgentName } from "../tools/tool-renderer"
-import { factsOf, summarize } from "../timeline/facts"
 import { verbKeys, type TimelineEvent } from "./events"
 import { RepeatBadge } from "./tools/codemode-tools"
 
@@ -19,18 +18,19 @@ export function TimelineEventRow(props: {
 }) {
   const i18n = useI18n()
 
-  const summary = createMemo(
-    () =>
-      summarize(
-        factsOf(
-          props.events.map(({ kind, verb, failed }, index) => ({
-            type: "outcome" as const,
-            id: String(index),
-            outcome: { kind, verb, failed },
-          })),
-        ),
-      ).background,
-  )
+  const summary = createMemo(() => {
+    const counts = new Map<string, { verb: keyof typeof verbKeys; kind: TimelineEvent["kind"]; count: number }>()
+    let failed = 0
+    for (const event of props.events) {
+      if (event.failed) failed += 1
+      const verb = event.verb === "updated" ? "started" : event.verb
+      const key = `${event.kind}:${verb}`
+      const existing = counts.get(key)
+      if (existing) existing.count += 1
+      else counts.set(key, { verb, kind: event.kind, count: 1 })
+    }
+    return { verbs: [...counts.values()], failed }
+  })
 
   const items = createMemo(() => props.events.filter((event) => event.title))
 
@@ -54,7 +54,9 @@ export function TimelineEventRow(props: {
                       </Show>
                       <span data-slot="context-tool-group-verb">{i18n.t(verbKeys[bucket.verb])}</span>
                       <span data-slot="context-tool-group-detail">
-                        {i18n.plural("ui.timeline.event.shells", bucket.count)}
+                        {bucket.kind === "shell"
+                          ? i18n.plural("ui.timeline.event.shells", bucket.count)
+                          : `${bucket.count} ${i18n.t("ui.tool.agent.default")}`}
                       </span>
                     </>
                   )}

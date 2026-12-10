@@ -42,7 +42,7 @@ function renderAlt(nodes: ReadonlyArray<InlineNode>): string {
         out += "\n"
         break
       case "html_inline":
-        out += node.raw
+        out += escapeHtml(node.raw)
         break
     }
   }

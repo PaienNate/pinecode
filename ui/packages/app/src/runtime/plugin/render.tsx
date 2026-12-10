@@ -212,7 +212,7 @@ export function createWebLinks(session: () => MountedSession) {
     if (route === "mail") return platform.openExternal(href)
 
     if (route === "review") return handler?.value.review(href)
-    void navigator.clipboard.writeText(href).then(
+    void (platform.writeClipboardText ? platform.writeClipboardText(href) : navigator.clipboard.writeText(href)).then(
       () => showToast({ title: language.t("common.copied") }),
       () => showToast({ title: language.t("common.requestFailed") }),
     )

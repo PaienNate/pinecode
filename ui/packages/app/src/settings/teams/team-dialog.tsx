@@ -126,17 +126,23 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
   }
 
   const findModel = (value: string) => {
-    const slash = value.indexOf("/")
+    const hash = value.indexOf("#")
+    const base = (hash === -1 ? value : value.slice(0, hash)).trim()
+    const slash = base.indexOf("/")
     if (slash <= 0) return undefined
-    const providerID = value.slice(0, slash)
-    const modelID = value.slice(slash + 1)
-    return collectionValues(models.state()).find((item) => item.providerID === providerID && item.modelID === modelID)
+    const providerID = base.slice(0, slash)
+    const bareModelID = base.slice(slash + 1)
+    return collectionValues(models.state()).find(
+      (item) => item.id === base || (item.providerID === providerID && item.modelID === bareModelID),
+    )
   }
 
   const modelName = (value: string) => {
     if (!value.trim()) return language.t("settings.teams.pickModel")
     const model = findModel(value)
-    return model ? `${model.name} · ${providerName(model.providerID)}` : value
+    const hash = value.indexOf("#")
+    const variant = hash === -1 ? "" : value.slice(hash + 1).trim()
+    return model ? `${model.name}${variant ? ` (${variant})` : ""} · ${providerName(model.providerID)}` : value
   }
 
   const windowLabel = (model?: ModelInfo) => {

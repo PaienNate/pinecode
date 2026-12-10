@@ -8,7 +8,7 @@ import { useSessionLayout } from "./session-layout"
 import { useDialog, useI18n } from "@opencode/ui/context"
 import { DialogUsageExceeded } from "@/providers/connect/usage-exceeded"
 import { GoUpsellHero } from "@/providers/connect/go-upsell-hero"
-import { useLocal, type ModelSelection } from "@/providers/models/selection"
+import { type ModelSelection } from "@/providers/models/selection"
 
 const GO_UPSELL_FREE_TIER_LAST_SEEN_AT = "go_upsell_last_seen_at"
 
@@ -65,7 +65,6 @@ export function useUsageExceededDialogs(input?: {
 }) {
   const sdk = useWorkspaceLocation()
   const dialog = useDialog()
-  const local = useLocal()
   const { params } = useSessionLayout()
   const { t, locale } = useI18n()
 
@@ -111,16 +110,12 @@ export function useUsageExceededDialogs(input?: {
         onClose={(dontShowAgain) => {
           if (dontShowAgain) setGoUpsellState(GO_UPSELL_FREE_TIER_DONT_SHOW, Date.now())
           else {
-            void import("@/providers/connect/dialog").then((x) => {
-              const controller = x.useProviderConnectController()
-              controller.select("opencode")
+            void import("@/settings/providers/add-dialog").then(({ AddProviderDialog }) => {
               void dialog.show(() => (
-                <x.DialogConnectProvider
-                  directory={sdk().directory}
-                  controller={controller}
-                  standalone
-                  selection={input?.selection?.() ?? local.model}
-                  onDone={input?.onDone}
+                <AddProviderDialog
+                  onDone={() => {
+                    input?.onDone?.()
+                  }}
                 />
               ))
             })

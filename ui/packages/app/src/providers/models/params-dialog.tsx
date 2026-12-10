@@ -106,7 +106,7 @@ export const DialogModelParams: Component<{ model: string; name: string; provide
         temperature: number(draft.temperature),
         multimodal: draft.multimodal,
         stream: draft.stream,
-        ...(levels.length > 0 ? { reasoning_levels: levels } : {}),
+        reasoning_levels: levels,
         reasoning_default: draft.reasoningDefault.trim(),
         allow_reasoning_off: draft.allowReasoningOff,
         toolset: draft.toolset.trim(),

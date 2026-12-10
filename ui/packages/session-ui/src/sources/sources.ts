@@ -1,6 +1,7 @@
 import type { SessionMessageAssistant, SessionMessageAssistantTool, SessionMessageInfo } from "@opencode/client/promise"
 import { Option, Schema } from "effect"
 import { currentToolError, currentToolInput, currentToolOutput } from "../message/current-tool-state"
+import { parseWebSearchOutput } from "../tools/websearch-output"
 
 const decodeQuery = Schema.decodeUnknownOption(Schema.Struct({ query: Schema.String }))
 
@@ -97,9 +98,30 @@ function search(tool: SessionMessageAssistantTool): SourceStep {
   }
 }
 
-// The websearch tool keeps its structured results out of the message and writes each one as a `## [title](url)`
-// heading in its text content (packages/core/src/tool/plugin/websearch.ts); a result without a title repeats its URL.
-function results(text: string) {
+// The websearch tool may emit either backend JSON (`{ results: [{ url, title }], engines: [...] }`)
+// or legacy markdown `## [title](url)` headings; parse JSON first and fall back to markdown headings.
+function results(text: string): SourceResult[] {
+  const parsed = parseWebSearchOutput(text)
+  if (parsed) {
+    const titleByUrl = new Map<string, string>()
+    try {
+      const raw = JSON.parse(text) as { results?: Array<{ url?: unknown; title?: unknown }> } | null
+      for (const row of raw?.results ?? []) {
+        if (typeof row?.url === "string" && typeof row?.title === "string" && row.title.trim()) {
+          titleByUrl.set(row.url, row.title.trim())
+        }
+      }
+    } catch {
+      // parseWebSearchOutput already validated the URLs.
+    }
+    return parsed.urls.flatMap((url) => {
+      const item = source(url)
+      if (!item) return []
+      const title = titleByUrl.get(url)
+      return [{ ...item, title: title && title !== item.url ? title : undefined }]
+    })
+  }
+
   return text.split("\n").flatMap((line): SourceResult[] => {
     if (!line.startsWith("## [") || !line.endsWith(")")) return []
 

@@ -45,10 +45,10 @@ export const SettingsProviders: Component<{
       const draft: ProviderDraft = {
         id: row.id,
         name: row.slug ?? row.name,
-        displayName: row.name,
+        displayName: row.name && row.name !== row.slug ? row.name : "",
         type: row.type ?? row.package ?? "openai",
         baseURL: row.baseURL ?? "",
-        hasAPIKey: !!row.apiKey,
+        hasAPIKey: Boolean(row.hasAPIKey || row.apiKey),
         balance: row.balance,
         hasBalanceToken: row.hasBalanceToken,
         defaultModel: row.defaultModel ?? "",

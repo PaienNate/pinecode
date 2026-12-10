@@ -221,7 +221,7 @@ export function BasicTool(props: BasicToolProps) {
 // oxlint-disable-next-line anti-slop/no-unsafe-dictionary-type -- see SAFETY above
 type GenericToolInput = Record<string, unknown>
 
-const labelKeys = ["description", "query", "url", "path", "pattern", "name"]
+const labelKeys = ["title", "description", "slug", "query", "url", "path", "pattern", "name"]
 
 const labelValue = Schema.decodeUnknownOption(Schema.NonEmptyString)
 

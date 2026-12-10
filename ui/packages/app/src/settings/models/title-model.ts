@@ -66,7 +66,19 @@ export function parseTitleModelRef(raw: string): TitleModelRef | undefined {
 }
 
 function formatTitleModelRef(ref: TitleModelRef) {
-  return `${ref.providerID}/${ref.modelID}${ref.variant ? `#${ref.variant}` : ""}`
+  const qualified =
+    ref.providerID && ref.modelID.startsWith(`${ref.providerID}/`)
+      ? ref.modelID
+      : `${ref.providerID}/${ref.modelID}`
+  return `${qualified}${ref.variant ? `#${ref.variant}` : ""}`
+}
+
+function sameTitleModelKey(
+  key: { providerID: string; modelID: string },
+  ref: TitleModelRef,
+) {
+  if (key.providerID !== ref.providerID) return false
+  return key.modelID === ref.modelID || key.modelID === `${ref.providerID}/${ref.modelID}`
 }
 
 export function createTitleModelController() {
@@ -117,7 +129,11 @@ export function createTitleModelSelection(
   const current = createMemo(() => {
     const ref = parsed()
 
-    return ref ? models.find({ providerID: ref.providerID, modelID: ref.modelID }) : undefined
+    if (!ref) return undefined
+    return (
+      models.find({ providerID: ref.providerID, modelID: ref.modelID }) ??
+      models.find({ providerID: ref.providerID, modelID: `${ref.providerID}/${ref.modelID}` })
+    )
   })
 
   let pending: { providerID: string; modelID: string; variant?: string } | undefined
@@ -142,6 +158,8 @@ export function createTitleModelSelection(
   return {
     ready: models.ready,
     key: () => {
+      const found = current()
+      if (found) return { providerID: found.provider.id, modelID: found.id }
       const ref = parsed()
 
       return ref ? { providerID: ref.providerID, modelID: ref.modelID } : undefined
@@ -168,7 +186,7 @@ export function createTitleModelSelection(
 
         if (!ref) return undefined
 
-        if (key && (key.providerID !== ref.providerID || key.modelID !== ref.modelID)) return undefined
+        if (key && !sameTitleModelKey(key, ref)) return undefined
 
         return ref.variant
       },

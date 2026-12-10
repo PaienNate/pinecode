@@ -69,6 +69,13 @@ export function SessionFileBrowserTab(props: {
   const [uploadFolder, setUploadFolder] = createSignal("")
   const [html, setHTML] = createSignal<string>()
   const [showing, setShowing] = createSignal(false)
+  createKeyed(
+    () => `${props.session.key}\0${props.screen.file.root ?? ""}`,
+    () => {
+      setUploadFolder("")
+      setHTML(undefined)
+    },
+  )
   const select = (path: string, permanent = false) => {
     setHTML(isCanvasHTML(path) ? path : undefined)
     if (permanent || !isCanvasHTML(path)) (permanent ? props.onSelectPermanent : props.onSelect)(path)

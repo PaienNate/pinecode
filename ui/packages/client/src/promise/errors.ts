@@ -30,7 +30,10 @@ export type PermissionNotFoundError = EncodedError<"PermissionNotFoundError"> & 
 export type FormNotFoundError = EncodedError<"FormNotFoundError"> & { readonly id: string }
 export type FormAlreadySettledError = EncodedError<"FormAlreadySettledError"> & { readonly id: string }
 export type FileNotFoundError = EncodedError<"FileNotFoundError"> & { readonly path: string }
-export type ShellNotFoundError = EncodedError<"ShellNotFoundError"> & { readonly shellID: string }
+export type ShellNotFoundError = EncodedError<"ShellNotFoundError"> & {
+	readonly shellID?: string
+	readonly id?: string
+}
 export type RpcError = EncodedError<"RpcError"> & { readonly type: string; readonly data?: unknown }
 export type RpcInternalError = EncodedError<"RpcInternalError">
 
@@ -50,24 +53,35 @@ const tagged =
 	(value: unknown): value is Narrow =>
 		tagOf(value) === tag
 
-/** The request itself was malformed. */
-export const isInvalidRequestError = tagged<"InvalidRequestError", InvalidRequestError>("InvalidRequestError")
-/** The caller's token was missing or expired. */
-export function isUnauthorizedError(value: unknown): value is UnauthorizedError {
-	if (tagOf(value) === "UnauthorizedError") return true
-	if (value instanceof ContractError && value.status === 401) return true
+function statusOf(value: unknown): number | undefined {
+	if (value instanceof ContractError) return value.status
 	if (value instanceof ClientError && value.reason === "UnexpectedStatus") {
 		const cause = value.cause as { status?: unknown } | undefined
-		if (cause?.status === 401) return true
+		if (typeof cause?.status === "number") return cause.status
 	}
-	return false
+	return undefined
+}
+
+/** The request itself was malformed. */
+export function isInvalidRequestError(value: unknown): value is InvalidRequestError {
+	if (tagOf(value) === "InvalidRequestError") return true
+	const status = statusOf(value)
+	return status === 400 || status === 422
+}
+/** The caller's token was missing or expired. */
+export function isUnauthorizedError(value: unknown): value is UnauthorizedError {
+	return tagOf(value) === "UnauthorizedError" || statusOf(value) === 401
 }
 /** The caller may not do this here. */
-export const isForbiddenError = tagged("ForbiddenError")
+export function isForbiddenError(value: unknown): value is ForbiddenError {
+	return tagOf(value) === "ForbiddenError" || statusOf(value) === 403
+}
 /** The named directory is not one this server knows. */
 export const isLocationNotFoundError = tagged<"LocationNotFoundError", LocationNotFoundError>("LocationNotFoundError")
 /** The server is up but the feature behind it is not. */
-export const isServiceUnavailableError = tagged<"ServiceUnavailableError", ServiceUnavailableError>("ServiceUnavailableError")
+export function isServiceUnavailableError(value: unknown): value is ServiceUnavailableError {
+	return tagOf(value) === "ServiceUnavailableError" || statusOf(value) === 503
+}
 /** No session with that id. */
 export const isSessionNotFoundError = tagged<"SessionNotFoundError", SessionNotFoundError>("SessionNotFoundError")
 /** The session is already running a turn. */

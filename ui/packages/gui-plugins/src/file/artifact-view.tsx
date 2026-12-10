@@ -33,6 +33,7 @@ import {
   parseDelimited,
   resolveArtifactPath,
   splitFrontmatter,
+  svgDataUrlFromContent,
   type FrontmatterProperty,
 } from "./artifact"
 import { FileViewer } from "@opencode/plugin/gui/file"
@@ -286,7 +287,21 @@ function MediaLoading() {
 
 /** Images and SVG previews: each decoded image owns its viewport. */
 function ArtifactImage(props: MediaProps) {
-  const source = createMediaSource(() => props.content)
+  const isSvg = () => artifactKind(props.path) === "svg"
+  const source = createMemo(
+    () => {
+      const value = props.content
+
+      if (isSvg()) return { content: value, src: svgDataUrlFromContent(value) }
+      if (value.url) return { content: value, src: value.url }
+      const src = blobUrlFromContent(value)
+      onCleanup(() => URL.revokeObjectURL(src))
+
+      return { content: value, src }
+    },
+    undefined,
+    { equals: (prev, next) => prev.src === next.src },
+  )
 
   return (
     <Show when={source()} keyed>
@@ -722,9 +737,10 @@ function ArtifactAudio(props: MediaProps) {
 }
 
 function ArtifactFrame(props: { path: string; content: FileContent; kind: "pdf" | "html" }) {
-  const source = createMediaSource(() => (props.kind === "html" ? findableHtml(props.content) : props.content))
+  const htmlDoc = createMemo(() => (props.kind === "html" ? findableHtml(props.content).content : undefined))
+  const pdfSource = createMediaSource(() => props.content)
   // PDF Open Parameters: start with the thumbnail pane closed and the page fitted to the pane width.
-  const src = () => (props.kind === "pdf" ? `${source().src}#navpanes=0&view=FitH` : source().src)
+  const src = () => (props.kind === "pdf" ? `${pdfSource().src}#navpanes=0&view=FitH` : undefined)
 
   return (
     <iframe
@@ -732,8 +748,9 @@ function ArtifactFrame(props: { path: string; content: FileContent; kind: "pdf" 
       title={getFilename(props.path)}
       data-file-find={props.kind === "html" ? "frame" : undefined}
       src={src()}
-      // The PDF viewer is Chromium's own and does not run in a sandboxed frame. HTML runs as an
-      // opaque origin: no app storage, cookies, or credentialed requests reach it.
+      srcdoc={htmlDoc()}
+      // The PDF viewer is Chromium's own and does not run in a sandboxed frame. HTML renders via
+      // srcdoc without allow-same-origin, guaranteeing an opaque origin with no app storage or cookie access.
       sandbox={props.kind === "html" ? "allow-scripts allow-popups allow-forms allow-modals" : undefined}
       referrerPolicy="no-referrer"
     />

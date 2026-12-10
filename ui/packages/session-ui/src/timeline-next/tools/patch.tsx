@@ -21,16 +21,27 @@ export function PatchTool(props: ToolProps) {
   const i18n = useI18n()
   const fileComponent = useFileComponent()
 
-  const files = createMemo(
-    () =>
-      props.pendingFiles?.map((path) => ({
+  const files = createMemo(() => {
+    if (props.pendingFiles) {
+      return props.pendingFiles.map((path) => ({
         path,
         type: "update" as const,
         additions: 0,
         deletions: 0,
         views: [],
-      })) ?? patchFileGroups(props.metadata.files, context),
-  )
+      }))
+    }
+    const fromMetadata = patchFileGroups(props.metadata.files, context)
+    if (fromMetadata.length > 0) return fromMetadata
+    const input = props.input
+    if (typeof input.path === "string" && input.path && typeof input.patch === "string" && input.patch) {
+      return patchFileGroups(
+        [{ file: input.path, patch: input.patch, additions: 0, deletions: 0, status: "modified" }],
+        context,
+      )
+    }
+    return []
+  })
 
   const title = createMemo(() => {
     if (props.tool === "edit") return i18n.t("ui.messagePart.title.edit")

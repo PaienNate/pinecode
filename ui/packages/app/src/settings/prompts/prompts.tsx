@@ -1,4 +1,5 @@
 import { Badge } from "@opencode/ui/badge"
+import { writeClipboard } from "@opencode/session-ui/copy"
 import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
@@ -97,7 +98,7 @@ export function SettingsPrompts(props: { headerAction?: JSX.Element }) {
   useBeforeLeave((event) => {
     if (!dirty()) return
     event.preventDefault()
-    dialog.show(() => (
+    void dialog.show(() => (
       <ConfirmDialog
         title={language.t("settings.prompts.discard")}
         description={language.t("settings.prompts.discardDescription")}
@@ -145,7 +146,7 @@ export function SettingsPrompts(props: { headerAction?: JSX.Element }) {
       applySelect(key)
       return
     }
-    dialog.show(() => (
+    void dialog.show(() => (
       <ConfirmDialog
         title={language.t("settings.prompts.discard")}
         description={language.t("settings.prompts.discardDescription")}
@@ -181,7 +182,7 @@ export function SettingsPrompts(props: { headerAction?: JSX.Element }) {
   const requestReset = () => {
     const value = editor()
     if (!value || !value.selected.custom || value.status === "saving") return
-    dialog.show(() => (
+    void dialog.show(() => (
       <ConfirmDialog
         title={language.t("settings.prompts.resetConfirmTitle")}
         description={language.t("settings.prompts.resetConfirmDescription")}
@@ -194,11 +195,11 @@ export function SettingsPrompts(props: { headerAction?: JSX.Element }) {
   const copyDefault = async () => {
     const value = editor()
     if (!value) return
-    try {
-      await navigator.clipboard.writeText(value.selected.default)
+    const ok = await writeClipboard(value.selected.default)
+    if (ok) {
       showToast({ variant: "success", title: language.t("settings.prompts.copied") })
-    } catch {
-      // Clipboard blocked in non-HTTPS context
+    } else {
+      showToast({ variant: "error", title: language.t("common.requestFailed") })
     }
   }
 

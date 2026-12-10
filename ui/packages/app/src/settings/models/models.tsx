@@ -76,7 +76,11 @@ export const SettingsModels: Component<{
   const selectedTitleModel = createMemo(() => {
     const ref = parsedTitleModel()
 
-    return ref ? models.find({ providerID: ref.providerID, modelID: ref.modelID }) : undefined
+    if (!ref) return undefined
+    return (
+      models.find({ providerID: ref.providerID, modelID: ref.modelID }) ??
+      models.find({ providerID: ref.providerID, modelID: `${ref.providerID}/${ref.modelID}` })
+    )
   })
 
   const titleModelLabel = createMemo(() => {

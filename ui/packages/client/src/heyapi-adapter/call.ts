@@ -35,11 +35,28 @@ export class ContractError extends Error {
 			const payload = detail as Record<string, unknown>
 			const name = payload._tag ?? payload.name
 			const data = payload.data as { message?: unknown } | undefined
-			const message = payload.message ?? payload.detail ?? data?.message
+			let message = payload.message ?? payload.detail ?? data?.message
+			if (Array.isArray(payload.errors) && payload.errors.length > 0) {
+				const items = payload.errors
+					.map((entry) => {
+						if (!entry || typeof entry !== "object") return ""
+						const rec = entry as { location?: unknown; message?: unknown }
+						const msg = typeof rec.message === "string" ? rec.message : ""
+						const loc = typeof rec.location === "string" ? rec.location : ""
+						return loc && msg ? `${loc}: ${msg}` : msg || loc
+					})
+					.filter(Boolean)
+				if (items.length > 0) {
+					message = typeof message === "string" && message ? `${message} (${items.join("; ")})` : items.join("; ")
+				}
+			}
 			if (typeof name === "string") this.name = name
 			if (typeof message === "string") this.message = message
 			for (const key of ["_tag", "sessionID", "messageID", "requestID", "id", "path", "location", "shellID", "kind", "field", "service", "type", "data"]) {
 				if (Object.hasOwn(payload, key)) Object.defineProperty(this, key, { value: payload[key], enumerable: true })
+			}
+			if (payload._tag === "ShellNotFoundError" && !Object.hasOwn(payload, "shellID") && typeof payload.id === "string") {
+				Object.defineProperty(this, "shellID", { value: payload.id, enumerable: true })
 			}
 		}
 	}

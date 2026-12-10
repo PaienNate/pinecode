@@ -19,13 +19,17 @@ type User = { id: string; username: string; isAdmin: boolean; disabled: boolean 
 const adminPath = "/api/v1/admin/user"
 
 async function apiJson(path: string, method = "GET", body?: unknown, signal?: AbortSignal) {
-  return fetch(withBasePath(path), {
+  const response = await fetch(withBasePath(path), {
     method,
     credentials: "same-origin",
     cache: "no-store",
     signal,
     ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
   })
+  if (response.status === 401 && typeof window !== "undefined") {
+    window.dispatchEvent(new Event("pinecode:unauthorized"))
+  }
+  return response
 }
 
 async function parseError(response: Response, fallback: string): Promise<string> {
@@ -362,7 +366,7 @@ function DialogAccountManager() {
           </div>
         </Show>
 
-        <Show when={users.error}>
+        <Show when={Boolean(users.error)}>
           <div class="flex items-center justify-between rounded-lg border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger-subtle px-3 py-2 text-12-regular text-v2-state-fg-danger">
             <span>{users.error instanceof Error ? users.error.message : language.t("auth.actionFailed")}</span>
             <Button size="small" variant="outline" onClick={() => void refetch()}>

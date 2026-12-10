@@ -74,6 +74,12 @@ export function WebFetchTool(props: ToolProps) {
   const i18n = useI18n()
   const pending = createMemo(() => props.status === "streaming" || props.status === "running")
   const url = createMemo(() => toolInput(props.input).url ?? "")
+  const safeHref = createMemo(() => {
+    const raw = url()
+    if (!raw || !URL.canParse(raw)) return undefined
+    const protocol = new URL(raw).protocol
+    return protocol === "http:" || protocol === "https:" ? raw : undefined
+  })
 
   return (
     <BasicTool
@@ -87,17 +93,28 @@ export function WebFetchTool(props: ToolProps) {
               <TextShimmer text={i18n.t("ui.tool.fetch")} active={pending()} />
             </span>
             <Show when={props.status !== "streaming" && url()}>
-              <a
-                data-slot="basic-tool-tool-subtitle"
-                class="webfetch-link"
-                href={url()}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(event) => event.stopPropagation()}
+              <Show
+                when={safeHref()}
+                fallback={
+                  <span data-slot="basic-tool-tool-subtitle" class="webfetch-link">
+                    <span data-slot="webfetch-link-text">{url()}</span>
+                  </span>
+                }
               >
-                <span data-slot="webfetch-link-text">{url()}</span>
-                <Icon name="outline-square-arrow" class="webfetch-link-icon" />
-              </a>
+                {(href) => (
+                  <a
+                    data-slot="basic-tool-tool-subtitle"
+                    class="webfetch-link"
+                    href={href()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    <span data-slot="webfetch-link-text">{url()}</span>
+                    <Icon name="outline-square-arrow" class="webfetch-link-icon" />
+                  </a>
+                )}
+              </Show>
             </Show>
             <RepeatBadge count={repeatCountOf(props.metadata)} />
           </div>

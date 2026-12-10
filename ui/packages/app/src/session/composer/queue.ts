@@ -412,12 +412,29 @@ export function createSessionQueue(input: {
     if (replace) dispatch({ type: "mutation.admitted", attempt })
 
     // An edit cancels last first: the strip shows each original until it goes, so its copies never
-    // show out of order.
+    // show out of order. If an original was already delivered (404), withdraw its duplicate copy
+    // and continue cancelling the remaining originals so the queue never retains both.
     const replaced = current.slice(changed)
 
     for (const item of replace ? replaced.reverse() : replaced) {
-      await server.api.session.inbox.cancel({ sessionID: input.sessionID, inboxID: item.id })
-      progress.hidden.push(item.id)
+      try {
+        await server.api.session.inbox.cancel({ sessionID: input.sessionID, inboxID: item.id })
+        progress.hidden.push(item.id)
+      } catch (error) {
+        const status = typeof error === "object" && error !== null ? (error as { status?: unknown }).status : undefined
+        if (status === 404) {
+          progress.hidden.push(item.id)
+          const copyID = moved[item.id]
+          if (copyID) {
+            await server.api.session.inbox.cancel({ sessionID: input.sessionID, inboxID: copyID }).then(
+              () => void progress.hidden.push(copyID),
+              () => undefined,
+            )
+          }
+          continue
+        }
+        throw error
+      }
     }
   }
 

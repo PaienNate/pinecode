@@ -65,8 +65,14 @@ export function toolEvent(tool: SessionMessageAssistantTool): TimelineEvent | un
 
   if (state.status === "running") return { ...item, verb: followUp ? "updated" : "started", failed: false }
 
+  const metaStatus = typeof metadata.status === "string" ? metadata.status : undefined
+  if (metaStatus === "cancelled") return { ...item, verb: "stopped", failed: false }
+  if (metaStatus === "failed" || metaStatus === "error") {
+    return { ...item, verb: "finished", failed: true }
+  }
+
   const background =
-    kind === "subagent" ? metadata.status !== "completed" : metadata.status === "running" || input.background === true
+    kind === "subagent" ? metaStatus !== "completed" : metaStatus === "running" || input.background === true
 
   if (state.status === "error") {
     if (state.error.type === "aborted") return { ...item, verb: "stopped", failed: false }

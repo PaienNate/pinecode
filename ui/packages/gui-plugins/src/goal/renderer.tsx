@@ -74,9 +74,35 @@ const setup: Plugin.Setup<typeof GoalDefinition> = (ctx) => {
       const controller = new AbortController()
       running.set(subscription, () => controller.abort())
       return (async () => {
-        for await (const event of client.event.subscribe({ types: ["session.goal.changed"], signal: controller.signal })) {
-          if (event.type !== "session.goal.changed") continue
-          dispatch({ type: "changed", subscription, key: `${effect.serverID}\n${event.data.sessionID}`, goal: event.data.goal })
+        let backoff = 1_000
+        while (!controller.signal.aborted) {
+          try {
+            const activeClient = ctx.servers.get(effect.serverID)?.client ?? client
+            for await (const event of activeClient.event.subscribe({
+              types: ["session.goal.changed"],
+              signal: controller.signal,
+            })) {
+              backoff = 1_000
+              if (event.type !== "session.goal.changed") continue
+              dispatch({
+                type: "changed",
+                subscription,
+                key: `${effect.serverID}\n${event.data.sessionID}`,
+                goal: event.data.goal,
+              })
+            }
+          } catch {
+            if (controller.signal.aborted) return
+          }
+          if (controller.signal.aborted) return
+          await new Promise<void>((resolve) => {
+            const timer = setTimeout(resolve, backoff)
+            controller.signal.addEventListener("abort", () => {
+              clearTimeout(timer)
+              resolve()
+            }, { once: true })
+          })
+          backoff = Math.min(30_000, backoff * 2)
         }
       })()
 

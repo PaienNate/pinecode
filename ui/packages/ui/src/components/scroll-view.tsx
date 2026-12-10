@@ -107,6 +107,9 @@ export function isScrollKeyTarget(target: EventTarget | null, key: NonNullable<R
 
   if (["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName) || element.isContentEditable) return false
 
+  if (element.closest('[role="listbox"], [role="menu"], [role="tree"], [role="combobox"], [role="slider"], [role="tablist"], [role="option"]'))
+    return false
+
   if ((key === "page-up" || key === "page-down") && element.closest('button, a[href], [role="button"]')) return false
 
   return true
@@ -524,6 +527,7 @@ export function ScrollView(props: ScrollViewProps) {
   // The viewport takes focus from a click but is not a Tab stop
   // Keyboard scrolling jumps immediately, like the wheel, instead of animating.
   const onKeyDown = (e: KeyboardEvent) => {
+    if (e.defaultPrevented) return
     // If user is focused on an input inside the scroll view, don't hijack keys
     if (document.activeElement && ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) {
       return

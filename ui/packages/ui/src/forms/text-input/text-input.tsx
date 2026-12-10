@@ -75,7 +75,7 @@ export function TextInput(props: TextInputProps) {
           {...inputProps}
           type={inputProps.type ?? "text"}
           disabled={local.disabled}
-          aria-invalid={local.invalid ? true : undefined}
+          aria-invalid={local.invalid ? true : inputProps["aria-invalid"]}
           data-slot="text-input-v2-input"
         />
       </div>

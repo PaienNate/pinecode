@@ -3,6 +3,7 @@ import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Icon } from "@opencode/ui/icon"
 import { For, Show, onMount, type JSX } from "solid-js"
+import { splitTeamModelRef } from "@/composer/conversation-options"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
 import { SettingsList } from "@/settings/list"
@@ -27,10 +28,16 @@ export function SettingsTeams(props: { directory?: string; headerAction?: JSX.El
   const providers = createTeamCollection<ProviderInfo>(async (signal) => (await sdk.api.provider.list({ location: location() }, { signal })).data)
   const teams = () => collectionValues(list.state())
   const modelLabel = (reference: string) => {
-    const model = collectionValues(models.state()).find((item) => item.id === reference)
+    const parsed = splitTeamModelRef(reference)
+    const model = collectionValues(models.state()).find(
+      (item) =>
+        item.id === reference ||
+        (parsed !== undefined && (item.id === parsed.modelID || (item.providerID === parsed.providerID && item.modelID === parsed.bareModelID))),
+    )
     if (!model) return reference || "—"
     const provider = collectionValues(providers.state()).find((item) => item.id === model.providerID)
-    return `${model.name} · ${provider?.name ?? model.providerID}`
+    const suffix = parsed?.variant ? ` (${parsed.variant})` : ""
+    return `${model.name}${suffix} · ${provider?.name ?? model.providerID}`
   }
   const load = list.load
   onMount(() => {
