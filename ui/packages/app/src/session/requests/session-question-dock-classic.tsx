@@ -4,7 +4,6 @@ import { Button } from "@opencode/ui/button"
 import { IconButton } from "@opencode/ui/icon-button"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { DockPrompt } from "@opencode/session-ui/dock-prompt"
-import { LinkedText } from "@opencode/session-ui/linked-text"
 import { Markdown } from "@opencode/session-ui/markdown"
 import { Icon } from "@opencode/ui/icon"
 import { Keybind } from "@opencode/ui/keybind"
@@ -924,6 +923,9 @@ export const SessionQuestionDockClassic: Component<{
               data-scrollable={!store.minimized || undefined}
               ref={(el) => (detailsRef = el)}
             >
+              <Show when={question()?.header}>
+                {(header) => <div data-slot="question-header" class="text-12-medium text-v2-text-text-muted mb-1">{header()}</div>}
+              </Show>
               <div
                 data-slot="question-text"
                 id={props.composer ? questionID : undefined}
@@ -934,16 +936,7 @@ export const SessionQuestionDockClassic: Component<{
                   overflow: store.minimized ? "hidden" : undefined,
                 }}
               >
-                <Show
-                  when={props.composer}
-                  fallback={
-                    <bdi>
-                      <LinkedText text={question()?.question ?? ""} />
-                    </bdi>
-                  }
-                >
-                  <Markdown text={question()?.question ?? ""} />
-                </Show>
+                <Markdown text={question()?.question ?? ""} />
               </div>
               <Show when={problem()}>
                 {(item) => (

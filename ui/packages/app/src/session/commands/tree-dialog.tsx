@@ -49,9 +49,17 @@ export const DialogTree: Component = () => {
     const value = tree.latest
     if (!value) return []
     const current = value.leafID
-    const options = value.nodes.toReversed().map((node): TreeOption => ({
+    const byID = new Map(value.nodes.map((node) => [node.id, node]))
+    let activeVisible = current
+    while (activeVisible) {
+      const node = byID.get(activeVisible)
+      if (!node || node.kind !== "idle") break
+      activeVisible = node.parentID ?? ""
+    }
+    const visible = value.nodes.filter((node) => node.kind !== "idle")
+    const options = visible.toReversed().map((node): TreeOption => ({
       id: node.id, text: node.preview || `${node.kind} · ${node.id}`,
-      time: node.id === current ? language.t("dialog.tree.current") : undefined,
+      time: node.id === activeVisible ? language.t("dialog.tree.current") : undefined,
       target: {type:"node", entryID:node.id, expectedLeaf:current},
     }))
     options.push({id:"root", text:language.t("dialog.tree.root"), time:current ? undefined : language.t("dialog.tree.current"), target:{type:"node", entryID:"", expectedLeaf:current}})

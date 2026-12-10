@@ -223,8 +223,9 @@ export function createSessionRequestModel() {
     jobs: runningJobs,
   })
 
-  // Moving to the background and the plugins' background list stay with the primary session's own work.
-  const blocking = createMemo(() => (primary() ? running.blocking() : []))
+  // Moving to the background is intentionally disabled on PineCode for now, so
+  // keep `blocking` empty and avoid hitting the unimplemented /background endpoint.
+  const blocking = createMemo(() => [] as ReturnType<typeof running.blocking>)
   const tasks = createMemo(() => (primary() ? running.tasks() : []))
   const scripts = createMemo(() => (primary() ? running.scripts() : []))
 

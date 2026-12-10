@@ -60,6 +60,7 @@ function LiveFrame(props: { session: MountedSession; file: string; node: CanvasN
       }
       if (value.gen !== active.gen || value.frame !== id) return
       if (value.type === "loaded" && !loaded) { loaded = true; title = typeof value.title === "string" ? value.title.slice(0, 300) : ""; void report(active) }
+      if (value.type === "leaving") { loaded = false; void report(active, true) }
       if (value.type === "console" && typeof value.message === "string" && typeof value.level === "string") {
         console = [...console.slice(-19), { level: value.level.slice(0, 16), message: value.message.slice(0, 1000) }]
         if (Date.now() - last >= 500) { last = Date.now(); void report(active) }

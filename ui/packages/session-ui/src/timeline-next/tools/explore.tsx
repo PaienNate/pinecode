@@ -3,7 +3,7 @@ import { Icon } from "@opencode/ui/icon"
 import { TextShimmer } from "@opencode/ui/text-shimmer"
 import { createMemo, Show } from "solid-js"
 import { BasicTool } from "../../components/basic-tool"
-import { displayFolder, ExaOutput, toolInput, urls, type ToolProps } from "../../tools/tool-renderer"
+import { displayFolder, ExaOutput, toolInput, type ToolProps } from "../../tools/tool-renderer"
 import { repeatCountOf } from "../codemode"
 import { RepeatBadge } from "./codemode-tools"
 
@@ -62,7 +62,7 @@ export function GrepTool(props: ToolProps) {
         subtitle: displayFolder(input().path),
         args: [
           ...(input().pattern === undefined ? [] : ["pattern=" + input().pattern]),
-          ...(input().include === undefined ? [] : ["include=" + input().include]),
+          ...((input().include ?? input().glob) === undefined ? [] : ["include=" + (input().include ?? input().glob)]),
         ],
         action: <RepeatBadge count={repeatCountOf(props.metadata)} />,
       }}
@@ -115,7 +115,7 @@ export function WebSearchTool(props: ToolProps) {
     <BasicTool
       {...props}
       icon="select-element"
-      hasContent={urls(props.output).length > 0}
+      hasContent={Boolean(props.output?.trim())}
       trigger={{
         title: i18n.t("ui.tool.searchWeb"),
         subtitle: toolInput(props.input).query ?? "",

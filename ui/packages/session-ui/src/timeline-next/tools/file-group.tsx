@@ -3,7 +3,7 @@ import { createTwoFilesPatch, diffLines } from "diff"
 import { createMemo } from "solid-js"
 import { changedFileDiff } from "../../components/apply-patch-file"
 import { currentToolInput, currentToolMetadata } from "../../message/current-tool-state"
-import { samePatchFile, toolInput, toolMetadata } from "../../tools/tool-renderer"
+import { hashlineSections, samePatchFile, toolInput, toolMetadata } from "../../tools/tool-renderer"
 import { PatchTool } from "./patch"
 
 /** Calls that changed files, one after another, as one list of files. An edit or a write still in progress shows the change it is making. */
@@ -24,7 +24,38 @@ export function FileGroup(props: {
         )
       const input = toolInput(currentToolInput(tool))
 
+      // Hashline `edit` sends `{ input: "[path#TAG]\n..." }` without a top-level `path`.
+      if (tool.name === "edit" && typeof input.input === "string" && input.input.trim() !== "") {
+        return hashlineSections(input.input).map((section, index) => ({
+          key: `${tool.id}:${index}`,
+          toolID: tool.id,
+          value: {
+            file: section.path,
+            patch: section.deleted ? "" : createTwoFilesPatch(section.path, section.path, "", section.body.join("\n")),
+            additions: section.additions,
+            deletions: section.deletions,
+            status: section.deleted ? ("deleted" as const) : ("modified" as const),
+          },
+        }))
+      }
+
       if (input.path === undefined) return []
+
+      if ((tool.name === "patch" || tool.name === "apply_patch") && typeof input.patch === "string" && input.patch.trim() !== "") {
+        return [
+          {
+            key: `${tool.id}:0`,
+            toolID: tool.id,
+            value: {
+              file: input.path,
+              patch: input.patch,
+              additions: input.patch.split("\n").filter((l) => l.startsWith("+") && !l.startsWith("+++")).length,
+              deletions: input.patch.split("\n").filter((l) => l.startsWith("-") && !l.startsWith("---")).length,
+              status: "modified" as const,
+            },
+          },
+        ]
+      }
 
       if (tool.name === "edit" && input.oldString !== undefined && input.newString !== undefined) {
         const changes = diffLines(input.oldString, input.newString)

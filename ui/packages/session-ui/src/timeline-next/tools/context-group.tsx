@@ -634,12 +634,13 @@ function searchTrigger(tool: SessionMessageAssistantTool, i18n: UiI18n) {
       count: metadata.count || undefined,
     }
 
+  const filter = input.include ?? input.glob
   return {
     title: i18n.t("ui.tool.grep"),
     subtitle,
     args: [
       ...(input.pattern ? [`pattern=${input.pattern}`] : []),
-      ...(input.include ? [`include=${input.include}`] : []),
+      ...(filter ? [`include=${filter}`] : []),
     ],
     count: metadata.matches || undefined,
   }

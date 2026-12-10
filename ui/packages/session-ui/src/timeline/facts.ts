@@ -112,10 +112,16 @@ const modes = new Map<string, FactMode>(
     webfetch: "explore",
     websearch: "explore",
     skill: "explore",
+    canvas_inspect: "explore",
     codemode_search: "explore",
     edit: "edit",
     write: "edit",
     patch: "edit",
+    mkdir: "edit",
+    mv: "edit",
+    rm: "edit",
+    rmdir: "edit",
+    touch: "edit",
     shell: "run",
     execute: "run",
   } satisfies Record<string, FactMode>),
@@ -304,9 +310,31 @@ function toolFacts(tool: Tool, id: string, scriptDiffs: boolean, scriptSteps = f
     Option.toArray(decodeFile(file)),
   )
 
-  const files = changed.length ? changed : path ? [{ file: path }] : []
+  const hashlineFiles =
+    !changed.length && !path && fact.name === "edit" && Predicate.isString(read.input().input)
+      ? hashlinePaths(read.input().input as string).map((file) => ({ file }))
+      : []
+
+  const files = changed.length ? changed : path ? [{ file: path }] : hashlineFiles
 
   return [call, ...files.map((file) => fileFact(file, id, state.status, "direct"))]
+}
+
+function hashlinePaths(payload: string): string[] {
+  const paths: string[] = []
+  const seen = new Set<string>()
+  for (const raw of payload.split("\n")) {
+    const trimmed = raw.trim()
+    const close = trimmed.lastIndexOf("]")
+    if (!trimmed.startsWith("[") || close <= 1 || close !== trimmed.length - 1) continue
+    const inner = trimmed.slice(1, close)
+    const hash = inner.lastIndexOf("#")
+    const file = (hash >= 0 && /^[0-9A-Fa-f]{4}$/.test(inner.slice(hash + 1)) ? inner.slice(0, hash) : inner).trim()
+    if (!file || seen.has(file)) continue
+    seen.add(file)
+    paths.push(file)
+  }
+  return paths
 }
 
 /** Drops scripts counted as themselves where anything else in the group counts, other than their own files. */

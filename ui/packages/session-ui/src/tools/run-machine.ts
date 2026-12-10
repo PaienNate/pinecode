@@ -21,7 +21,7 @@ export type ShellRunProps = {
 
 // `completed` is an agent shell that finished in the foreground; the others are direct user shells. A backgrounded agent
 // shell reports `running` for good, so its output keeps coming from the shell.
-const SAVED_STATUSES = new Set(["completed", "exited", "timeout", "killed"])
+const SAVED_STATUSES = new Set(["completed", "exited", "timeout", "killed", "failed"])
 
 export function shellRunProps(tool: ShellTool, shellRunning: (id: string) => boolean): ShellRunProps {
   const shellID = tool.metadata.shellID

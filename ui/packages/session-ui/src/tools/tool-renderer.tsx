@@ -147,6 +147,7 @@ export const toolInput = Schema.decodeUnknownSync(
     path: optional(Schema.String),
     pattern: optional(Schema.String),
     include: optional(Schema.String),
+    glob: optional(Schema.String),
     offset: optional(Schema.Number),
     limit: optional(Schema.Number),
     url: optional(Schema.String),
@@ -158,6 +159,10 @@ export const toolInput = Schema.decodeUnknownSync(
     oldString: optional(Schema.String),
     newString: optional(Schema.String),
     input: optional(Schema.String),
+    patch: optional(Schema.String),
+    slug: optional(Schema.String),
+    src: optional(Schema.String),
+    dst: optional(Schema.String),
     content: optional(Schema.String),
     id: optional(Schema.String),
     name: optional(Schema.String),
@@ -959,6 +964,25 @@ export function CurrentFileToolGroup(props: {
         )
       const input = toolInput(currentToolInput(tool))
 
+      // A hashline payload is a patch language with no top-level `path` field.
+      // Check it before the `input.path === undefined` guard so grouped hashline
+      // edits render their sections and counters.
+      if (tool.name === "edit" && typeof input.input === "string" && input.input.trim() !== "") {
+        const sections = hashlineSections(input.input)
+        if (sections.length === 0) return []
+        return sections.map((section, index) => ({
+          key: `${tool.id}:${index}`,
+          toolID: tool.id,
+          value: {
+            file: section.path,
+            patch: createTwoFilesPatch(section.path, section.path, "", section.body.join("\n")),
+            additions: section.additions,
+            deletions: section.deletions,
+            status: section.deleted ? ("deleted" as const) : ("modified" as const),
+          },
+        }))
+      }
+
       if (input.path === undefined) return []
 
       if (tool.name === "edit" && input.oldString !== undefined && input.newString !== undefined) {
@@ -987,25 +1011,6 @@ export function CurrentFileToolGroup(props: {
             },
           },
         ]
-      }
-
-      // A hashline payload is a patch language, not old/new text. The counters come
-      // from the payload itself; the expanded view shows the new side, because the
-      // removed text is not in the call and the renderer has no file to read.
-      if (tool.name === "edit" && typeof input.input === "string" && input.input.trim() !== "") {
-        const sections = hashlineSections(input.input)
-        if (sections.length === 0) return []
-        return sections.map((section, index) => ({
-          key: `${tool.id}:${index}`,
-          toolID: tool.id,
-          value: {
-            file: section.path,
-            patch: createTwoFilesPatch(section.path, section.path, "", section.body.join("\n")),
-            additions: section.additions,
-            deletions: section.deletions,
-            status: "modified" as const,
-          },
-        }))
       }
 
       if (tool.name !== "write" || !input.content) return []
@@ -1369,7 +1374,10 @@ export function scrollParent(element: HTMLElement): HTMLElement | undefined {
 }
 
 function isFileChangeTool(tool: SessionMessageAssistantTool) {
-  return tool.state.status !== "error" && (tool.name === "edit" || tool.name === "write" || tool.name === "patch")
+  return (
+    tool.state.status !== "error" &&
+    (tool.name === "edit" || tool.name === "write" || tool.name === "patch" || tool.name === "apply_patch")
+  )
 }
 
 export function samePatchFile(a: FileDiffInfo, b: FileDiffInfo) {
@@ -1401,12 +1409,13 @@ function currentContextToolTrigger(tool: SessionMessageAssistantTool, i18n: Retu
       matches: matches(metadata.count),
     }
 
+  const filter = input.include ?? input.glob
   return {
     title: i18n.t("ui.tool.grep"),
     subtitle,
     args: [
       ...(input.pattern ? [`pattern=${input.pattern}`] : []),
-      ...(input.include ? [`include=${input.include}`] : []),
+      ...(filter ? [`include=${filter}`] : []),
     ],
     matches: matches(metadata.matches),
   }
@@ -1729,7 +1738,24 @@ export function toolErrorSubtitle(props: ToolProps, i18n: UiI18n) {
 
   if (props.tool === "shell") return input.command || metadata.command || undefined
 
-  if (props.tool === "read" || props.tool === "edit" || props.tool === "write") return getFilename(input.path ?? "")
+  if (props.tool === "read" || props.tool === "write") return getFilename(input.path ?? "")
+
+  if (props.tool === "edit") {
+    if (input.path) return getFilename(input.path)
+    if (typeof input.input === "string" && input.input.trim() !== "") {
+      const sections = hashlineSections(input.input)
+      if (sections.length === 1) return getFilename(sections[0]!.path)
+      if (sections.length > 1) return `${sections.length} ${i18n.plural("ui.common.file", sections.length)}`
+    }
+    return undefined
+  }
+
+  if (props.tool === "propose") return input.slug || undefined
+
+  if (props.tool === "mv") return getFilename(input.dst ?? input.src ?? "")
+
+  if (props.tool === "rm" || props.tool === "mkdir" || props.tool === "rmdir" || props.tool === "touch")
+    return getFilename(input.path ?? "")
 
   if (props.tool === "list" || props.tool === "glob" || props.tool === "grep") return displayFolder(input.path)
 
@@ -1739,10 +1765,10 @@ export function toolErrorSubtitle(props: ToolProps, i18n: UiI18n) {
 
   if (props.tool === "skill") return skillToolName(input, metadata)
 
-  if (props.tool === "patch") {
+  if (props.tool === "patch" || props.tool === "apply_patch") {
     const count = new Set((metadata.files ?? []).flatMap((file) => (changedFileDiff(file) ? [file.file] : []))).size
 
-    if (count === 0) return undefined
+    if (count === 0) return input.path ? getFilename(input.path) : undefined
 
     return `${count} ${i18n.plural("ui.common.file", count)}`
   }
@@ -1950,10 +1976,13 @@ ToolRegistry.register({
     const i18n = useI18n()
     const input = createMemo(() => toolInput(props.input))
 
-    const args = () => [
-      ...(input().pattern === undefined ? [] : ["pattern=" + input().pattern]),
-      ...(input().include === undefined ? [] : ["include=" + input().include]),
-    ]
+    const args = () => {
+      const filter = input().include ?? input().glob
+      return [
+        ...(input().pattern === undefined ? [] : ["pattern=" + input().pattern]),
+        ...(filter === undefined ? [] : ["include=" + filter]),
+      ]
+    }
 
     return (
       <BasicTool
@@ -2713,6 +2742,12 @@ export function SessionShellMessage(props: {
 
     if (message.status === "killed") return i18n.t("ui.tool.shell.cancelled")
 
+    if (message.status === "failed") {
+      if (typeof message.exit === "number" && message.exit !== 0)
+        return i18n.t("ui.tool.shell.exit", { code: message.exit })
+      return i18n.t("ui.tool.shell.cancelled")
+    }
+
     if (message.status !== "exited" || message.exit === undefined || message.exit === 0) return
 
     return i18n.t("ui.tool.shell.exit", { code: message.exit as number })
@@ -2750,7 +2785,11 @@ ToolRegistry.register({
     const fileComponent = useFileComponent()
     const input = createMemo(() => toolInput(props.input))
     const metadata = createMemo(() => toolMetadata(props.metadata))
-    const inputPath = () => input().path ?? ""
+    const hashline = createMemo(() => {
+      const payload = input().input
+      return typeof payload === "string" && payload.trim() !== "" ? hashlineSections(payload) : []
+    })
+    const inputPath = () => input().path ?? hashline()[0]?.path ?? ""
     const diff = createMemo(() => metadata().files?.find(changedFileDiff))
     const diagnostics = createMemo(() => getDiagnostics(metadata().diagnostics, inputPath()))
     const path = createMemo(() => diff()?.file ?? inputPath())
@@ -2761,9 +2800,17 @@ ToolRegistry.register({
       () => {
         const source = diff()
 
-        if (!source) return undefined
+        if (source) return { file: source.file, patch: source.patch }
 
-        return { file: source.file, patch: source.patch }
+        const first = hashline()[0]
+        if (first) {
+          return {
+            file: first.path,
+            patch: createTwoFilesPatch(first.path, first.path, "", first.body.join("\n")),
+          }
+        }
+
+        return undefined
       },
       undefined,
       {
@@ -2869,22 +2916,37 @@ ToolRegistry.register({
   },
 })
 
-ToolRegistry.register({
-  name: "patch",
-  render(props) {
+const patchToolRenderer = {
+  render(props: ToolProps) {
     const i18n = useI18n()
     const fileComponent = useFileComponent()
 
-    const files = createMemo(
-      () =>
-        props.pendingFiles?.map((path) => ({
+    const files = createMemo(() => {
+      if (props.pendingFiles) {
+        return props.pendingFiles.map((path) => ({
           path,
           type: "update" as const,
           additions: 0,
           deletions: 0,
           views: [],
-        })) ?? patchFileGroups(props.metadata.files),
-    )
+        }))
+      }
+      const fromMetadata = patchFileGroups(props.metadata.files)
+      if (fromMetadata.length > 0) return fromMetadata
+      const input = toolInput(props.input)
+      if (input.path && input.patch) {
+        return patchFileGroups([
+          {
+            file: input.path,
+            patch: input.patch,
+            additions: input.patch.split("\n").filter((l) => l.startsWith("+") && !l.startsWith("+++")).length,
+            deletions: input.patch.split("\n").filter((l) => l.startsWith("-") && !l.startsWith("---")).length,
+            status: "modified",
+          },
+        ])
+      }
+      return []
+    })
 
     const title = createMemo(() => {
       if (props.tool === "edit") return i18n.t("ui.messagePart.title.edit")
@@ -2972,7 +3034,10 @@ ToolRegistry.register({
       </div>
     )
   },
-})
+}
+
+ToolRegistry.register({ name: "patch", ...patchToolRenderer })
+ToolRegistry.register({ name: "apply_patch", ...patchToolRenderer })
 
 ToolRegistry.register({
   name: "question",
@@ -3064,7 +3129,7 @@ ToolRegistry.register({
 })
 
 /** One section of a hashline payload, as much of it as a preview needs. */
-type HashlineSection = { path: string; additions: number; deletions: number; body: string[] }
+type HashlineSection = { path: string; additions: number; deletions: number; body: string[]; deleted?: boolean }
 
 /**
  * hashlineSections reads `[path#TAG]` sections out of a payload.
@@ -3072,25 +3137,38 @@ type HashlineSection = { path: string; additions: number; deletions: number; bod
  * It counts what a collapsed diff row shows — added body rows and removed line
  * ranges — without resolving block anchors, which would need the file.
  */
-function hashlineSections(payload: string): HashlineSection[] {
+export function hashlineSections(payload: string): HashlineSection[] {
   const sections: HashlineSection[] = []
   let current: HashlineSection | undefined
   for (const raw of payload.split("\n")) {
-    const row = raw.trimEnd()
+    const row = raw.replace(/\r$/, "")
+    if (row.startsWith("+")) {
+      if (!current) continue
+      current.additions += 1
+      current.body.push(row.slice(1))
+      continue
+    }
     const trimmed = row.trim()
     if (trimmed === "" || trimmed === "*** Begin Patch" || trimmed === "*** End Patch") continue
-    if (trimmed.startsWith("[")) {
-      const inner = trimmed.slice(1, trimmed.lastIndexOf("]"))
+    const close = trimmed.lastIndexOf("]")
+    if (trimmed.startsWith("[") && close > 1 && close === trimmed.length - 1) {
+      const inner = trimmed.slice(1, close)
       const hash = inner.lastIndexOf("#")
-      const path = hash >= 0 && /^[0-9A-F]{4}$/.test(inner.slice(hash + 1)) ? inner.slice(0, hash) : inner
-      current = { path, additions: 0, deletions: 0, body: [] }
+      const path = hash >= 0 && /^[0-9A-Fa-f]{4}$/.test(inner.slice(hash + 1)) ? inner.slice(0, hash) : inner
+      current = { path: path.trim(), additions: 0, deletions: 0, body: [] }
       sections.push(current)
       continue
     }
     if (!current) continue
-    if (trimmed.startsWith("+")) {
-      current.additions += 1
-      current.body.push(trimmed.replace(/^\+(?=[+-])/, "").slice(1))
+    if (trimmed === "REM") {
+      current.deleted = true
+      continue
+    }
+    const move = /^MV\s+(.+)$/.exec(trimmed)
+    if (move) {
+      current.deleted = true
+      const dest = move[1]!.trim()
+      if (dest) sections.push({ path: dest, additions: 0, deletions: 0, body: [] })
       continue
     }
     const range = /^(?:PUT|CUT)\s+(\d+)\.=(\d+)/.exec(trimmed)
@@ -3098,8 +3176,8 @@ function hashlineSections(payload: string): HashlineSection[] {
       current.deletions += Number(range[2]) - Number(range[1]) + 1
       continue
     }
-    // A block op removes an unknown number of lines; one is the honest floor.
-    if (/^(?:PUT|CUT)\s+\d+\*/.test(trimmed)) current.deletions += 1
+    // Single-line PUT N: / CUT N or block op PUT N* / CUT N*.
+    if (/^(?:PUT|CUT)\s+\d+(?:\*|:|\s|$)/.test(trimmed)) current.deletions += 1
   }
   return sections
 }

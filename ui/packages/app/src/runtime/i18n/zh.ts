@@ -264,7 +264,7 @@ export const dict = {
   "command.permissions.autoaccept.disable": "停止自动接受权限",
 
   "command.session.undo": "撤销",
-  "command.session.undo.description": "撤销上一条消息",
+  "command.session.undo.description": "回退上一条消息（仅回退对话，不回滚工作区文件）",
   "command.session.redo": "重做",
   "command.session.redo.description": "重做上一条撤销的消息",
   "command.session.compact": "压缩会话",
@@ -1326,7 +1326,7 @@ export const dict = {
   "session.location.description": "选择另一个目录以继续此会话。",
   "session.location.choose": "选择目录",
   "session.location.worktree": "选择工作树",
-  "session.rewind.toast.title": "已还原",
+  "session.rewind.toast.title": "已回退对话（工作区文件未变更）",
   "session.rewind.toast.undo": "撤销",
   "session.location.moving": "正在移动会话…",
   "session.location.moveFailed": "移动会话失败",

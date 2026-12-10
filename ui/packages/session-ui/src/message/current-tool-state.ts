@@ -171,7 +171,7 @@ export function currentContentDefaultOpen(
 
   if (content.name === "shell" || content.name === "execute") return shellExpanded
 
-  if (content.name === "patch") return editExpanded
+  if (content.name === "patch" || content.name === "apply_patch") return editExpanded
 
   if (content.name !== "edit" && content.name !== "write") return undefined
 
