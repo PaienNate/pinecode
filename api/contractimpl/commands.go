@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -117,29 +118,39 @@ func (d Deps) commandList(in any) (any, error) {
 		return nil, err
 	}
 
+	goalDesc := "Set, inspect, pause, resume, or clear a session goal"
 	prewalkDesc := "Arm, restart, or cancel a one-shot model handoff"
+	planDesc := "Toggle or inspect read-only plan mode"
 	data := []contract.CommandInfo{
-		{Name: "goal"},
+		{Name: "goal", Description: &goalDesc},
 		{Name: "prewalk", Description: &prewalkDesc},
+		{Name: "plan", Description: &planDesc},
+	}
+	seen := map[string]bool{"goal": true, "prewalk": true, "plan": true}
+
+	// Custom commands take precedence over skills on name collisions, matching sessionCommand.
+	for _, command := range loadCustomCommands(dir) {
+		if seen[command.Name] {
+			continue
+		}
+		seen[command.Name] = true
+		description := command.Description
+		data = append(data, contract.CommandInfo{
+			Name:        command.Name,
+			Description: &description,
+		})
 	}
 
 	all, disabled := d.skillCatalogItems(dir)
 	sort.SliceStable(all, func(i, j int) bool { return all[i].Name < all[j].Name })
 	for _, skill := range all {
-		if _, off := disabled[skill.Name]; off {
+		if _, off := disabled[skill.Name]; off || seen[skill.Name] {
 			continue
 		}
+		seen[skill.Name] = true
 		description := skill.Description
 		data = append(data, contract.CommandInfo{
 			Name:        skill.Name,
-			Description: &description,
-		})
-	}
-
-	for _, command := range loadCustomCommands(dir) {
-		description := command.Description
-		data = append(data, contract.CommandInfo{
-			Name:        command.Name,
 			Description: &description,
 		})
 	}
@@ -180,15 +191,31 @@ func (d Deps) sessionCommand(ctx context.Context, in any) (any, error) {
 
 	arguments := strings.TrimSpace(req.Body.Text)
 	if name == "goal" {
-		if _, err := d.goalCommand(db, sessionID, arguments); err != nil {
+		res, err := d.goalCommand(db, sessionID, arguments)
+		if err != nil {
 			return nil, err
 		}
+		text := "No active goal."
+		if g := res.Body.Data; g != nil {
+			text = strings.TrimSpace(g.Status + ": " + g.Objective + " " + g.Reason)
+		}
+		publishCommandNotice(sessionID, "goal", text)
 		return &contract.SessionCommandResponse{}, nil
 	}
 	if name == "prewalk" {
-		if _, err := d.prewalkCommand(db, sessionID, arguments); err != nil {
+		text, err := d.prewalkCommand(db, sessionID, arguments)
+		if err != nil {
 			return nil, err
 		}
+		publishCommandNotice(sessionID, "prewalk", text)
+		return &contract.SessionCommandResponse{}, nil
+	}
+	if name == "plan" {
+		text, err := d.planCommand(arguments)
+		if err != nil {
+			return nil, err
+		}
+		publishCommandNotice(sessionID, "plan", text)
 		return &contract.SessionCommandResponse{}, nil
 	}
 	text := ""
@@ -212,6 +239,11 @@ func (d Deps) sessionCommand(ctx context.Context, in any) (any, error) {
 
 	if text == "" {
 		all, disabled := d.skillCatalogItems(row.Directory)
+		if teamName := strings.TrimSpace(row.Team); teamName != "" {
+			if team, ok := agentConfig().Team(teamName); ok {
+				all = skills.Only(all, team.Leadership.Scope.Skills)
+			}
+		}
 		skill, found := skills.Find(all, name)
 		if !found {
 			return nil, humaNotFound("command not found: " + name)
@@ -246,6 +278,42 @@ func (d Deps) sessionCommand(ctx context.Context, in any) (any, error) {
 	}
 
 	return &contract.SessionCommandResponse{}, nil
+}
+
+// publishCommandNotice surfaces a local slash-command result (such as /plan,
+// /prewalk, or /goal status) on the live session timeline without writing it
+// into the LLM conversation transcript.
+func publishCommandNotice(sessionID, command, text string) {
+	trimmed := strings.TrimSpace(text)
+	if sessionID == "" || trimmed == "" {
+		return
+	}
+	contract.PublishTypedEvent("session.synthetic", map[string]any{
+		"sessionID":   sessionID,
+		"text":        trimmed,
+		"description": "/" + command + ": " + trimmed,
+		"metadata":    map[string]any{"source": "command", "command": command},
+	})
+}
+
+// finishSlashPrompt resolves a slash command submitted through session.prompt
+// without leaving an orphaned optimistic outbox item or stuck "running" status.
+func (d Deps) finishSlashPrompt(sid string, clientID *contract.SessionMessageID, command, text string) *contract.SessionPromptResponse {
+	id := newMessageID()
+	if clientID != nil && strings.TrimSpace(string(*clientID)) != "" {
+		id = string(*clientID)
+	}
+	contract.PublishTypedEvent("session.inbox.cancelled", map[string]any{
+		"sessionID": sid,
+		"inboxID":   id,
+	})
+	publishCommandNotice(sid, command, text)
+	if d.Runs.active(sid) == nil {
+		contract.PublishTypedEvent("session.execution.succeeded", map[string]any{
+			"sessionID": sid,
+		})
+	}
+	return admittedPrompt(id, sid, "steer", text, time.Now().UnixMilli())
 }
 
 // sessionAt loads the session a turn will run in.

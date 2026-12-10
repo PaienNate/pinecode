@@ -28,24 +28,37 @@ func (d Deps) prewalkView() (*contract.PrewalkSettingsResponse, error) {
 
 	// The session's own model is the thing a target is measured against, and the
 	// page has no session: the deployment's default model stands in.
-	current, _, _ := pickProviderModel(providers, "")
+	current, currentModel, _ := pickProviderModel(providers, "")
 
 	targets := make([]contract.PrewalkTarget, 0, len(agentConfig().Models))
-	for _, entry := range agentConfig().Models {
-		row, apiModel, err := resolveTeamModel(providers, entry.Model)
-		if err != nil {
-			continue
+	seenTargets := make(map[string]bool)
+	addTarget := func(ref string) {
+		if ref == "" || seenTargets[ref] {
+			return
 		}
-		info := memberInfo(providers, agentconfig.Member{Model: entry.Model}, agent.StaffTools())
+		if _, _, err := resolveTeamModel(providers, ref); err != nil {
+			return
+		}
+		seenTargets[ref] = true
+		info := memberInfo(providers, agentconfig.Member{Model: ref}, agent.StaffTools())
 		targets = append(targets, contract.PrewalkTarget{
-			Model:      entry.Model,
+			Model:      ref,
 			NetTokens:  info.NetTokens,
 			Price:      formatPrice(info.PriceInput),
 			Estimated:  info.WindowEstimated,
 			PriceInput: info.PriceInput,
 		})
-		_ = row
-		_ = apiModel
+	}
+	for _, entry := range agentConfig().Models {
+		addTarget(entry.Model)
+	}
+	for _, row := range providers {
+		if !row.Enabled {
+			continue
+		}
+		for _, kept := range provider.KeptModels(row) {
+			addTarget(modelReference(row, kept.ID))
+		}
 	}
 
 	out := &contract.PrewalkSettingsResponse{}
@@ -64,7 +77,7 @@ func (d Deps) prewalkView() (*contract.PrewalkSettingsResponse, error) {
 		Targets:            targets,
 	}
 	if cfg.Arms() && current.ID != "" {
-		out.Body.Warning = prewalkTargetWarning(current, "", providers, cfg.Into)
+		out.Body.Warning = prewalkTargetWarning(current, currentModel, providers, cfg.Into)
 	}
 	return out, nil
 }
@@ -125,7 +138,7 @@ func (d Deps) prewalkUpdate(req *contract.PrewalkUpdateRequest) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		if _, _, err := resolveTeamModel(providers, next.Into); err != nil {
+		if _, _, err := resolvePrewalkTarget(providers, next.Into); err != nil {
 			return nil, humaBadRequest(err.Error())
 		}
 	}
@@ -135,5 +148,6 @@ func (d Deps) prewalkUpdate(req *contract.PrewalkUpdateRequest) (any, error) {
 	if err := utils.WriteConfig(&staged); err != nil {
 		return nil, err
 	}
+	contract.PublishTypedEvent("config.updated", map[string]any{})
 	return d.prewalkView()
 }

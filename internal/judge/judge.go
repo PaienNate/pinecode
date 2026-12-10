@@ -15,6 +15,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -101,7 +102,7 @@ type Client struct {
 // fallback, because the two deployments that use this disagree on the host.
 func New(config Config) (*Client, error) {
 	if strings.TrimSpace(config.BaseURL) == "" {
-		return nil, fmt.Errorf("judge: base url is required")
+		return nil, errors.New("judge: base url is required")
 	}
 	if config.Timeout <= 0 {
 		config.Timeout = 4 * time.Second
@@ -179,7 +180,7 @@ func (c *Client) ProbabilityWithUsage(ctx context.Context, state, instructions s
 
 	answer, ok := result.Answers["q"]
 	if !ok {
-		return 0, result.Usage, fmt.Errorf("judge: no answer to the question")
+		return 0, result.Usage, errors.New("judge: no answer to the question")
 	}
 	probability, ok := answer.ProbabilityOr()
 	if !ok {

@@ -27,6 +27,9 @@ func TestClassifyReportsWhatItDecided(t *testing.T) {
 		{0.84, "prewalk 0.84"},
 		{0.55, "primary (prewalk 0.55)"},
 		{0.06, "primary (prewalk 0.06)"},
+		{1.0, "prewalk 1.00"},
+		{0.0, "primary (prewalk 0.00)"},
+		{1.25, "prewalk 1.00"},
 	}
 
 	for _, tc := range cases {

@@ -3,6 +3,7 @@ package contractimpl
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,13 +12,15 @@ import (
 
 	"gorm.io/gorm"
 
+	"auth/api/contract"
 	"auth/internal/piagent"
 	"auth/internal/planmode"
 	"auth/internal/tooling"
 	"auth/internal/tools"
 	"auth/internal/tools/fs"
-	"auth/model"
+	plantool "auth/internal/tools/plan"
 	"auth/service/session"
+	"auth/utils"
 )
 
 // localRoot is where a session's `local://` names resolve.
@@ -29,15 +32,20 @@ func localRoot(sessionID string) string {
 	return filepath.Join(os.TempDir(), "pinecode-local", sessionID)
 }
 
-// planApproved reports whether this session already approved a plan, which is
-// what ends plan mode. The log is the record, so a resumed session does not
-// start planning again.
+// planApproved reports whether the active branch of this session already
+// approved a plan, which is what ends plan mode. Walking the active branch
+// keeps rewinding or switching branches before an approval consistent.
 func planApproved(db *gorm.DB, sessionID string) bool {
-	var count int64
-	err := db.Model(&model.SessionEntryModel{}).
-		Where("session_id = ? AND type = ?", sessionID, planmode.EntryType).
-		Limit(1).Count(&count).Error
-	return err == nil && count > 0
+	entries, err := session.ListEntries(db, sessionID, "asc", 0)
+	if err != nil {
+		return false
+	}
+	for _, entry := range entries {
+		if entry.Type == planmode.EntryType {
+			return true
+		}
+	}
+	return false
 }
 
 // planProposal keeps the approved choice pending until all tool calls finish.
@@ -52,7 +60,7 @@ func (p *planProposal) propose(ctx context.Context, slug, root string, auto bool
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.slug != "" {
-		return "", fmt.Errorf("propose: a plan is already pending")
+		return "", errors.New("propose: a plan is already pending")
 	}
 	name := "local://" + slug + "-plan.md"
 	path, err := fs.ResolveLocal(name, root)
@@ -68,16 +76,22 @@ func (p *planProposal) propose(ctx context.Context, slug, root string, auto bool
 	}
 	if !auto {
 		if ask == nil {
-			return "", fmt.Errorf("propose: approval is unavailable")
+			return "", errors.New("propose: approval is unavailable")
 		}
 		answer, err := ask(ctx, []tooling.QuestionPrompt{{
-			Header: "Plan approval", Question: string(body),
+			Header: "Plan approval", Question: string(body), Custom: true,
 			Options: []tooling.QuestionOption{{Label: "Approve"}, {Label: "Keep planning"}},
 		}})
 		if err != nil {
 			return "", err
 		}
 		if answer.Cancelled || len(answer.Answers) != 1 || len(answer.Answers[0]) != 1 || answer.Answers[0][0] != "Approve" {
+			if !answer.Cancelled && len(answer.Answers) == 1 && len(answer.Answers[0]) > 0 {
+				note := strings.TrimSpace(strings.Join(answer.Answers[0], "; "))
+				if note != "" && note != "Keep planning" {
+					return "", fmt.Errorf("propose: the reader requested changes to %s: %s", name, note)
+				}
+			}
 			return "", fmt.Errorf("propose: the reader did not approve %s", name)
 		}
 	}
@@ -111,7 +125,8 @@ type planToolSurface struct {
 
 func enterPlanToolSurface(full []piagent.AgentTool, env *tooling.Env) (planToolSurface, []piagent.AgentTool) {
 	saved := make([]piagent.AgentTool, 0, len(full))
-	planTools := make([]piagent.AgentTool, 0, len(full))
+	planTools := make([]piagent.AgentTool, 0, len(full)+3)
+	present := make(map[string]bool, len(full))
 	for _, tool := range full {
 		// Saved surface omits plan-mode-only `propose` so post-approval runs with
 		// the normal tool set it would have had outside plan mode.
@@ -120,6 +135,20 @@ func enterPlanToolSurface(full []piagent.AgentTool, env *tooling.Env) (planToolS
 		}
 		if planToolAllowed(tool.Name(), full, env) {
 			planTools = append(planTools, tool)
+			present[tool.Name()] = true
+		}
+	}
+	// A restricted face (such as Team Leader, which intentionally has no workspace
+	// write tools) still needs local://-confined write/edit + propose while plan
+	// mode is active; CheckWritable blocks every non-local:// path, and `saved`
+	// restores the original write-free leader face immediately upon approval.
+	if env != nil && env.PlanMode {
+		for _, extra := range []func() *tooling.Tool{fs.WriteTool, fs.EditTool, plantool.ProposeTool} {
+			def := extra()
+			if !present[def.Definition.Name] {
+				planTools = append(planTools, &tools.Tool{Tool: def, Env: env})
+				present[def.Definition.Name] = true
+			}
 		}
 	}
 	return planToolSurface{saved: saved}, planTools
@@ -146,4 +175,60 @@ func planToolAllowed(name string, loadout []piagent.AgentTool, env *tooling.Env)
 
 func planApprovalEntry(slug string) session.Entry {
 	return session.Entry{Type: planmode.EntryType, Data: planmode.Approval{Slug: slug}}
+}
+
+// planPrefix matches `/plan` typed directly in the prompt box.
+func planPrefix(text string) (string, bool) {
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "/plan" {
+		return "", true
+	}
+	if strings.HasPrefix(trimmed, "/plan ") || strings.HasPrefix(trimmed, "/plan\t") {
+		return strings.TrimSpace(trimmed[len("/plan"):]), true
+	}
+	return "", false
+}
+
+// planCommand toggles or inspects plan mode (`/plan [on|off|yolo|status]`).
+func (d Deps) planCommand(rawArgs string) (string, error) {
+	arg := strings.ToLower(strings.TrimSpace(rawArgs))
+	cfg := utils.Current()
+	pm := cfg.Agent.PlanMode
+
+	switch arg {
+	case "", "status":
+		if !pm.Enabled {
+			return "Plan mode is off. Run `/plan on` or `/plan yolo` to enable.", nil
+		}
+		if pm.Yolo {
+			return "Plan mode is on (yolo: approved plan hands off to prewalk target).", nil
+		}
+		return "Plan mode is on (working tree read-only until a plan is proposed and approved).", nil
+	case "on":
+		pm.Enabled = true
+		pm.Yolo = false
+	case "off":
+		pm.Enabled = false
+	case "yolo":
+		pm.Enabled = true
+		pm.Yolo = true
+	default:
+		return "", humaBadRequest("Usage: /plan [on|off|yolo|status]")
+	}
+
+	runtimeSettingsMu.Lock()
+	defer runtimeSettingsMu.Unlock()
+	staged := *utils.Current()
+	staged.Agent.PlanMode = pm
+	if err := utils.WriteConfig(&staged); err != nil {
+		return "", err
+	}
+	contract.PublishTypedEvent("config.updated", map[string]any{})
+	if !pm.Enabled {
+		return "Plan mode turned off for subsequent turns.", nil
+	}
+	if pm.Yolo {
+		return "Plan mode (yolo) turned on.", nil
+	}
+	return "Plan mode turned on.", nil
 }

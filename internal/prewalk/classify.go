@@ -1,6 +1,9 @@
 package prewalk
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // Route is where a task's expensive reasoning belongs. It is not a difficulty
 // rating: a large but mechanical task is `direct`, and a small task with one
@@ -73,20 +76,13 @@ func report(decision Decision) string {
 // formatProbability renders a probability to two places, which is all the
 // precision a decision needs and all a reader can compare at a glance.
 func formatProbability(value float64) string {
-	whole := int(value * 100)
-	if whole < 0 {
-		whole = 0
+	if value < 0 {
+		value = 0
 	}
-	if whole > 100 {
-		whole = 100
+	if value > 1 {
+		value = 1
 	}
-	digits := []byte{'0', '0'}
-	if whole >= 10 {
-		digits = []byte{byte('0' + whole/10), byte('0' + whole%10)}
-	} else {
-		digits[1] = byte('0' + whole)
-	}
-	return "0." + string(digits)
+	return fmt.Sprintf("%.2f", value)
 }
 
 // Instructions is the question's text, so a caller can send it without

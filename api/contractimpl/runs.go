@@ -102,6 +102,16 @@ func (r *runRegistry) forgetPrewalk(sessionID string) {
 	delete(r.prewalkSessions, sessionID)
 }
 
+// forgetSession removes all per-session runtime maps when a session is deleted.
+func (r *runRegistry) forgetSession(sessionID string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.prewalkSessions, sessionID)
+	delete(r.modelSelections, sessionID)
+	delete(r.afterStop, sessionID)
+	delete(r.gates, sessionID)
+}
+
 // claimStartupPrewalk returns true for the first session that claims startup
 // prewalk flags; subsequent sessions (including /new) follow saved config.
 func (r *runRegistry) claimStartupPrewalk() bool {
@@ -150,9 +160,12 @@ func (r *runRegistry) gateFor(sessionID string) chan struct{} {
 }
 
 // modelSelection orders model persistence against run publication for one session.
+// persistMu serializes concurrent manual model switches without blocking
+// finishPrewalk or begin on database I/O.
 type modelSelection struct {
-	mu    sync.Mutex
-	epoch uint64
+	persistMu sync.Mutex
+	mu        sync.Mutex
+	epoch     uint64
 }
 
 func (r *runRegistry) selectionFor(sessionID string) *modelSelection {
@@ -193,6 +206,36 @@ func (r *runRegistry) begin(sessionID string, agent *piagent.Agent, cancel conte
 	return run
 }
 
+// attach wires the constructed agent and prewalk coordinator onto an already
+// published run (registered early so Stop works during pre-prompt compaction).
+func (r *runRegistry) attach(sessionID string, run *sessionRun, agent *piagent.Agent, coordinator *prewalk.Coordinator, expectedEpoch uint64) {
+	if run == nil {
+		return
+	}
+	selection := r.selectionFor(sessionID)
+	selection.mu.Lock()
+	if selection.epoch != expectedEpoch && coordinator != nil {
+		if arm, ok := coordinator.Arm(); ok {
+			coordinator.Disarm()
+			publishPrewalkDisarmed(sessionID, arm, "manual_selection")
+		} else {
+			coordinator.Disarm()
+		}
+	}
+	run.handoffMu.Lock()
+	run.prewalk = coordinator
+	run.handoffMu.Unlock()
+	selection.mu.Unlock()
+
+	r.mu.Lock()
+	run.agent = agent
+	aborted := run.aborted.Load()
+	r.mu.Unlock()
+	if aborted && agent != nil {
+		agent.Abort()
+	}
+}
+
 // end removes the turn once it has settled.
 func (r *runRegistry) end(sessionID string) {
 	r.mu.Lock()
@@ -212,24 +255,62 @@ func (r *runRegistry) active(sessionID string) *sessionRun {
 
 func (r *runRegistry) selectModel(sessionID string, persist func() error) error {
 	selection := r.selectionFor(sessionID)
+	selection.persistMu.Lock()
+	defer selection.persistMu.Unlock()
+
+	var (
+		run      *sessionRun
+		savedArm prewalk.Arm
+		hadArm   bool
+	)
 	selection.mu.Lock()
-	defer selection.mu.Unlock()
-	run := r.active(sessionID)
+	run = r.active(sessionID)
 	if run != nil {
 		run.handoffMu.Lock()
-		defer run.handoffMu.Unlock()
-	}
-	if err := persist(); err != nil {
-		return err
-	}
-	selection.epoch++
-	if run != nil && run.prewalk != nil {
-		if arm, ok := run.prewalk.Arm(); ok {
-			run.prewalk.Disarm()
-			publishPrewalkDisarmed(sessionID, arm, "manual_selection")
-		} else {
+		if run.prewalk != nil {
+			if arm, ok := run.prewalk.Arm(); ok {
+				savedArm = arm
+				hadArm = true
+			}
 			run.prewalk.Disarm()
 		}
+		run.handoffMu.Unlock()
+	}
+	selection.mu.Unlock()
+
+	if err := persist(); err != nil {
+		if hadArm && run != nil {
+			run.handoffMu.Lock()
+			if run.prewalk != nil {
+				run.prewalk.Rearm(savedArm)
+			}
+			run.handoffMu.Unlock()
+		}
+		return err
+	}
+
+	var lateArm prewalk.Arm
+	var hadLateArm bool
+	selection.mu.Lock()
+	selection.epoch++
+	if current := r.active(sessionID); current != nil && current != run {
+		current.handoffMu.Lock()
+		if current.prewalk != nil {
+			if arm, ok := current.prewalk.Arm(); ok {
+				lateArm = arm
+				hadLateArm = true
+			}
+			current.prewalk.Disarm()
+		}
+		current.handoffMu.Unlock()
+	}
+	selection.mu.Unlock()
+
+	if hadArm {
+		publishPrewalkDisarmed(sessionID, savedArm, "manual_selection")
+	}
+	if hadLateArm {
+		publishPrewalkDisarmed(sessionID, lateArm, "manual_selection")
 	}
 	r.releasePrewalkHandoff(sessionID)
 	return nil
@@ -270,8 +351,12 @@ func (r *runRegistry) interrupt(sessionID string, resume bool) bool {
 		r.afterStop[sessionID] = "steer"
 	}
 	r.mu.Unlock()
-	run.cancel()
-	run.agent.Abort()
+	if run.cancel != nil {
+		run.cancel()
+	}
+	if run.agent != nil {
+		run.agent.Abort()
+	}
 	return true
 }
 

@@ -3,6 +3,7 @@ package contractimpl
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"auth/internal/agent"
 	"auth/internal/agentconfig"
 	"auth/internal/judge"
+	"auth/internal/llm"
 	"auth/internal/llm/models"
 	"auth/internal/piagent"
 	"auth/internal/prewalk"
@@ -103,17 +105,22 @@ func publishPrewalkDisarmed(sessionID string, arm prewalk.Arm, reason string) {
 // not arm a second hand-off for a session that already spent its one.
 const prewalkEntryType = "prewalk"
 
-// prewalkSpent reports whether this session already spent a non-auto hand-off.
+// prewalkSpent reports whether the active branch of this session already spent
+// a non-auto hand-off. Walking the active branch keeps rewinding/branching
+// before a handoff consistent.
 func prewalkSpent(db *gorm.DB, sessionID string) bool {
-	var rows []model.SessionEntryModel
-	if err := db.Where("session_id = ? AND type = ?", sessionID, prewalkEntryType).Find(&rows).Error; err != nil {
+	entries, err := session.ListEntries(db, sessionID, "asc", 0)
+	if err != nil {
 		return false
 	}
-	for _, row := range rows {
+	for _, entry := range entries {
+		if entry.Type != prewalkEntryType {
+			continue
+		}
 		var payload struct {
 			Auto bool `json:"auto"`
 		}
-		if err := json.Unmarshal([]byte(row.Data), &payload); err == nil && payload.Auto {
+		if err := json.Unmarshal([]byte(entry.Data), &payload); err == nil && payload.Auto {
 			continue
 		}
 		return true
@@ -131,7 +138,7 @@ func parsePrewalkSelector(ref string) (string, string) {
 	if idx := strings.LastIndexByte(ref, ':'); idx > 0 {
 		candidate := strings.ToLower(strings.TrimSpace(ref[idx+1:]))
 		switch candidate {
-		case "off", "inherit", "minimal", "low", "medium", "high", "xhigh", "max":
+		case "off", "none", "inherit", "minimal", "low", "medium", "high", "xhigh", "max":
 			return strings.TrimSpace(ref[:idx]), candidate
 		}
 	}
@@ -162,8 +169,8 @@ func resolvePrewalkTarget(providers []model.ProviderModel, ref string) (piagent.
 			lastErr = fmt.Errorf("model %q: provider %q is disabled", base, row.Name)
 			continue
 		}
-		thinking := explicitThinking
-		if thinking == "" {
+		thinking := prewalk.NormalizeThinking(explicitThinking)
+		if explicitThinking == "" {
 			settings, _ := agentConfig().ModelSettingsFor(modelReference(row, apiModel))
 			thinking = prewalk.NormalizeThinking(settings.ReasoningDefault)
 		}
@@ -177,7 +184,7 @@ func resolvePrewalkTarget(providers []model.ProviderModel, ref string) (piagent.
 	if lastErr != nil {
 		return piagent.ModelRef{}, "", lastErr
 	}
-	return piagent.ModelRef{}, "", fmt.Errorf("prewalk target is empty")
+	return piagent.ModelRef{}, "", errors.New("prewalk target is empty")
 }
 
 // prewalkTargetWarning says why a target is a poor choice, or "" when it is fine.
@@ -188,10 +195,15 @@ func resolvePrewalkTarget(providers []model.ProviderModel, ref string) (piagent.
 // instead of discovered later. Neither refuses the hand-off: a reader may
 // deliberately move to a stronger model to finish.
 func prewalkTargetWarning(fromRow model.ProviderModel, fromModel string, providers []model.ProviderModel, targetRef string) string {
-	toRow, toModel, err := resolveTeamModel(providers, strings.TrimSpace(targetRef))
+	toRef, _, err := resolvePrewalkTarget(providers, targetRef)
 	if err != nil {
 		return ""
 	}
+	toRow, ok := providerByID(providers, toRef.Provider)
+	if !ok {
+		return ""
+	}
+	toModel := toRef.ID
 
 	fromSettings, _ := agentConfig().ModelSettingsFor(modelReference(fromRow, fromModel))
 	toSettings, _ := agentConfig().ModelSettingsFor(modelReference(toRow, toModel))
@@ -221,9 +233,16 @@ func recordPrewalkHandoff(db *gorm.DB, sessionID string, target piagent.ModelRef
 	return recordPrewalkHandoffArm(db, sessionID, prewalk.Arm{Target: target}, entries...)
 }
 
+func prewalkCatalogModelID(ref piagent.ModelRef) string {
+	if ref.Provider != "" && !strings.HasPrefix(ref.ID, ref.Provider+"/") {
+		return ref.Provider + "/" + ref.ID
+	}
+	return ref.ID
+}
+
 func recordPrewalkHandoffArm(db *gorm.DB, sessionID string, arm prewalk.Arm, entries ...session.Entry) error {
 	modelRef := contract.ModelRef{
-		ID:         arm.Target.ID,
+		ID:         prewalkCatalogModelID(arm.Target),
 		ProviderID: contract.ProviderID(arm.Target.Provider),
 		Variant:    variantPtr(arm.Thinking),
 	}
@@ -267,7 +286,7 @@ func recordPrewalkHandoffArm(db *gorm.DB, sessionID string, arm prewalk.Arm, ent
 
 func persistSessionPrewalkModel(db *gorm.DB, sessionID string, spec prewalkModelSpec, extra map[string]any) (string, error) {
 	modelRef := contract.ModelRef{
-		ID:         spec.Model.ID,
+		ID:         prewalkCatalogModelID(spec.Model),
 		ProviderID: contract.ProviderID(spec.Model.Provider),
 		Variant:    variantPtr(spec.Thinking),
 	}
@@ -386,15 +405,11 @@ func mergeTurnUpdates(handoff, compacted *piagent.AgentLoopTurnUpdate) *piagent.
 	return handoff
 }
 
-// classifyTask asks the judge whether this task is worth a hand-off.
+// classifyTaskWithContext asks the judge whether this task is worth a hand-off.
 //
 // It fails open in every direction: no client, a judge error, a timeout or an
 // answer that does not parse all leave the session exactly as it was. The
 // feature is an optimization, and a turn must not wait on it to be correct.
-func classifyTask(ctx context.Context, prewalkConfig agentconfig.Prewalk, initial []piagent.AgentMessage) (prewalk.Decision, bool) {
-	return classifyTaskWithContext(ctx, nil, "", "", prewalkConfig, 0, initial, nil)
-}
-
 func classifyTaskWithContext(
 	ctx context.Context,
 	statsStore *statistics.Store,
@@ -545,10 +560,20 @@ func (d Deps) resetPrewalkForNewSession(db *gorm.DB, sessionID string) error {
 	if droppedManual != nil {
 		publishPrewalkDisarmed(sessionID, *droppedManual, "new_session")
 	}
-	if run := d.Runs.active(sessionID); run != nil && run.prewalk != nil {
-		if arm, ok := run.prewalk.Arm(); ok {
+	if run := d.Runs.active(sessionID); run != nil {
+		run.handoffMu.Lock()
+		var liveArm prewalk.Arm
+		var hadLive bool
+		if run.prewalk != nil {
+			if arm, ok := run.prewalk.Arm(); ok {
+				liveArm = arm
+				hadLive = true
+			}
 			run.prewalk.Disarm()
-			publishPrewalkDisarmed(sessionID, arm, "new_session")
+		}
+		run.handoffMu.Unlock()
+		if hadLive {
+			publishPrewalkDisarmed(sessionID, liveArm, "new_session")
 		}
 	}
 
@@ -651,9 +676,10 @@ func (d Deps) prewalkCommand(db *gorm.DB, sessionID, rawArgs string) (string, er
 	}
 
 	maxArgs := 1
-	if verb == "restart" {
+	switch verb {
+	case "restart":
 		maxArgs = 2
-	} else if verb == "off" {
+	case "off":
 		maxArgs = 0
 	}
 	if len(args) > maxArgs {
@@ -870,11 +896,12 @@ func (d Deps) applyStartupPrewalk(sessionID string, providers []model.ProviderMo
 // autoPrewalkOutcome is the result of evaluating auto-prewalk (suggest / on / escalate)
 // for one user task.
 type autoPrewalkOutcome struct {
-	handoff          *prewalk.Coordinator
-	escalatedModel   *piagent.ModelRef
-	escalatedRow     *model.ProviderModel
-	escalatedThink   string
-	escalatedEncoded string
+	handoff           *prewalk.Coordinator
+	escalatedModel    *piagent.ModelRef
+	escalatedRow      *model.ProviderModel
+	escalatedThink    string
+	escalatedEncoded  string
+	escalatedProvider llm.Provider
 }
 
 // prepareAutoPrewalk runs the judge and handles suggest, on, and escalate modes.
@@ -937,11 +964,15 @@ func (d Deps) prepareAutoPrewalk(
 	escalated := false
 
 	if mode == agentconfig.PrewalkAutoEscalate && decision.Armed && hasPlanner {
-		encoded, err := persistSessionPrewalkModel(db, row.ID, prewalkModelSpec{
+		pSettings, _ := agentConfig().ModelSettingsFor(modelReference(plannerRow, plannerTarget.ID))
+		pSettings = applyThinkingOverride(pSettings, plannerThinking)
+		pProvider, buildErr := llm.NewProvider(providerInputFromRow(plannerRow, plannerTarget.ID, pSettings))
+		if buildErr != nil {
+			state.warnOnce(fmt.Sprintf("Auto-prewalk: could not build planner %s/%s: %v; staying on the active model.", plannerTarget.Provider, plannerTarget.ID, buildErr))
+		} else if encoded, err := persistSessionPrewalkModel(db, row.ID, prewalkModelSpec{
 			Model:    plannerTarget,
 			Thinking: plannerThinking,
-		}, map[string]any{"escalated": true})
-		if err != nil {
+		}, map[string]any{"escalated": true}); err != nil {
 			state.warnOnce(fmt.Sprintf("Auto-prewalk: could not switch to %s/%s: %v; staying on the active model.", plannerTarget.Provider, plannerTarget.ID, err))
 		} else {
 			escalated = true
@@ -953,6 +984,7 @@ func (d Deps) prepareAutoPrewalk(
 			outcome.escalatedRow = &pRowCopy
 			outcome.escalatedThink = plannerThinking
 			outcome.escalatedEncoded = encoded
+			outcome.escalatedProvider = pProvider
 			state.mu.Lock()
 			state.handoff = &prewalkHandoffRecord{
 				Target:        plannerTarget,

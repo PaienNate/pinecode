@@ -11,7 +11,7 @@
 package prewalk
 
 import (
-	"fmt"
+	"errors"
 	"strings"
 	"sync"
 
@@ -58,7 +58,7 @@ type StartupOptions struct {
 // Validate rejects conflicting startup flags.
 func (o StartupOptions) Validate() error {
 	if o.NoPrewalk && (o.Prewalk || strings.TrimSpace(o.PrewalkInto) != "") {
-		return fmt.Errorf("--no-prewalk cannot be combined with --prewalk or --prewalk-into")
+		return errors.New("--no-prewalk cannot be combined with --prewalk or --prewalk-into")
 	}
 	return nil
 }
@@ -208,6 +208,17 @@ func (c *Coordinator) Disarm() {
 	c.arm = nil
 }
 
+// Rearm restores a previously suspended arm if the coordinator has not already
+// fired or been re-armed, so a failed manual selection leaves prewalk intact.
+func (c *Coordinator) Rearm(arm Arm) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.arm == nil && !c.fired {
+		copyArm := arm
+		c.arm = &copyArm
+	}
+}
+
 // Spent reports whether this session already used its hand-off. A resumed
 // session reads it from the log so it does not hand off a second time.
 func (c *Coordinator) Spent() bool {
@@ -261,11 +272,11 @@ func HasGateTool(names []string) bool {
 	return false
 }
 
-// NormalizeThinking keeps an empty level empty and collapses the loop's "off"
-// spelling, which is not a level a provider accepts.
+// NormalizeThinking keeps explicit levels (including "off") intact and
+// collapses "inherit" to "" so the provider/model default stays in charge.
 func NormalizeThinking(level string) string {
 	trimmed := strings.TrimSpace(level)
-	if trimmed == "off" || trimmed == "inherit" {
+	if trimmed == "inherit" {
 		return ""
 	}
 	return trimmed

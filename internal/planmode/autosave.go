@@ -99,7 +99,7 @@ func autosaveCandidate(dir, filename string, index int) string {
 }
 
 func claimAutosavePath(dir, filename, content string) (string, error) {
-	for i := 0; i < maxAutosaveCandidates; i++ {
+	for i := range maxAutosaveCandidates {
 		candidate := autosaveCandidate(dir, filename, i)
 		f, err := os.OpenFile(candidate, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 		if err != nil {

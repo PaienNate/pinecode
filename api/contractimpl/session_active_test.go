@@ -50,6 +50,54 @@ func TestManualSelectionFailureKeepsPrewalkArmed(t *testing.T) {
 	}
 }
 
+func TestSelectModelDoesNotBlockFinishPrewalkDuringPersist(t *testing.T) {
+	r := newRunRegistry()
+	c := prewalk.New(&prewalk.Arm{Target: piagent.ModelRef{ID: "automatic"}}, false)
+	run := r.begin("running", nil, func() {}, c, 0)
+
+	inPersist := make(chan struct{})
+	releasePersist := make(chan error, 1)
+	selectDone := make(chan error, 1)
+	go func() {
+		selectDone <- r.selectModel("running", func() error {
+			close(inPersist)
+			return <-releasePersist
+		})
+	}()
+
+	<-inPersist
+
+	// While persist() is blocked on DB I/O, finishPrewalk must return promptly
+	// without blocking and without firing the suspended handoff.
+	finishDone := make(chan error, 1)
+	go func() {
+		finishDone <- run.finishPrewalk(
+			[]piagent.AgentMessage{piagent.ToolResultMessage{ToolName: "edit"}},
+			func(prewalk.Arm) error {
+				t.Error("finishPrewalk persisted while manual selection was in flight")
+				return nil
+			},
+			func(prewalk.Arm) {
+				t.Error("finishPrewalk applied while manual selection was in flight")
+			},
+		)
+	}()
+
+	if err := <-finishDone; err != nil {
+		t.Fatalf("finishPrewalk error: %v", err)
+	}
+
+	// If persist() fails, the suspended arm is restored and ready to fire.
+	wantErr := errors.New("db write failed")
+	releasePersist <- wantErr
+	if err := <-selectDone; !errors.Is(err, wantErr) {
+		t.Fatalf("selectModel error = %v, want %v", err, wantErr)
+	}
+	if !c.Ready() {
+		t.Fatal("failed manual selection did not restore suspended prewalk arm")
+	}
+}
+
 func TestActiveAnswersFromRunRegistry(t *testing.T) {
 	r := newRunRegistry()
 	run := New(Deps{Runs: r})

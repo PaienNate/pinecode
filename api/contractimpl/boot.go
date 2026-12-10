@@ -81,7 +81,7 @@ func New(d Deps) contract.Handler {
 
 	return func(ctx context.Context, opID string, in any) (any, error) {
 		switch opID {
-		case "location.reload", "experimental.config.update", "model.config.update", "team.save", "team.delete":
+		case "location.reload", "experimental.config.update", "model.config.update", "prewalk.settings.update", "team.save", "team.delete":
 			runtimeSettingsMu.Lock()
 			defer runtimeSettingsMu.Unlock()
 		}

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"auth/internal/agent"
 	"auth/internal/piagent"
 	"auth/internal/tooling"
 	"auth/internal/tools"
@@ -101,5 +102,43 @@ func TestPlanYoloApprovalAndModelCommitTogether(t *testing.T) {
 	}
 	if !planApproved(db, id) || !prewalkSpent(db, id) || row.Model == "" {
 		t.Fatalf("incomplete approval and model commit: %q", row.Model)
+	}
+}
+
+func TestPlanToolSurfaceUnblocksTeamLeaderAndRestoresWriteFreeFace(t *testing.T) {
+	env := &tooling.Env{CWD: t.TempDir(), PlanMode: true}
+	leaderLoadout := tools.Loadout(env, tools.Face{Tools: agent.LeaderTools()})
+	surface, restricted := enterPlanToolSurface(leaderLoadout, env)
+
+	has := func(list []piagent.AgentTool, name string) bool {
+		for _, tool := range list {
+			if tool.Name() == name {
+				return true
+			}
+		}
+		return false
+	}
+
+	// During plan mode, leader receives local://-confined write/edit + propose.
+	for _, want := range []string{"read", "todowrite", "question", "write", "edit", "propose"} {
+		if !has(restricted, want) {
+			t.Fatalf("team leader plan surface missing %q", want)
+		}
+	}
+	if has(restricted, "shell") {
+		t.Fatal("plan surface leaked shell")
+	}
+
+	// Upon approval, leader is restored to its original write-free face.
+	restored := surface.restore()
+	for _, forbidden := range []string{"write", "edit", "propose"} {
+		if has(restored, forbidden) {
+			t.Fatalf("restored leader surface leaked %q", forbidden)
+		}
+	}
+	for _, keep := range []string{"read", "todowrite", "question", "shell"} {
+		if !has(restored, keep) {
+			t.Fatalf("restored leader surface lost %q", keep)
+		}
 	}
 }
