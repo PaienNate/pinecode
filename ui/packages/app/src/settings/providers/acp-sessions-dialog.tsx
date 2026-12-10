@@ -137,7 +137,7 @@ export function ACPSessionsDialog(props: {
           description={language.t("settings.providers.acp.externalSessions.description")}
         />
       </DialogHeader>
-      <DialogBody class="flex flex-col gap-3">
+      <DialogBody class="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <Show when={props.directory}>
             <Button size="small" variant="outline" disabled={loading()} onClick={toggleFilter}>
@@ -172,13 +172,13 @@ export function ACPSessionsDialog(props: {
         </Show>
 
         <Show when={!loading() && sessions().length > 0}>
-          <div class="flex max-h-[52vh] flex-col divide-y divide-v2-border-border-muted overflow-y-auto rounded-lg border border-v2-border-border-muted">
+          <div class="flex min-h-0 flex-1 flex-col divide-y divide-v2-border-border-muted overflow-y-auto rounded-lg border border-v2-border-border-muted" data-scrollable>
             <For each={sessions()}>
               {(item) => (
-                <div class="flex items-center justify-between gap-3 px-3.5 py-2.5">
-                  <div class="flex min-w-0 flex-col gap-0.5">
-                    <div class="flex items-center gap-2">
-                      <span class="truncate text-13-medium text-v2-text-text-strong">
+                <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:flex-nowrap sm:gap-3 sm:px-3.5">
+                  <div class="flex min-w-0 basis-full flex-col gap-0.5 sm:basis-0 sm:flex-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="min-w-0 truncate text-13-medium text-v2-text-text-strong">
                         {item.title?.trim() || item.acpSessionID}
                       </span>
                       <Show when={item.pinecodeSessionID}>
@@ -187,14 +187,14 @@ export function ACPSessionsDialog(props: {
                         </Badge>
                       </Show>
                     </div>
-                    <div class="flex flex-wrap items-center gap-2 text-11-regular text-v2-text-text-muted">
-                      <span class="truncate font-mono">{item.cwd}</span>
+                    <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-11-regular text-v2-text-text-muted">
+                      <span class="min-w-0 max-w-full truncate font-mono">{item.cwd}</span>
                       <Show when={item.updatedAt}>
-                        <span>· {item.updatedAt}</span>
+                        <span class="shrink-0">· {item.updatedAt}</span>
                       </Show>
                     </div>
                   </div>
-                  <div class="flex shrink-0 items-center gap-1">
+                  <div class="flex shrink-0 flex-wrap items-center gap-1">
                     <Button
                       size="small"
                       variant="outline"

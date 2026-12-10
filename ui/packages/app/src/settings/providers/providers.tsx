@@ -205,7 +205,7 @@ export const SettingsProviders: Component<{
             <Show
               when={providers.connected().length > 0}
               fallback={
-                <div class="flex flex-col items-start gap-2.5 px-4 py-5">
+                <div class="flex flex-col items-start gap-2.5 py-5">
                   <div class="text-13-regular text-v2-text-text-muted">
                     {language.t("settings.providers.connected.empty")}
                   </div>
@@ -261,7 +261,7 @@ export const SettingsProviders: Component<{
                           )}
                         </Show>
                       </div>
-                      <div class="flex flex-wrap items-center justify-end gap-1">
+                      <div class="flex w-full flex-wrap items-center justify-start gap-1 sm:w-auto sm:justify-end">
                         <Show when={acp()}>
                           <Button
                             size="small"

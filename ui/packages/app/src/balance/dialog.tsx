@@ -87,7 +87,7 @@ export function BalanceDialog(props: {
   return (
     <Dialog size="x-large" containerClass="pine-balance-dialog-container">
       <DialogHeader>
-        <div class="flex w-full flex-wrap items-center justify-between gap-3 pr-6">
+        <div class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2.5 pr-2 sm:gap-3">
           <DialogTitleGroup
             title={language.t(tab() === "statistics" ? "balance.tab.statistics" : "balance.tab.balances")}
             description={`${props.name} · ${language.t("balance.dialogDescription")}`}
@@ -213,8 +213,8 @@ export function BalanceDialog(props: {
                   class="rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base p-3.5"
                   aria-label={row.name}
                 >
-                  <div class="flex items-center justify-between gap-3">
-                    <div class="min-w-0">
+                  <div class="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+                    <div class="min-w-0 flex-1">
                       <div class="flex flex-wrap items-center gap-2">
                         <h3 class="m-0 truncate text-14-medium text-v2-text-text-strong">{row.name}</h3>
                         <Show when={todayByProvider().get(row.name.trim().toLowerCase())}>
@@ -233,6 +233,7 @@ export function BalanceDialog(props: {
                     <Button
                       size="small"
                       variant="outline"
+                      class="shrink-0"
                       disabled={
                         state().pending.includes(row.providerID) ||
                         row.state === "disabled" ||
@@ -267,7 +268,7 @@ export function BalanceDialog(props: {
                           when={entry.kind === "balance"}
                           fallback={
                             <>
-                              <div class="flex justify-between gap-2">
+                              <div class="flex flex-wrap items-baseline justify-between gap-1.5 sm:gap-2">
                                 <span>{windowTitle(entry as ProviderBalanceWindow)}</span>
                                 <span>
                                   {language.t("balance.percent", {
@@ -290,7 +291,7 @@ export function BalanceDialog(props: {
                             </>
                           }
                         >
-                          <div class="flex justify-between gap-2">
+                          <div class="flex flex-wrap items-baseline justify-between gap-1.5 sm:gap-2">
                             <span class="text-v2-text-text-muted">{language.t("balance.remaining")}</span>
                             <strong class="font-medium text-v2-text-text-strong">
                               {amountLabel(entry as ProviderBalanceAmount, language.intl())}

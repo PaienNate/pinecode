@@ -341,10 +341,10 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
           <section class="settings-section">
             <h3 class="settings-section-title">{t("settings.migration.section.source")}</h3>
             <SettingsList>
-              <div class="flex flex-col gap-2.5 px-4 py-3">
+              <div class="flex flex-col gap-2.5 border-b-[0.5px] border-v2-border-border-base py-3">
                 <div class="flex flex-wrap items-center gap-2">
                   <TextInput
-                    class="!w-full min-w-[220px] flex-1"
+                    class="!w-full min-w-0 flex-1"
                     disabled={scanning() || importing()}
                     placeholder="/opt/coddy/home/sessions"
                     value={sourceDir()}
@@ -364,6 +364,7 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
                       {(cand) => (
                         <Button
                           size="small"
+                          class="max-w-full"
                           variant={sourceDir() === cand.path ? "neutral" : "ghost-muted"}
                           disabled={scanning() || importing()}
                           onClick={() => {
@@ -371,8 +372,8 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
                             void scan(cand.path)
                           }}
                         >
-                          <span class="font-mono">{cand.path}</span>
-                          <span class="opacity-70">({cand.sessionCount})</span>
+                          <span class="min-w-0 truncate font-mono">{cand.path}</span>
+                          <span class="shrink-0 opacity-70">({cand.sessionCount})</span>
                         </Button>
                       )}
                     </For>
@@ -386,7 +387,7 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
               >
                 <Select
                   appearance="base"
-                  class="w-60 max-w-full"
+                  class="w-full sm:w-60"
                   disabled={importing()}
                   options={modeOptions()}
                   current={modeOptions().find((o) => o.value === mode()) ?? modeOptions()[0]}
@@ -504,7 +505,7 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
                   when={scanData().projects.length > 0}
                   fallback={
                     <SettingsList>
-                      <div class="px-4 py-5 text-13-regular text-v2-text-text-muted">
+                      <div class="py-5 text-13-regular text-v2-text-text-muted">
                         {t("settings.migration.empty")}
                       </div>
                     </SettingsList>
@@ -513,7 +514,7 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
                   <div class="flex flex-wrap items-center gap-2">
                     <TextInput
                       appearance="small"
-                      class="min-w-[180px] flex-1"
+                      class="w-full min-w-0 flex-1 sm:w-auto sm:min-w-[180px]"
                       placeholder={t("settings.migration.filterProjects")}
                       value={projectFilter()}
                       onInput={(e) => setProjectFilter(e.currentTarget.value)}
@@ -534,8 +535,8 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
                     <div class="max-h-96 divide-y divide-v2-border-border-muted overflow-y-auto" data-scrollable>
                       <For each={filteredProjects()}>
                         {(proj) => (
-                          <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
-                            <div class="min-w-0 flex-1">
+                          <div class="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                            <div class="min-w-0 basis-full sm:basis-0 sm:flex-1">
                               <Checkbox
                                 appearance="compact"
                                 checked={selectedCWDs().has(proj.cwd)}

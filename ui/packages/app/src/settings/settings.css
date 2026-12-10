@@ -1085,11 +1085,14 @@
 @container settings-panel (max-width: 520px) {
   .settings-tab-header-row {
     flex-wrap: wrap;
+    gap: 10px 12px;
   }
 
   /* Wrapped below the description, the actions no longer share the title's line. */
   .settings-tab-header-actions {
     height: auto;
+    max-width: 100%;
+    flex-wrap: wrap;
   }
 
   .settings-tab-header-row [data-component="select-v2-root"] {
@@ -1100,12 +1103,40 @@
     width: 100%;
   }
 
+  [data-component="settings-list"],
+  [data-component="settings-list"][data-variant="catalog"] {
+    padding-inline: 12px;
+  }
+
   [data-component="settings-row"] {
     flex-wrap: wrap;
+    gap: 10px 12px;
+    padding-block: 14px;
   }
 
   [data-slot="settings-row-control"] {
     width: 100%;
+  }
+
+  .settings-extension-row {
+    flex-wrap: wrap;
+    gap: 10px 12px;
+    padding-block: 12px;
+  }
+
+  .settings-extension-lead {
+    flex: 1 1 200px;
+  }
+
+  .settings-extension-trailing {
+    margin-inline-start: auto;
+    flex-wrap: wrap;
+  }
+
+  .settings-model-controls {
+    width: 100%;
+    justify-content: flex-start;
+    gap: 6px 8px;
   }
 }
 
@@ -1260,6 +1291,7 @@
 @container settings-panel (max-width: 520px) {
   .settings-provider-row {
     flex-wrap: wrap;
+    gap: 10px 12px;
   }
 }
 
@@ -1270,9 +1302,10 @@
 .settings-provider-lead {
   display: flex;
   min-width: 0;
-  flex: 1;
-  align-items: flex-start;
-  gap: var(--settings-list-icon-gap, 10px);
+  flex: 1 1 200px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px var(--settings-list-icon-gap, 10px);
 }
 
 .settings-provider-lead:not(:has(.settings-provider-copy)) {

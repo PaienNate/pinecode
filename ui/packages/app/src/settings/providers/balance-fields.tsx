@@ -27,6 +27,7 @@ export function BalanceFields(props: {
       <Field>
         <Field.Label>{language.t("balance.adapter")}</Field.Label>
         <Select
+          class="!w-full min-w-0"
           appearance="base"
           options={choices()}
           current={choices().includes(props.draft.adapter as never) ? props.draft.adapter : "off"}
@@ -56,6 +57,7 @@ export function BalanceFields(props: {
         <Field>
           <Field.Label>{language.t("balance.endpoint")}</Field.Label>
           <TextInput
+            class="!w-full min-w-0"
             value={props.draft.endpoint}
             placeholder="https://console.example"
             onInput={(e) => props.set("endpoint", e.currentTarget.value)}
@@ -89,6 +91,7 @@ export function BalanceFields(props: {
           <Field>
             <Field.Label>{language.t("balance.rate")}</Field.Label>
             <TextInput
+              class="!w-full min-w-0"
               type="number"
               numeric
               min="0.000001"
@@ -103,6 +106,7 @@ export function BalanceFields(props: {
         <Field>
           <Field.Label>{language.t("balance.token")}</Field.Label>
           <TextInput
+            class="!w-full min-w-0"
             type="password"
             autocomplete="new-password"
             disabled={props.draft.clear}

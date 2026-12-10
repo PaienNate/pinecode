@@ -312,9 +312,14 @@ function MainShell(props: ParentProps) {
       }}
     >
       <Titlebar verticalTabs={verticalTabs() ? { mount: state.tabsMount } : undefined} />
-      <nav class="flex shrink-0 items-center gap-1 px-3 py-1">
-        <A href="/files" class="rounded px-2 py-1 text-sm hover:bg-surface-base-hover" activeClass="font-semibold">{language.t("personalFiles.title")}</A>
-        <A href="/search" class="rounded px-2 py-1 text-sm hover:bg-surface-base-hover" activeClass="font-semibold">{language.t("search.title")}</A>
+      <nav
+        class="no-scrollbar flex shrink-0 items-center gap-1 overflow-x-auto px-2 py-1 sm:px-3"
+        style={{
+          "padding-top": bottomTitlebar() ? "max(4px, env(safe-area-inset-top, 0px))" : undefined,
+        }}
+      >
+        <A href="/files" class="shrink-0 whitespace-nowrap rounded px-2 py-1 text-xs sm:text-sm hover:bg-surface-base-hover" activeClass="font-semibold">{language.t("personalFiles.title")}</A>
+        <A href="/search" class="shrink-0 whitespace-nowrap rounded px-2 py-1 text-xs sm:text-sm hover:bg-surface-base-hover" activeClass="font-semibold">{language.t("search.title")}</A>
       </nav>
       <div class="relative flex flex-1 min-h-0 min-w-0 flex-row">
         {/* The empty inset above the panels moves the window, as the titlebar does. */}
@@ -393,7 +398,7 @@ function MainShell(props: ParentProps) {
         <main
           class="flex-1 min-h-0 min-w-0 overflow-x-hidden flex flex-col items-start contain-content"
           style={{
-            "padding-top": bottomTitlebar() ? "env(safe-area-inset-top, 0px)" : "0px",
+            "padding-top": "0px",
             // A docked composer touch bar takes over the safe area.
             "padding-bottom":
               bottomTitlebar() || settings.active()

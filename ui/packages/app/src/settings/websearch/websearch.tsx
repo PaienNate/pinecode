@@ -207,14 +207,14 @@ export function SettingsWebSearch(props: { headerAction?: JSX.Element }) {
                   <SettingsRow title={t("settings.websearch.endpoint")}>
                     <TextInput
                       type="url"
-                      class="w-64 max-w-full"
+                      class="w-full sm:w-64"
                       disabled={busy()}
                       placeholder="https://searx.example.com"
                       value={current().searxngURL}
                       onInput={(event) => change({ searxngURL: event.currentTarget.value })}
                     />
                   </SettingsRow>
-                  <div class="grid grid-cols-1 gap-3 px-4 py-3 sm:grid-cols-3">
+                  <div class="grid grid-cols-1 gap-3 py-3 sm:grid-cols-3">
                     <For each={["engineTimeout", "totalTimeout", "maxConcurrent"] as const}>
                       {(field) => (
                         <Field class="min-w-0">
@@ -256,7 +256,7 @@ export function SettingsWebSearch(props: { headerAction?: JSX.Element }) {
                       const isProbing = () => probingEngine() === name || probingEngine() === "all"
 
                       return (
-                        <div class="flex flex-col gap-2.5 px-4 py-3">
+                        <div class="flex flex-col gap-2.5 border-b-[0.5px] border-v2-border-border-base py-3 last:border-b-0">
                           <div class="flex flex-wrap items-center justify-between gap-2">
                             <div class="flex min-w-0 items-center gap-2.5">
                               <Checkbox
@@ -310,12 +310,12 @@ export function SettingsWebSearch(props: { headerAction?: JSX.Element }) {
                           </div>
 
                           <Show when={hasKeyField()}>
-                            <div class="flex flex-wrap items-center gap-2 pl-6">
+                            <div class="flex flex-wrap items-center gap-2 sm:pl-6">
                               <TextInput
                                 type="password"
                                 autocomplete="off"
                                 appearance="small"
-                                class="min-w-[200px] flex-1"
+                                class="w-full min-w-0 flex-1 sm:w-auto sm:min-w-[200px]"
                                 disabled={busy() || isClearing()}
                                 aria-label={`${name} ${t("settings.websearch.key")}`}
                                 placeholder={keyConfigured() ? t("settings.websearch.keySet") : t("settings.websearch.key")}
@@ -354,7 +354,7 @@ export function SettingsWebSearch(props: { headerAction?: JSX.Element }) {
                             {(r) => (
                               <output
                                 aria-live="polite"
-                                class="flex flex-wrap items-center gap-2 pl-6 text-12-regular text-v2-text-text-muted"
+                                class="flex flex-wrap items-center gap-2 text-12-regular text-v2-text-text-muted sm:pl-6"
                               >
                                 <Badge variant={badgeVariant(r().status)}>
                                   {t(`settings.websearch.status.${r().status}`)}
@@ -363,7 +363,7 @@ export function SettingsWebSearch(props: { headerAction?: JSX.Element }) {
                                 <span>·</span>
                                 <span class="tabular-nums">{r().tookMs} ms</span>
                                 <Show when={r().reason}>
-                                  <span class="text-v2-text-text-muted">— {r().reason}</span>
+                                  <span class="break-words text-v2-text-text-muted">— {r().reason}</span>
                                 </Show>
                               </output>
                             )}

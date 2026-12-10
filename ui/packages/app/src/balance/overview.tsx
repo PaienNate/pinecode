@@ -382,7 +382,7 @@ export function UsageOverview(props: { sdk: ServerSDK; onOpenSession?: (sessionI
                     onInput={(e) => setToInput(e.currentTarget.value)}
                   />
                 </Field>
-                <Button type="submit" size="small" variant="neutral" disabled={page.loading}>
+                <Button type="submit" size="small" variant="neutral" class="w-full sm:w-auto" disabled={page.loading}>
                   {language.t("usage.recorded.apply")}
                 </Button>
               </form>
@@ -548,11 +548,11 @@ export function UsageOverview(props: { sdk: ServerSDK; onOpenSession?: (sessionI
 
             {/* Activity Calendar / Trend Chart */}
             <section class="rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base p-3">
-              <div class="mb-2 flex items-center justify-between gap-2">
+              <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <span class="text-12-medium text-v2-text-text-strong">
                   {language.t("usage.recorded.calendar.yearCaption")}
                 </span>
-                <div class="flex items-center gap-1">
+                <div class="flex flex-wrap items-center gap-1">
                   <For each={["days", "weeks", "cumulative"] as const}>
                     {(m) => (
                       <Button
@@ -655,41 +655,41 @@ export function UsageOverview(props: { sdk: ServerSDK; onOpenSession?: (sessionI
                     <h4 class="m-0 text-12-medium text-v2-text-text-strong">{language.t("usage.recorded.days")}</h4>
                     <span class="text-11-regular text-v2-text-text-muted">{view().report.days.length}</span>
                   </div>
-                  <div class="overflow-x-auto">
+                  <div class="overflow-x-auto" data-scrollable>
                     <table class="w-full border-collapse text-left text-12-regular tabular-nums">
                       <thead class="bg-v2-background-bg-layer-01 text-11-regular text-v2-text-text-muted">
                         <tr>
-                          <th class="px-3.5 py-2 font-normal">{language.t("usage.recorded.date")}</th>
-                          <th class="px-2.5 py-2 text-right font-normal">{language.t("usage.recorded.requests")}</th>
-                          <th class="px-2.5 py-2 text-right font-normal">{language.t("usage.recorded.input")}</th>
-                          <th class="px-2.5 py-2 text-right font-normal">{language.t("usage.recorded.output")}</th>
-                          <th class="px-2.5 py-2 text-right font-normal">{language.t("usage.recorded.cached")}</th>
-                          <th class="px-2.5 py-2 text-right font-normal">{language.t("usage.recorded.tokens")}</th>
-                          <th class="px-3.5 py-2 text-right font-normal">{language.t("usage.recorded.cost")}</th>
+                          <th class="whitespace-nowrap px-3 py-2 font-normal sm:px-3.5">{language.t("usage.recorded.date")}</th>
+                          <th class="whitespace-nowrap px-2.5 py-2 text-right font-normal">{language.t("usage.recorded.requests")}</th>
+                          <th class="whitespace-nowrap px-2.5 py-2 text-right font-normal">{language.t("usage.recorded.input")}</th>
+                          <th class="whitespace-nowrap px-2.5 py-2 text-right font-normal">{language.t("usage.recorded.output")}</th>
+                          <th class="whitespace-nowrap px-2.5 py-2 text-right font-normal">{language.t("usage.recorded.cached")}</th>
+                          <th class="whitespace-nowrap px-2.5 py-2 text-right font-normal">{language.t("usage.recorded.tokens")}</th>
+                          <th class="whitespace-nowrap px-3 py-2 text-right font-normal sm:px-3.5">{language.t("usage.recorded.cost")}</th>
                         </tr>
                       </thead>
                       <tbody class="divide-y divide-v2-border-border-muted">
                         <For each={[...view().report.days].reverse()}>
                           {(day) => (
                             <tr class="hover:bg-v2-overlay-simple-overlay-hover">
-                              <td class="px-3.5 py-2 font-mono text-12-regular text-v2-text-text-base">{day.date}</td>
-                              <td class="px-2.5 py-2 text-right text-v2-text-text-muted">{fullNum(day.requests)}</td>
-                              <td class="px-2.5 py-2 text-right text-v2-text-text-muted" title={fullNum(day.inputTokens)}>
+                              <td class="whitespace-nowrap px-3 py-2 font-mono text-12-regular text-v2-text-text-base sm:px-3.5">{day.date}</td>
+                              <td class="whitespace-nowrap px-2.5 py-2 text-right text-v2-text-text-muted">{fullNum(day.requests)}</td>
+                              <td class="whitespace-nowrap px-2.5 py-2 text-right text-v2-text-text-muted" title={fullNum(day.inputTokens)}>
                                 {compactNum(day.inputTokens)}
                               </td>
-                              <td class="px-2.5 py-2 text-right text-v2-text-text-muted" title={fullNum(day.outputTokens)}>
+                              <td class="whitespace-nowrap px-2.5 py-2 text-right text-v2-text-text-muted" title={fullNum(day.outputTokens)}>
                                 {compactNum(day.outputTokens)}
                               </td>
-                              <td class="px-2.5 py-2 text-right text-v2-text-text-muted" title={fullNum(day.cachedTokens)}>
+                              <td class="whitespace-nowrap px-2.5 py-2 text-right text-v2-text-text-muted" title={fullNum(day.cachedTokens)}>
                                 {compactNum(day.cachedTokens)}
                               </td>
                               <td
-                                class="px-2.5 py-2 text-right font-medium text-v2-text-text-strong"
+                                class="whitespace-nowrap px-2.5 py-2 text-right font-medium text-v2-text-text-strong"
                                 title={fullNum(day.totalTokens)}
                               >
                                 {compactNum(day.totalTokens)}
                               </td>
-                              <td class="px-3.5 py-2 text-right text-v2-text-text-muted">{formatUsd(day.costUsd)}</td>
+                              <td class="whitespace-nowrap px-3 py-2 text-right text-v2-text-text-muted sm:px-3.5">{formatUsd(day.costUsd)}</td>
                             </tr>
                           )}
                         </For>

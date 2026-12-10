@@ -224,7 +224,7 @@ export const ModelCatalogPanel: Component = () => {
           </Switch>
         </SettingsRow>
 
-        <div class="flex flex-col gap-2 px-4 py-3 text-12-regular text-v2-text-text-muted">
+        <div class="flex flex-col gap-2 py-3 text-12-regular text-v2-text-text-muted">
           <Show
             when={status()}
             fallback={

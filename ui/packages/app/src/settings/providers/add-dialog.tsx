@@ -627,7 +627,7 @@ export const AddProviderDialog: Component<{
       </DialogHeader>
 
       <DialogBody class="min-h-0 flex-1 overflow-hidden px-3 pb-3">
-        <div class="flex max-h-[72vh] min-h-[340px] flex-col gap-4 overflow-y-auto px-1 pt-1" data-scrollable>
+        <div class="flex max-h-[calc(100dvh-160px)] min-h-0 flex-col gap-4 overflow-y-auto px-1 pt-1 sm:max-h-[72dvh]" data-scrollable>
           <Show when={!editing()}>
             <div class="flex flex-col gap-2" data-testid="provider-preset-grid">
               <div class="flex flex-wrap items-center justify-between gap-2">
@@ -668,11 +668,11 @@ export const AddProviderDialog: Component<{
                         {(srv) => (
                           <button
                             type="button"
-                            class="inline-flex items-center gap-1.5 rounded-md border-[0.5px] border-v2-border-border-strong bg-v2-background-bg-base px-2.5 py-1 text-12-medium text-v2-text-text-strong transition-colors hover:bg-v2-overlay-simple-overlay-hover"
+                            class="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-md border-[0.5px] border-v2-border-border-strong bg-v2-background-bg-base px-2.5 py-1 text-left text-12-medium text-v2-text-text-strong transition-colors hover:bg-v2-overlay-simple-overlay-hover"
                             onClick={() => applyLocalServer(srv)}
                           >
                             <span>{srv.name}</span>
-                            <span class="text-11-regular text-v2-text-text-muted">{srv.baseURL}</span>
+                            <span class="min-w-0 truncate text-11-regular text-v2-text-text-muted">{srv.baseURL}</span>
                             <span class="rounded bg-v2-overlay-simple-overlay-hover px-1.5 py-0.5 text-10-medium text-v2-text-text-muted">
                               {language.t("settings.providers.local.modelsCount", { count: srv.models.length })}
                             </span>
@@ -914,7 +914,7 @@ export const AddProviderDialog: Component<{
                     {language.t("settings.providers.custom.slug")}
                   </Field.Label>
                   <TextInput
-                    class="font-mono text-12-regular"
+                    class="!w-full min-w-0 font-mono text-12-regular"
                     placeholder={nextAvailableSlug(draft.type, props.existingSlugs ?? initialSlugs)}
                     autocomplete="off"
                     spellcheck={false}
@@ -932,6 +932,7 @@ export const AddProviderDialog: Component<{
                     {language.t("settings.providers.custom.defaultModel")}
                   </Field.Label>
                   <TextInput
+                    class="!w-full min-w-0"
                     autocomplete="off"
                     spellcheck={false}
                     value={draft.defaultModel}
@@ -945,7 +946,7 @@ export const AddProviderDialog: Component<{
                       {language.t("settings.providers.apiKeyCommand.label")}
                     </Field.Label>
                     <TextInput
-                      class="font-mono text-12-regular"
+                      class="!w-full min-w-0 font-mono text-12-regular"
                       autocomplete="off"
                       spellcheck={false}
                       placeholder={language.t("settings.providers.apiKeyCommand.placeholder")}
@@ -961,6 +962,7 @@ export const AddProviderDialog: Component<{
                       {language.t("settings.providers.userAgent.label")}
                     </Field.Label>
                     <Select
+                      class="!w-full min-w-0"
                       appearance="base"
                       options={userAgentOptions()}
                       current={userAgentOptions().find((o) => o.value === (draft.userAgent === "coddy" ? "coddy" : "")) ?? userAgentOptions()[0]}
@@ -977,6 +979,7 @@ export const AddProviderDialog: Component<{
                       {language.t("settings.providers.custom.wireAPI")}
                     </Field.Label>
                     <Select
+                      class="!w-full min-w-0"
                       appearance="base"
                       options={wireOptions()}
                       current={wireOptions().find((o) => o.value === draft.wireAPI) ?? wireOptions()[0]}
@@ -1009,6 +1012,7 @@ export const AddProviderDialog: Component<{
                       {language.t("settings.providers.timeoutMS.label")}
                     </Field.Label>
                     <TextInput
+                      class="!w-full min-w-0"
                       type="number"
                       numeric
                       min="0"
@@ -1042,7 +1046,7 @@ export const AddProviderDialog: Component<{
               <div class="flex flex-wrap items-center gap-2">
                 <TextInput
                   appearance="small"
-                  class="min-w-[160px] flex-1"
+                  class="w-full min-w-0 flex-1 sm:w-auto sm:min-w-[160px]"
                   placeholder={language.t("settings.providers.custom.filterModels")}
                   value={modelQuery()}
                   onInput={(e) => setModelQuery(e.currentTarget.value)}
@@ -1160,7 +1164,7 @@ export const AddProviderDialog: Component<{
               </Show>
             </div>
 
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2 sm:flex-nowrap">
               <TextInput
                 class="min-w-0 flex-1"
                 placeholder={language.t("settings.providers.custom.modelIDPlaceholder")}
@@ -1174,7 +1178,7 @@ export const AddProviderDialog: Component<{
                   addManual()
                 }}
               />
-              <Button variant="outline" disabled={!list.manual.trim()} onClick={addManual}>
+              <Button variant="outline" class="shrink-0" disabled={!list.manual.trim()} onClick={addManual}>
                 {language.t("settings.providers.custom.keepModel")}
               </Button>
             </div>

@@ -8,21 +8,6 @@
   overflow-x: auto;
   overflow-y: hidden;
   padding-bottom: 4px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--v2-border-border-strong, rgba(128, 128, 128, 0.3)) transparent;
-}
-
-.pine-stats-calendar-scroll::-webkit-scrollbar {
-  height: 6px;
-}
-
-.pine-stats-calendar-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.pine-stats-calendar-scroll::-webkit-scrollbar-thumb {
-  background: var(--v2-border-border-strong, rgba(128, 128, 128, 0.3));
-  border-radius: 999px;
 }
 
 .pine-stats-calendar-grid {
@@ -94,6 +79,7 @@
   display: flex;
   align-items: flex-end;
   gap: 3px;
+  min-width: 340px;
   height: 110px;
   padding-top: 8px;
 }
@@ -120,9 +106,10 @@
 
 .pine-stats-calendar-caption {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px 8px;
   font-size: 11px;
   color: var(--v2-text-text-muted);
 }

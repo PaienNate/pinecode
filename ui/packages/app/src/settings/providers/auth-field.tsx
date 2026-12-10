@@ -400,8 +400,8 @@ export function ProviderAuthField(props: {
       data-testid={`provider-auth-${props.providerType}`}
     >
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex flex-col gap-0.5">
-          <div class="flex items-center gap-2">
+        <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+          <div class="flex flex-wrap items-center gap-2">
             <span class="text-13-medium text-v2-text-text-strong">
               {language.t("settings.providers.auth.title")}
             </span>
@@ -488,7 +488,7 @@ export function ProviderAuthField(props: {
                     <span class="text-12-regular text-v2-text-text-muted">
                       {language.t("settings.providers.auth.enterCode")}
                     </span>
-                    <code class="font-mono text-16-medium tracking-wider text-v2-text-text-strong">{code()}</code>
+                    <code class="break-all font-mono text-16-medium tracking-wider text-v2-text-text-strong">{code()}</code>
                   </div>
                   <Button size="small" variant="outline" onClick={() => void copyCode(code())}>
                     <Icon name={copied() ? "check" : "copy"} size="small" />
@@ -524,14 +524,14 @@ export function ProviderAuthField(props: {
                 <span class="text-12-regular text-v2-text-text-muted">
                   {language.t("settings.providers.auth.devin.pasteHint")}
                 </span>
-                <div class="flex items-center gap-2">
+                <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
                   <TextInput
-                    class="min-w-0 flex-1 font-mono text-12-regular"
+                    class="!w-full min-w-0 flex-1 font-mono text-12-regular"
                     placeholder="http://127.0.0.1:…/callback?code=…&state=…"
                     value={pasteURL()}
                     onInput={(e) => setPasteURL(e.currentTarget.value)}
                   />
-                  <Button size="small" variant="outline" disabled={!pasteURL().trim()} onClick={() => void submitPaste()}>
+                  <Button size="small" variant="outline" class="shrink-0" disabled={!pasteURL().trim()} onClick={() => void submitPaste()}>
                     {language.t("settings.providers.auth.devin.pasteSubmit")}
                   </Button>
                 </div>

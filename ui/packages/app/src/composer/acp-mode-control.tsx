@@ -181,7 +181,7 @@ export function ComposerACPModeControl(props: {
 
   return (
     <Show when={props.sessionID && (choices().length > 0 || configOptions().length > 0)}>
-      <div class="flex shrink-0 items-center gap-1">
+      <div class="flex min-w-0 max-w-full flex-wrap items-center gap-1">
         <Show when={choices().length > 0}>
           <Tooltip placement="top" value={tooltipText()}>
             <div class="shrink-0" data-action="composer-acp-mode">

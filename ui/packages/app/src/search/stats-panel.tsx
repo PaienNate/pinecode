@@ -79,14 +79,17 @@ export function SearchStatsPanel(props: {
   const [confirmClear, setConfirmClear] = createSignal(false)
 
   return (
-    <div class="border-b border-border-weak-base bg-surface-raised-base/40 px-4 py-3 text-xs">
-      <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+    <div
+      class="max-h-[45dvh] shrink-0 overflow-y-auto border-b border-border-weak-base bg-surface-raised-base/40 px-3 py-2.5 text-xs sm:px-4 sm:py-3 md:max-h-none md:overflow-visible"
+      data-scrollable
+    >
+      <div class="grid grid-cols-1 gap-2.5 sm:gap-3 md:grid-cols-3">
         {/* Column 1: Index Coverage & Progress */}
-        <div class="rounded-lg border border-border-weak-base bg-v2-background-bg-base p-3">
+        <div class="min-w-0 rounded-lg border border-border-weak-base bg-v2-background-bg-base p-3">
           <div class="mb-2 font-medium text-v2-text-text-strong">{t("search.stats.sectionIndex")}</div>
-          <dl class="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1.5 text-v2-text-text-muted">
-            <dt>{t("search.stats.indexedDocs")}</dt>
-            <dd class="font-mono text-v2-text-text-strong">
+          <dl class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 text-v2-text-text-muted">
+            <dt class="min-w-0">{t("search.stats.indexedDocs")}</dt>
+            <dd class="text-right font-mono text-v2-text-text-strong">
               {props.status.index.indexedDocs.toLocaleString()} / {props.status.index.totalDBMessages.toLocaleString()}
             </dd>
             <dt>{t("search.stats.userAssistant")}</dt>
@@ -109,36 +112,36 @@ export function SearchStatsPanel(props: {
         </div>
 
         {/* Column 2: Storage & Sync */}
-        <div class="rounded-lg border border-border-weak-base bg-v2-background-bg-base p-3">
+        <div class="min-w-0 rounded-lg border border-border-weak-base bg-v2-background-bg-base p-3">
           <div class="mb-2 font-medium text-v2-text-text-strong">{t("search.stats.sectionDisk")}</div>
-          <dl class="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1.5 text-v2-text-text-muted">
-            <dt>{t("search.stats.diskUsage")}</dt>
-            <dd class="font-mono text-v2-text-text-strong">{formatBytes(props.status.index.diskBytes)}</dd>
-            <dt>{t("search.stats.indexFiles")}</dt>
-            <dd class="font-mono text-v2-text-text-strong">{props.status.index.indexFiles.toLocaleString()}</dd>
-            <dt>{t("search.stats.lastBuild")}</dt>
-            <dd class="font-mono">{formatDurationMs(props.status.index.lastBuildMs)}</dd>
-            <dt>{t("search.stats.syncBatches")}</dt>
-            <dd class="font-mono">{props.status.index.syncBatches.toLocaleString()}</dd>
-            <dt>{t("search.stats.lastSync")}</dt>
-            <dd class="font-mono text-[11px]">{formatTimestamp(props.status.index.lastSyncAt)}</dd>
+          <dl class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 text-v2-text-text-muted">
+            <dt class="min-w-0">{t("search.stats.diskUsage")}</dt>
+            <dd class="text-right font-mono text-v2-text-text-strong">{formatBytes(props.status.index.diskBytes)}</dd>
+            <dt class="min-w-0">{t("search.stats.indexFiles")}</dt>
+            <dd class="text-right font-mono text-v2-text-text-strong">{props.status.index.indexFiles.toLocaleString()}</dd>
+            <dt class="min-w-0">{t("search.stats.lastBuild")}</dt>
+            <dd class="text-right font-mono">{formatDurationMs(props.status.index.lastBuildMs)}</dd>
+            <dt class="min-w-0">{t("search.stats.syncBatches")}</dt>
+            <dd class="text-right font-mono">{props.status.index.syncBatches.toLocaleString()}</dd>
+            <dt class="min-w-0">{t("search.stats.lastSync")}</dt>
+            <dd class="text-right font-mono text-[11px]">{formatTimestamp(props.status.index.lastSyncAt)}</dd>
           </dl>
         </div>
 
         {/* Column 3: Search Hits & Latency */}
-        <div class="rounded-lg border border-border-weak-base bg-v2-background-bg-base p-3">
+        <div class="min-w-0 rounded-lg border border-border-weak-base bg-v2-background-bg-base p-3">
           <div class="mb-2 font-medium text-v2-text-text-strong">{t("search.stats.sectionQuery")}</div>
-          <dl class="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1.5 text-v2-text-text-muted">
-            <dt>{t("search.stats.totalQueries")}</dt>
-            <dd class="font-mono text-v2-text-text-strong">{props.status.query.totalQueries.toLocaleString()}</dd>
-            <dt>{t("search.stats.hitMiss")}</dt>
-            <dd class="font-mono text-v2-text-text-strong">
+          <dl class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 text-v2-text-text-muted">
+            <dt class="min-w-0">{t("search.stats.totalQueries")}</dt>
+            <dd class="text-right font-mono text-v2-text-text-strong">{props.status.query.totalQueries.toLocaleString()}</dd>
+            <dt class="min-w-0">{t("search.stats.hitMiss")}</dt>
+            <dd class="text-right font-mono text-v2-text-text-strong">
               {props.status.query.hitQueries.toLocaleString()} / {props.status.query.zeroHitQueries.toLocaleString()}
             </dd>
-            <dt>{t("search.stats.hitRate")}</dt>
-            <dd class="font-mono text-v2-text-text-strong">{props.status.query.hitRate.toFixed(1)}%</dd>
-            <dt>{t("search.stats.latency")}</dt>
-            <dd class="font-mono text-v2-text-text-strong">
+            <dt class="min-w-0">{t("search.stats.hitRate")}</dt>
+            <dd class="text-right font-mono text-v2-text-text-strong">{props.status.query.hitRate.toFixed(1)}%</dd>
+            <dt class="min-w-0">{t("search.stats.latency")}</dt>
+            <dd class="text-right font-mono text-v2-text-text-strong">
               {props.status.query.avgLatencyMs.toFixed(1)} / {props.status.query.p95LatencyMs.toFixed(1)} /{" "}
               {props.status.query.lastLatencyMs.toFixed(1)} ms
             </dd>
@@ -160,7 +163,7 @@ export function SearchStatsPanel(props: {
           </Button>
         </div>
 
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <Show
             when={confirmClear()}
             fallback={

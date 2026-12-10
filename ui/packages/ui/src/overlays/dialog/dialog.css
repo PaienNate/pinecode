@@ -21,9 +21,9 @@
     flex-direction: column;
     align-items: flex-start;
     width: min(calc(100vw - 32px), 480px);
-    --dialog-height: min(calc(100vh - 32px), 368px);
+    --dialog-height: min(calc(100dvh - 32px), 368px);
     height: var(--dialog-height);
-    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
     background: var(--v2-background-bg-layer-01);
     box-shadow: var(--v2-elevation-overlay);
     border-radius: 12px;
@@ -83,6 +83,9 @@
           margin: 0;
           flex: none;
           flex-grow: 0;
+          min-width: 0;
+          max-width: 100%;
+          overflow-wrap: anywhere;
           user-select: none;
           font-weight: 530;
           font-size: 15px;
@@ -134,8 +137,9 @@
       [data-slot="dialog-footer"] {
         display: flex;
         flex-direction: row;
+        flex-wrap: wrap;
         justify-content: flex-end;
-        align-items: flex-start;
+        align-items: center;
         padding: 16px;
         gap: 8px;
         align-self: stretch;
@@ -165,12 +169,12 @@
 
     [data-slot="dialog-container"] {
       max-height: var(--dialog-height);
-      margin-top: calc((100vh - var(--dialog-height)) / 2);
+      margin-top: calc((100dvh - var(--dialog-height)) / 2);
     }
   }
 
   &:is([data-size="tall"], [data-size="large"], [data-size="x-large"]) [data-slot="dialog-container"] {
-    --dialog-height: min(calc(100vh - 96px), 600px);
+    --dialog-height: min(calc(100dvh - 96px), 600px);
     width: min(calc(100vw - 32px), 680px);
     background: var(--v2-background-bg-base);
   }
@@ -180,7 +184,7 @@
   }
 
   &[data-size="x-large"] [data-slot="dialog-container"] {
-    --dialog-height: min(calc(100vh - 96px), 680px);
+    --dialog-height: min(calc(100dvh - 96px), 680px);
     width: min(calc(100vw - 32px), 880px);
   }
 
@@ -189,6 +193,31 @@
 
     [data-slot="dialog-content"] {
       min-height: 0;
+    }
+  }
+
+  @media (max-width: 639px) {
+    [data-slot="dialog-container"] {
+      width: calc(100vw - 16px);
+      --dialog-height: min(calc(100dvh - 24px), 560px);
+      max-height: calc(100dvh - 24px);
+
+      [data-slot="dialog-content"] {
+        [data-slot="dialog-header"] {
+          padding: 12px 14px;
+        }
+
+        [data-slot="dialog-footer"] {
+          padding: 12px 14px;
+        }
+      }
+    }
+
+    &:is([data-size="tall"], [data-size="large"], [data-size="x-large"]) [data-slot="dialog-container"] {
+      --dialog-height: calc(100dvh - 24px);
+      width: calc(100vw - 16px);
+      max-height: calc(100dvh - 24px);
+      margin-top: 12px;
     }
   }
 }

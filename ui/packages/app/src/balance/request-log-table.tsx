@@ -314,7 +314,7 @@ export function RequestLogTable(props: {
             )}
           </For>
         </div>
-        <div class="relative flex items-center gap-1.5">
+        <div class="relative flex flex-wrap items-center gap-1.5">
           <select
             class="h-7 rounded-md border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base px-2 text-11-regular text-v2-text-text-base"
             value={pageSize()}
@@ -331,7 +331,7 @@ export function RequestLogTable(props: {
             {language.t("usage.logs.refresh")}
           </Button>
           <Show when={colsOpen()}>
-            <div class="absolute right-0 top-full z-20 mt-1 grid min-w-[200px] grid-cols-1 gap-1 rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base p-2 shadow-md">
+            <div class="absolute left-0 top-full z-20 mt-1 grid min-w-[200px] max-w-[calc(100vw-2rem)] grid-cols-1 gap-1 rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base p-2 shadow-md sm:left-auto sm:right-0">
               <For each={ALL_COLUMNS.filter((c) => !c.locked)}>
                 {(col) => {
                   const checked = () => colPrefs()[col.id] ?? col.defaultVisible
@@ -369,7 +369,7 @@ export function RequestLogTable(props: {
               </p>
             }
           >
-            <div class="overflow-x-auto">
+            <div class="overflow-x-auto" data-scrollable>
               <table class="w-full border-collapse text-left text-12-regular tabular-nums">
                 <thead class="bg-v2-background-bg-layer-01 text-11-regular text-v2-text-text-muted">
                   <tr>
@@ -410,10 +410,10 @@ export function RequestLogTable(props: {
                           </tr>
                           <Show when={isExpanded()}>
                             <tr class="bg-v2-background-bg-layer-01">
-                              <td colSpan={visibleColumns().length} class="px-3.5 py-3">
-                                <div class="flex flex-col gap-2.5 text-12-regular">
+                              <td colSpan={visibleColumns().length} class="p-0">
+                                <div class="sticky left-0 flex max-w-[calc(100vw-40px)] flex-col gap-2.5 px-3 py-3 text-12-regular sm:max-w-none sm:px-3.5">
                                   <div class="flex flex-wrap items-center justify-between gap-2">
-                                    <div class="flex flex-wrap items-center gap-2">
+                                    <div class="flex min-w-0 flex-wrap items-center gap-2">
                                       <Badge variant={isErr ? "danger" : "subtle"}>
                                         HTTP {row.statusCode || (isErr ? "ERR" : "200")}
                                       </Badge>
@@ -423,7 +423,7 @@ export function RequestLogTable(props: {
                                       <Show when={row.reasoning}>
                                         <Badge variant="subtle">{row.reasoning}</Badge>
                                       </Show>
-                                      <span class="font-mono text-11-regular text-v2-text-text-faint">{row.id}</span>
+                                      <span class="break-all font-mono text-11-regular text-v2-text-text-faint">{row.id}</span>
                                     </div>
                                     <Show when={props.onOpenSession && row.sessionId}>
                                       {(sid) => (

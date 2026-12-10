@@ -108,25 +108,27 @@ export function ActivityCalendar(props: {
       <Show
         when={props.mode === "days"}
         fallback={
-          <div class="pine-stats-bars" role="img" aria-label={language.t("usage.recorded.calendar.yearCaption")}>
-            <For each={bars()}>
-              {(b) => (
-                <div
-                  class="pine-stats-bar-slot"
-                  title={`${b.date} · ${b.value == null ? language.t("balance.unknown") : fmt(b.value)}`}
-                >
-                  <span
-                    style={{
-                      height: `${b.value && b.value > 0 ? Math.max(3, Math.round((b.value / barMax()) * 100)) : 0}%`,
-                    }}
-                  />
-                </div>
-              )}
-            </For>
+          <div class="pine-stats-calendar-scroll" data-scrollable>
+            <div class="pine-stats-bars" role="img" aria-label={language.t("usage.recorded.calendar.yearCaption")}>
+              <For each={bars()}>
+                {(b) => (
+                  <div
+                    class="pine-stats-bar-slot"
+                    title={`${b.date} · ${b.value == null ? language.t("balance.unknown") : fmt(b.value)}`}
+                  >
+                    <span
+                      style={{
+                        height: `${b.value && b.value > 0 ? Math.max(3, Math.round((b.value / barMax()) * 100)) : 0}%`,
+                      }}
+                    />
+                  </div>
+                )}
+              </For>
+            </div>
           </div>
         }
       >
-        <div ref={scrollRef} class="pine-stats-calendar-scroll">
+        <div ref={scrollRef} class="pine-stats-calendar-scroll" data-scrollable>
           <div class="pine-stats-calendar-grid" role="img" aria-label={language.t("usage.recorded.calendar.yearCaption")}>
             <For each={weeks()}>
               {(week, idx) => {

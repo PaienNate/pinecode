@@ -453,7 +453,7 @@ export const SettingsGeneral: Component<{ server?: ServerConnection.Any }> = (pr
     <>
       <div class="settings-tab-header">
         <div class="settings-tab-header-row">
-          <div class="flex flex-col gap-1">
+          <div class="flex min-w-0 flex-col gap-1">
             <h2 class="settings-tab-title">{language.t("settings.tab.preferences")}</h2>
             <span class="text-11-regular text-v2-text-text-muted">
               {language.t("settings.preferences.description")}

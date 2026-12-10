@@ -82,7 +82,7 @@ export function SettingsTeams(props: { directory?: string; headerAction?: JSX.El
               <Show
                 when={teams().length > 0}
                 fallback={
-                  <div class="flex flex-col items-start gap-2.5 px-4 py-5">
+                  <div class="flex flex-col items-start gap-2.5 py-5">
                     <p class="m-0 text-13-regular text-v2-text-text-muted">{language.t("settings.teams.empty.title")}</p>
                     <Button size="small" variant="outline" icon="plus" onClick={create}>
                       {language.t("settings.teams.new")}
@@ -95,7 +95,7 @@ export function SettingsTeams(props: { directory?: string; headerAction?: JSX.El
                     <button
                       type="button"
                       data-component="settings-row"
-                      class="flex w-full cursor-pointer items-center gap-2.5 text-left transition-colors hover:bg-v2-overlay-simple-overlay-hover"
+                      class="flex w-full !flex-nowrap cursor-pointer items-center gap-2.5 text-left transition-colors hover:bg-v2-overlay-simple-overlay-hover"
                       onClick={() => edit(team)}
                     >
                       <Icon name="branch-out" size="small" class="shrink-0 text-v2-icon-icon-muted" />

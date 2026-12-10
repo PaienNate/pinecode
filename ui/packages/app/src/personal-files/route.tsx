@@ -17,11 +17,16 @@ export default function PersonalFilesRoute() {
   const [serverKey, setServerKey] = createSignal("")
   const selected = () => servers.list.find((conn) => ServerConnection.key(conn) === serverKey()) ?? servers.list[0]
   return (
-    <section class="mx-2 mb-2 mt-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl bg-v2-background-bg-base shadow-[var(--v2-elevation-raised)]">
+    <section class="mx-[var(--shell-inline-inset,8px)] mb-[var(--shell-bottom-inset,8px)] mt-[var(--shell-top-inset,8px)] flex min-h-0 w-[calc(100%-2*var(--shell-inline-inset,8px))] min-w-0 flex-1 flex-col overflow-hidden rounded-[10px] bg-v2-background-bg-base shadow-[var(--v2-elevation-raised)]">
       <Title>{language.t("personalFiles.title")}</Title>
-      <header class="flex flex-wrap items-center justify-between gap-3 border-b border-border-weak-base px-4 py-3">
-        <h1 class="text-lg font-medium">{language.t("personalFiles.title")}</h1>
-        <select aria-label={language.t("personalFiles.server")} value={selected() && ServerConnection.key(selected())} onChange={(event) => setServerKey(event.currentTarget.value)}>
+      <header class="flex flex-wrap items-center justify-between gap-2.5 border-b border-border-weak-base px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3">
+        <h1 class="min-w-0 truncate text-base font-medium sm:text-lg">{language.t("personalFiles.title")}</h1>
+        <select
+          aria-label={language.t("personalFiles.server")}
+          class="max-w-full min-w-0 rounded border border-border-weak-base bg-v2-background-bg-base px-2 py-1 text-xs text-v2-text-text-strong"
+          value={selected() && ServerConnection.key(selected())}
+          onChange={(event) => setServerKey(event.currentTarget.value)}
+        >
           <For each={servers.list}>{(conn) => <option value={ServerConnection.key(conn)}>{servers.label(conn) || ServerConnection.key(conn)}</option>}</For>
         </select>
       </header>
@@ -64,7 +69,7 @@ function PersonalDirectory(props: { server: ServerConnection.HttpBase }) {
   })
   return (
     <>
-      <div class="flex flex-col gap-3 border-b border-border-weak-base px-4 py-3">
+      <div class="flex flex-col gap-2.5 border-b border-border-weak-base px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3">
         <div class="flex flex-wrap items-center gap-2">
           <Button size="small" disabled={!folder()} onClick={() => navigate(folder().split("/").slice(0, -1).join("/"))}>{t("personalFiles.up")}</Button>
           <Button size="small" onClick={() => refresh(folder())}>{t("personalFiles.refresh")}</Button>
@@ -74,26 +79,26 @@ function PersonalDirectory(props: { server: ServerConnection.HttpBase }) {
               await createApiForServer({ server: props.server, fetch: progressFetch(progress) }).personal.files.upload({ path: join(folder, file.name), payload: file }, { signal })
             }} />
         </div>
-        <form class="flex flex-wrap gap-2" onSubmit={(event) => {
+        <form class="flex flex-wrap items-center gap-2" onSubmit={(event) => {
           event.preventDefault()
           const value = name().trim()
           if (!value || value === "." || value === ".." || /[\\/]/.test(value)) return setError(t("personalFiles.invalidName"))
           const path = folder()
           void act(async () => { await api.mkdir({ path: join(path, value) }); setName(""); refresh(path) })
         }}>
-          <input class="rounded border border-border-weak-base bg-transparent px-2" aria-label={t("personalFiles.folderName")} placeholder={t("personalFiles.folderName")} value={name()} onInput={(event) => setName(event.currentTarget.value)} />
-          <Button type="submit" size="small" disabled={busy() || !name().trim() || !current()?.data}>{t("personalFiles.mkdir")}</Button>
+          <input class="h-8 min-w-0 flex-1 rounded border border-border-weak-base bg-transparent px-2.5 text-base sm:max-w-xs sm:text-sm" aria-label={t("personalFiles.folderName")} placeholder={t("personalFiles.folderName")} value={name()} onInput={(event) => setName(event.currentTarget.value)} />
+          <Button type="submit" size="small" class="shrink-0" disabled={busy() || !name().trim() || !current()?.data}>{t("personalFiles.mkdir")}</Button>
         </form>
       </div>
-      <div class="min-h-0 flex-1 overflow-y-auto px-4 py-3" data-scrollable>
-        <Show when={current()?.error || error()}>{(detail) => <p role="alert">{t("personalFiles.failed")} {detail()}</p>}</Show>
-        <Show when={!current() && listing.loading}><p role="status">{t("personalFiles.loading")}</p></Show>
-        <Show when={current()?.data?.length === 0}><p>{t("personalFiles.empty")}</p></Show>
+      <div class="min-h-0 flex-1 overflow-y-auto px-3 py-2.5 sm:px-4 sm:py-3" data-scrollable>
+        <Show when={current()?.error || error()}>{(detail) => <p role="alert" class="break-words text-sm text-text-critical-base">{t("personalFiles.failed")} {detail()}</p>}</Show>
+        <Show when={!current() && listing.loading}><p role="status" class="text-sm text-v2-text-text-muted">{t("personalFiles.loading")}</p></Show>
+        <Show when={current()?.data?.length === 0}><p class="text-sm text-v2-text-text-muted">{t("personalFiles.empty")}</p></Show>
         <ul>
           <For each={current()?.data}>{(entry) => (
             <li class="flex min-w-0 items-center justify-between gap-2 border-b border-border-weak-base py-2">
-              <Show when={entry.type === "directory"} fallback={<><span class="min-w-0 truncate">{basename(entry.path)}</span><Button size="small" disabled={busy()} onClick={() => download(entry.path)}>{t("personalFiles.download")}</Button></>}>
-                <Button size="small" onClick={() => navigate(entry.path)}>{basename(entry.path)} /</Button>
+              <Show when={entry.type === "directory"} fallback={<><span class="min-w-0 flex-1 truncate text-sm">{basename(entry.path)}</span><Button size="small" class="shrink-0" disabled={busy()} onClick={() => download(entry.path)}>{t("personalFiles.download")}</Button></>}>
+                <Button size="small" class="min-w-0 max-w-full" onClick={() => navigate(entry.path)}><span class="truncate">{basename(entry.path)} /</span></Button>
               </Show>
             </li>
           )}</For>

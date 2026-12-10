@@ -95,7 +95,7 @@ export default function SearchRoute() {
   )
 
   return (
-    <section class="mx-2 mb-2 mt-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl bg-v2-background-bg-base shadow-[var(--v2-elevation-raised)]">
+    <section class="mx-[var(--shell-inline-inset,8px)] mb-[var(--shell-bottom-inset,8px)] mt-[var(--shell-top-inset,8px)] flex min-h-0 w-[calc(100%-2*var(--shell-inline-inset,8px))] min-w-0 flex-1 flex-col overflow-hidden rounded-[10px] bg-v2-background-bg-base shadow-[var(--v2-elevation-raised)]">
       <Title>{`${language.t("search.title")} · PineCode`}</Title>
       <Show when={selected()} keyed>
         {(conn) => (
@@ -321,17 +321,17 @@ function SearchWorkspace(props: {
   return (
     <>
       {/* Header */}
-      <header class="flex flex-wrap items-center justify-between gap-3 border-b border-border-weak-base px-4 py-3">
-        <div class="flex items-center gap-2.5">
-          <Icon name="magnifying-glass" class="text-v2-icon-icon-muted" />
+      <header class="flex flex-wrap items-center justify-between gap-2.5 border-b border-border-weak-base px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3">
+        <div class="flex min-w-0 flex-wrap items-center gap-2 sm:gap-2.5">
+          <Icon name="magnifying-glass" class="shrink-0 text-v2-icon-icon-muted" />
           <h1 class="text-base font-medium text-v2-text-text-strong">{t("search.title")}</h1>
           <Show when={hasStatus()}>
             <span
-              class="inline-flex items-center gap-1.5 rounded-full border border-border-weak-base px-2.5 py-0.5 text-xs text-v2-text-text-muted"
+              class="inline-flex max-w-full items-center gap-1.5 truncate rounded-full border border-border-weak-base px-2.5 py-0.5 text-xs text-v2-text-text-muted"
               data-testid="search-status-pill"
             >
               <span
-                class="size-1.5 rounded-full"
+                class="size-1.5 shrink-0 rounded-full"
                 classList={{
                   "bg-emerald-500": isEnabled() && status()?.state === "ready",
                   "bg-amber-500 animate-pulse": isEnabled() && status()?.state === "indexing",
@@ -339,16 +339,16 @@ function SearchWorkspace(props: {
                   "bg-neutral-400": !isEnabled(),
                 }}
               />
-              {statusPillText()}
+              <span class="truncate">{statusPillText()}</span>
             </span>
           </Show>
         </div>
 
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <Show when={props.servers.length > 1}>
             <select
               aria-label={t("search.server")}
-              class="rounded border border-border-weak-base bg-transparent px-2 py-1 text-xs"
+              class="max-w-full min-w-0 rounded border border-border-weak-base bg-v2-background-bg-base px-2 py-1 text-xs text-v2-text-text-strong"
               value={props.serverKey}
               onChange={(event) => props.onSelectServer(event.currentTarget.value)}
             >
@@ -368,7 +368,7 @@ function SearchWorkspace(props: {
 
       <Show when={error()}>
         {(detail) => (
-          <div role="alert" class="border-b border-border-weak-base bg-red-500/10 px-4 py-2 text-xs text-text-critical-base">
+          <div role="alert" class="break-words border-b border-border-weak-base bg-red-500/10 px-3 py-2 text-xs text-text-critical-base sm:px-4">
             {t("search.error.failed")} {detail()}
           </div>
         )}
@@ -379,8 +379,8 @@ function SearchWorkspace(props: {
           when={isEnabled()}
           fallback={
             /* Disabled onboarding view */
-            <div class="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-6" data-scrollable>
-              <div class="w-full max-w-xl rounded-xl border border-border-weak-base bg-surface-raised-base/40 p-6">
+            <div class="flex min-h-0 flex-1 items-start justify-center overflow-y-auto p-3 sm:items-center sm:p-6" data-scrollable>
+              <div class="w-full max-w-xl rounded-xl border border-border-weak-base bg-surface-raised-base/40 p-4 sm:p-6">
                 <div class="mb-2 flex items-center gap-2 text-base font-medium text-v2-text-text-strong">
                   <Icon name="magnifying-glass" />
                   <span>{t("search.disabled.heading")}</span>
@@ -453,7 +453,7 @@ function SearchWorkspace(props: {
           </Show>
 
           {/* Search Input & Filter Bar */}
-          <div class="flex flex-col gap-2.5 border-b border-border-weak-base px-4 py-3">
+          <div class="flex flex-col gap-2.5 border-b border-border-weak-base px-3 py-2.5 sm:px-4 sm:py-3">
             <form
               class="flex items-center gap-2"
               onSubmit={(event) => {
@@ -461,7 +461,7 @@ function SearchWorkspace(props: {
                 setActiveQuery(inputQuery().trim())
               }}
             >
-              <div class="relative flex flex-1 items-center">
+              <div class="relative flex min-w-0 flex-1 items-center">
                 <Icon
                   name="magnifying-glass"
                   size="small"
@@ -470,7 +470,7 @@ function SearchWorkspace(props: {
                 <input
                   type="search"
                   data-testid="global-search-input"
-                  class="w-full rounded-lg border border-border-weak-base bg-transparent py-2 pl-9 pr-3 text-sm text-v2-text-text-strong outline-none focus:border-v2-border-border-focus"
+                  class="w-full min-w-0 rounded-lg border border-border-weak-base bg-transparent py-2 pl-9 pr-3 text-base text-v2-text-text-strong outline-none focus:border-v2-border-border-focus sm:text-sm"
                   placeholder={t("search.placeholder")}
                   value={inputQuery()}
                   onInput={(event) => setInputQuery(event.currentTarget.value)}
@@ -482,15 +482,15 @@ function SearchWorkspace(props: {
                   }}
                 />
               </div>
-              <Button type="submit" size="small" variant="neutral" disabled={!inputQuery().trim()}>
+              <Button type="submit" size="small" variant="neutral" class="shrink-0" disabled={!inputQuery().trim()}>
                 {t("search.submit")}
               </Button>
             </form>
 
-            <div class="flex flex-wrap items-center gap-2 text-xs">
+            <div class="grid grid-cols-2 gap-1.5 text-xs sm:flex sm:flex-wrap sm:items-center sm:gap-2">
               <select
                 aria-label={t("search.filter.role")}
-                class="rounded border border-border-weak-base bg-transparent px-2 py-1 text-v2-text-text-strong"
+                class="min-w-0 w-full rounded border border-border-weak-base bg-v2-background-bg-base px-2 py-1.5 text-v2-text-text-strong sm:w-auto sm:py-1"
                 value={role()}
                 onChange={(e) => setRole(e.currentTarget.value as RoleFilter)}
               >
@@ -501,7 +501,7 @@ function SearchWorkspace(props: {
 
               <select
                 aria-label={t("search.filter.project")}
-                class="max-w-[200px] rounded border border-border-weak-base bg-transparent px-2 py-1 text-v2-text-text-strong"
+                class="min-w-0 w-full rounded border border-border-weak-base bg-v2-background-bg-base px-2 py-1.5 text-v2-text-text-strong sm:w-auto sm:max-w-[200px] sm:py-1"
                 value={projectID()}
                 onChange={(e) => setProjectID(e.currentTarget.value)}
               >
@@ -513,7 +513,7 @@ function SearchWorkspace(props: {
 
               <select
                 aria-label={t("search.filter.time")}
-                class="rounded border border-border-weak-base bg-transparent px-2 py-1 text-v2-text-text-strong"
+                class="min-w-0 w-full rounded border border-border-weak-base bg-v2-background-bg-base px-2 py-1.5 text-v2-text-text-strong sm:w-auto sm:py-1"
                 value={timeRange()}
                 onChange={(e) => setTimeRange(e.currentTarget.value as TimeRange)}
               >
@@ -525,7 +525,7 @@ function SearchWorkspace(props: {
 
               <select
                 aria-label={t("search.filter.sort")}
-                class="rounded border border-border-weak-base bg-transparent px-2 py-1 text-v2-text-text-strong"
+                class="min-w-0 w-full rounded border border-border-weak-base bg-v2-background-bg-base px-2 py-1.5 text-v2-text-text-strong sm:w-auto sm:py-1"
                 value={sort()}
                 onChange={(e) => setSort(e.currentTarget.value as SortMode)}
               >
@@ -535,7 +535,7 @@ function SearchWorkspace(props: {
 
               <select
                 aria-label={t("search.filter.view")}
-                class="rounded border border-border-weak-base bg-transparent px-2 py-1 text-v2-text-text-strong"
+                class="col-span-2 min-w-0 w-full rounded border border-border-weak-base bg-v2-background-bg-base px-2 py-1.5 text-v2-text-text-strong sm:col-span-1 sm:w-auto sm:py-1"
                 value={groupBy()}
                 onChange={(e) => setGroupBy(e.currentTarget.value as ViewMode)}
               >
@@ -557,7 +557,7 @@ function SearchWorkspace(props: {
           </div>
 
           {/* Results Area */}
-          <div class="min-h-0 flex-1 overflow-y-auto px-4 py-3" data-scrollable>
+          <div class="min-h-0 flex-1 overflow-y-auto px-3 py-2.5 sm:px-4 sm:py-3" data-scrollable>
             <Show
               when={activeQuery()}
               fallback={
@@ -609,25 +609,25 @@ function SearchWorkspace(props: {
                                   onClick={() => jumpToSession(msg.sessionID, msg.turnMessageID || undefined)}
                                 >
                                   <div class="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-v2-text-text-muted">
-                                    <div class="flex items-center gap-2">
-                                      <span class="rounded bg-surface-raised-base px-1.5 py-0.5 font-medium text-v2-text-text-strong">
+                                    <div class="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
+                                      <span class="shrink-0 rounded bg-surface-raised-base px-1.5 py-0.5 font-medium text-v2-text-text-strong">
                                         {roleLabel(msg.role)}
                                       </span>
-                                      <span class="font-medium text-v2-text-text-strong">
+                                      <span class="min-w-0 truncate font-medium text-v2-text-text-strong">
                                         {msg.sessionTitle || t("search.result.untitled")}
                                       </span>
                                       <Show when={msg.projectName}>
-                                        <span class="rounded border border-border-weak-base px-1.5 py-0.5 text-[11px]">
+                                        <span class="max-w-full truncate rounded border border-border-weak-base px-1.5 py-0.5 text-[11px]">
                                           {msg.projectName}
                                         </span>
                                       </Show>
                                     </div>
-                                    <div class="flex items-center gap-2 font-mono text-[11px]">
+                                    <div class="flex flex-wrap items-center gap-2 font-mono text-[11px]">
                                       <span>{t("search.result.score", { score: msg.score.toFixed(2) })}</span>
                                       <span>{formatTimestamp(msg.created)}</span>
                                     </div>
                                   </div>
-                                  <div class="text-sm leading-relaxed text-v2-text-text-strong">
+                                  <div class="break-words text-sm leading-relaxed text-v2-text-text-strong">
                                     <HighlightedText segments={msg.snippet} />
                                   </div>
                                 </button>
@@ -650,11 +650,11 @@ function SearchWorkspace(props: {
                                   data-testid="search-session-card"
                                   class="overflow-hidden rounded-xl border border-border-weak-base bg-surface-raised-base/25"
                                 >
-                                  <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border-weak-base px-3.5 py-2.5">
-                                    <div class="flex min-w-0 flex-wrap items-center gap-2">
+                                  <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border-weak-base px-3 py-2 sm:px-3.5 sm:py-2.5">
+                                    <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 sm:gap-2">
                                       <button
                                         type="button"
-                                        class="truncate text-left text-sm font-medium text-v2-text-text-strong hover:underline"
+                                        class="max-w-full truncate text-left text-sm font-medium text-v2-text-text-strong hover:underline"
                                         onClick={() =>
                                           jumpToSession(
                                             group.sessionID,
@@ -673,7 +673,7 @@ function SearchWorkspace(props: {
                                         </span>
                                       </Show>
                                       <Show when={group.projectName}>
-                                        <span class="rounded border border-border-weak-base px-1.5 py-0.5 text-[11px] text-v2-text-text-muted">
+                                        <span class="max-w-full truncate rounded border border-border-weak-base px-1.5 py-0.5 text-[11px] text-v2-text-text-muted">
                                           {group.projectName}
                                         </span>
                                       </Show>
@@ -682,7 +682,7 @@ function SearchWorkspace(props: {
                                       </span>
                                     </div>
 
-                                    <div class="flex items-center gap-2.5 text-xs text-v2-text-text-muted">
+                                    <div class="flex w-full items-center justify-between gap-2 text-xs text-v2-text-text-muted sm:w-auto sm:justify-end sm:gap-2.5">
                                       <span class="font-mono text-[11px]">
                                         {t("search.result.score", { score: group.score.toFixed(2) })}
                                       </span>
@@ -710,26 +710,31 @@ function SearchWorkspace(props: {
                                         {(match) => (
                                           <button
                                             type="button"
-                                            class="flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left transition-colors hover:bg-surface-base-hover"
+                                            class="flex w-full flex-col gap-1.5 px-3 py-2.5 text-left transition-colors hover:bg-surface-base-hover sm:flex-row sm:items-start sm:gap-2.5 sm:px-3.5"
                                             onClick={() =>
                                               jumpToSession(match.sessionID, match.turnMessageID || undefined)
                                             }
                                           >
-                                            <span
-                                              class="mt-0.5 shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium"
-                                              classList={{
-                                                "bg-blue-500/15 text-blue-700 dark:text-blue-300":
-                                                  match.role === "user",
-                                                "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300":
-                                                  match.role === "assistant",
-                                              }}
-                                            >
-                                              {roleLabel(match.role)}
-                                            </span>
-                                            <div class="min-w-0 flex-1 text-sm leading-relaxed text-v2-text-text-strong">
+                                            <div class="flex w-full items-center justify-between gap-2 sm:w-auto sm:shrink-0">
+                                              <span
+                                                class="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium sm:mt-0.5"
+                                                classList={{
+                                                  "bg-blue-500/15 text-blue-700 dark:text-blue-300":
+                                                    match.role === "user",
+                                                  "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300":
+                                                    match.role === "assistant",
+                                                }}
+                                              >
+                                                {roleLabel(match.role)}
+                                              </span>
+                                              <span class="shrink-0 font-mono text-[11px] text-v2-text-text-muted sm:hidden">
+                                                {formatTimestamp(match.created)}
+                                              </span>
+                                            </div>
+                                            <div class="min-w-0 flex-1 break-words text-sm leading-relaxed text-v2-text-text-strong">
                                               <HighlightedText segments={match.snippet} />
                                             </div>
-                                            <span class="shrink-0 font-mono text-[11px] text-v2-text-text-muted">
+                                            <span class="hidden shrink-0 font-mono text-[11px] text-v2-text-text-muted sm:inline">
                                               {formatTimestamp(match.created)}
                                             </span>
                                           </button>

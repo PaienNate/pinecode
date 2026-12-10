@@ -48,8 +48,8 @@ export function FileUpload(props: {
           event.currentTarget.value = ""
           void start(files)
         }} />
-        <Button size="small" disabled={props.disabled || state().status === "running"} onClick={() => input.click()}>{props.labels.upload}</Button>
-        <code class="truncate font-mono text-xs" title={props.labels.target}>{props.folder || "/"}</code>
+        <Button size="small" class="shrink-0" disabled={props.disabled || state().status === "running"} onClick={() => input.click()}>{props.labels.upload}</Button>
+        <code class="min-w-0 max-w-full truncate font-mono text-xs" title={props.labels.target}>{props.folder || "/"}</code>
         <Show when={state().status === "running"}>
           <Button size="small" onClick={() => {
             const current = state()

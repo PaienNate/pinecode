@@ -499,6 +499,7 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
           <Field invalid={showNameError()}>
             <Field.Label>{language.t("settings.teams.name")}</Field.Label>
             <TextInput
+              class="!w-full min-w-0"
               placeholder={language.t("settings.teams.namePlaceholder")}
               autocomplete="off"
               spellcheck={false}

@@ -199,7 +199,7 @@ export function WorkbenchAuth(props: ParentProps) {
         <Show when={state().phase === "local"}>
           <div
             role="status"
-            class="fixed right-3 top-10 z-50 rounded-md border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 px-2.5 py-1 text-11-regular text-v2-text-text-muted shadow-xs"
+            class="pointer-events-none fixed bottom-2 right-2 z-50 rounded-md border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 px-2.5 py-1 text-11-regular text-v2-text-text-muted shadow-xs sm:bottom-auto sm:right-3 sm:top-10"
           >
             {language.t("auth.localMode")}
           </div>
@@ -209,9 +209,9 @@ export function WorkbenchAuth(props: ParentProps) {
 
       <Match when={bootstrapForm()}>
         {(current) => (
-          <main class="grid min-h-screen place-items-center bg-v2-background-bg-layer-01 p-4">
+          <main class="grid min-h-[100dvh] place-items-center bg-v2-background-bg-layer-01 p-3 sm:p-4">
             <form
-              class="flex w-full max-w-[380px] flex-col gap-4 rounded-xl border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base p-6 shadow-sm"
+              class="flex w-full max-w-[380px] flex-col gap-4 rounded-xl border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base p-5 shadow-sm sm:p-6"
               onSubmit={bootstrap}
             >
               <div class="flex flex-col gap-1">
@@ -279,9 +279,9 @@ export function WorkbenchAuth(props: ParentProps) {
 
       <Match when={loginForm()}>
         {(current) => (
-          <main class="grid min-h-screen place-items-center bg-v2-background-bg-layer-01 p-4">
+          <main class="grid min-h-[100dvh] place-items-center bg-v2-background-bg-layer-01 p-3 sm:p-4">
             <form
-              class="flex w-full max-w-[380px] flex-col gap-4 rounded-xl border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base p-6 shadow-sm"
+              class="flex w-full max-w-[380px] flex-col gap-4 rounded-xl border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base p-5 shadow-sm sm:p-6"
               onSubmit={signin}
             >
               <div class="flex flex-col gap-1">
@@ -300,15 +300,15 @@ export function WorkbenchAuth(props: ParentProps) {
                 {(captcha) => (
                   <Field>
                     <Field.Label>{language.t("auth.captcha")}</Field.Label>
-                    <div class="flex items-center gap-2">
+                    <div class="flex flex-wrap items-center gap-2 sm:flex-nowrap">
                       <img
                         alt={language.t("auth.captcha")}
-                        class="h-9 rounded-md border-[0.5px] border-v2-border-border-muted cursor-pointer"
+                        class="h-9 shrink-0 rounded-md border-[0.5px] border-v2-border-border-muted cursor-pointer"
                         title={language.t("auth.refreshCaptcha")}
                         onClick={() => void loginScreen(current().error)}
                         src={`data:${captcha().contentType};base64,${captcha().data}`}
                       />
-                      <TextInput name="captcha" appearance="large" class="flex-1" required />
+                      <TextInput name="captcha" appearance="large" class="min-w-0 flex-1" required />
                     </div>
                   </Field>
                 )}
@@ -338,7 +338,7 @@ export function WorkbenchAuth(props: ParentProps) {
       </Match>
 
       <Match when={state().phase === "failed"}>
-        <main class="grid min-h-screen place-content-center gap-3 bg-v2-background-bg-layer-01 p-4 text-center">
+        <main class="grid min-h-[100dvh] place-content-center gap-3 bg-v2-background-bg-layer-01 p-4 text-center">
           <p role="alert" class="m-0 text-13-regular text-v2-state-fg-danger">
             {language.t("auth.unavailable")}
           </p>
@@ -358,7 +358,7 @@ export function WorkbenchAuth(props: ParentProps) {
 
       <Match when={state().phase === "checking"}>
         <main
-          class="flex min-h-screen items-center justify-center gap-2 bg-v2-background-bg-layer-01 text-13-regular text-v2-text-text-muted"
+          class="flex min-h-[100dvh] items-center justify-center gap-2 bg-v2-background-bg-layer-01 text-13-regular text-v2-text-text-muted"
           role="status"
         >
           <Loader />

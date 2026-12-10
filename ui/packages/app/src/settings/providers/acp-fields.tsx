@@ -110,12 +110,12 @@ export function AcpFields(props: {
               {(agent) => (
                 <button
                   type="button"
-                  class="inline-flex items-center gap-1.5 rounded border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base px-2 py-1 text-11-medium text-v2-text-text-base hover:border-v2-border-border-strong hover:text-v2-text-text-strong"
+                  class="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base px-2 py-1 text-left text-11-medium text-v2-text-text-base hover:border-v2-border-border-strong hover:text-v2-text-text-strong"
                   title={`${agent.resolvedPath}${agent.description ? ` — ${agent.description}` : ""}`}
                   onClick={() => applyDetected(agent)}
                 >
                   <span>{agent.name}</span>
-                  <code class="font-mono text-11-regular text-v2-text-text-muted">
+                  <code class="break-all font-mono text-11-regular text-v2-text-text-muted">
                     {[agent.command, ...(agent.args ?? [])].join(" ")}
                   </code>
                 </button>
@@ -258,6 +258,7 @@ export function AcpFields(props: {
               {language.t("settings.providers.acp.idleTimeout")}
             </Field.Label>
             <TextInput
+              class="!w-full min-w-0"
               type="number"
               numeric
               min="0"
@@ -324,7 +325,7 @@ export function AcpFields(props: {
                 <For each={props.discoveredModes}>
                   {(m) => (
                     <span
-                      class="inline-flex items-center gap-1 rounded border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base px-2 py-0.5 text-11-regular text-v2-text-text-muted"
+                      class="inline-flex max-w-full flex-wrap items-center gap-1 rounded border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base px-2 py-0.5 text-11-regular text-v2-text-text-muted"
                       title={m.description || m.name || m.id}
                     >
                       <code class="font-mono text-v2-text-text-strong">{m.id}</code>

@@ -75,7 +75,7 @@ export function RichStatsTable(props: {
         when={sorted().length > 0}
         fallback={<p class="m-0 py-6 text-center text-12-regular text-v2-text-text-muted">{props.emptyText}</p>}
       >
-        <div class="overflow-x-auto">
+        <div class="overflow-x-auto" data-scrollable>
           <table class="w-full border-collapse text-left text-12-regular tabular-nums">
             <thead class="bg-v2-background-bg-layer-01 text-11-regular text-v2-text-text-muted">
               <tr>
@@ -103,16 +103,16 @@ export function RichStatsTable(props: {
                       }}
                       onClick={() => props.onSelect?.(selected() ? "" : row.name)}
                     >
-                      <td class="max-w-[200px] truncate px-2.5 py-2 font-mono text-12-medium text-v2-text-text-strong" title={row.name}>
+                      <td class="max-w-[150px] truncate px-2.5 py-2 font-mono text-12-medium text-v2-text-text-strong sm:max-w-[200px]" title={row.name}>
                         {row.name}
                       </td>
-                      <td class="px-2.5 py-2 text-right text-v2-text-text-muted">
+                      <td class="whitespace-nowrap px-2.5 py-2 text-right text-v2-text-text-muted">
                         {fullNum(row.calls)}
                         <Show when={row.failedCalls > 0}>
                           <span class="ml-1 text-11-regular text-v2-state-fg-danger">(-{row.failedCalls})</span>
                         </Show>
                       </td>
-                      <td class="px-2.5 py-2 text-right text-v2-text-text-muted">
+                      <td class="whitespace-nowrap px-2.5 py-2 text-right text-v2-text-text-muted">
                         <span
                           classList={{
                             "text-v2-state-fg-danger": row.successRate < 90,
@@ -123,24 +123,24 @@ export function RichStatsTable(props: {
                         </span>
                       </td>
                       <td
-                        class="px-2.5 py-2 text-right text-v2-text-text-base"
+                        class="whitespace-nowrap px-2.5 py-2 text-right text-v2-text-text-base"
                         title={`${language.t("usage.logs.col.freshInput")} ${fullNum(row.freshInputTokens)} · ${language.t("usage.logs.col.output")} ${fullNum(row.outputTokens)} · ${language.t("usage.logs.col.cacheRead")} ${fullNum(row.cachedTokens)}`}
                       >
                         {compactNum(row.totalTokens)}
                       </td>
-                      <td class="px-2.5 py-2 text-right text-v2-text-text-muted">
+                      <td class="whitespace-nowrap px-2.5 py-2 text-right text-v2-text-text-muted">
                         {row.cacheHitRate > 0 ? `${row.cacheHitRate.toFixed(1)}%` : "—"}
                       </td>
-                      <td class="px-2.5 py-2 text-right text-v2-text-text-muted">
+                      <td class="whitespace-nowrap px-2.5 py-2 text-right text-v2-text-text-muted">
                         {formatLatencyMs(row.medianFirstTokenMs)}
                       </td>
-                      <td class="px-2.5 py-2 text-right text-v2-text-text-muted">
+                      <td class="whitespace-nowrap px-2.5 py-2 text-right text-v2-text-text-muted">
                         {formatSpeedTps(row.avgSpeedTps)}
                       </td>
-                      <td class="px-2.5 py-2 text-right font-medium text-v2-text-text-strong">
+                      <td class="whitespace-nowrap px-2.5 py-2 text-right font-medium text-v2-text-text-strong">
                         {fmtUsd(row.costUsd)}
                       </td>
-                      <td class="px-2.5 py-2 text-right text-v2-text-text-faint">
+                      <td class="whitespace-nowrap px-2.5 py-2 text-right text-v2-text-text-faint">
                         {fmtUsd(row.avgCostPerCall)}
                       </td>
                     </tr>

@@ -365,7 +365,7 @@ export const DialogMcpEditor: Component<{
                         <Textarea
                           class="!w-full [&_[data-slot=textarea-v2-textarea]]:font-mono [&_[data-slot=textarea-v2-textarea]]:text-12-regular [&_[data-slot=textarea-v2-textarea]]:leading-5"
                           value={current().json}
-                          rows={16}
+                          rows={12}
                           disabled={saving()}
                           spellcheck={false}
                           autocomplete="off"
@@ -373,7 +373,7 @@ export const DialogMcpEditor: Component<{
                           aria-label={language.t("settings.mcp.editor.field.entry")}
                           onInput={(event) => change({ json: event.currentTarget.value })}
                         />
-                        <div class="flex items-baseline justify-between gap-3">
+                        <div class="flex flex-wrap items-baseline justify-between gap-2">
                           <span class="text-11-regular text-v2-text-text-muted">
                             {language.t("settings.mcp.editor.field.entry.hint")}
                           </span>
@@ -389,6 +389,7 @@ export const DialogMcpEditor: Component<{
                         <Field>
                           <Field.Label>{language.t("settings.mcp.editor.form.transport")}</Field.Label>
                           <Select
+                            class="!w-full min-w-0"
                             appearance="base"
                             options={[...TRANSPORTS]}
                             current={currentTransport()}
@@ -422,6 +423,7 @@ export const DialogMcpEditor: Component<{
                               <Field>
                                 <Field.Label>{language.t("settings.mcp.editor.form.url")}</Field.Label>
                                 <TextInput
+                                  class="!w-full min-w-0"
                                   type="url"
                                   spellcheck={false}
                                   disabled={saving()}
@@ -460,6 +462,7 @@ export const DialogMcpEditor: Component<{
                           <Field>
                             <Field.Label>{language.t("settings.mcp.editor.form.command")}</Field.Label>
                             <TextInput
+                              class="!w-full min-w-0"
                               spellcheck={false}
                               disabled={saving()}
                               placeholder="npx"

@@ -23,7 +23,7 @@ export function DialogMcpTool(props: { server: string; tool: McpToolInfo }) {
         />
       </DialogHeader>
       <DialogBody>
-        <div class="flex max-h-[60vh] flex-col gap-4 overflow-y-auto px-4 pb-4" data-scrollable>
+        <div class="flex max-h-[calc(100dvh-140px)] flex-col gap-4 overflow-y-auto px-4 pb-4 sm:max-h-[65dvh]" data-scrollable>
           <Show
             when={props.tool.description}
             fallback={
@@ -32,16 +32,16 @@ export function DialogMcpTool(props: { server: string; tool: McpToolInfo }) {
               </span>
             }
           >
-            {(description) => <span class="text-13-regular text-v2-text-text-base">{description()}</span>}
+            {(description) => <span class="break-words text-13-regular text-v2-text-text-base">{description()}</span>}
           </Show>
 
           <Show when={props.tool.schema}>
             {(schema) => (
-              <div class="flex flex-col gap-2">
+              <div class="flex min-w-0 flex-col gap-2">
                 <span class="text-13-regular font-medium text-v2-text-text-base">
                   {language.t("settings.mcp.editor.tool.arguments")}
                 </span>
-                <pre class="m-0 overflow-x-auto rounded-[6px] bg-v2-background-bg-base p-3 font-mono text-11-regular leading-4 text-v2-text-text-base">
+                <pre class="m-0 max-w-full overflow-x-auto rounded-[6px] bg-v2-background-bg-base p-3 font-mono text-11-regular leading-4 text-v2-text-text-base" data-scrollable>
                   {JSON.stringify(schema(), null, 2)}
                 </pre>
               </div>

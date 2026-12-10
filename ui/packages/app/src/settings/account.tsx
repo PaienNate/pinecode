@@ -87,46 +87,51 @@ function DialogChangePassword() {
 
   return (
     <Dialog fit>
-      <form onSubmit={submit}>
+      <form class="flex min-h-0 w-full flex-1 flex-col" onSubmit={submit}>
         <DialogHeader>
           <DialogTitleGroup title={language.t("auth.changePassword")} />
         </DialogHeader>
-        <DialogBody class="flex flex-col gap-3">
-          <Field>
-            <Field.Label>{language.t("auth.currentPassword")}</Field.Label>
-            <TextInput
-              type="password"
-              autocomplete="current-password"
-              value={currentPassword()}
-              onInput={(e) => setCurrentPassword(e.currentTarget.value)}
-              required
-            />
-          </Field>
-          <Field>
-            <Field.Label>{language.t("auth.newPassword")}</Field.Label>
-            <TextInput
-              type="password"
-              autocomplete="new-password"
-              minLength={8}
-              value={newPassword()}
-              onInput={(e) => setNewPassword(e.currentTarget.value)}
-              required
-            />
-          </Field>
-          <Field>
-            <Field.Label>{language.t("auth.confirmPassword")}</Field.Label>
-            <TextInput
-              type="password"
-              autocomplete="new-password"
-              minLength={8}
-              value={confirmPassword()}
-              onInput={(e) => setConfirmPassword(e.currentTarget.value)}
-              required
-            />
-          </Field>
-          <Show when={error()}>
-            {(msg) => <p role="alert" class="m-0 text-12-regular text-v2-state-fg-danger">{msg()}</p>}
-          </Show>
+        <DialogBody>
+          <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-2" data-scrollable>
+            <Field>
+              <Field.Label>{language.t("auth.currentPassword")}</Field.Label>
+              <TextInput
+                class="!w-full min-w-0"
+                type="password"
+                autocomplete="current-password"
+                value={currentPassword()}
+                onInput={(e) => setCurrentPassword(e.currentTarget.value)}
+                required
+              />
+            </Field>
+            <Field>
+              <Field.Label>{language.t("auth.newPassword")}</Field.Label>
+              <TextInput
+                class="!w-full min-w-0"
+                type="password"
+                autocomplete="new-password"
+                minLength={8}
+                value={newPassword()}
+                onInput={(e) => setNewPassword(e.currentTarget.value)}
+                required
+              />
+            </Field>
+            <Field>
+              <Field.Label>{language.t("auth.confirmPassword")}</Field.Label>
+              <TextInput
+                class="!w-full min-w-0"
+                type="password"
+                autocomplete="new-password"
+                minLength={8}
+                value={confirmPassword()}
+                onInput={(e) => setConfirmPassword(e.currentTarget.value)}
+                required
+              />
+            </Field>
+            <Show when={error()}>
+              {(msg) => <p role="alert" class="m-0 text-12-regular text-v2-state-fg-danger">{msg()}</p>}
+            </Show>
+          </div>
         </DialogBody>
         <DialogFooter>
           <Button type="button" variant="ghost-muted" onClick={() => dialog.close()}>
@@ -173,25 +178,28 @@ function DialogResetUserPassword(props: { user: User; onDone: () => void }) {
 
   return (
     <Dialog fit>
-      <form onSubmit={submit}>
+      <form class="flex min-h-0 w-full flex-1 flex-col" onSubmit={submit}>
         <DialogHeader>
           <DialogTitleGroup title={language.t("auth.resetPasswordTitle", { username: props.user.username })} />
         </DialogHeader>
-        <DialogBody class="flex flex-col gap-3">
-          <Field>
-            <Field.Label>{language.t("auth.newPassword")}</Field.Label>
-            <TextInput
-              type="password"
-              autocomplete="new-password"
-              minLength={8}
-              value={password()}
-              onInput={(e) => setPassword(e.currentTarget.value)}
-              required
-            />
-          </Field>
-          <Show when={error()}>
-            {(msg) => <p role="alert" class="m-0 text-12-regular text-v2-state-fg-danger">{msg()}</p>}
-          </Show>
+        <DialogBody>
+          <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-2" data-scrollable>
+            <Field>
+              <Field.Label>{language.t("auth.newPassword")}</Field.Label>
+              <TextInput
+                class="!w-full min-w-0"
+                type="password"
+                autocomplete="new-password"
+                minLength={8}
+                value={password()}
+                onInput={(e) => setPassword(e.currentTarget.value)}
+                required
+              />
+            </Field>
+            <Show when={error()}>
+              {(msg) => <p role="alert" class="m-0 text-12-regular text-v2-state-fg-danger">{msg()}</p>}
+            </Show>
+          </div>
         </DialogBody>
         <DialogFooter>
           <Button type="button" variant="ghost-muted" onClick={() => dialog.close()}>
@@ -333,9 +341,10 @@ function DialogAccountManager() {
       <DialogHeader>
         <DialogTitleGroup title={language.t("auth.admin")} />
       </DialogHeader>
-      <DialogBody class="flex flex-col gap-4">
+      <DialogBody>
+        <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4" data-scrollable>
         <form class="flex flex-wrap items-end gap-2" onSubmit={createAccount}>
-          <Field class="min-w-[160px] flex-1">
+          <Field class="min-w-0 basis-full flex-1 sm:basis-0 sm:min-w-[160px]">
             <Field.Label>{language.t("auth.newUsername")}</Field.Label>
             <TextInput
               class="!w-full min-w-0"
@@ -345,7 +354,7 @@ function DialogAccountManager() {
               required
             />
           </Field>
-          <Field class="min-w-[160px] flex-1">
+          <Field class="min-w-0 basis-full flex-1 sm:basis-0 sm:min-w-[160px]">
             <Field.Label>{language.t("auth.newPassword")}</Field.Label>
             <TextInput
               class="!w-full min-w-0"
@@ -357,7 +366,7 @@ function DialogAccountManager() {
               required
             />
           </Field>
-          <Button type="submit" variant="submit" disabled={busy()}>
+          <Button type="submit" variant="submit" class="w-full justify-center sm:w-auto" disabled={busy()}>
             {language.t("auth.createUser")}
           </Button>
         </form>
@@ -435,7 +444,7 @@ function DialogAccountManager() {
                 </For>
               </SettingsList>
 
-              <div class="flex items-center justify-between text-12-regular text-v2-text-text-muted">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-12-regular text-v2-text-text-muted">
                 <span>
                   {language.t("auth.pageSummary", {
                     page: page(),
@@ -465,6 +474,7 @@ function DialogAccountManager() {
             </div>
           )}
         </Show>
+        </div>
       </DialogBody>
       <DialogFooter>
         <Button type="button" variant="neutral" onClick={() => dialog.close()}>

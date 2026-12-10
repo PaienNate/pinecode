@@ -265,7 +265,7 @@ export const DialogModelParams: Component<{
         <DialogTitleGroup title={props.name} description={props.provider} />
       </DialogHeader>
       <DialogBody>
-        <div class="flex max-h-[68vh] min-h-0 flex-1 flex-col overflow-y-auto" data-scrollable>
+        <div class="flex max-h-[calc(100dvh-160px)] min-h-0 flex-1 flex-col overflow-y-auto sm:max-h-[68dvh]" data-scrollable>
           <Show
             when={view().status !== "loading"}
             fallback={
@@ -293,6 +293,7 @@ export const DialogModelParams: Component<{
                     {language.t("settings.models.params.context.label")}
                   </Field.Label>
                   <TextInput
+                    class="!w-full min-w-0"
                     numeric
                     inputMode="numeric"
                     disabled={busy()}
@@ -302,7 +303,7 @@ export const DialogModelParams: Component<{
                   />
                 </Field>
                 <Show when={reported() > 0}>
-                  <div class="flex items-center gap-2">
+                  <div class="flex flex-wrap items-center gap-2">
                     <span class="text-11-regular text-v2-text-text-muted">
                       {language.t("settings.models.params.context.reported", {
                         tokens: reported().toLocaleString(language.intl()),
@@ -415,6 +416,7 @@ export const DialogModelParams: Component<{
                   {language.t("settings.models.params.toolset.label")}
                 </Field.Label>
                 <TextInput
+                  class="!w-full min-w-0"
                   disabled={busy()}
                   value={draft.toolset}
                   onInput={(e) => setDraft("toolset", e.currentTarget.value)}
@@ -492,8 +494,8 @@ export const DialogModelParams: Component<{
                 class="flex flex-col gap-2.5 rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 p-3"
                 data-testid="model-doctor-section"
               >
-                <div class="flex items-center justify-between gap-2">
-                  <div class="flex min-w-0 flex-col gap-0.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span class="text-13-medium text-v2-text-text-strong">
                       {language.t("settings.models.doctor.title")}
                     </span>
@@ -504,6 +506,7 @@ export const DialogModelParams: Component<{
                   <Button
                     size="small"
                     variant="ghost-muted"
+                    class="shrink-0"
                     data-testid="run-model-doctor"
                     disabled={doctorRunning() || busy()}
                     onClick={() => void runDoctor()}
@@ -527,8 +530,8 @@ export const DialogModelParams: Component<{
                     <div class="flex flex-col gap-1.5">
                       <For each={report().checks}>
                         {(check) => (
-                          <div class="flex items-center justify-between gap-2 rounded-md border-[0.5px] border-v2-border-border-base bg-v2-background-bg-base px-2.5 py-1.5 text-12-regular">
-                            <div class="flex min-w-0 items-center gap-2">
+                          <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-md border-[0.5px] border-v2-border-border-base bg-v2-background-bg-base px-2.5 py-1.5 text-12-regular">
+                            <div class="flex min-w-0 flex-1 items-center gap-2">
                               <span
                                 class="shrink-0 font-mono text-12-medium"
                                 classList={{

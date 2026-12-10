@@ -285,12 +285,12 @@ export function SettingsPrompts(props: { headerAction?: JSX.Element }) {
           {(v) => (
             <div class="flex flex-col gap-4">
               <SettingsList>
-                <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                  <div class="flex flex-wrap items-center gap-2.5">
-                    <span class="text-13-medium text-v2-text-text-strong">{language.t("settings.prompts.template")}</span>
+                <div class="flex flex-wrap items-center justify-between gap-2.5 py-3">
+                  <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-initial sm:gap-2.5">
+                    <span class="shrink-0 text-13-medium text-v2-text-text-strong">{language.t("settings.prompts.template")}</span>
                     <Select
                       appearance="base"
-                      class="w-56"
+                      class="w-full max-w-full sm:w-56"
                       disabled={v().status === "saving"}
                       options={templateOptions()}
                       current={templateOptions().find((o) => o.key === v().selected.key)}
@@ -300,7 +300,7 @@ export function SettingsPrompts(props: { headerAction?: JSX.Element }) {
                       onSelect={(o) => o && select(o.key)}
                     />
                   </div>
-                  <div class="flex items-center gap-2">
+                  <div class="flex flex-wrap items-center gap-2">
                     <Badge variant={v().selected.custom ? "accent" : "subtle"}>
                       {language.t(v().selected.custom ? "settings.prompts.custom" : "settings.prompts.builtin")}
                     </Badge>
@@ -314,8 +314,8 @@ export function SettingsPrompts(props: { headerAction?: JSX.Element }) {
               <Field>
                 <Field.Label>{language.t("settings.prompts.text")}</Field.Label>
                 <Textarea
-                  class="min-h-64 font-mono text-12-regular"
-                  rows={14}
+                  class="min-h-48 font-mono text-12-regular sm:min-h-64"
+                  rows={12}
                   spellcheck={false}
                   disabled={v().status === "saving"}
                   value={v().draft}
@@ -333,7 +333,7 @@ export function SettingsPrompts(props: { headerAction?: JSX.Element }) {
               </Show>
 
               <div class="flex flex-col gap-2">
-                <div class="flex items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
                   <Button
                     size="small"
                     variant="ghost-muted"

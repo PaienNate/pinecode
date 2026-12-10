@@ -148,7 +148,7 @@ export const SettingsExtensions: Component<{
 
           <Tabs.Content value="mcps">
             <div class="settings-section">
-              <div class="flex items-center justify-between">
+              <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="settings-extension-heading text-13-medium">
                   {language.t("settings.extensions.availableAll")}
                 </span>
@@ -160,7 +160,7 @@ export const SettingsExtensions: Component<{
                 <Show
                   when={mcps().length > 0}
                   fallback={
-                    <div class="flex flex-col items-start gap-2.5 px-4 py-5">
+                    <div class="flex flex-col items-start gap-2.5 py-5">
                       <p class="m-0 text-13-regular text-v2-text-text-muted">
                         {language.t("settings.extensions.mcps.empty")}
                       </p>
@@ -307,7 +307,7 @@ export const SettingsExtensions: Component<{
 
           <Tabs.Content value="skills">
             <div class="settings-section">
-              <div class="flex items-center justify-between">
+              <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="settings-extension-heading text-13-medium">
                   {language.t("settings.extensions.availableAll")}
                 </span>
@@ -319,7 +319,7 @@ export const SettingsExtensions: Component<{
                 <Show
                   when={skills().length > 0}
                   fallback={
-                    <div class="px-4 py-5 text-13-regular text-v2-text-text-muted">
+                    <div class="py-5 text-13-regular text-v2-text-text-muted">
                       {language.t("settings.extensions.skills.empty")}
                     </div>
                   }
@@ -346,21 +346,23 @@ export const SettingsExtensions: Component<{
                               </Show>
                             </div>
                           </div>
-                          <Button
-                            size="small"
-                            variant="ghost-muted"
-                            onClick={() => void dialog.show(() => <DialogSkill name={skill.name} />)}
-                          >
-                            {language.t("settings.extensions.skill.view")}
-                          </Button>
-                          <Switch
-                            checked={skill.enabled}
-                            disabled={skillSwitch.busy(skill.name)}
-                            hideLabel
-                            onChange={(enabled) => skillSwitch.set(skill.name, enabled)}
-                          >
-                            {skill.name}
-                          </Switch>
+                          <div class="settings-extension-trailing items-center gap-2">
+                            <Button
+                              size="small"
+                              variant="ghost-muted"
+                              onClick={() => void dialog.show(() => <DialogSkill name={skill.name} />)}
+                            >
+                              {language.t("settings.extensions.skill.view")}
+                            </Button>
+                            <Switch
+                              checked={skill.enabled}
+                              disabled={skillSwitch.busy(skill.name)}
+                              hideLabel
+                              onChange={(enabled) => skillSwitch.set(skill.name, enabled)}
+                            >
+                              {skill.name}
+                            </Switch>
+                          </div>
                         </div>
                       )
                     }}

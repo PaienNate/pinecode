@@ -259,7 +259,7 @@ export function SettingsPrewalk(props: { headerAction?: JSX.Element }) {
                   <SettingsRow title={t("settings.prewalk.into")}>
                     <Select
                       appearance="base"
-                      class="w-72 max-w-full"
+                      class="w-full sm:w-72"
                       disabled={busy()}
                       options={intoOptions()}
                       current={intoOptions().find((o) => o.value === current().into) ?? intoOptions()[0]}
@@ -274,7 +274,7 @@ export function SettingsPrewalk(props: { headerAction?: JSX.Element }) {
                     {(warning) => (
                       <div
                         role="status"
-                        class="mx-4 my-2.5 rounded-lg border-[0.5px] border-v2-state-border-warning bg-v2-background-bg-layer-01 px-3 py-2 text-12-regular text-v2-state-fg-warning"
+                        class="my-2.5 rounded-lg border-[0.5px] border-v2-state-border-warning bg-v2-background-bg-layer-01 px-3 py-2 text-12-regular text-v2-state-fg-warning"
                       >
                         {warning()}
                       </div>
@@ -283,7 +283,7 @@ export function SettingsPrewalk(props: { headerAction?: JSX.Element }) {
                   <SettingsRow title={t("settings.prewalk.from")}>
                     <Select
                       appearance="base"
-                      class="w-72 max-w-full"
+                      class="w-full sm:w-72"
                       disabled={busy()}
                       options={fromOptions()}
                       current={fromOptions().find((o) => o.value === current().from) ?? fromOptions()[0]}
@@ -308,7 +308,7 @@ export function SettingsPrewalk(props: { headerAction?: JSX.Element }) {
                   <SettingsRow title={t("settings.prewalk.auto")}>
                     <Select
                       appearance="base"
-                      class="w-72 max-w-full"
+                      class="w-full sm:w-72"
                       disabled={busy()}
                       options={autoModeOptions()}
                       current={autoModeOptions().find((o) => o.value === current().auto) ?? autoModeOptions()[0]}
@@ -321,7 +321,7 @@ export function SettingsPrewalk(props: { headerAction?: JSX.Element }) {
                     <SettingsRow title={t("settings.prewalk.autoTarget")}>
                       <Select
                         appearance="base"
-                        class="w-72 max-w-full"
+                        class="w-full sm:w-72"
                         disabled={busy()}
                         options={autoTargetOptions()}
                         current={autoTargetOptions().find((o) => o.value === current().autoTarget) ?? autoTargetOptions()[0]}
@@ -333,7 +333,7 @@ export function SettingsPrewalk(props: { headerAction?: JSX.Element }) {
                       </Select>
                     </SettingsRow>
                     <div
-                      class="grid grid-cols-1 gap-3 px-4 py-3"
+                      class="grid grid-cols-1 gap-3 py-3"
                       classList={{
                         "sm:grid-cols-3": current().auto === "escalate",
                         "sm:grid-cols-2": current().auto !== "escalate",
@@ -403,7 +403,7 @@ export function SettingsPrewalk(props: { headerAction?: JSX.Element }) {
                     <SettingsRow title={t("settings.prewalk.judgeURL")}>
                       <TextInput
                         type="url"
-                        class="w-72 max-w-full"
+                        class="w-full sm:w-72"
                         disabled={busy()}
                         placeholder="https://api.example.com"
                         value={current().judgeURL}
@@ -412,18 +412,18 @@ export function SettingsPrewalk(props: { headerAction?: JSX.Element }) {
                     </SettingsRow>
                     <SettingsRow title={t("settings.prewalk.judgeModel")}>
                       <TextInput
-                        class="w-72 max-w-full"
+                        class="w-full sm:w-72"
                         disabled={busy()}
                         value={current().judgeModel}
                         onInput={(event) => change({ judgeModel: event.currentTarget.value })}
                       />
                     </SettingsRow>
                     <SettingsRow title={t("settings.prewalk.judgeKey")}>
-                      <div class="flex w-72 max-w-full items-center gap-2">
+                      <div class="flex w-full flex-wrap items-center gap-2 sm:w-72 sm:flex-nowrap">
                         <TextInput
                           type="password"
                           autocomplete="off"
-                          class="flex-1"
+                          class="min-w-0 flex-1"
                           disabled={busy() || clearJudgeKey()}
                           placeholder={current().judgeKeyConfigured ? t("settings.prewalk.judgeKeySet") : ""}
                           value={judgeKey()}

@@ -137,7 +137,7 @@ export function StatisticsSettingsPanel(props: {
 
   return (
     <div class="flex flex-col gap-4" data-testid="statistics-settings-panel">
-      <div class="flex items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <h3 class="m-0 text-14-medium text-v2-text-text-strong">{language.t("usage.recorded.settings")}</h3>
         <Button size="small" variant="ghost-muted" onClick={props.onBack}>
           {language.t("usage.recorded.backToOverview")}
@@ -179,9 +179,9 @@ export function StatisticsSettingsPanel(props: {
       </div>
 
       {/* Custom model prices */}
-      <div class="flex flex-col gap-2.5 rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 px-3.5 py-3">
-        <div class="flex items-center justify-between gap-2">
-          <div>
+      <div class="flex flex-col gap-2.5 rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 px-3 py-3 sm:px-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="min-w-0 flex-1">
             <div class="text-13-medium text-v2-text-text-strong">{language.t("usage.recorded.settings.prices")}</div>
             <div class="mt-0.5 text-12-regular text-v2-text-text-muted">
               {language.t("usage.recorded.settings.pricesHint")}
@@ -190,6 +190,7 @@ export function StatisticsSettingsPanel(props: {
           <Button
             size="small"
             variant="outline"
+            class="shrink-0"
             onClick={() => setRates((prev) => [...prev, { name: "", input: "", output: "", cached: "" }])}
           >
             {language.t("usage.recorded.settings.addPrice")}
@@ -202,18 +203,18 @@ export function StatisticsSettingsPanel(props: {
 
         <For each={rates()}>
           {(row, idx) => (
-            <div class="grid grid-cols-1 gap-2 rounded-md border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base p-2.5 sm:grid-cols-[1.8fr_1fr_1fr_1fr_auto] sm:items-end">
-              <Field>
+            <div class="grid grid-cols-3 gap-2 rounded-md border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base p-2.5 sm:grid-cols-[1.8fr_1fr_1fr_1fr_auto] sm:items-end">
+              <Field class="col-span-3 min-w-0 sm:col-span-1">
                 <Field.Label>{language.t("usage.recorded.models")}</Field.Label>
                 <input
-                  class="h-8 w-full rounded-md border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 px-2 text-12-regular text-v2-text-text-base"
+                  class="h-8 w-full min-w-0 rounded-md border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 px-2 text-12-regular text-v2-text-text-base"
                   list="statistics-known-models"
                   placeholder={language.t("usage.recorded.settings.modelPlaceholder")}
                   value={row.name}
                   onInput={(e) => changeRate(idx(), "name", e.currentTarget.value)}
                 />
               </Field>
-              <Field>
+              <Field class="min-w-0">
                 <Field.Label>{language.t("usage.recorded.input")}</Field.Label>
                 <TextInput
                   class="!w-full min-w-0"
@@ -225,7 +226,7 @@ export function StatisticsSettingsPanel(props: {
                   onInput={(e) => changeRate(idx(), "input", e.currentTarget.value)}
                 />
               </Field>
-              <Field>
+              <Field class="min-w-0">
                 <Field.Label>{language.t("usage.recorded.output")}</Field.Label>
                 <TextInput
                   class="!w-full min-w-0"
@@ -237,7 +238,7 @@ export function StatisticsSettingsPanel(props: {
                   onInput={(e) => changeRate(idx(), "output", e.currentTarget.value)}
                 />
               </Field>
-              <Field>
+              <Field class="min-w-0">
                 <Field.Label>{language.t("usage.recorded.cached")}</Field.Label>
                 <TextInput
                   class="!w-full min-w-0"
@@ -252,6 +253,7 @@ export function StatisticsSettingsPanel(props: {
               <Button
                 size="small"
                 variant="ghost-danger"
+                class="col-span-3 justify-self-end sm:col-span-1 sm:justify-self-auto"
                 onClick={() => setRates((prev) => prev.filter((_, j) => j !== idx()))}
               >
                 {language.t("usage.recorded.settings.removePrice")}
@@ -280,7 +282,7 @@ export function StatisticsSettingsPanel(props: {
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <select
-            class="h-8 rounded-md border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base px-2 text-12-regular text-v2-text-text-base"
+            class="h-8 max-w-full min-w-0 rounded-md border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base px-2 text-12-regular text-v2-text-text-base"
             value={keepWindow()}
             onChange={(e) => {
               setKeepWindow(e.currentTarget.value as "none" | "30d" | "90d")

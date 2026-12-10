@@ -23,7 +23,7 @@
   <div id="app" v-cloak class="min-h-screen flex flex-col">
     <!-- 悬浮消息提示（始终高于弹窗遮罩） -->
     <div v-if="message" aria-live="polite"
-      class="fixed top-4 right-4 z-[60] max-w-sm w-[calc(100%-2rem)]">
+      class="fixed top-4 inset-x-4 sm:inset-x-auto sm:right-4 z-[60] max-w-sm sm:w-full mx-auto sm:mx-0">
       <div :class="['flex items-start gap-3 px-4 py-3 rounded-xl shadow-lg border bg-white text-sm', messageType === 'error' ? 'border-red-200 text-red-700' : 'border-emerald-200 text-emerald-800']">
         <span :class="['mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-bold', messageType === 'error' ? 'bg-red-100 text-red-600' : 'bg-emerald-100 text-emerald-700']">
           {{ messageType === 'error' ? '!' : '✓' }}
@@ -36,20 +36,20 @@
 
     <!-- 顶部导航栏 -->
     <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
-        <div class="flex items-center gap-2.5 min-w-0">
+      <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 min-h-[3.5rem] py-2 flex flex-wrap items-center justify-between gap-2 sm:gap-4">
+        <div class="flex items-center gap-2 min-w-0">
           <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
             </svg>
           </span>
-          <span class="text-base font-semibold tracking-tight text-slate-900 truncate">{{ siteTitle || 'Auth Service' }}</span>
-          <span class="px-2 py-0.5 text-xs font-medium rounded-md bg-slate-100 text-slate-600 border border-slate-200 shrink-0">管理后台</span>
+          <span class="text-sm sm:text-base font-semibold tracking-tight text-slate-900 truncate">{{ siteTitle || 'Auth Service' }}</span>
+          <span class="hidden sm:inline-block px-2 py-0.5 text-xs font-medium rounded-md bg-slate-100 text-slate-600 border border-slate-200 shrink-0">管理后台</span>
         </div>
-        <div class="flex items-center gap-2 sm:gap-3 shrink-0">
-          <a href="/" class="px-3 py-1.5 rounded-lg text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition">返回首页</a>
+        <div class="flex items-center gap-1.5 sm:gap-3 shrink-0">
+          <a href="/" class="px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition">返回首页</a>
           <button v-if="authorized" type="button" @click="logout"
-            class="px-3 py-1.5 rounded-lg text-sm font-medium text-slate-600 hover:text-red-600 hover:bg-red-50 transition">
+            class="px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-red-600 hover:bg-red-50 transition">
             退出
           </button>
         </div>
@@ -258,20 +258,20 @@
         <section v-show="currentTab === 'audit'" class="space-y-4">
           <div class="flex flex-wrap gap-3 justify-between items-center">
             <h2 class="text-lg font-semibold text-slate-900">审计日志</h2>
-            <form @submit.prevent="searchAuditLogs" class="flex flex-wrap items-center gap-2">
+            <form @submit.prevent="searchAuditLogs" class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               <select v-model="auditFilter.action" @change="searchAuditLogs" aria-label="操作类型"
-                class="px-3 py-1.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
+                class="flex-1 sm:flex-initial min-w-0 px-3 py-1.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
                 <option value="">全部操作</option>
                 <option v-for="(label, action) in actionLabels" :key="action" :value="action">{{ label }}</option>
               </select>
               <select v-model="auditFilter.success" @change="searchAuditLogs" aria-label="操作状态"
-                class="px-3 py-1.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
+                class="flex-1 sm:flex-initial min-w-0 px-3 py-1.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
                 <option value="">全部状态</option>
                 <option value="true">成功</option>
                 <option value="false">失败</option>
               </select>
               <input v-model.trim="auditFilter.userId" type="search" aria-label="用户 ID" placeholder="按用户 ID 筛选"
-                class="px-3 py-1.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 w-40 sm:w-44">
+                class="px-3 py-1.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 w-full sm:w-44">
               <button type="submit"
                 class="px-3 py-1.5 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition">查询</button>
               <button v-if="auditFilter.action || auditFilter.success || auditFilter.userId" type="button" @click="resetAuditFilter"
@@ -340,7 +340,7 @@
       <!-- 第三方 OAuth 提供者弹窗 -->
       <div v-if="showOAuthModal" @click.self="showOAuthModal = false"
         class="fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
-        <div class="bg-white border border-slate-200 rounded-xl shadow-xl p-6 w-full max-w-md max-h-[90vh] overflow-y-auto">
+        <div class="bg-white border border-slate-200 rounded-xl shadow-xl p-4 sm:p-6 w-full max-w-md max-h-[90vh] overflow-y-auto">
           <div class="flex items-center justify-between mb-4">
             <h3 class="text-base font-semibold text-slate-900">{{ oauthForm.id ? '编辑' : '添加' }}第三方提供者</h3>
             <button type="button" @click="showOAuthModal = false" aria-label="关闭" class="text-slate-400 hover:text-slate-600 text-xl leading-none">×</button>
@@ -398,7 +398,7 @@
       <!-- OAuth 应用弹窗 -->
       <div v-if="showOAuthClientModal" @click.self="showOAuthClientModal = false"
         class="fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
-        <div class="bg-white border border-slate-200 rounded-xl shadow-xl p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+        <div class="bg-white border border-slate-200 rounded-xl shadow-xl p-4 sm:p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
           <div class="flex items-center justify-between mb-4">
             <h3 class="text-base font-semibold text-slate-900">{{ oauthClientForm.id ? '编辑' : '创建' }} OAuth 应用</h3>
             <button type="button" @click="showOAuthClientModal = false" aria-label="关闭" class="text-slate-400 hover:text-slate-600 text-xl leading-none">×</button>
@@ -521,7 +521,7 @@
       <!-- 审计日志完整记录弹窗 -->
       <div v-if="selectedAuditLog" @click.self="selectedAuditLog = null"
         class="fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
-        <div class="bg-white border border-slate-200 rounded-xl shadow-xl p-6 w-full max-w-xl max-h-[85vh] overflow-y-auto space-y-4">
+        <div class="bg-white border border-slate-200 rounded-xl shadow-xl p-4 sm:p-6 w-full max-w-xl max-h-[85vh] overflow-y-auto space-y-4">
           <div class="flex items-center justify-between">
             <h3 class="text-base font-semibold text-slate-900">审计日志详情</h3>
             <button type="button" @click="selectedAuditLog = null" aria-label="关闭" class="text-slate-400 hover:text-slate-600 text-xl leading-none">×</button>

@@ -80,14 +80,15 @@ export const SettingsLspSection: Component<{
 
   return (
     <div class="settings-section">
-      <div class="flex items-start justify-between gap-4">
-        <div class="flex min-w-0 flex-col gap-1">
+      <div class="flex flex-wrap items-start justify-between gap-3 sm:gap-4">
+        <div class="flex min-w-0 flex-1 flex-col gap-1">
           <span class="settings-extension-heading text-13-medium">{language.t("settings.extensions.lsp.heading")}</span>
           <span class="text-12-regular text-v2-text-text-muted">{language.t("settings.extensions.lsp.hint")}</span>
         </div>
         <Button
           size="small"
           variant="outline"
+          class="shrink-0"
           disabled={load.view().status === "loading"}
           onClick={() => load.invalidate()}
         >
