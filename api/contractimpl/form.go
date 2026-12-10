@@ -7,6 +7,7 @@ import (
 	"auth/api/contract"
 	"auth/internal/form"
 	"auth/internal/tooling"
+	"auth/model"
 )
 
 // forms holds the questions waiting for the reader, process-wide, the way
@@ -51,8 +52,10 @@ func askQuestions(sessionID string) tooling.AskQuestions {
 
 		answers := make([][]string, len(prompts))
 		for index := range prompts {
-			if values, ok := result.Answer[questionKey(index)]; ok {
+			if values, ok := result.Answer[questionKey(index)]; ok && values != nil {
 				answers[index] = values
+			} else {
+				answers[index] = []string{}
 			}
 		}
 
@@ -98,13 +101,34 @@ func (d Deps) sessionFormList(in any) (any, error) {
 	return out, nil
 }
 
-// formList lists every waiting form, across sessions.
+// formList lists every waiting form for the requested location directory.
 func (d Deps) formList(in any) (any, error) {
-	_, _ = in.(*contract.FormListRequest)
+	dir, err := d.resolve(requestedDirectory(in))
+	if err != nil {
+		return nil, err
+	}
+
+	pending := forms.Pending("")
+	if rdb, dbErr := d.rdb(); dbErr == nil && requestedDirectory(in) != "" && len(pending) > 0 {
+		filtered := make([]form.Form, 0, len(pending))
+		for _, item := range pending {
+			if item.SessionID == "global" || item.SessionID == "" {
+				filtered = append(filtered, item)
+				continue
+			}
+			var row model.SessionModel
+			if err := rdb.Select("directory").Where("id = ?", item.SessionID).First(&row).Error; err == nil {
+				if row.Directory == dir {
+					filtered = append(filtered, item)
+				}
+			}
+		}
+		pending = filtered
+	}
 
 	out := &contract.FormListResponse{}
-	out.Body.Data = formInfos(forms.Pending(""))
-	out.Body.Location = contract.LocationPublicRef{Directory: contract.AbsolutePath(d.Directory)}
+	out.Body.Data = formInfos(pending)
+	out.Body.Location = contract.LocationPublicRef{Directory: contract.AbsolutePath(dir)}
 
 	return out, nil
 }

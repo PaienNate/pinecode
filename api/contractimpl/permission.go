@@ -1,6 +1,7 @@
 package contractimpl
 
 import (
+	"encoding/json"
 	"os"
 	"strings"
 	"time"
@@ -21,13 +22,30 @@ import (
 // arrive on different connections, so the pending set cannot live on one of them.
 var permissions = permission.New()
 
-// permissionRequestList lists every call waiting for an answer.
+// permissionRequestList lists every call waiting for an answer in the requested location.
 func (d Deps) permissionRequestList(in any) (any, error) {
-	_, _ = in.(*contract.PermissionRequestListRequest)
+	dir, err := d.resolve(requestedDirectory(in))
+	if err != nil {
+		return nil, err
+	}
+
+	pending := permissions.Pending("")
+	if rdb, dbErr := d.rdb(); dbErr == nil && requestedDirectory(in) != "" && len(pending) > 0 {
+		filtered := make([]permission.Request, 0, len(pending))
+		for _, item := range pending {
+			var row model.SessionModel
+			if err := rdb.Select("directory").Where("id = ?", item.SessionID).First(&row).Error; err == nil {
+				if row.Directory == dir {
+					filtered = append(filtered, item)
+				}
+			}
+		}
+		pending = filtered
+	}
 
 	out := &contract.PermissionRequestListResponse{}
-	out.Body.Data = permissionRequests(permissions.Pending(""))
-	out.Body.Location = contract.LocationPublicRef{Directory: contract.AbsolutePath(d.Directory)}
+	out.Body.Data = permissionRequests(pending)
+	out.Body.Location = contract.LocationPublicRef{Directory: contract.AbsolutePath(dir)}
 
 	return out, nil
 }
@@ -193,9 +211,10 @@ func permissionRequests(waiting []permission.Request) []contract.PermissionReque
 	return out
 }
 
-// permissionSet is the policy a turn runs under: the operator's mode, then the
+// permissionSet is the policy a turn runs under: default rules, the operator's
+// mode and agent.permissions ruleset, optional per-session rules, then the
 // approvals the project already made.
-func permissionSet(db *gorm.DB, projectID string) permission.Policy {
+func permissionSet(db *gorm.DB, projectID string, sessionPermissions ...string) permission.Policy {
 	set := permission.Default()
 
 	switch readPermissionMode() {
@@ -205,6 +224,15 @@ func permissionSet(db *gorm.DB, projectID string) permission.Policy {
 		}, nil)
 	case config.PermModeAcceptEdits:
 		set = append(set, permission.Rule{Action: "edit", Resource: "*", Effect: permission.Allow})
+	}
+
+	if operatorRules := agentConfig().Ruleset(); len(operatorRules) > 0 {
+		set = append(set, operatorRules...)
+	}
+	for _, raw := range sessionPermissions {
+		if parsed := parseSessionPermissionRules(raw); len(parsed) > 0 {
+			set = append(set, parsed...)
+		}
 	}
 
 	if db == nil || strings.TrimSpace(projectID) == "" {
@@ -222,6 +250,41 @@ func permissionSet(db *gorm.DB, projectID string) permission.Policy {
 	}
 
 	return permission.NewPolicy(set, saved)
+}
+
+func parseSessionPermissionRules(raw string) permission.Ruleset {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	var rules []struct {
+		Action   string `json:"action"`
+		Resource string `json:"resource"`
+		Effect   string `json:"effect"`
+	}
+	if err := json.Unmarshal([]byte(raw), &rules); err != nil {
+		return nil
+	}
+	out := make(permission.Ruleset, 0, len(rules))
+	for _, r := range rules {
+		action := strings.TrimSpace(r.Action)
+		resource := strings.TrimSpace(r.Resource)
+		if action == "" {
+			continue
+		}
+		if resource == "" {
+			resource = "*"
+		}
+		switch strings.ToLower(strings.TrimSpace(r.Effect)) {
+		case "allow":
+			out = append(out, permission.Rule{Action: action, Resource: resource, Effect: permission.Allow})
+		case "deny":
+			out = append(out, permission.Rule{Action: action, Resource: resource, Effect: permission.Deny})
+		case "ask":
+			out = append(out, permission.Rule{Action: action, Resource: resource, Effect: permission.Ask})
+		}
+	}
+	return out
 }
 
 // readPermissionMode returns the mode the operator chose last, or ask.
@@ -252,7 +315,12 @@ func unattendedTurn() bool {
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("PINECODE_UNATTENDED"))) {
 	case "1", "true", "yes":
 		return true
+	case "0", "false", "no":
+		return false
 	}
 
+	if u := utils.Current().Agent.Experimental.Unattended; u != nil {
+		return *u
+	}
 	return false
 }

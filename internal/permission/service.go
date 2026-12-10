@@ -123,17 +123,16 @@ func (s *Service) wait(ctx context.Context, request Request) Decision {
 func (s *Service) Reply(sessionID, requestID string, decision Decision) error {
 	s.mu.Lock()
 	slot, ok := s.pending[requestID]
-	if ok {
-		delete(s.pending, requestID)
-	}
-	s.mu.Unlock()
-
 	if !ok {
+		s.mu.Unlock()
 		return ErrNotFound
 	}
 	if sessionID != "" && slot.request.SessionID != sessionID {
+		s.mu.Unlock()
 		return ErrNotFound
 	}
+	delete(s.pending, requestID)
+	s.mu.Unlock()
 
 	slot.decision <- decision
 	publishReplied(slot.request.SessionID, requestID, decision)

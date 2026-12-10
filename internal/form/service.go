@@ -151,7 +151,7 @@ func (s *Service) Reply(sessionID, formID string, answer map[string][]string) er
 
 	normalized := normalize(slot.form, answer)
 	slot.answer <- Result{Answer: normalized}
-	publishReplied(slot.form.SessionID, formID, normalized)
+	publishReplied(slot.form, normalized)
 
 	return nil
 }
@@ -223,13 +223,18 @@ func (s *Service) Pending(sessionID string) []Form {
 // CancelSession drops every form of a session without answering it.
 func (s *Service) CancelSession(sessionID string) {
 	s.mu.Lock()
+	var cancelled []string
 	for id, slot := range s.pending {
 		if slot.form.SessionID == sessionID {
 			delete(s.pending, id)
 			s.recordSettledLocked(id, sessionID)
+			cancelled = append(cancelled, id)
 		}
 	}
 	s.mu.Unlock()
+	for _, id := range cancelled {
+		publishCancelled(sessionID, id)
+	}
 }
 
 // normalize keeps only the fields the form declared, so a client cannot invent
@@ -279,6 +284,7 @@ func (f Form) Info() map[string]any {
 			"type":        kind,
 			"options":     options,
 			"custom":      field.Custom,
+			"required":    true,
 		})
 	}
 
@@ -301,9 +307,17 @@ func publishCreated(f Form) {
 }
 
 // publishReplied tells the client the form was answered.
-func publishReplied(sessionID, formID string, answer map[string][]string) {
+func publishReplied(f Form, answer map[string][]string) {
+	kinds := make(map[string]string, len(f.Fields))
+	for _, field := range f.Fields {
+		kinds[field.Key] = field.Kind
+	}
 	flat := make(map[string]any, len(answer))
 	for key, values := range answer {
+		if kinds[key] == "multiselect" {
+			flat[key] = values
+			continue
+		}
 		if len(values) == 1 {
 			flat[key] = values[0]
 			continue
@@ -312,8 +326,8 @@ func publishReplied(sessionID, formID string, answer map[string][]string) {
 	}
 
 	contract.PublishTypedEvent("form.replied", map[string]any{
-		"id":        formID,
-		"sessionID": sessionID,
+		"id":        f.ID,
+		"sessionID": f.SessionID,
 		"answer":    flat,
 	})
 }
