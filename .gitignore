@@ -20,7 +20,7 @@ record.log
 sealdice-core
 data/save.yaml
 configs/
-data/
+data/*
 !data/config.example.yaml
 pegtest/
 temp/
@@ -73,3 +73,5 @@ ui/dist/*
 
 # 本地编译产物
 bin/
+/auth
+/genadapter

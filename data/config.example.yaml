@@ -1,0 +1,142 @@
+# Auth Service 配置文件示例
+
+# 服务监听地址
+serveAt: ":4007"
+
+# 数据库配置 (支持多种数据库)
+# SQLite (默认): ./data/auth.db
+# PostgreSQL: postgres://user:password@localhost:5432/auth
+# MySQL: user:password@tcp(localhost:3306)/auth
+dsn: "./data/auth.db"
+
+# 数据库日志级别: 1=Silent, 2=Error, 3=Warn, 4=Info
+dbLogLevel: 2
+
+# 图片上传限制 (KB)
+imageSizeLimit: 4096
+imageCompress: true
+
+# 是否开放注册
+registerOpen: true
+
+# CORS 允许的域名（留空表示默认同源，不开放跨域通配符）
+corsAllowOrigins: ""
+
+# 可信反向代理 IP 或 CIDR，如 "127.0.0.1" 或 "10.0.0.0/8"
+trustedProxies: []
+
+# 日志配置
+logFile: "./data/auth.log"
+logLevel: "info"
+
+# 管理员 Token 列表
+adminTokens:
+  - "your-admin-token-here"
+
+# OpenAPI 与 /docs 在线文档配置（默认关闭）
+openapiEnabled: false
+docsPath: "/docs"
+apiTitle: "Auth Service API"
+apiVersion: "1.0.0"
+
+# UI 覆盖目录 (为空则使用内置资源)
+# 设置后会从该目录加载前端文件，方便自定义
+uiOverwrite: ""
+
+# 登录后允许跳转的跨站域名或主机（支持 HTTP/HTTPS），如 "app.example.com"、"*.example.com"、"192.168.1.10" 或 "localhost:3000"
+allowedRedirectHosts: []
+
+# 是否自动迁移数据库表结构
+autoMigrate: true
+
+# 是否打印配置信息
+printConfig: false
+
+# 验证码配置
+captcha:
+  enabled: false
+  loginEnabled: false
+  registerEnabled: false
+  length: 4
+  width: 240
+  height: 80
+  expireSeconds: 300
+
+# OAuth 第三方登录配置
+oauth:
+  github:
+    enabled: false
+    clientId: "your-github-client-id"
+    clientSecret: "your-github-client-secret"
+    redirectUrl: "https://your-domain.com/oauth-callback.html"
+  google:
+    enabled: false
+    clientId: "your-google-client-id"
+    clientSecret: "your-google-client-secret"
+    redirectUrl: "https://your-domain.com/oauth-callback.html"
+
+# 邮箱验证码配置（可选）
+email:
+  enabled: false
+  emailVerifyRequired: false
+  smtpHost: ""
+  # 常用端口: 587 (STARTTLS)、465 (隐式 TLS)、80 (如阿里云邮件推送 smtpdm.aliyun.com + STARTTLS，适合 465 出站受限环境)
+  smtpPort: 587
+  # TLS 模式: auto (默认: 465 走隐式 TLS，其他端口强制 STARTTLS，localhost 兼容明文)、starttls (强制 STARTTLS)、tls (隐式 TLS)、none (明文)
+  smtpTlsMode: "auto"
+  # SMTP 连接与发送超时时间（秒）默认 15 秒
+  smtpTimeout: 15
+  smtpUsername: ""
+  smtpPassword: ""
+  fromAddress: ""
+  fromName: "Auth Service"
+  # 备用 SMTP 渠道列表（可选，主渠道发送失败时按顺序逐级顺延尝试）
+  # 同域名仅换端口时可省略 smtpHost/smtpUsername/smtpPassword/fromAddress；换不同服务商时请填写对应凭据
+  smtpBackups: []
+  #  - name: "aliyun-465"
+  #    smtpPort: 465
+  #  - name: "backup-provider"
+  #    smtpHost: "smtp.example.com"
+  #    smtpPort: 587
+  #    smtpTlsMode: "starttls"
+  #    smtpTimeout: 15
+  #    smtpUsername: "backup@example.com"
+  #    smtpPassword: "your-backup-password"
+  #    fromAddress: "backup@example.com"
+  # 邮箱验证码有效期（秒）默认 600=10分钟
+  verifyCodeTTL: 600
+  # 重发间隔（秒）默认 60 秒
+  verifyCodeResendInterval: 60
+  # 每个邮箱每日最大发送次数默认 7 次
+  verifyCodeDailyMax: 7
+  # 密码重置页面地址（留空则自动使用当前访问域名）
+  # 例如: "https://auth.example.com/reset-password.html"
+  passwordResetUrl: ""
+  # 密码重置链接有效期（秒）默认 1800=30分钟
+  passwordResetTTL: 1800
+
+# 操作员钩子：用自己的脚本接管回合里的若干时机。
+# 协议与 Claude Code / pigo 一致，已有脚本通常可直接复用：
+#   - 事件 JSON 从 stdin 读入，字段见 internal/hooks/protocol.go 的 Input
+#   - 退出码 0 = 放行，2 = 阻断（stderr 作为原因），其他非 0 = 执行失败（不阻断）
+#   - 退出码 0 时，stdout 可输出 JSON：{"decision":"block","reason":"...","additionalContext":"..."}
+# 钩子以 agent 自身权限运行，但环境变量里形似凭证的项（*_API_KEY、*_TOKEN、*_SECRET 等）会被剔除，
+# 需要时用 env 显式补回。
+# agent:
+#   hooks:
+#     # 拦下危险命令：PreToolUse + matcher 限定到 shell
+#     - event: PreToolUse
+#       matcher: "shell"
+#       command: "/usr/local/bin/guard-shell"
+#       timeout_seconds: 5
+#     # 编辑完自动格式化，并把结果作为附注还给模型
+#     - event: PostToolUse
+#       matcher: "write|edit|apply_patch"
+#       command: "/usr/local/bin/gofmt-changed"
+#       args: ["--quiet"]
+#     # 有未提交改动时不让回合结束（每次回合最多强制继续一次）
+#     - event: Stop
+#       command: "/usr/local/bin/require-clean-tree"
+#     # 允许拒绝自动压缩（例如需要保留原始 transcript 的部署）
+#     - event: PreCompact
+#       command: "/usr/local/bin/allow-compact"
