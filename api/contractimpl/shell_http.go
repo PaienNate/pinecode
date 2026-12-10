@@ -124,8 +124,14 @@ func (d Deps) sessionShell(req *contract.SessionShellRequest) (any, error) {
 	initial := run.info
 	d.Runs.mu.Unlock()
 	started = true
+	msgID := newMessageID()
 	contract.PublishLocatedEvent("shell.created", row.Directory, map[string]any{"info": initial})
-	contract.PublishTypedEvent("session.shell.started", map[string]any{"sessionID": id, "shell": initial})
+	contract.PublishEvent(map[string]any{
+		"id":      "evt_" + strings.TrimPrefix(msgID, "msg_"),
+		"type":    "session.shell.started",
+		"created": stamp,
+		"data":    map[string]any{"sessionID": id, "shell": initial},
+	})
 	go func() {
 		defer cancel()
 		defer d.Runs.release(id)
@@ -140,7 +146,21 @@ func (d Deps) sessionShell(req *contract.SessionShellRequest) (any, error) {
 		exit := float64(cmd.ProcessState.ExitCode())
 		now := float64(time.Now().UnixMilli())
 		output := run.output.output(0, shellOutputLimit)
-		if err := session.Append(db, id, session.Entry{Type: "bash_execution", Created: stamp, Data: map[string]any{"shellID": key, "command": command, "output": output.Output, "exitCode": exit, "cancelled": status != "exited", "truncated": output.Truncated}}); err != nil {
+		if err := session.Append(db, id, session.Entry{
+			ID:      msgID,
+			Type:    "bash_execution",
+			Created: stamp,
+			Data: map[string]any{
+				"shellID":   key,
+				"command":   command,
+				"output":    output.Output,
+				"exitCode":  exit,
+				"status":    status,
+				"completed": now,
+				"cancelled": status != "exited",
+				"truncated": output.Truncated,
+			},
+		}); err != nil {
 			log.Printf("store shell result: %v", err)
 		}
 		if waitErr != nil && exit == 0 {

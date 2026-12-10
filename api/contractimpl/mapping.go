@@ -110,8 +110,24 @@ func sessionDTO(row model.SessionModel) contract.SessionInfo {
 		team := row.Team
 		out.Team = &team
 	}
+	if row.Outcome != "" {
+		outcome := row.Outcome
+		out.Outcome = &outcome
+	}
 	if ref, ok := parseSessionModel(row.Model); ok {
 		out.Model = &ref
+	}
+	if raw := strings.TrimSpace(row.Metadata); raw != "" {
+		var meta contract.SessionMetadata
+		if json.Unmarshal([]byte(raw), &meta) == nil && len(meta) > 0 {
+			out.Metadata = &meta
+		}
+	}
+	if raw := strings.TrimSpace(row.Permissions); raw != "" {
+		var perms contract.PermissionRuleset
+		if json.Unmarshal([]byte(raw), &perms) == nil && len(perms) > 0 {
+			out.Permissions = &perms
+		}
 	}
 	if trimmed := strings.TrimSpace(row.RevertMessageID); trimmed != "" {
 		out.Revert = &contract.SessionRevert{MessageID: contract.SessionMessageID(trimmed)}

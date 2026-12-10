@@ -105,20 +105,30 @@ func AddWorktree(ctx context.Context, root, from, dir, ref string) error {
 }
 
 func RemoveCleanWorktree(ctx context.Context, root, dir string) error {
-	refs, err := gitRead(ctx, dir, "for-each-ref", "--contains=HEAD", "--format=%(refname)", "refs/heads", "refs/remotes", "refs/tags")
-	if err != nil {
+	return RemoveWorktree(ctx, root, dir, false)
+}
+
+// RemoveWorktree removes a linked Git worktree. When force is false it refuses
+// dirty checkouts or unprotected commits; when force is true it passes --force.
+func RemoveWorktree(ctx context.Context, root, dir string, force bool) error {
+	if !force {
+		refs, err := gitRead(ctx, dir, "for-each-ref", "--contains=HEAD", "--format=%(refname)", "refs/heads", "refs/remotes", "refs/tags")
+		if err != nil {
+			return err
+		}
+		if len(strings.TrimSpace(string(refs))) == 0 {
+			return errors.New("checkout has commits not protected by another reference")
+		}
+		dirty, err := gitRead(ctx, dir, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored=matching")
+		if err != nil {
+			return err
+		}
+		if len(dirty) > 0 {
+			return errors.New("checkout contains changes or untracked files")
+		}
+		_, err = gitRead(ctx, root, "worktree", "remove", "--", dir)
 		return err
 	}
-	if len(strings.TrimSpace(string(refs))) == 0 {
-		return errors.New("checkout has commits not protected by another reference")
-	}
-	dirty, err := gitRead(ctx, dir, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored=matching")
-	if err != nil {
-		return err
-	}
-	if len(dirty) > 0 {
-		return errors.New("checkout contains changes or untracked files")
-	}
-	_, err = gitRead(ctx, root, "worktree", "remove", "--", dir)
+	_, err := gitRead(ctx, root, "worktree", "remove", "--force", "--", dir)
 	return err
 }

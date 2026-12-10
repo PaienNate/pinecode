@@ -222,6 +222,7 @@ type UpdateInput struct {
 
 // IconUpdate is the icon override the UI can set.
 type IconUpdate struct {
+	URL      *string
 	Override *string
 	Color    *string
 }
@@ -240,6 +241,9 @@ func Update(db *gorm.DB, input UpdateInput) (*model.ProjectModel, error) {
 		updates["name"] = *input.Name
 	}
 	if input.Icon != nil {
+		if input.Icon.URL != nil {
+			updates["icon_url"] = *input.Icon.URL
+		}
 		if input.Icon.Override != nil {
 			updates["icon_url_override"] = *input.Icon.Override
 		}

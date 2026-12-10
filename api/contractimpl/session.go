@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"os"
 	"strconv"
 	"strings"
 
@@ -57,17 +57,23 @@ func (d Deps) sessionList(in any) (any, error) {
 		if limit, convErr := strconv.Atoi(req.Limit); convErr == nil && limit > 0 {
 			filter.Limit = limit
 		}
+		filter.Cursor = strings.TrimSpace(string(req.Cursor))
 	}
 
-	rows, err := session.List(rdb, filter)
+	rows, nextCursor, err := session.ListPage(rdb, filter)
 	if err != nil {
 		return nil, err
 	}
 
+	cursor := contract.SessionsResponseCursor{}
+	if nextCursor != "" {
+		next := contract.SessionsCursor(nextCursor)
+		cursor.Next = &next
+	}
 	out := &contract.SessionListResponse{}
 	out.Body = contract.SessionsResponse{
 		Data:   make([]contract.SessionInfo, 0, len(rows)),
-		Cursor: contract.SessionsResponseCursor{},
+		Cursor: cursor,
 	}
 	for _, row := range rows {
 		out.Body.Data = append(out.Body.Data, sessionDTO(row))
@@ -123,9 +129,12 @@ func (d Deps) sessionCreate(in any) (any, error) {
 	// configured, so changing it there decides what new conversations start on.
 	if len(strings.TrimSpace(string(input.Model))) == 0 {
 		if configured := agentConfig().Model; strings.TrimSpace(configured.ID) != "" {
-			input.Model = json.RawMessage(fmt.Sprintf(
-				`{"id":%q,"providerID":%q}`, configured.ID, configured.ProviderID,
-			))
+			ref := contract.ModelRef{
+				ID:         configured.ID,
+				ProviderID: contract.ProviderID(configured.ProviderID),
+				Variant:    variantPtr(configured.Variant),
+			}
+			input.Model = marshalJSON(&ref)
 		}
 	}
 
@@ -135,6 +144,7 @@ func (d Deps) sessionCreate(in any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	contract.PublishTypedEvent("session.created", map[string]any{"sessionID": row.ID})
 
 	out := &contract.SessionCreateResponse{}
 	out.Body = contract.SessionCreateResponseBody{Data: sessionDTO(*row)}
@@ -197,30 +207,52 @@ func (d Deps) sessionRemove(req *contract.SessionRemoveRequest) (any, error) {
 	}
 	d.Runs.admissions.Lock()
 	defer d.Runs.admissions.Unlock()
+	var removedIDs []string
 	err = db.Transaction(func(tx *gorm.DB) error {
 		if err := requireSession(tx, id); err != nil {
 			return err
 		}
-		var children int64
-		if err := tx.Model(&model.SessionModel{}).Where("parent_id = ?", id).Count(&children).Error; err != nil {
-			return err
-		}
-		if children > 0 {
-			return huma.Error409Conflict("remove child sessions before their parent")
+		// Cascade-delete descendants alongside the parent session (matching OpenCode),
+		// refusing only if a descendant is actively running.
+		queue := []string{id}
+		seen := map[string]bool{id: true}
+		for len(queue) > 0 {
+			curr := queue[0]
+			queue = queue[1:]
+			removedIDs = append(removedIDs, curr)
+			var children []string
+			if err := tx.Model(&model.SessionModel{}).Where("parent_id = ?", curr).Pluck("id", &children).Error; err != nil {
+				return err
+			}
+			for _, childID := range children {
+				if seen[childID] {
+					continue
+				}
+				if d.Runs.active(childID) != nil {
+					return huma.Error409Conflict("child session is running")
+				}
+				seen[childID] = true
+				queue = append(queue, childID)
+			}
 		}
 		for _, table := range []any{&model.SessionInboxModel{}, &model.SessionEntryModel{}, &model.TurnSnapshot{}} {
-			if err := tx.Where("session_id = ?", id).Delete(table).Error; err != nil {
+			if err := tx.Where("session_id IN ?", removedIDs).Delete(table).Error; err != nil {
 				return err
 			}
 		}
-		return tx.Where("id = ?", id).Delete(&model.SessionModel{}).Error
+		return tx.Where("id IN ?", removedIDs).Delete(&model.SessionModel{}).Error
 	})
 	if err != nil {
 		return nil, err
 	}
-	hashline.Forget(id)
-	d.Runs.forgetPrewalk(id)
-	contract.PublishTypedEvent("session.deleted", map[string]any{"sessionID": id})
+	for _, rid := range removedIDs {
+		hashline.Forget(rid)
+		d.Runs.forgetSession(rid)
+		forms.CancelSession(rid)
+		permissions.CancelSession(rid)
+		_ = os.RemoveAll(localRoot(rid))
+		contract.PublishTypedEvent("session.deleted", map[string]any{"sessionID": rid})
+	}
 
 	// SessionEnd is observational: the session is already gone, so a hook cannot
 	// refuse anything. It exists for the deployment that keeps its own record —

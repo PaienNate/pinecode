@@ -130,7 +130,9 @@ func (d Deps) sessionDiff(req *contract.SessionDiffRequest) (any, error) {
 		return nil, humaBadRequest("invalid turn range")
 	}
 	if turns[last].end == "" {
-		return nil, huma.Error409Conflict("turn has not completed")
+		// In-progress turn has no completed snapshot yet; return an empty list
+		// instead of 409 so live UI diff panels stay quiet.
+		return out, nil
 	}
 	ids := make([]string, 0, last-first+1)
 	for _, turn := range turns[first : last+1] {
@@ -141,7 +143,9 @@ func (d Deps) sessionDiff(req *contract.SessionDiffRequest) (any, error) {
 		return nil, err
 	}
 	if len(captures) != len(ids) {
-		return nil, huma.Error409Conflict("turn snapshots are unavailable")
+		// Non-git directories or pre-snapshot turns have no captured snapshots;
+		// return an empty diff list rather than 409.
+		return out, nil
 	}
 	byID := map[string]model.TurnSnapshot{}
 	for _, capture := range captures {
@@ -240,4 +244,33 @@ func textLines(text []byte) []string {
 	}
 	lines[len(lines)-1] += "\n\\ No newline at end of file\n"
 	return lines
+}
+
+// changedFilesFromCaptures returns the sorted relative paths whose contents
+// changed between two serialized turn snapshots.
+func changedFilesFromCaptures(beforeRaw, afterRaw []byte) []string {
+	if len(beforeRaw) == 0 || len(afterRaw) == 0 {
+		return nil
+	}
+	var before, after map[string][]byte
+	if json.Unmarshal(beforeRaw, &before) != nil || json.Unmarshal(afterRaw, &after) != nil {
+		return nil
+	}
+	keys := make(map[string]struct{}, len(before)+len(after))
+	for k := range before {
+		keys[k] = struct{}{}
+	}
+	for k := range after {
+		keys[k] = struct{}{}
+	}
+	out := make([]string, 0, len(keys))
+	for k := range keys {
+		a, had := before[k]
+		b, has := after[k]
+		if had != has || !bytes.Equal(a, b) {
+			out = append(out, k)
+		}
+	}
+	sort.Strings(out)
+	return out
 }

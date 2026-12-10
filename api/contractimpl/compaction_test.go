@@ -328,7 +328,7 @@ func TestCompactBeforePromptFoldsAConversationOverTheThreshold(t *testing.T) {
 	}
 
 	summarizer := &fakeSummarizer{summary: "## Goal\nthe work"}
-	compactBeforePrompt(context.Background(), db, "ses_test", summarizer, "test-model",
+	compactBeforePrompt(context.Background(), db, "ses_test", summarizer, "mock", "test-model",
 		20000, agent.DefaultReserveTokens, agent.DefaultThresholdPercent, 2500)
 
 	if summarizer.calls != 1 {
@@ -369,7 +369,7 @@ func TestCompactBeforePromptLeavesASmallConversationAlone(t *testing.T) {
 	appendMessage(t, db, "ent_a0", piagent.AssistantMessage{Content: piagent.ContentList{piagent.TextContent{Text: "hi"}}})
 
 	summarizer := &fakeSummarizer{summary: "## Goal\nnothing"}
-	compactBeforePrompt(context.Background(), db, "ses_test", summarizer, "test-model",
+	compactBeforePrompt(context.Background(), db, "ses_test", summarizer, "mock", "test-model",
 		200000, agent.DefaultReserveTokens, agent.DefaultThresholdPercent, agent.DefaultKeepRecentTokens)
 
 	if summarizer.calls != 0 {

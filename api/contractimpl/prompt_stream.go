@@ -30,16 +30,18 @@ type streamTurn struct {
 	// firstToken is when the provider produced its first output token, which is
 	// what the client counts a step's token rate from. streamed is the response
 	// body boundary, independent of how long the tools it asked for then run.
-	firstToken    int64
-	firstTokenSet bool
-	toolInputs    map[string]bool
-	streamed      int64
+	firstToken     int64
+	firstTokenSet  bool
+	toolInputs     map[string]bool
+	streamed       int64
+	reasoningTimes map[int][2]int64
 }
 
 // start mints the message id and tells the client to create the row.
 func (t *streamTurn) start() {
 	t.firstTokenSet, t.firstToken, t.streamed = false, 0, 0
 	t.toolInputs = make(map[string]bool)
+	t.reasoningTimes = make(map[int][2]int64)
 	t.id = newMessageID()
 	t.appended = false
 	t.started = time.Now().UnixMilli()
@@ -87,10 +89,20 @@ func (t *streamTurn) stream(event piagent.AssistantStreamEvent) {
 		t.publish("session.text.ended", map[string]any{"ordinal": event.ContentIndex, "text": event.Content})
 
 	case "thinking_start":
+		if t.reasoningTimes == nil {
+			t.reasoningTimes = make(map[int][2]int64)
+		}
+		t.reasoningTimes[event.ContentIndex] = [2]int64{time.Now().UnixMilli(), 0}
 		t.publish("session.reasoning.started", map[string]any{"ordinal": event.ContentIndex})
 	case "thinking_delta":
 		t.publish("session.reasoning.delta", map[string]any{"ordinal": event.ContentIndex, "delta": event.Delta})
 	case "thinking_end":
+		if t.reasoningTimes != nil {
+			if span, ok := t.reasoningTimes[event.ContentIndex]; ok {
+				span[1] = time.Now().UnixMilli()
+				t.reasoningTimes[event.ContentIndex] = span
+			}
+		}
 		t.publish("session.reasoning.ended", map[string]any{"ordinal": event.ContentIndex, "text": event.Content})
 
 	case "toolcall_start", "toolcall_delta", "toolcall_end":
@@ -134,6 +146,9 @@ func (t *streamTurn) markOutput() {
 }
 
 func (t *streamTurn) finishStream() {
+	if !t.firstTokenSet {
+		return
+	}
 	t.streamed = time.Now().UnixMilli()
 	t.publish("session.step.streamed", map[string]any{})
 }
@@ -157,7 +172,7 @@ func (t *streamTurn) end(message piagent.AgentMessage) {
 		"finish":    contractFinish(assistant.StopReason),
 		"rawFinish": assistant.RawStopReason,
 		"tokens":    tokensOf(assistant.Usage),
-		"cost":      0,
+		"cost":      stepCostUSD(assistant.Model, assistant.Usage),
 	})
 }
 
@@ -235,11 +250,9 @@ func emptyPending(message piagent.AgentMessage) bool {
 	return true
 }
 
-// stamped adds the two stream stamps to the stored message.
-//
-// They are read back from the entry on a reload, so the rate a turn showed
-// while it streamed survives the page.
-func (t *streamTurn) stamped(encoded []byte) json.RawMessage {
+// stamped adds stream timing, normalized model metadata, agent, and step cost
+// to the stored assistant message so reload renders identically to live SSE.
+func (t *streamTurn) stamped(encoded []byte, cost float64) json.RawMessage {
 	var payload map[string]any
 	if err := json.Unmarshal(encoded, &payload); err != nil {
 		return json.RawMessage(encoded)
@@ -255,6 +268,40 @@ func (t *streamTurn) stamped(encoded []byte) json.RawMessage {
 	}
 	if t.streamed > 0 {
 		payload["streamed"] = t.streamed
+	}
+	if t.agent != "" {
+		payload["agent"] = string(t.agent)
+	}
+	if t.model.ID != "" || t.model.ProviderID != "" {
+		payload["model"] = t.model.ID
+		payload["provider"] = string(t.model.ProviderID)
+		if t.model.Variant != nil && *t.model.Variant != "" {
+			payload["variant"] = *t.model.Variant
+		}
+	}
+	if cost > 0 {
+		payload["cost"] = cost
+	}
+	if len(t.reasoningTimes) > 0 {
+		if parts, ok := payload["content"].([]any); ok {
+			for idx, raw := range parts {
+				part, ok := raw.(map[string]any)
+				if !ok {
+					continue
+				}
+				kind := stringOf(part["type"])
+				if kind != "thinking" && kind != "reasoning" {
+					continue
+				}
+				if span, ok := t.reasoningTimes[idx]; ok && span[0] > 0 {
+					stamp := map[string]any{"created": span[0]}
+					if span[1] > 0 {
+						stamp["completed"] = span[1]
+					}
+					part["time"] = stamp
+				}
+			}
+		}
 	}
 	out, err := json.Marshal(payload)
 	if err != nil {
@@ -341,23 +388,59 @@ func toolContentOf(raw json.RawMessage) []map[string]any {
 		Content []map[string]any `json:"content"`
 	}
 	if err := json.Unmarshal(raw, &wrapper); err == nil && len(wrapper.Content) > 0 {
-		return wrapper.Content
+		normalized := make([]map[string]any, 0, len(wrapper.Content))
+		for _, block := range wrapper.Content {
+			if stringOf(block["type"]) == "image" {
+				data := stringOf(block["data"])
+				mimeType := stringOf(block["mimeType"])
+				if mimeType == "" {
+					mimeType = stringOf(block["mime"])
+				}
+				if data != "" && mimeType != "" {
+					fileBlock := map[string]any{
+						"type": "file",
+						"mime": mimeType,
+						"uri":  "data:" + mimeType + ";base64," + data,
+					}
+					if name := stringOf(block["name"]); name != "" {
+						fileBlock["name"] = name
+					}
+					normalized = append(normalized, fileBlock)
+					continue
+				}
+			}
+			normalized = append(normalized, block)
+		}
+		return normalized
 	}
 
 	return []map[string]any{{"type": "text", "text": string(raw)}}
 }
 
-func tokensOf(usage piagent.Usage) map[string]any {
-	reasoning := 0
-	if usage.Reasoning != nil {
+// disjointUsage splits provider-reported total input/output counters into
+// disjoint OpenCode TokenUsage.Info buckets:
+//   - input = non-cached input (excludes cacheRead + cacheWrite)
+//   - output = visible output (excludes reasoning)
+//   - reasoning = reasoning/thought tokens
+//   - cacheRead / cacheWrite = prompt cache tokens
+func disjointUsage(usage piagent.Usage) (input, output, reasoning, cacheRead, cacheWrite int) {
+	if usage.Reasoning != nil && *usage.Reasoning > 0 {
 		reasoning = *usage.Reasoning
 	}
+	cacheRead = max(0, usage.CacheRead)
+	cacheWrite = max(0, usage.CacheWrite)
+	input = max(0, usage.Input-cacheRead-cacheWrite)
+	output = max(0, usage.Output-reasoning)
+	return input, output, reasoning, cacheRead, cacheWrite
+}
 
+func tokensOf(usage piagent.Usage) map[string]any {
+	input, output, reasoning, cacheRead, cacheWrite := disjointUsage(usage)
 	return map[string]any{
-		"input":     usage.Input,
-		"output":    usage.Output,
+		"input":     input,
+		"output":    output,
 		"reasoning": reasoning,
-		"cache":     map[string]any{"read": usage.CacheRead, "write": usage.CacheWrite},
+		"cache":     map[string]any{"read": cacheRead, "write": cacheWrite},
 	}
 }
 
@@ -383,4 +466,44 @@ func jsonValues(in map[string]any) map[string]contract.JSONValue {
 	}
 
 	return out
+}
+
+// toolResultDetails extracts the `details` map from a serialized
+// piagent.AgentToolResult (or returns the top-level map if already flat).
+func toolResultDetails(raw json.RawMessage) map[string]any {
+	if len(raw) == 0 {
+		return map[string]any{}
+	}
+	var wrapper struct {
+		Details map[string]any `json:"details"`
+	}
+	if err := json.Unmarshal(raw, &wrapper); err == nil && wrapper.Details != nil {
+		return wrapper.Details
+	}
+	if flat, ok := objectOf(raw).(map[string]any); ok {
+		if _, hasContent := flat["content"]; !hasContent {
+			return flat
+		}
+	}
+	return map[string]any{}
+}
+
+// isAbortedToolError classifies cancellation, user stop, permission denial, and
+// dismissed question prompts as "aborted" instead of generic execution errors.
+func isAbortedToolError(message string, metadata map[string]contract.JSONValue) bool {
+	if metadata != nil {
+		if v, ok := metadata["interrupted"]; ok {
+			if b, ok := v.Value.(bool); ok && b {
+				return true
+			}
+		}
+	}
+	lower := strings.ToLower(strings.TrimSpace(message))
+	return strings.Contains(lower, "operation aborted") ||
+		strings.Contains(lower, "command cancelled") ||
+		strings.Contains(lower, "context canceled") ||
+		strings.Contains(lower, "permission denied") ||
+		strings.Contains(lower, "rejected permission") ||
+		strings.Contains(lower, "question cancelled") ||
+		strings.Contains(lower, "user dismissed")
 }

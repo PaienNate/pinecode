@@ -119,6 +119,7 @@ func (d Deps) webSearchUpdate(req *contract.WebSearchUpdateRequest) (any, error)
 		}
 		return nil, huma.Error500InternalServerError("could not save web search settings")
 	}
+	contract.PublishTypedEvent("websearch.updated", map[string]any{})
 	return webSearchView(cfg), nil
 }
 

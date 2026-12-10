@@ -6,6 +6,7 @@ package session
 
 import (
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -56,7 +57,11 @@ func Create(db *gorm.DB, in CreateInput) (*model.SessionModel, error) {
 	}
 
 	id := in.ID
-	if id == "" {
+	if id != "" {
+		if existing, getErr := Get(db, id); getErr == nil {
+			return existing, nil
+		}
+	} else {
 		generated, err := newID()
 		if err != nil {
 			return nil, err
@@ -66,22 +71,24 @@ func Create(db *gorm.DB, in CreateInput) (*model.SessionModel, error) {
 
 	now := model.CurrentTimeMillis()
 	row := model.SessionModel{
-		ID:        id,
-		ProjectID: proj.ID,
-		ParentID:  in.ParentID,
-		Directory: in.Directory,
-		Subpath:   in.Subpath,
-		Title:     in.Title,
-		Slug:      slugFor(id),
-		Version:   ContractVersion,
-		Team:      in.Team,
-		AgentID:   in.AgentID,
-		Model:     jsonText(in.Model),
-		Metadata:  jsonText(in.Metadata),
-		// A session that exists but has not run yet is idle from its creation.
+		ID:          id,
+		ProjectID:   proj.ID,
+		ParentID:    in.ParentID,
+		Directory:   in.Directory,
+		Subpath:     in.Subpath,
+		Title:       in.Title,
+		Slug:        slugFor(id),
+		Version:     ContractVersion,
+		Team:        in.Team,
+		AgentID:     in.AgentID,
+		Model:       jsonText(in.Model),
+		Metadata:    jsonText(in.Metadata),
+		Permissions: jsonText(in.Permissions),
+		// TimeIdle stays 0 until a turn actually finishes, so brand-new sessions
+		// do not immediately appear unread in the sidebar.
 		TimeCreated: now,
 		TimeUpdated: now,
-		TimeIdle:    now,
+		TimeIdle:    0,
 	}
 
 	if err := db.Create(&row).Error; err != nil {
@@ -101,10 +108,86 @@ type Filter struct {
 	Archived  *bool
 	Order     string // "asc" or "desc" by last update; desc when empty
 	Limit     int
+	Cursor    string
+}
+
+type listCursor struct {
+	TimeUpdated int64   `json:"t"`
+	ID          string  `json:"i"`
+	ProjectID   string  `json:"p,omitempty"`
+	Directory   string  `json:"d,omitempty"`
+	Subpath     string  `json:"sp,omitempty"`
+	ParentID    *string `json:"pa,omitempty"`
+	Search      string  `json:"s,omitempty"`
+	Archived    *bool   `json:"a,omitempty"`
+	Order       string  `json:"o,omitempty"`
+}
+
+func encodeCursor(row model.SessionModel, f Filter, order string) string {
+	raw, err := json.Marshal(listCursor{
+		TimeUpdated: row.TimeUpdated,
+		ID:          row.ID,
+		ProjectID:   f.ProjectID,
+		Directory:   f.Directory,
+		Subpath:     f.Subpath,
+		ParentID:    f.ParentID,
+		Search:      f.Search,
+		Archived:    f.Archived,
+		Order:       order,
+	})
+	if err != nil {
+		return ""
+	}
+	return base64.RawURLEncoding.EncodeToString(raw)
+}
+
+func decodeCursor(token string) (listCursor, bool) {
+	raw, err := base64.RawURLEncoding.DecodeString(strings.TrimSpace(token))
+	if err != nil {
+		return listCursor{}, false
+	}
+	var c listCursor
+	if err := json.Unmarshal(raw, &c); err != nil || c.ID == "" {
+		return listCursor{}, false
+	}
+	return c, true
 }
 
 // List returns the sessions matching the filter.
 func List(db *gorm.DB, f Filter) ([]model.SessionModel, error) {
+	rows, _, err := ListPage(db, f)
+	return rows, err
+}
+
+// ListPage returns one page of sessions matching f and an opaque next-page cursor.
+func ListPage(db *gorm.DB, f Filter) ([]model.SessionModel, string, error) {
+	c, hasCursor := decodeCursor(f.Cursor)
+	if hasCursor {
+		if f.ProjectID == "" {
+			f.ProjectID = c.ProjectID
+		}
+		if f.Directory == "" {
+			f.Directory = c.Directory
+		}
+		if f.Subpath == "" {
+			f.Subpath = c.Subpath
+		}
+		if f.ParentID == nil && c.ParentID != nil {
+			parent := *c.ParentID
+			f.ParentID = &parent
+		}
+		if f.Search == "" {
+			f.Search = c.Search
+		}
+		if f.Archived == nil && c.Archived != nil {
+			archived := *c.Archived
+			f.Archived = &archived
+		}
+		if f.Order == "" {
+			f.Order = c.Order
+		}
+	}
+
 	query := db.Model(&model.SessionModel{})
 
 	if f.ProjectID != "" {
@@ -140,17 +223,30 @@ func List(db *gorm.DB, f Filter) ([]model.SessionModel, error) {
 	if strings.EqualFold(f.Order, "asc") {
 		order = "asc"
 	}
+	if hasCursor {
+		if order == "asc" {
+			query = query.Where("(time_updated > ?) OR (time_updated = ? AND id > ?)", c.TimeUpdated, c.TimeUpdated, c.ID)
+		} else {
+			query = query.Where("(time_updated < ?) OR (time_updated = ? AND id > ?)", c.TimeUpdated, c.TimeUpdated, c.ID)
+		}
+	}
+
 	limit := f.Limit
 	if limit <= 0 {
 		limit = 50
 	}
 
 	var rows []model.SessionModel
-	err := query.Order("time_updated " + order).Order("id ASC").Limit(limit).Find(&rows).Error
+	err := query.Order("time_updated " + order).Order("id ASC").Limit(limit + 1).Find(&rows).Error
 	if err != nil {
-		return nil, fmt.Errorf("list sessions: %w", err)
+		return nil, "", fmt.Errorf("list sessions: %w", err)
 	}
-	return rows, nil
+	nextCursor := ""
+	if len(rows) > limit {
+		rows = rows[:limit]
+		nextCursor = encodeCursor(rows[len(rows)-1], f, order)
+	}
+	return rows, nextCursor, nil
 }
 
 // Get returns one session by id.

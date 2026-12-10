@@ -1,7 +1,8 @@
 package contract
 
 import (
-	"fmt"
+	"crypto/rand"
+	"encoding/hex"
 	"strings"
 	"sync"
 	"time"
@@ -14,13 +15,51 @@ import (
 // every connected stream receives them. A subscriber that cannot keep up loses
 // its connection instead of stalling the run that produced them.
 
-const defaultSubscriberBuffer = 4096
+const (
+	defaultSubscriberBuffer = 4096
+	ascendingChars          = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+)
 
 var (
 	hubMu     sync.Mutex
 	hubNextID uint64
 	hubSubs   = map[uint64]chan map[string]any{}
+	idMu      sync.Mutex
+	idLastMS  int64
+	idCounter uint64
 )
+
+// NewAscendingID mints a lexicographically time-ascending ID matching the
+// client's `Identifier.ascending()` format: 12 lowercase hex chars of
+// `(unixMillis << 12) | counter` followed by 14 random base62 chars.
+//
+// Using the same encoding on server and client ensures `msg_*` and `evt_*` IDs
+// compare in exact chronological order across both sides (required by revert
+// boundary filtering and `SessionMessage.ID.fromEvent`).
+func NewAscendingID(prefix string) string {
+	idMu.Lock()
+	now := time.Now().UnixMilli()
+	if now != idLastMS {
+		idLastMS = now
+		idCounter = 0
+	}
+	idCounter++
+	counter := idCounter
+	idMu.Unlock()
+
+	current := (uint64(now) << 12) | (counter & 0xfff)
+	var timeBytes [6]byte
+	for i := range 6 {
+		timeBytes[i] = byte((current >> (40 - 8*i)) & 0xff)
+	}
+	var rnd [14]byte
+	_, _ = rand.Read(rnd[:])
+	suffix := make([]byte, len(rnd))
+	for i, b := range rnd {
+		suffix[i] = ascendingChars[int(b)%len(ascendingChars)]
+	}
+	return prefix + hex.EncodeToString(timeBytes[:]) + string(suffix)
+}
 
 // nextEventID mints the id an event needs before it leaves the server.
 //
@@ -28,10 +67,7 @@ var (
 // (SessionMessage.ID.fromEvent), so it has to exist and be unique per event:
 // a timeline entry whose id repeats would replace the earlier one.
 func nextEventID() string {
-	hubMu.Lock()
-	defer hubMu.Unlock()
-	hubNextID++
-	return fmt.Sprintf("evt_%d_%d", time.Now().UnixMilli(), hubNextID)
+	return NewAscendingID("evt_")
 }
 
 // SubscribeEvents registers a reader and returns its channel.

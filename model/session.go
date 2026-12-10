@@ -58,6 +58,10 @@ type SessionModel struct {
 	TimeViewed   int64 `gorm:"column:time_viewed"`
 	TimeArchived int64 `gorm:"column:time_archived;index"`
 
+	// Outcome is the terminal state of the session's last finished turn
+	// ("succeeded", "failed", "interrupted"), empty before any turn has settled.
+	Outcome string `gorm:"column:outcome;type:text"`
+
 	// LeafID is nil for legacy histories (use their tail); an empty string selects the root.
 	LeafID *string `gorm:"column:leaf_id;type:text"`
 

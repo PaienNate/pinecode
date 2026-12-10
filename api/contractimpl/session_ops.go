@@ -6,9 +6,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
 	"gorm.io/gorm"
 
 	"auth/api/contract"
+	"auth/internal/hashline"
 	"auth/model"
 	"auth/service/session"
 )
@@ -111,6 +113,9 @@ func (d Deps) sessionRevertStage(in any) (any, error) {
 		return nil, err
 	}
 
+	// TODO(snapshot): Workspace file rollback (`req.Body.Files`) is not backed by
+	// a snapshot store yet. Revert currently rewinds the session conversation tree
+	// (`leaf_id`) only; the UI copy explicitly informs the user of this boundary.
 	if err := db.Model(&model.SessionModel{}).
 		Where("id = ?", sessionID).
 		Updates(map[string]any{
@@ -176,6 +181,15 @@ func (d Deps) sessionRevertCommit(in any) (any, error) {
 	}
 
 	sessionID := string(req.SessionID)
+	if d.Runs != nil {
+		if err := d.tryExecution(sessionID); err != nil {
+			return nil, err
+		}
+		defer d.Runs.release(sessionID)
+		d.Runs.admissions.Lock()
+		defer d.Runs.admissions.Unlock()
+	}
+
 	row, err := d.sessionAt(db, sessionID)
 	if err != nil {
 		return nil, err
@@ -195,6 +209,10 @@ func (d Deps) sessionRevertCommit(in any) (any, error) {
 		return tx.Model(&model.SessionModel{}).Where("id = ?", sessionID).Updates(map[string]any{"revert_message_id": "", "time_updated": time.Now().UnixMilli()}).Error
 	}); err != nil {
 		return nil, err
+	}
+	hashline.Forget(sessionID)
+	if d.Runs != nil {
+		d.Runs.forgetPrewalk(sessionID)
 	}
 	contract.PublishTypedEvent("session.revert.committed", map[string]any{"sessionID": sessionID, "to": boundary})
 	return &contract.SessionRevertCommitResponse{}, nil
@@ -255,12 +273,12 @@ func (d Deps) sessionCompact(ctx context.Context, in any) (any, error) {
 		return nil, err
 	}
 	defer d.Runs.release(sessionID)
-	summarizer, modelID, err := d.summarizerFor(db, *row)
+	summarizer, providerID, modelID, err := d.summarizerFor(db, *row)
 	if err != nil {
 		return nil, err
 	}
 
-	settings := compactionSettings{force: true, model: modelID}
+	settings := compactionSettings{force: true, model: modelID, providerID: providerID}
 
 	if req.Body.ID != nil {
 		settings.inputID = string(*req.Body.ID)
@@ -272,6 +290,15 @@ func (d Deps) sessionCompact(ctx context.Context, in any) (any, error) {
 			return nil, humaBadRequest("nothing to compact")
 		}
 		return nil, err
+	}
+	if result.EntryID == "" {
+		if settings.inputID != "" {
+			contract.PublishTypedEvent("session.inbox.cancelled", map[string]any{
+				"sessionID": sessionID,
+				"inboxID":   settings.inputID,
+			})
+		}
+		return nil, huma.Error409Conflict("compaction refused by hook")
 	}
 
 	delivery := contract.SessionInboxDeliverySteer

@@ -1,6 +1,7 @@
 package contractimpl
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -284,10 +285,12 @@ func inboxInfoOf(item inboxItem) contract.SessionInboxInfo {
 		// the list stays length-stable, but it carries no payload the client can
 		// act on.
 		return contract.SessionInboxInfo{Value: map[string]any{
-			"id":       item.ID,
-			"type":     item.Type,
-			"delivery": string(item.Delivery),
-			"time":     map[string]any{"created": item.Created},
+			"id":        item.ID,
+			"sessionID": item.SessionID,
+			"type":      item.Type,
+			"delivery":  string(item.Delivery),
+			"payload":   item.Payload,
+			"time":      map[string]any{"created": item.Created},
 		}}
 	}
 }
@@ -322,7 +325,7 @@ func (d Deps) sessionInboxCancel(in any) (any, error) {
 }
 
 // sessionInboxUpdate changes how a waiting prompt is delivered.
-func (d Deps) sessionInboxUpdate(in any) (any, error) {
+func (d Deps) sessionInboxUpdate(ctx context.Context, in any) (any, error) {
 	req, ok := in.(*contract.SessionInboxUpdateRequest)
 	if !ok {
 		return nil, humaBadRequest("invalid inbox request")
@@ -340,6 +343,9 @@ func (d Deps) sessionInboxUpdate(in any) (any, error) {
 
 	if err := inboxSetDelivery(db, string(req.SessionID), string(req.InboxID), delivery); err != nil {
 		return nil, err
+	}
+	if delivery == contract.SessionInboxDeliverySteer && d.Runs != nil {
+		d.wakePrompts(context.WithoutCancel(ctx), db, string(req.SessionID))
 	}
 
 	return &contract.SessionInboxUpdateResponse{}, nil

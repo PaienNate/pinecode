@@ -1,6 +1,7 @@
 package contractimpl
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -101,7 +102,7 @@ func (d Deps) projectUpdate(in any) (any, error) {
 		input.Name = req.Body.Name
 	}
 	if req.Body.Icon != nil {
-		input.Icon = &project.IconUpdate{Override: req.Body.Icon.Override, Color: req.Body.Icon.Color}
+		input.Icon = &project.IconUpdate{URL: req.Body.Icon.URL, Override: req.Body.Icon.Override, Color: req.Body.Icon.Color}
 	}
 	if req.Body.Commands != nil {
 		input.Start = req.Body.Commands.Start
@@ -115,7 +116,15 @@ func (d Deps) projectUpdate(in any) (any, error) {
 		return nil, err
 	}
 
+	dto := projectDTO(*row)
+	if encoded, err := json.Marshal(dto); err == nil {
+		var payload map[string]any
+		if json.Unmarshal(encoded, &payload) == nil {
+			contract.PublishTypedEvent("project.updated", payload)
+		}
+	}
+
 	out := &contract.ProjectUpdateResponse{}
-	out.Body = projectDTO(*row)
+	out.Body = dto
 	return out, nil
 }

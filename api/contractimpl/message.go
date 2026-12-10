@@ -90,10 +90,10 @@ func (c messageCursor) encode() *string {
 // Tool results may follow the assistant entry across a page boundary. Page the
 // projected messages, not the underlying agent log, and anchor by stable ID.
 func messagePage(messages []contract.SessionMessageInfo, req *contract.SessionMessageListRequest, limit int) (contract.SessionMessagesResponse, error) {
-	page := contract.SessionMessagesResponse{}
+	page := contract.SessionMessagesResponse{Data: []contract.SessionMessageInfo{}}
 	c := messageCursor{Direction: req.Order, Kind: req.Type}
 	if c.Direction == "" {
-		c.Direction = "asc"
+		c.Direction = "desc"
 	}
 	if req.Cursor != "" {
 		raw, err := base64.RawURLEncoding.DecodeString(req.Cursor)
@@ -114,7 +114,9 @@ func messagePage(messages []contract.SessionMessageInfo, req *contract.SessionMe
 	if c.Anchor != "" {
 		i := slices.IndexFunc(messages, func(m contract.SessionMessageInfo) bool { return projectedMessageID(m) == c.Anchor })
 		if i < 0 {
-			return page, humaBadRequest("message cursor no longer exists")
+			// Anchor was pruned/reverted: return an empty 200 page rather than 400
+			// so pagination clients stop cleanly.
+			return page, nil
 		}
 		if c.Before {
 			last = i
@@ -146,6 +148,8 @@ func projectedType(m contract.SessionMessageInfo) string {
 		return v.Type
 	case contract.SessionMessageUser:
 		return v.Type
+	case contract.SessionMessageSynthetic:
+		return v.Type
 	case contract.SessionMessageIdle:
 		return v.Type
 	case contract.SessionMessageShell:
@@ -162,11 +166,18 @@ func projectEntries(rows []model.SessionEntryModel) []contract.SessionMessageInf
 	out := make([]contract.SessionMessageInfo, 0, len(rows))
 	tools := map[string]toolRef{}
 
-	// A boundary is implied wherever a prompt follows an answer. Sessions written
-	// before idle markers were stored have no marker of their own, and a missing
-	// boundary makes a turn measure from the first prompt of the conversation
-	// instead of from its own.
+	// Legacy sessions written before idle markers were persisted have no idle
+	// rows at all; only synthesize implied boundaries for those sessions so
+	// modern sessions with real idle markers never split steered turns.
+	hasRealIdle := false
+	for _, row := range rows {
+		if row.Type == "idle" {
+			hasRealIdle = true
+			break
+		}
+	}
 	lastWasAssistant := false
+	var lastAssistant *contract.SessionMessageAssistant
 
 	for _, row := range rows {
 		var payload map[string]any
@@ -177,7 +188,7 @@ func projectEntries(rows []model.SessionEntryModel) []contract.SessionMessageInf
 		switch row.Type {
 		case "message":
 			role := stringOf(payload["role"])
-			if role == "user" && lastWasAssistant {
+			if !hasRealIdle && role == "user" && lastWasAssistant {
 				out = append(out, info(contract.SessionMessageIdle{
 					ID:      contract.SessionMessageID("msg_" + strings.TrimPrefix(row.ID, "msg_") + "_idle"),
 					Type:    "idle",
@@ -185,11 +196,34 @@ func projectEntries(rows []model.SessionEntryModel) []contract.SessionMessageInf
 					Time:    contract.SessionMessageIdleTime{Created: float64(row.Created)},
 				}))
 			}
+			prevLen := len(out)
 			projectMessage(payload, row, &out, tools)
+			if role == "assistant" && len(out) > prevLen {
+				if a, ok := out[len(out)-1].Value.(*contract.SessionMessageAssistant); ok {
+					lastAssistant = a
+				}
+			}
 			lastWasAssistant = role == "assistant"
 		case "idle":
+			if lastAssistant != nil {
+				if rawFiles, ok := payload["files"].([]any); ok && len(rawFiles) > 0 {
+					files := make([]contract.RelativePath, 0, len(rawFiles))
+					for _, f := range rawFiles {
+						if s := stringOf(f); s != "" {
+							files = append(files, contract.RelativePath(s))
+						}
+					}
+					if len(files) > 0 {
+						if lastAssistant.Snapshot == nil {
+							lastAssistant.Snapshot = &contract.SessionMessageAssistantSnapshot{}
+						}
+						lastAssistant.Snapshot.Files = files
+					}
+				}
+			}
 			projectIdle(payload, row, &out)
 			lastWasAssistant = false
+			lastAssistant = nil
 		case "bash_execution", "bashExecution":
 			projectBashExecution(payload, row, &out)
 		case "compaction", "compaction_summary":
@@ -375,8 +409,34 @@ func projectMessage(payload map[string]any, row model.SessionEntryModel, out *[]
 		messageIndex := len(*out)
 		*out = append(*out, info(message))
 		message.Tokens = tokensFromPayload(payload["usage"])
+		if cost, ok := payload["cost"].(float64); ok && cost > 0 {
+			c := contract.MoneyUSD(cost)
+			message.Cost = &c
+		}
 		if finish := stringOf(payload["stopReason"]); finish != "" {
 			message.Finish = &finish
+		}
+		if rawFinish := stringOf(payload["rawStopReason"]); rawFinish != "" {
+			message.RawFinish = &rawFinish
+		}
+		if errObj := mapOfAny(payload["error"]); len(errObj) > 0 {
+			errType := stringOf(errObj["type"])
+			if errType == "" {
+				errType = "unknown"
+			}
+			message.Error = &contract.SessionStructuredError{
+				Type:    errType,
+				Message: stringOf(errObj["message"]),
+			}
+		} else if errMsg := stringOf(payload["errorMessage"]); errMsg != "" && (stringOf(payload["stopReason"]) == "error" || stringOf(payload["stopReason"]) == "aborted") {
+			errType := "provider"
+			if stringOf(payload["stopReason"]) == "aborted" {
+				errType = "aborted"
+			}
+			message.Error = &contract.SessionStructuredError{
+				Type:    errType,
+				Message: errMsg,
+			}
 		}
 		projectAssistantContent(message, payload["content"], row, messageIndex, tools)
 
@@ -423,10 +483,20 @@ func projectAssistantContent(message *contract.SessionMessageAssistant, content 
 			if text == "" {
 				text = stringOf(part["text"])
 			}
-			message.Content = append(message.Content, contentOf(contract.SessionMessageAssistantReasoning{
+			reasoning := contract.SessionMessageAssistantReasoning{
 				Type: "reasoning",
 				Text: text,
-			}))
+			}
+			if rawTime, ok := part["time"].(map[string]any); ok {
+				if created, ok := rawTime["created"].(float64); ok && created > 0 {
+					rt := &contract.SessionMessageAssistantReasoningTime{Created: created}
+					if completed, ok := rawTime["completed"].(float64); ok && completed > 0 {
+						rt.Completed = &completed
+					}
+					reasoning.Time = rt
+				}
+			}
+			message.Content = append(message.Content, contentOf(reasoning))
 		case "toolCall", "tool_call", "tool":
 			id := stringOf(part["id"])
 			if id == "" {
@@ -490,19 +560,23 @@ func applyToolResult(out []contract.SessionMessageInfo, ref toolRef, payload map
 		}
 	}
 	metadata := map[string]contract.JSONValue{}
-	if tool.Name == "subagent" {
-		if details, ok := payload["details"].(map[string]any); ok {
-			if id, ok := details["sessionID"].(string); ok && id != "" {
-				metadata["sessionID"] = contract.JSONValue{Value: id}
+	if details, ok := payload["details"].(map[string]any); ok {
+		for k, v := range details {
+			if k != "" && v != nil {
+				metadata[k] = contract.JSONValue{Value: v}
 			}
 		}
 	}
 	if status == "failed" {
+		errType := "tool.execution"
+		if isAbortedToolError(output, metadata) {
+			errType = "aborted"
+		}
 		tool.State = contract.SessionMessageToolState{Value: contract.SessionMessageToolStateError{
 			Status: "error",
 			Input:  input,
 			Error: contract.SessionStructuredError{
-				Type:    "tool.execution",
+				Type:    errType,
 				Message: output,
 			},
 			Metadata: metadata,
@@ -512,7 +586,7 @@ func applyToolResult(out []contract.SessionMessageInfo, ref toolRef, payload map
 			Status:   "completed",
 			Input:    input,
 			Metadata: metadata,
-			Content:  []contract.ToolContent{{Value: contract.ToolTextContent{Type: "text", Text: output}}},
+			Content:  projectedToolContent(payload["content"], output),
 		}}
 	}
 	tool.Executed = boolPtr(true)
@@ -530,25 +604,32 @@ func projectBashExecution(payload map[string]any, row model.SessionEntryModel, o
 	if shellID == "" {
 		shellID = row.ID
 	}
-	status := "completed"
-	if cancelled, _ := payload["cancelled"].(bool); cancelled {
-		status = "failed"
-	} else if code, ok := payload["exitCode"].(float64); ok && code != 0 {
-		status = "failed"
+	status := stringOf(payload["status"])
+	if status == "" {
+		status = "exited"
+		if cancelled, _ := payload["cancelled"].(bool); cancelled {
+			status = "killed"
+		}
 	}
 
+	shellTime := contract.SessionMessageShellTime{Created: float64(row.Created)}
+	if completed, ok := payload["completed"].(float64); ok && completed > 0 {
+		shellTime.Completed = &completed
+	}
 	message := contract.SessionMessageShell{
 		ID:      messageID(row.ID),
 		Type:    "shell",
 		Command: stringOf(payload["command"]),
 		ShellID: contract.ShellID(shellID),
 		Status:  status,
-		Time:    contract.SessionMessageShellTime{Created: float64(row.Created)},
+		Time:    shellTime,
 	}
 	if output != "" {
+		truncated, _ := payload["truncated"].(bool)
 		message.Output = &contract.SessionMessageShellOutput{
-			Output: output,
-			Size:   int64(len(output)),
+			Output:    output,
+			Size:      int64(len(output)),
+			Truncated: truncated,
 		}
 	}
 	if payload["exitCode"] != nil {
@@ -557,19 +638,70 @@ func projectBashExecution(payload map[string]any, row model.SessionEntryModel, o
 	*out = append(*out, info(message))
 }
 
+func projectedToolContent(raw any, fallbackText string) []contract.ToolContent {
+	parts, ok := raw.([]any)
+	if !ok || len(parts) == 0 {
+		return []contract.ToolContent{{Value: contract.ToolTextContent{Type: "text", Text: fallbackText}}}
+	}
+	out := make([]contract.ToolContent, 0, len(parts))
+	for _, item := range parts {
+		block, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		switch stringOf(block["type"]) {
+		case "text":
+			if text := stringOf(block["text"]); text != "" {
+				out = append(out, contract.ToolContent{Value: contract.ToolTextContent{Type: "text", Text: text}})
+			}
+		case "image":
+			data := stringOf(block["data"])
+			mimeType := stringOf(block["mimeType"])
+			if mimeType == "" {
+				mimeType = stringOf(block["mime"])
+			}
+			if data != "" && mimeType != "" {
+				fileContent := contract.ToolFileContent{
+					Type: "file",
+					Mime: mimeType,
+					URI:  "data:" + mimeType + ";base64," + data,
+				}
+				if name := stringOf(block["name"]); name != "" {
+					fileContent.Name = &name
+				}
+				out = append(out, contract.ToolContent{Value: fileContent})
+			}
+		}
+	}
+	if len(out) == 0 {
+		return []contract.ToolContent{{Value: contract.ToolTextContent{Type: "text", Text: fallbackText}}}
+	}
+	return out
+}
+
 // projectCompaction renders a compaction marker so the UI can show where the
 // transcript was summarised.
 func projectCompaction(payload map[string]any, row model.SessionEntryModel, out *[]contract.SessionMessageInfo) {
 	// SessionMessageCompaction is a union in the contract, so the value is built
 	// as plain JSON rather than a generated struct.
-	*out = append(*out, info(map[string]any{
-		"id":      row.ID,
+	item := map[string]any{
+		"id":      string(messageID(row.ID)),
 		"status":  "completed",
 		"reason":  cmpReason(payload),
 		"type":    "compaction",
 		"summary": stringOf(payload["summary"]),
 		"time":    map[string]any{"created": float64(row.Created)},
-	}))
+	}
+	if model := payload["model"]; model != nil {
+		item["model"] = model
+	}
+	if tokens := payload["tokens"]; tokens != nil {
+		item["tokens"] = tokens
+	}
+	if cost, ok := payload["cost"].(float64); ok && cost > 0 {
+		item["cost"] = cost
+	}
+	*out = append(*out, info(item))
 }
 
 func cmpReason(payload map[string]any) string {
@@ -602,24 +734,38 @@ func flattenText(content any) string {
 	return ""
 }
 
-// modelFromPayload reads the model a turn ran on.
+// modelFromPayload reads the model a turn ran on, normalizing bare model IDs
+// to "<providerID>/<modelID>" so the UI catalog lookup resolves cleanly.
 func modelFromPayload(payload map[string]any) contract.ModelRef {
 	// pi stores the model as a plain id with the provider beside it; an older
 	// entry may still carry the nested {id, providerID} shape.
 	if id, ok := payload["model"].(string); ok {
-		return contract.ModelRef{
-			ID:         id,
-			ProviderID: contract.ProviderID(stringOf(payload["provider"])),
+		providerID := stringOf(payload["provider"])
+		if providerID != "" && id != "" && !strings.HasPrefix(id, providerID+"/") {
+			id = providerID + "/" + id
 		}
+		ref := contract.ModelRef{
+			ID:         id,
+			ProviderID: contract.ProviderID(providerID),
+		}
+		if variant := stringOf(payload["variant"]); variant != "" {
+			ref.Variant = &variant
+		}
+		return ref
 	}
 
 	model, _ := payload["model"].(map[string]any)
 	if model == nil {
 		return contract.ModelRef{}
 	}
+	providerID := stringOf(model["providerID"])
+	id := stringOf(model["id"])
+	if providerID != "" && id != "" && !strings.HasPrefix(id, providerID+"/") {
+		id = providerID + "/" + id
+	}
 	ref := contract.ModelRef{
-		ID:         stringOf(model["id"]),
-		ProviderID: contract.ProviderID(stringOf(model["providerID"])),
+		ID:         id,
+		ProviderID: contract.ProviderID(providerID),
 	}
 	if variant := stringOf(model["variant"]); variant != "" {
 		ref.Variant = &variant
@@ -645,19 +791,24 @@ func tokensFromPayload(value any) *contract.TokenUsageInfo {
 		return nil
 	}
 	number := func(key string) float64 {
-		if count, ok := usage[key].(float64); ok {
+		if count, ok := usage[key].(float64); ok && count > 0 {
 			return count
 		}
 		return 0
 	}
 
+	rawInput := number("input")
+	rawOutput := number("output")
+	reasoning := number("reasoning")
+	cacheRead := number("cacheRead")
+	cacheWrite := number("cacheWrite")
 	return &contract.TokenUsageInfo{
-		Input:     number("input"),
-		Output:    number("output"),
-		Reasoning: number("reasoning"),
+		Input:     max(0.0, rawInput-cacheRead-cacheWrite),
+		Output:    max(0.0, rawOutput-reasoning),
+		Reasoning: reasoning,
 		Cache: contract.TokenUsageInfoCache{
-			Read:  number("cacheRead"),
-			Write: number("cacheWrite"),
+			Read:  cacheRead,
+			Write: cacheWrite,
 		},
 	}
 }

@@ -157,6 +157,14 @@ func TestManagedWorktreeLifecycle(t *testing.T) {
 		return code
 	}
 	remove := func(dir string) int {
+		raw, _ := json.Marshal(map[string]any{"projectID": proj.ID, "directory": dir, "force": false})
+		q := httptest.NewRequest(http.MethodDelete, "/api/worktree", bytes.NewReader(raw))
+		q.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		app.ServeHTTP(w, q)
+		return w.Code
+	}
+	forceRemove := func(dir string) int {
 		raw, _ := json.Marshal(map[string]any{"projectID": proj.ID, "directory": dir, "force": true})
 		q := httptest.NewRequest(http.MethodDelete, "/api/worktree", bytes.NewReader(raw))
 		q.Header.Set("Content-Type", "application/json")
@@ -312,6 +320,25 @@ func TestManagedWorktreeLifecycle(t *testing.T) {
 	}
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Fatalf("checkout still exists: %v", err)
+	}
+	// Verify force=true removes a dirty managed worktree.
+	code, body = post(t, app, "/api/worktree", map[string]string{"projectID": proj.ID, "branch": "start-here"})
+	if code != 200 {
+		t.Fatalf("create second worktree: %d %s", code, body)
+	}
+	var second contract.WorktreeInfo
+	if err := json.Unmarshal(body, &second); err != nil {
+		t.Fatal(err)
+	}
+	dirtyDir := string(second.Directory)
+	if err := os.WriteFile(filepath.Join(dirtyDir, "dirty.txt"), []byte("dirty"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := remove(dirtyDir); code != 409 {
+		t.Fatalf("dirty removal without force: %d", code)
+	}
+	if code := forceRemove(dirtyDir); code != 204 {
+		t.Fatalf("dirty removal with force: %d", code)
 	}
 	if code := remove(root); code != 409 {
 		t.Fatalf("main removal: %d", code)

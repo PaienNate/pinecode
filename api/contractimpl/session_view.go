@@ -27,6 +27,9 @@ func (d Deps) sessionView(in any) (any, error) {
 	}
 
 	sessionID := string(req.SessionID)
+	if err := requireSession(db, sessionID); err != nil {
+		return nil, err
+	}
 	viewed := int64(req.Body.Idle)
 	if viewed <= 0 {
 		viewed = time.Now().UnixMilli()

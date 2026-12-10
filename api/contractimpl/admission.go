@@ -278,26 +278,25 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		text := "No goal"
+		text := "No active goal."
 		if g := res.Body.Data; g != nil {
-			text = g.Status + ": " + g.Objective + " " + g.Reason
+			text = strings.TrimSpace(g.Status + ": " + g.Objective + " " + g.Reason)
 		}
-		id := newMessageID()
-		if req.Body.ID != nil {
-			id = string(*req.Body.ID)
-		}
-		return admittedPrompt(id, sid, "steer", text, time.Now().UnixMilli()), nil
+		return d.finishSlashPrompt(sid, req.Body.ID, "goal", text), nil
 	}
 	if args, ok := prewalkPrefix(req.Body.Text); ok {
 		text, err := d.prewalkCommand(db, sid, args)
 		if err != nil {
 			return nil, err
 		}
-		id := newMessageID()
-		if req.Body.ID != nil {
-			id = string(*req.Body.ID)
+		return d.finishSlashPrompt(sid, req.Body.ID, "prewalk", text), nil
+	}
+	if args, ok := planPrefix(req.Body.Text); ok {
+		text, err := d.planCommand(args)
+		if err != nil {
+			return nil, err
 		}
-		return admittedPrompt(id, sid, "steer", text, time.Now().UnixMilli()), nil
+		return d.finishSlashPrompt(sid, req.Body.ID, "plan", text), nil
 	}
 
 	// An operator may refuse a prompt before it is queued. Refusing here, ahead of
@@ -453,7 +452,26 @@ func (d Deps) drivePrompts(ctx context.Context, db *gorm.DB, sid string) error {
 					continue
 				}
 			}
-			return err
+			idleID := newMessageID()
+			now := time.Now().UnixMilli()
+			_ = session.Append(db, sid, session.Entry{
+				ID:      idleID,
+				Type:    "idle",
+				Data:    map[string]any{"outcome": "failed", "error": structuredFailure(err.Error())},
+				Created: now,
+			})
+			_ = db.Model(&model.SessionModel{}).Where("id = ?", sid).Updates(map[string]any{
+				"time_idle": now,
+				"outcome":   "failed",
+			}).Error
+			log.Printf("session %s execution: %v", sid, err)
+			contract.PublishEvent(map[string]any{
+				"id":      "evt_" + strings.TrimPrefix(idleID, "msg_"),
+				"type":    "session.execution.failed",
+				"created": now,
+				"data":    failureEvent(sid, err.Error()),
+			})
+			return nil
 		}
 		if w.outcome != "" && g != nil {
 			if err := d.finishGoal(ctx, db, sid, &w); err != nil {
@@ -484,7 +502,8 @@ func (d Deps) claimPrompts(db *gorm.DB, sid, reach string) ([]piagent.AgentMessa
 			if err = json.Unmarshal(payload, &p); err != nil {
 				return err
 			}
-			m, err := promptMessage(p, item.Created)
+			deliveredAt := time.Now().UnixMilli()
+			m, err := promptMessage(p, deliveredAt)
 			if err != nil {
 				return err
 			}
@@ -504,7 +523,7 @@ func (d Deps) claimPrompts(db *gorm.DB, sid, reach string) ([]piagent.AgentMessa
 			if q.RowsAffected == 0 {
 				continue
 			}
-			if err = session.Append(tx, sid, session.Entry{ID: item.ID, Type: "message", Created: item.Created, Data: record}); err != nil {
+			if err = session.Append(tx, sid, session.Entry{ID: item.ID, Type: "message", Created: deliveredAt, Data: record}); err != nil {
 				return err
 			}
 			msgs = append(msgs, m)
@@ -515,8 +534,13 @@ func (d Deps) claimPrompts(db *gorm.DB, sid, reach string) ([]piagent.AgentMessa
 	if err != nil {
 		return nil, err
 	}
+	now := time.Now().UnixMilli()
 	for _, id := range ids {
-		contract.PublishTypedEvent("session.inbox.delivered", map[string]any{"sessionID": sid, "inboxID": id})
+		contract.PublishEvent(map[string]any{
+			"type":    "session.inbox.delivered",
+			"created": now,
+			"data":    map[string]any{"sessionID": sid, "inboxID": id},
+		})
 	}
 	return msgs, nil
 }

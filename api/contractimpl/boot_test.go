@@ -444,6 +444,9 @@ func TestDeclaredButUnbackedReadsAnswerEmptyNot501(t *testing.T) {
 			t.Fatalf("%s: body = %s, want it to contain %s", tc.name, body, tc.want)
 		}
 	}
+	if status, _ := get(t, app, "/api/reference"+query); status != http.StatusNotFound {
+		t.Fatalf("retired /api/reference: status = %d, want 404", status)
+	}
 }
 
 // TestSessionMessageListProjectsTheLog covers the pi-format import: entries are
@@ -490,7 +493,7 @@ func TestSessionMessageListProjectsTheLog(t *testing.T) {
 		t.Fatalf("append entries: %v", err)
 	}
 
-	status, body = get(t, app, "/api/session/"+created.Data.ID+"/message")
+	status, body = get(t, app, "/api/session/"+created.Data.ID+"/message?order=asc")
 	if status != http.StatusOK {
 		t.Fatalf("list status = %d, body: %s", status, body)
 	}

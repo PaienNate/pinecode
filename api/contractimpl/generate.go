@@ -31,7 +31,7 @@ func (d Deps) sessionGenerate(ctx context.Context, req *contract.SessionGenerate
 	if err != nil {
 		return nil, err
 	}
-	p, _, err := d.summarizerFor(db, *row)
+	p, _, _, err := d.summarizerFor(db, *row)
 	if err != nil {
 		return nil, err
 	}

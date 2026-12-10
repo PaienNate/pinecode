@@ -15,6 +15,7 @@ import (
 	"auth/utils"
 
 	"auth/api/contract"
+	"auth/internal/hashline"
 	"auth/service/project"
 )
 
@@ -213,7 +214,7 @@ func (d Deps) worktreeRemove(ctx context.Context, in *contract.WorktreeRemoveReq
 			return nil, huma.Error409Conflict("worktree is used by a session")
 		}
 	}
-	if err := project.RemoveCleanWorktree(ctx, row.Worktree, dir); err != nil {
+	if err := project.RemoveWorktree(ctx, row.Worktree, dir, in.Body.Force); err != nil {
 		return nil, huma.Error409Conflict(err.Error())
 	}
 	if err := db.Delete(&owner).Error; err != nil {
@@ -280,6 +281,7 @@ func (d Deps) sessionMove(ctx context.Context, in *contract.SessionMoveRequest) 
 	if err := db.Model(s).Updates(map[string]any{"directory": loc.Directory, "subpath": "", "time_updated": model.CurrentTimeMillis()}).Error; err != nil {
 		return nil, err
 	}
+	hashline.Forget(id)
 	contract.PublishTypedEvent("session.moved", map[string]any{"sessionID": id, "projectID": s.ProjectID, "location": map[string]string{"directory": loc.Directory}})
 	return &contract.SessionMoveResponse{}, nil
 }

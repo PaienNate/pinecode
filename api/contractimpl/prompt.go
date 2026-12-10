@@ -2,13 +2,12 @@ package contractimpl
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"time"
 
@@ -18,9 +17,10 @@ import (
 
 	"auth/api/contract"
 	"auth/internal/agent"
+	"auth/internal/hashline"
 	hookspkg "auth/internal/hooks"
 	"auth/internal/llm"
-	"auth/internal/mcp"
+	"auth/internal/llm/models"
 	"auth/internal/permission"
 	"auth/internal/piagent"
 	"auth/internal/piagentcoddy"
@@ -75,6 +75,35 @@ func promptWithCatalog(base string, loadout []piagent.AgentTool, skillCatalog st
 	}
 
 	return strings.TrimRight(prompt.String(), "\n")
+}
+
+// appendMCPInstructions appends handshake instructions returned by connected MCP
+// servers in deterministic server-name order so prompt caching stays stable.
+func appendMCPInstructions(base string, instructions map[string]string) string {
+	if len(instructions) == 0 {
+		return base
+	}
+	names := make([]string, 0, len(instructions))
+	for name, body := range instructions {
+		if strings.TrimSpace(body) != "" {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return base
+	}
+	sort.Strings(names)
+	var b strings.Builder
+	b.WriteString(strings.TrimRight(base, "\n"))
+	b.WriteString("\n\n<mcp_instructions>\n")
+	for _, name := range names {
+		b.WriteString("## ")
+		b.WriteString(name)
+		b.WriteByte('\n')
+		b.WriteString(strings.TrimSpace(instructions[name]))
+		b.WriteString("\n\n")
+	}
+	return strings.TrimRight(b.String(), "\n") + "\n</mcp_instructions>"
 }
 
 // toolDeclaration is the name and schema a model reads in the tool reference.
@@ -168,17 +197,48 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	contextWindow, _ := effectiveWindow(modelSettings, providerRow, modelID)
 	if turnTeam != nil && turnTeam.Team.Leadership.Lead.ContextWindowOverride > 0 {
 		contextWindow = turnTeam.Team.Leadership.Lead.ContextWindowOverride
+		resolver.setWindowOverride(currentModel, contextWindow)
 	}
 	compactionConfig := agentConfig().Compaction
 	compactionEnabled := compactionConfig.Auto == nil || *compactionConfig.Auto
 	keepRecentTokens := agent.DefaultKeepRecentTokens
+
+	// Register the cancellable run early so Stop works during pre-prompt
+	// compaction, MCP flush, and setup — not only after agent.Prompt starts.
+	if w.synthetic {
+		owned, err := d.ownsGoal(db, sessionID, w.state)
+		if err != nil || !owned {
+			return err
+		}
+	}
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	run := d.Runs.begin(sessionID, nil, cancel, nil, modelEpoch)
+	activeRun := run
+	defer d.Runs.end(sessionID)
+	executionStarted := false
+	finishEarly := func(outcome string) {
+		if !executionStarted {
+			return
+		}
+		data := map[string]any{"sessionID": sessionID}
+		if outcome == "interrupted" {
+			data["reason"] = "user"
+		}
+		contract.PublishTypedEvent("session.execution."+outcome, data)
+	}
+	if err := db.Model(&model.SessionModel{}).Where("id = ?", sessionID).Update("time_busy", run.started.UnixMilli()).Error; err != nil {
+		return err
+	}
+	contract.PublishTypedEvent("session.execution.started", map[string]any{"sessionID": sessionID})
+	executionStarted = true
 
 	// Fold before the request is built when the window is already close to full.
 	// A plain answer with no tool call ends a run without ever reaching
 	// PrepareNextTurn, so the between-steps check alone would let a conversation
 	// of ordinary questions grow past the window without ever folding.
 	if compactionEnabled {
-		compactBeforePrompt(ctx, db, sessionID, streamProvider, modelID,
+		compactBeforePrompt(runCtx, db, sessionID, streamProvider, providerRow.ID, modelID,
 			contextWindow, agent.DefaultReserveTokens, agent.DefaultThresholdPercent, keepRecentTokens)
 	}
 
@@ -193,8 +253,16 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	} else {
 		initial, err = d.claimPrompts(db, sessionID, "input")
 	}
-	if err != nil || len(initial) == 0 {
+	if err != nil {
 		return err
+	}
+	if len(initial) == 0 {
+		if run.wasAborted() {
+			finishEarly("interrupted")
+		} else {
+			finishEarly("succeeded")
+		}
+		return nil
 	}
 	beforeSnapshot := d.captureTurn(ctx, row.Directory)
 	if !w.synthetic {
@@ -217,15 +285,19 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	planModeConfig := agentConfig().PlanMode
 	planActive := planmode.Active(planModeConfig.Enabled, planApproved(db, sessionID))
 	toolEnv.LocalDir = localRoot(sessionID)
+	toolEnv.SessionDir = toolEnv.LocalDir
+	// Image attachments are delivered inline on the tool result by tools.Tool.
+	toolEnv.AttachImage = func(_, _ string, _ []byte) error { return nil }
 	var proposal planProposal
 	var yolo bool
+	var handoff *prewalk.Coordinator
 	toolEnv.PlanMode = planActive
 	if planActive {
 		if err := fs.EnsureLocalRoot(toolEnv.LocalDir); err != nil {
 			return fmt.Errorf("initialize plan workspace: %w", err)
 		}
 		toolEnv.ProposePlan = func(ctx context.Context, slug string) (string, error) {
-			return proposal.propose(ctx, slug, toolEnv.LocalDir, yolo, toolEnv.AskQuestions)
+			return proposal.propose(ctx, slug, toolEnv.LocalDir, yolo && handoff != nil && handoff.Armed(), toolEnv.AskQuestions)
 		}
 	}
 	if root, err := d.fileRoot(row.Directory); err == nil {
@@ -256,8 +328,8 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	// The turn waits a bounded moment for servers still handshaking, so a server
 	// that is slow to start contributes its tools to this turn when it can, and
 	// costs the turn nothing when it cannot.
-	mcp.Flush(ctx, row.Directory)
-	var activeRun *sessionRun
+	d.mcpPool().Flush(runCtx, row.Directory)
+	mcpInstructions := d.mcpPool().Instructions(row.Directory)
 
 	face := tools.Face{}
 	if turnTeam != nil {
@@ -293,7 +365,6 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	autoSuppressed := pState.autoSuppressed
 	pState.mu.Unlock()
 
-	var handoff *prewalk.Coordinator
 	// pendingHandoff is a fired hand-off waiting for the next turn boundary to
 	// be applied. It is set at the turn it fires on and taken by the next one.
 	var pendingHandoff *prewalk.Arm
@@ -349,19 +420,14 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	if !planActive && !w.synthetic && handoff == nil && !autoSuppressed && prewalk.HasActionTool(toolNames) && prewalkConfig.Classifies() {
 		outcome := d.prepareAutoPrewalk(ctx, db, row, providers, prewalkConfig, currentModel, currentThinking, toolNames, initial, replayed)
 		handoff = outcome.handoff
-		if outcome.escalatedModel != nil && outcome.escalatedRow != nil {
+		if outcome.escalatedModel != nil && outcome.escalatedRow != nil && outcome.escalatedProvider != nil {
 			providerRow = *outcome.escalatedRow
 			modelID = outcome.escalatedModel.ID
 			currentModel = *outcome.escalatedModel
 			currentThinking = outcome.escalatedThink
-			modelSettings, _ = agentConfig().ModelSettingsFor(modelReference(providerRow, modelID))
-			modelSettings = applySessionVariant(modelSettings, outcome.escalatedEncoded)
-			if escalatedProvider, buildErr := llm.NewProvider(providerInputFromRow(providerRow, modelID, modelSettings)); buildErr == nil {
-				streamProvider = escalatedProvider
-				resolver = newModelResolver(providers, outcome.escalatedEncoded)
-				resolver.seed(currentModel, streamProvider)
-				contextWindow, _ = effectiveWindow(modelSettings, providerRow, modelID)
-			}
+			streamProvider = outcome.escalatedProvider
+			resolver = newModelResolver(providers, outcome.escalatedEncoded)
+			resolver.seed(currentModel, streamProvider)
 		}
 	}
 
@@ -383,32 +449,49 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	if err != nil {
 		return err
 	}
-	turnPrompt := promptWithCatalog(base, loadout, skillCatalog)
-	if turnTeam != nil {
-		turnPrompt, err = agent.SystemPrompt(agent.SystemPromptRequest{
-			Role:      agent.RoleLeader,
-			Base:      turnPrompt,
-			Templates: templates,
-			Data:      templateData,
-			Staff:     turnTeam.Roster,
-		})
-		if err != nil {
-			return err
+	if w.kind == "wrapup" {
+		loadout = nil
+	}
+	renderTurnPrompt := func(activeTools []piagent.AgentTool) (string, error) {
+		prompt := promptWithCatalog(base, activeTools, skillCatalog)
+		prompt = appendMCPInstructions(prompt, mcpInstructions)
+		if turnTeam != nil {
+			var teamErr error
+			prompt, teamErr = agent.SystemPrompt(agent.SystemPromptRequest{
+				Role:      agent.RoleLeader,
+				Base:      prompt,
+				Templates: templates,
+				Data:      templateData,
+				Staff:     turnTeam.Roster,
+			})
+			if teamErr != nil {
+				return "", teamErr
+			}
 		}
+		return prompt, nil
+	}
+	turnPrompt, err := renderTurnPrompt(loadout)
+	if err != nil {
+		return err
 	}
 
 	// The turn streams to the client as it is produced: one step per assistant
 	// message, with the text, reasoning and tool blocks inside it, and one log
 	// entry at the end under the same id the stream used. A reload therefore
 	// reads the row the stream already built instead of a second copy of it.
+	turnAgent := contract.AgentID(row.AgentID)
+	if turnAgent == "" {
+		turnAgent = defaultAgent().ID
+	}
 	turn := &streamTurn{
 		sessionID: sessionID,
-		agent:     contract.AgentID(row.AgentID),
-		model:     contract.ModelRef{ID: modelID, ProviderID: contract.ProviderID(providerRow.ID)},
+		agent:     turnAgent,
+		model: contract.ModelRef{
+			ID:         catalogModelID(providerRow.ID, modelID),
+			ProviderID: contract.ProviderID(providerRow.ID),
+			Variant:    variantPtr(sessionModelVariant(row.Model)),
+		},
 	}
-	// The policy this turn runs under: the operator's mode, then what the project
-	// already approved.
-	policy := permissionSet(db, row.ProjectID)
 
 	// Background context this turn shows the model but never stores. One entry per
 	// kind of live state; the plan comes first because it is what decides whether
@@ -441,8 +524,11 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 
 	var appendErrors []error
 	agent := piagent.NewAgent(piagent.AgentOptions{
-		SteeringSource: func() ([]piagent.AgentMessage, error) { return d.claimPrompts(db, sessionID, "steer") }, FollowUpSource: func() ([]piagent.AgentMessage, error) { return d.claimPrompts(db, sessionID, "input") },
-		SessionID: sessionID,
+		// Only steering prompts enter an active turn; queued follow-ups wait for
+		// the next drivePrompts cycle so they pick up fresh model/agent/plan/MCP
+		// state and get their own idle boundary.
+		SteeringSource: func() ([]piagent.AgentMessage, error) { return d.claimPrompts(db, sessionID, "steer") },
+		SessionID:      sessionID,
 		// Tool failures come back as error results, so a bad call is something the
 		// model can read and correct rather than a turn that dies.
 		Validate: tools.Validator{},
@@ -469,19 +555,38 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		// Between turns is where the context has just grown by a whole response
 		// and its tool results, so that is where the threshold is checked. A fold
 		// that cannot run never fails the turn.
-		PrepareNextTurn: func(ctx context.Context, turn piagent.AgentTurnContext) (*piagent.AgentLoopTurnUpdate, error) {
+		PrepareNextTurn: func(ctx context.Context, turnCtx piagent.AgentTurnContext) (*piagent.AgentLoopTurnUpdate, error) {
 			// The hand-off moves the session here, because a turn boundary is the
 			// only place it can: the turn's writes have landed and the next request
 			// has not been built yet.
 			update := takePrewalkUpdate(&pendingHandoff)
+			if update != nil && update.Model != nil {
+				var variant *string
+				if update.ThinkingLevel != nil {
+					variant = variantPtr(*update.ThinkingLevel)
+				}
+				turn.model = contract.ModelRef{
+					ID:         catalogModelID(update.Model.Provider, update.Model.ID),
+					ProviderID: contract.ProviderID(update.Model.Provider),
+					Variant:    variant,
+				}
+			}
 			if len(pendingRestoredTools) > 0 {
 				restored := pendingRestoredTools
 				pendingRestoredTools = nil
 				if update == nil {
 					update = &piagent.AgentLoopTurnUpdate{}
 				}
-				ctxCopy := turn.Context
+				ctxCopy := turnCtx.Context
 				ctxCopy.Tools = restored
+				if refreshedPrompt, promptErr := renderTurnPrompt(restored); promptErr == nil && len(ctxCopy.Messages) > 0 {
+					if sys, ok := ctxCopy.Messages[0].(piagent.SystemMessage); ok {
+						msgsCopy := append([]piagent.AgentMessage(nil), ctxCopy.Messages...)
+						sys.Content = refreshedPrompt
+						msgsCopy[0] = sys
+						ctxCopy.Messages = msgsCopy
+					}
+				}
 				update.Context = &ctxCopy
 			}
 
@@ -497,12 +602,12 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 			}
 
 			compacted, err := autoCompact(
-				ctx, db, sessionID, provider, ref.ID,
+				ctx, db, sessionID, provider, ref.Provider, ref.ID,
 				window,
 				agent.DefaultReserveTokens,
 				agent.DefaultThresholdPercent,
 				keepRecentTokens,
-				turn,
+				turnCtx,
 			)
 			if err != nil {
 				return nil, err
@@ -522,6 +627,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 				keepRecentTokens: keepRecentTokens,
 				force:            true,
 				model:            ref.ID,
+				providerID:       ref.Provider,
 			}); err != nil {
 				return nil, err
 			}
@@ -530,6 +636,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 			if err != nil {
 				return nil, err
 			}
+			messages = preserveLeadingSystemPrompt(turn.Context.Messages, messages)
 
 			return &piagent.AgentLoopTurnUpdate{
 				Context: &piagent.AgentContext{Messages: messages, Tools: turn.Context.Tools},
@@ -549,12 +656,16 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 				return piagent.BeforeToolCallResult{Block: true, Reason: reason}, nil
 			}
 
+			// Refresh policy per call so an "Allow Always" granted mid-turn takes
+			// effect immediately for subsequent matching calls in the same turn.
+			policy := permissionSet(db, row.ProjectID, row.Permissions)
 			action, resources, save := permissionForTool(call.ToolCall.Name, call.Args, row.Directory)
 			decision := permissions.Ask(ctx, permission.Request{
 				SessionID: sessionID,
 				Action:    action,
 				Resources: resources,
 				Save:      save,
+				Metadata:  map[string]any{"input": objectOf(call.Args)},
 				Source: &permission.Source{
 					Type:      "tool",
 					MessageID: turn.id,
@@ -579,10 +690,16 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 				return piagent.AfterToolCallResult{}, nil
 			}
 
-			decision := turnHookSet.Dispatch(ctx, hookspkg.EventPostToolUse,
-				hookInput(ctx, sessionID, row.Directory, call.ToolCall.Name, call.Args))
+			in := hookInput(ctx, sessionID, row.Directory, call.ToolCall.Name, call.Args)
+			if encoded, err := json.Marshal(call.Result); err == nil {
+				in.ToolResponse = encoded
+			}
+			decision := turnHookSet.Dispatch(ctx, hookspkg.EventPostToolUse, in)
+			if strings.TrimSpace(decision.AdditionalContext) == "" {
+				return piagent.AfterToolCallResult{}, nil
+			}
 
-			return addHookContext(piagent.AfterToolCallResult{}, decision.AdditionalContext), nil
+			return addHookContext(piagent.AfterToolCallResult{Content: call.Result.Content}, decision.AdditionalContext), nil
 		},
 		// Stop runs when the turn is about to end. A hook that refuses forces one
 		// more turn, which is how a deployment says "the tree is dirty, keep going"
@@ -612,28 +729,24 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 						return recordPrewalkHandoffArm(db, sessionID, arm)
 					}, func(arm prewalk.Arm) {
 						d.recordFiredPrewalk(sessionID, arm, prewalkModelSpec{Model: currentModel, Thinking: currentThinking})
-						resolver.setCurrent(arm.Target)
+						resolver.setCurrentTarget(arm.Target, arm.Thinking)
 						pendingHandoff = &arm
 					}); err != nil {
 						return nil, fmt.Errorf("persist prewalk handoff: %w", err)
 					}
 				}
 				if planActive && proposal.slug != "" {
-					if !yolo {
+					if !yolo || pendingHandoff == nil {
 						if err := session.Append(db, sessionID, planApprovalEntry(proposal.slug)); err != nil {
 							return nil, fmt.Errorf("persist plan approval: %w", err)
 						}
-					} else if pendingHandoff == nil {
-						// A manual model selection superseded the automatic handoff.
-						proposal.slug = ""
-						return nil, nil
 					}
 					if savedPath, saveErr := planmode.AutosaveApprovedPlan(planModeConfig.Autosave, planModeConfig.AutosaveDir, row.Directory, proposal.slug, approvedContent); saveErr != nil {
 						log.Printf("plan autosave failed: %v", saveErr)
 					} else if savedPath != "" {
 						log.Printf("plan autosaved to %s", savedPath)
 					}
-					if yolo {
+					if yolo && pendingHandoff != nil {
 						planYoloHandoffSlug = proposal.slug
 					}
 					planActive = false
@@ -677,13 +790,10 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		InitialState: &piagent.AgentInitialState{
 			SystemPrompt: turnPrompt,
 			Model:        currentModel,
+			Tools:        loadout,
 			Messages:     replayed,
 		},
 	})
-	if w.kind == "wrapup" {
-		loadout = nil
-	}
-	agent.SetTools(loadout)
 
 	agent.Subscribe(func(_ context.Context, event piagent.AgentEvent) error {
 		switch event.Type {
@@ -708,7 +818,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 				"sessionID":          sessionID,
 				"assistantMessageID": turn.id,
 				"id":                 event.ToolCallID,
-				"metadata":           objectOf(event.PartialResult),
+				"metadata":           toolResultDetails(event.PartialResult),
 			})
 			return nil
 
@@ -716,33 +826,30 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 			if !event.IsError {
 				w.tools++
 			}
+			details := toolResultDetails(event.Result)
 			// The tool's own content is the answer the reader wants, so a failed
 			// execution still publishes what it produced alongside the error.
 			if event.IsError {
+				errMsg := toolErrorMessage(event.Result)
+				errType := "tool.execution"
+				if (activeRun != nil && activeRun.wasAborted()) || isAbortedToolError(errMsg, jsonValues(details)) {
+					errType = "aborted"
+				}
 				contract.PublishTypedEvent("session.tool.failed", map[string]any{
 					"sessionID":          sessionID,
 					"assistantMessageID": turn.id,
 					"id":                 event.ToolCallID,
-					"error":              map[string]any{"type": "tool.execution", "message": string(event.Result)},
+					"error":              map[string]any{"type": errType, "message": errMsg},
+					"metadata":           details,
 					"executed":           true,
 				})
 				return nil
-			}
-			var result struct{ Details map[string]any }
-			result.Details = map[string]any{}
-			if event.ToolName == "subagent" {
-				if err := json.Unmarshal(event.Result, &result); err != nil {
-					return err
-				}
-			}
-			if result.Details == nil {
-				result.Details = map[string]any{}
 			}
 			contract.PublishTypedEvent("session.tool.success", map[string]any{
 				"sessionID":          sessionID,
 				"assistantMessageID": turn.id,
 				"id":                 event.ToolCallID,
-				"metadata":           result.Details,
+				"metadata":           details,
 				"content":            toolContentOf(event.Result),
 				"executed":           true,
 			})
@@ -778,7 +885,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 			if assistant {
 				turn.finishStream()
 				entryID = turn.id
-				payload = turn.stamped(finishedPayload(encoded, stopped))
+				payload = turn.stamped(finishedPayload(encoded, stopped), stepCostUSD(a.Model, a.Usage))
 			}
 			if w.state != nil {
 				var tagged map[string]json.RawMessage
@@ -817,6 +924,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 			}
 			if assistant {
 				turn.appended = true
+				recordSessionUsage(db, sessionID, a.Model, a.Usage)
 			}
 
 			contract.PublishTypedEvent("message.updated", map[string]any{
@@ -830,27 +938,9 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		return nil
 	})
 
-	// The turn gets its own cancellable context, and the agent behind it is
-	// published for as long as it runs. That registration is what makes
-	// session.interrupt possible: the composer's Stop arrives on a different
-	// request, which has no other way to reach this agent.
-	runCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
-
-	run := d.Runs.begin(sessionID, agent, cancel, handoff, modelEpoch)
-	activeRun = run
-	defer d.Runs.end(sessionID)
-	if w.synthetic {
-		owned, err := d.ownsGoal(db, sessionID, w.state)
-		if err != nil || !owned {
-			return err
-		}
-	}
-
-	if err := db.Model(&model.SessionModel{}).Where("id = ?", sessionID).Update("time_busy", run.started.UnixMilli()).Error; err != nil {
-		return err
-	}
-	contract.PublishTypedEvent("session.execution.started", map[string]any{"sessionID": sessionID})
+	// Attach the constructed agent and prewalk coordinator to the already
+	// registered run before dispatching the prompt.
+	d.Runs.attach(sessionID, run, agent, handoff, modelEpoch)
 
 	runErr := agent.Prompt(runCtx, initial...)
 
@@ -880,6 +970,8 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	if aborted && !turn.appended && turn.id != "" {
 		if encoded, encodeErr := piagent.EncodeAgentMessage(piagent.AssistantMessage{
 			Content:      piagent.ContentList{},
+			Model:        turn.model.ID,
+			Provider:     string(turn.model.ProviderID),
 			StopReason:   piagent.StopAborted,
 			ErrorMessage: "Step interrupted",
 			Timestamp:    time.Now().UnixMilli(),
@@ -887,7 +979,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 			if err := session.Append(db, sessionID, session.Entry{
 				ID:      turn.id,
 				Type:    "message",
-				Data:    turn.stamped(finishedPayload(encoded, true)),
+				Data:    turn.stamped(finishedPayload(encoded, true), 0),
 				Created: time.Now().UnixMilli(),
 			}); err != nil {
 				appendErrors = append(appendErrors, err)
@@ -910,11 +1002,17 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	id := newMessageID()
 	created := time.Now().UnixMilli()
 	var afterSnapshot []byte
+	var changedFiles []string
 	if beforeSnapshot != nil {
 		afterSnapshot = d.captureTurn(context.WithoutCancel(ctx), row.Directory)
+		changedFiles = changedFilesFromCaptures(beforeSnapshot, afterSnapshot)
+	}
+	idleData := idleMarkerData(idleOutcome, idleFailure)
+	if len(changedFiles) > 0 {
+		idleData["files"] = changedFiles
 	}
 	if err := db.Transaction(func(tx *gorm.DB) error {
-		if err := session.Append(tx, sessionID, session.Entry{ID: id, Type: "idle", Data: idleMarkerData(idleOutcome, idleFailure), Created: created}); err != nil {
+		if err := session.Append(tx, sessionID, session.Entry{ID: id, Type: "idle", Data: idleData, Created: created}); err != nil {
 			return err
 		}
 		if afterSnapshot != nil {
@@ -922,7 +1020,10 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 				return fmt.Errorf("persist turn snapshot: %w", err)
 			}
 		}
-		return tx.Model(&model.SessionModel{}).Where("id = ?", sessionID).Update("time_idle", created).Error
+		return tx.Model(&model.SessionModel{}).Where("id = ?", sessionID).Updates(map[string]any{
+			"time_idle": created,
+			"outcome":   idleOutcome,
+		}).Error
 	}); err != nil {
 		return fmt.Errorf("persist idle marker: %w", err)
 	}
@@ -1005,16 +1106,84 @@ func pickProviderModel(rows []model.ProviderModel, sessionModel string) (model.P
 	return model.ProviderModel{}, "", errors.New("no model available: add a provider and pick a model in settings")
 }
 
-// newMessageID mints the id of one stored message.
-//
-// The transcript's schema keys on the msg_ prefix, and the entry store's own ids
-// are generic, so the prompt assigns the message id itself.
+// newMessageID mints a time-ascending message id matching the client's
+// `SessionMessage.ID.create()` format so server- and client-minted IDs sort in
+// chronological order for revert boundaries and timeline projection.
 func newMessageID() string {
-	buf := make([]byte, 8)
-	if _, err := rand.Read(buf); err != nil {
-		return fmt.Sprintf("msg_%d", time.Now().UnixNano())
+	return contract.NewAscendingID("msg_")
+}
+
+// catalogModelID ensures a model id carries its "<providerID>/" prefix so the
+// UI model catalog lookup succeeds across both live SSE and reloaded history.
+func catalogModelID(providerID, modelID string) string {
+	if providerID != "" && modelID != "" && !strings.HasPrefix(modelID, providerID+"/") {
+		return providerID + "/" + modelID
 	}
-	return "msg_" + hex.EncodeToString(buf)
+	return modelID
+}
+
+// stepCostUSD estimates the USD cost of one assistant step from the embedded
+// model price table without double-counting cached input or reasoning tokens.
+func stepCostUSD(modelID string, usage piagent.Usage) float64 {
+	price, ok := models.LookupPrice(modelID)
+	if !ok {
+		return 0
+	}
+	const perMillion = 1_000_000.0
+	cachedPrice := price.Input
+	if price.Cached != nil {
+		cachedPrice = *price.Cached
+	}
+	input, output, reasoning, cacheRead, cacheWrite := disjointUsage(usage)
+	cost := (float64(input)/perMillion)*price.Input +
+		(float64(output+reasoning)/perMillion)*price.Output +
+		(float64(cacheRead)/perMillion)*cachedPrice +
+		(float64(cacheWrite)/perMillion)*price.Input
+	if cost < 0 {
+		return 0
+	}
+	return cost
+}
+
+// recordSessionUsage adds one assistant step's disjoint tokens and estimated
+// cost to the session row and publishes `session.usage.updated`.
+func recordSessionUsage(db *gorm.DB, sessionID, modelID string, usage piagent.Usage) {
+	if db == nil || sessionID == "" {
+		return
+	}
+	input, output, reasoning, cacheRead, cacheWrite := disjointUsage(usage)
+	if input == 0 && output == 0 && reasoning == 0 && cacheRead == 0 && cacheWrite == 0 {
+		return
+	}
+	cost := stepCostUSD(modelID, usage)
+	if err := db.Model(&model.SessionModel{}).Where("id = ?", sessionID).Updates(map[string]any{
+		"cost":               gorm.Expr("cost + ?", cost),
+		"tokens_input":       gorm.Expr("tokens_input + ?", input),
+		"tokens_output":      gorm.Expr("tokens_output + ?", output),
+		"tokens_reasoning":   gorm.Expr("tokens_reasoning + ?", reasoning),
+		"tokens_cache_read":  gorm.Expr("tokens_cache_read + ?", cacheRead),
+		"tokens_cache_write": gorm.Expr("tokens_cache_write + ?", cacheWrite),
+	}).Error; err != nil {
+		return
+	}
+	var updated model.SessionModel
+	if err := db.Select("cost", "tokens_input", "tokens_output", "tokens_reasoning", "tokens_cache_read", "tokens_cache_write").
+		Where("id = ?", sessionID).First(&updated).Error; err != nil {
+		return
+	}
+	contract.PublishTypedEvent("session.usage.updated", map[string]any{
+		"sessionID": sessionID,
+		"cost":      updated.Cost,
+		"tokens": contract.TokenUsageInfo{
+			Input:     float64(updated.TokensInput),
+			Output:    float64(updated.TokensOutput),
+			Reasoning: float64(updated.TokensReason),
+			Cache: contract.TokenUsageInfoCache{
+				Read:  float64(updated.TokensCacheR),
+				Write: float64(updated.TokensCacheW),
+			},
+		},
+	})
 }
 
 // structuredFailure is how a failed turn travels in the contract's error slot.
@@ -1065,11 +1234,14 @@ func permissionForTool(name string, args json.RawMessage, cwd string) (string, [
 	}
 
 	switch name {
-	case "read", "glob", "grep", "list", "skill", "webfetch":
+	case "read", "glob", "grep", "list", "skill", "webfetch", "websearch", "canvas_inspect":
 		return "read", []string{"*"}, []string{"*"}
 
+	case "propose":
+		return "question", []string{"*"}, []string{"*"}
+
 	case "write", "edit", "apply_patch", "mkdir", "touch", "rm", "rmdir", "mv":
-		paths := changedPaths(fields)
+		paths := changedPaths(name, fields)
 		if outside := outsidePaths(paths, cwd); len(outside) > 0 {
 			return "external_directory", outside, []string{"*"}
 		}
@@ -1091,7 +1263,14 @@ func permissionForTool(name string, args json.RawMessage, cwd string) (string, [
 }
 
 // changedPaths reads the paths a file tool would touch.
-func changedPaths(fields map[string]any) []string {
+func changedPaths(name string, fields map[string]any) []string {
+	// Hashline edit calls ignore `path` whenever `input` is supplied, so the
+	// permission check must inspect every target and move destination in `input`.
+	if name == "edit" {
+		if input := textField(fields, "input"); input != "" {
+			return hashlineChangedPaths(input)
+		}
+	}
 	paths := make([]string, 0, 2)
 	for _, key := range []string{"path", "src", "dst"} {
 		if value := textField(fields, key); value != "" {
@@ -1105,6 +1284,35 @@ func changedPaths(fields map[string]any) []string {
 	return paths
 }
 
+func hashlineChangedPaths(input string) []string {
+	patch, err := hashline.Parse(input)
+	if err != nil {
+		return []string{"*"}
+	}
+	paths := make([]string, 0, len(patch.Sections))
+	seen := make(map[string]bool, len(patch.Sections))
+	add := func(p string) {
+		p = strings.TrimSpace(p)
+		if p == "" || seen[p] {
+			return
+		}
+		seen[p] = true
+		paths = append(paths, p)
+	}
+	for _, section := range patch.Sections {
+		add(section.Path)
+		for _, op := range section.Ops {
+			if op.Kind == hashline.OpMove {
+				add(op.Dest)
+			}
+		}
+	}
+	if len(paths) == 0 {
+		return []string{"*"}
+	}
+	return paths
+}
+
 // outsidePaths returns the paths that leave the working directory.
 func outsidePaths(paths []string, cwd string) []string {
 	if strings.TrimSpace(cwd) == "" {
@@ -1113,7 +1321,7 @@ func outsidePaths(paths []string, cwd string) []string {
 
 	outside := make([]string, 0, len(paths))
 	for _, path := range paths {
-		if path == "*" {
+		if path == "*" || fs.IsLocal(path) {
 			continue
 		}
 		if escapesDirectory(path, cwd) {
@@ -1147,6 +1355,24 @@ func textField(fields map[string]any, key string) string {
 	}
 
 	return strings.TrimSpace(value)
+}
+
+// toolErrorMessage extracts human-readable error text from a marshaled
+// piagent.AgentToolResult, falling back to the raw string when plain text.
+func toolErrorMessage(raw json.RawMessage) string {
+	var b strings.Builder
+	for _, item := range toolContentOf(raw) {
+		if text, ok := item["text"].(string); ok && strings.TrimSpace(text) != "" {
+			if b.Len() > 0 {
+				b.WriteByte('\n')
+			}
+			b.WriteString(text)
+		}
+	}
+	if b.Len() > 0 {
+		return b.String()
+	}
+	return string(raw)
 }
 
 // splitCommands breaks a command line at its separators, leaving the ones inside

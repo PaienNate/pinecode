@@ -224,7 +224,7 @@ func New(d Deps) contract.Handler {
 		case "session.inbox.cancel":
 			return d.sessionInboxCancel(in)
 		case "session.inbox.update":
-			return d.sessionInboxUpdate(in)
+			return d.sessionInboxUpdate(ctx, in)
 		case "session.update":
 			return d.sessionUpdate(ctx, in)
 		case "session.tree.get":

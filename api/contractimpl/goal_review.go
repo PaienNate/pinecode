@@ -29,7 +29,7 @@ func (d Deps) reviewGoal(ctx context.Context, db *gorm.DB, sid string, g *goal.S
 		}
 		row.Model = string(ref)
 	}
-	judge, _, err := d.summarizerFor(db, *row)
+	judge, _, _, err := d.summarizerFor(db, *row)
 	if err != nil {
 		return goal.Verdict{}, err
 	}

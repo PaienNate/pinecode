@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm"
 
 	"auth/api/contract"
+	"auth/internal/hashline"
 	"auth/model"
 )
 
@@ -42,15 +43,46 @@ func (d Deps) treeGet(req *contract.SessionTreeRequest) (any, error) {
 		}
 		out.Body.Nodes = make([]contract.TreeNode, 0, len(entries))
 		for _, e := range entries {
+			if e.Type == prewalkEntryType || e.Type == "plan_approved" {
+				continue
+			}
 			n := contract.TreeNode{ID: e.ID, ParentID: e.ParentID, Kind: e.Type}
-			if e.Type == "message" {
-				var payload map[string]any
-				if err := json.Unmarshal([]byte(e.Data), &payload); err != nil {
-					return err
+			var payload map[string]any
+			if e.Data != "" {
+				_ = json.Unmarshal([]byte(e.Data), &payload)
+			}
+			switch e.Type {
+			case "message":
+				if payload == nil {
+					continue
 				}
-				n.Kind = stringOf(payload["role"])
+				role := stringOf(payload["role"])
+				if role == "toolResult" || role == "tool_result" {
+					continue
+				}
+				n.Kind = role
 				n.MessageID = string(messageID(e.ID))
-				text := []rune(strings.TrimSpace(flattenText(payload["content"])))
+				rawText := ""
+				if role == "user" {
+					if pp, ok := payload["promptPayload"].(map[string]any); ok {
+						if meta, ok := pp["metadata"].(map[string]any); ok {
+							rawText = stringOf(meta["displayText"])
+						}
+						if rawText == "" {
+							rawText = stringOf(pp["text"])
+						}
+					}
+				}
+				if rawText == "" {
+					rawText = flattenText(payload["content"])
+				}
+				text := []rune(strings.TrimSpace(rawText))
+				n.Preview = string(text[:min(120, len(text))])
+			case "compaction", "compaction_summary":
+				text := []rune(strings.TrimSpace(stringOf(payload["summary"])))
+				n.Preview = string(text[:min(120, len(text))])
+			case "bash_execution", "bashExecution":
+				text := []rune(strings.TrimSpace(stringOf(payload["command"])))
 				n.Preview = string(text[:min(120, len(text))])
 			}
 			out.Body.Nodes = append(out.Body.Nodes, n)
@@ -112,6 +144,8 @@ func (d Deps) treeSelect(req *contract.SessionTreeSelectRequest) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	hashline.Forget(id)
+	d.Runs.forgetPrewalk(id)
 	contract.PublishTypedEvent("session.tree.selected", map[string]any{"sessionID": id, "leafID": target})
 	return &contract.SessionTreeSelectResponse{}, nil
 }

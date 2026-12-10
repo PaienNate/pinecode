@@ -35,12 +35,14 @@ var errNothingToCompact = errors.New("nothing to compact")
 // It is appended, never written over: the log stays append-only, and this entry
 // points back at the last message a replay still sends.
 type compactionData struct {
-	Summary          string `json:"summary"`
-	FirstKeptEntryID string `json:"firstKeptEntryID"`
-	TokensBefore     int    `json:"tokensBefore,omitempty"`
-	Model            string `json:"model,omitempty"`
-	Status           string `json:"status"`
-	Reason           string `json:"reason"`
+	Summary          string             `json:"summary"`
+	FirstKeptEntryID string             `json:"firstKeptEntryID"`
+	TokensBefore     int                `json:"tokensBefore,omitempty"`
+	Model            *contract.ModelRef `json:"model,omitempty"`
+	Tokens           map[string]any     `json:"tokens,omitempty"`
+	Cost             float64            `json:"cost,omitempty"`
+	Status           string             `json:"status"`
+	Reason           string             `json:"reason"`
 	// ReadFiles and ModifiedFiles are the files the folded prefix named, carried
 	// forward so a second fold does not forget what the first one covered. They
 	// are recorded rather than summarized: a model asked to list files invents
@@ -163,7 +165,8 @@ type compactionSettings struct {
 	// force folds even when no whole turn fits the budget (a manual /compact).
 	force bool
 	// model names the summarizer, for the entry's own record.
-	model string
+	model      string
+	providerID string
 }
 
 // runCompaction folds the conversation and appends the entry that records it.
@@ -258,9 +261,12 @@ func runCompaction(
 	}
 	// Folding a few short messages into a structured summary makes the context
 	// bigger: the summary has a fixed cost of its own. Such a fold only loses
-	// detail, so it is refused rather than applied.
-	if !agent.WorthFolding(toFold, summary) {
-		return agent.Result{}, errNothingToCompact
+	// detail, so it is quietly skipped unless the caller forced compaction.
+	if !settings.force && !agent.WorthFolding(toFold, summary) {
+		contract.PublishTypedEvent("session.compaction.ended", map[string]any{
+			"sessionID": sessionID, "reason": reason, "refused": "not_worth_folding",
+		})
+		return agent.Result{}, nil
 	}
 
 	// A fold that keeps nothing points at its own entry, so the replay that
@@ -270,6 +276,26 @@ func runCompaction(
 		firstKept = items[cut].EntryID
 	}
 
+	usage := piagent.Usage{
+		Input:     response.InputTokens,
+		Output:    response.OutputTokens,
+		CacheRead: response.CachedInputTokens,
+	}
+	if response.ReasoningTokens > 0 {
+		r := response.ReasoningTokens
+		usage.Reasoning = &r
+	}
+	tokens := tokensOf(usage)
+	cost := stepCostUSD(settings.model, usage)
+	var modelRef *contract.ModelRef
+	if settings.model != "" || settings.providerID != "" {
+		ref := contract.ModelRef{
+			ID:         catalogModelID(settings.providerID, settings.model),
+			ProviderID: contract.ProviderID(settings.providerID),
+		}
+		modelRef = &ref
+	}
+
 	if err := session.Append(db, sessionID, session.Entry{
 		ID:   id,
 		Type: "compaction",
@@ -277,7 +303,9 @@ func runCompaction(
 			Summary:          summary,
 			FirstKeptEntryID: firstKept,
 			TokensBefore:     tokensBefore,
-			Model:            settings.model,
+			Model:            modelRef,
+			Tokens:           tokens,
+			Cost:             cost,
 			Status:           "completed",
 			Reason:           reason,
 			ReadFiles:        files.Read,
@@ -286,8 +314,19 @@ func runCompaction(
 	}); err != nil {
 		return agent.Result{}, err
 	}
+	recordSessionUsage(db, sessionID, settings.model, usage)
 
-	contract.PublishTypedEvent("session.compaction.ended", map[string]any{"sessionID": sessionID, "reason": reason, "text": summary})
+	ended := map[string]any{
+		"sessionID": sessionID,
+		"reason":    reason,
+		"text":      summary,
+		"tokens":    tokens,
+		"cost":      cost,
+	}
+	if modelRef != nil {
+		ended["model"] = *modelRef
+	}
+	contract.PublishTypedEvent("session.compaction.ended", ended)
 	return agent.Result{
 		EntryID:          id,
 		Summary:          summary,
@@ -337,15 +376,15 @@ func evictionOptions() agent.EvictOptions {
 //
 // It resolves the same row a turn runs on, so a session that switched models
 // summarizes with the model it is actually talking to.
-func (d Deps) summarizerFor(db *gorm.DB, row model.SessionModel) (llm.Provider, string, error) {
+func (d Deps) summarizerFor(db *gorm.DB, row model.SessionModel) (llm.Provider, string, string, error) {
 	providers, err := provider.List(db)
 	if err != nil {
-		return nil, "", err
+		return nil, "", "", err
 	}
 
 	providerRow, modelID, err := pickProviderModel(providers, row.Model)
 	if err != nil {
-		return nil, "", humaBadRequest(err.Error())
+		return nil, "", "", humaBadRequest(err.Error())
 	}
 
 	settings, _ := agentConfig().ModelSettingsFor(modelReference(providerRow, modelID))
@@ -353,10 +392,10 @@ func (d Deps) summarizerFor(db *gorm.DB, row model.SessionModel) (llm.Provider, 
 
 	summarizer, err := llm.NewProvider(providerInputFromRow(providerRow, modelID, settings))
 	if err != nil {
-		return nil, "", err
+		return nil, "", "", err
 	}
 
-	return summarizer, modelID, nil
+	return summarizer, providerRow.ID, modelID, nil
 }
 
 // reportedWindow reads the context window a provider's cached listing reports
@@ -395,6 +434,7 @@ func autoCompact(
 	db *gorm.DB,
 	sessionID string,
 	summarizer llm.Provider,
+	providerID string,
 	modelName string,
 	window, reserve, threshold, keepRecent int,
 	turn piagent.AgentTurnContext,
@@ -409,6 +449,7 @@ func autoCompact(
 	fold, err := runCompaction(ctx, db, sessionID, summarizer, compactionSettings{
 		keepRecentTokens: keepRecent,
 		model:            modelName,
+		providerID:       providerID,
 	})
 	if err != nil {
 		return nil, nil //nolint:nilerr // a fold that cannot run never fails the turn
@@ -424,10 +465,28 @@ func autoCompact(
 	if err != nil {
 		return nil, nil //nolint:nilerr // a fold that cannot run never fails the turn
 	}
+	messages = preserveLeadingSystemPrompt(turn.Context.Messages, messages)
 
 	return &piagent.AgentLoopTurnUpdate{
 		Context: &piagent.AgentContext{Messages: messages, Tools: turn.Context.Tools},
 	}, nil
+}
+
+// preserveLeadingSystemPrompt keeps the live turn's base system prompt at
+// index 0 when compaction or overflow recovery rebuilds messages from SQLite,
+// since the base system prompt is injected at run start and never persisted.
+func preserveLeadingSystemPrompt(existing, replayed []piagent.AgentMessage) []piagent.AgentMessage {
+	if len(existing) == 0 {
+		return replayed
+	}
+	sys, ok := existing[0].(piagent.SystemMessage)
+	if !ok || strings.TrimSpace(sys.Content) == "" {
+		return replayed
+	}
+	out := make([]piagent.AgentMessage, 0, len(replayed)+1)
+	out = append(out, sys)
+	out = append(out, replayed...)
+	return out
 }
 
 // compactBeforePrompt folds the conversation when the window is already close to
@@ -445,6 +504,7 @@ func compactBeforePrompt(
 	db *gorm.DB,
 	sessionID string,
 	summarizer llm.Provider,
+	providerID string,
 	modelName string,
 	window, reserve, threshold, keepRecent int,
 ) {
@@ -463,5 +523,6 @@ func compactBeforePrompt(
 	_, _ = runCompaction(ctx, db, sessionID, summarizer, compactionSettings{
 		keepRecentTokens: keepRecent,
 		model:            modelName,
+		providerID:       providerID,
 	})
 }
