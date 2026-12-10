@@ -6,7 +6,7 @@ test("exposes the PineCode HTTP groups without retired upstream groups", () => {
   const client = OpenCode.make({ baseUrl: "http://localhost:3000" })
   expect(Object.keys(client).sort()).toEqual([
     "agent", "command", "config", "credential", "event", "experimental", "form", "fs", "integration",
-    "location", "mcp", "model", "permission", "personal", "project", "provider", "reference", "server",
+    "location", "mcp", "migration", "model", "permission", "personal", "prewalk", "project", "provider", "server",
     "session", "shell", "skill", "statistics", "team", "vcs", "websearch", "worktree",
   ])
   expect(Object.keys(client.session.message).sort()).toEqual(["get", "list"])

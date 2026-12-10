@@ -51,6 +51,9 @@ export type RouteKey =
 	| "mcp.server.get"
 	| "mcp.server.remove"
 	| "mcp.server.set"
+	| "migration.coddy.run"
+	| "migration.coddy.scan"
+	| "migration.coddy.status"
 	| "model.config.list"
 	| "model.config.update"
 	| "model.list"
@@ -72,8 +75,6 @@ export type RouteKey =
 	| "provider.probe"
 	| "provider.remove"
 	| "provider.update"
-	| "reference.list"
-	| "server.connect"
 	| "server.info"
 	| "session.active"
 	| "session.background"
@@ -173,7 +174,7 @@ export const routes: Record<RouteKey, Route> = {
 	"experimental.mcp.disconnect": { op: "experimentalMcpDisconnect", path: ["server"], query: ["location[directory]"], body: false, unwrap: false },
 	"experimental.media.get": { op: "experimentalMediaGet", path: ["hash"], query: [], body: false, unwrap: false, binaryOutput: true },
 	"experimental.session.wait": { op: "experimentalSessionWait", path: ["sessionID"], query: [], body: false, unwrap: false },
-	"experimental.skill.file": { op: "experimentalSkillFile", path: ["path", "skillID"], query: ["location[directory]"], body: false, unwrap: false, binaryOutput: true },
+	"experimental.skill.file": { op: "experimentalSkillFile", path: ["skillID"], query: ["location[directory]", "path"], body: false, unwrap: false, binaryOutput: true },
 	"form.list": { op: "formList", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"fs.find": { op: "fsFind", path: [], query: ["limit", "location[directory]", "query", "type"], body: false, unwrap: false },
 	"fs.list": { op: "fsList", path: [], query: ["location[directory]", "path"], body: false, unwrap: false },
@@ -186,6 +187,9 @@ export const routes: Record<RouteKey, Route> = {
 	"mcp.server.get": { op: "mcpServerGet", path: ["server"], query: ["location[directory]"], body: false, unwrap: false },
 	"mcp.server.remove": { op: "mcpServerRemove", path: ["server"], query: ["location[directory]", "scope"], body: false, unwrap: false },
 	"mcp.server.set": { op: "mcpServerSet", path: ["server"], query: ["fingerprint", "location[directory]", "scope"], body: true, unwrap: false },
+	"migration.coddy.run": { op: "migrationCoddyRun", path: [], query: [], body: true, unwrap: false },
+	"migration.coddy.scan": { op: "migrationCoddyScan", path: [], query: [], body: true, unwrap: false },
+	"migration.coddy.status": { op: "migrationCoddyStatus", path: [], query: [], body: false, unwrap: false },
 	"model.config.list": { op: "modelConfigList", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"model.config.update": { op: "modelConfigUpdate", path: [], query: [], body: true, unwrap: false },
 	"model.list": { op: "modelList", path: [], query: ["location[directory]", "types"], body: false, unwrap: false },
@@ -207,8 +211,6 @@ export const routes: Record<RouteKey, Route> = {
 	"provider.probe": { op: "providerProbe", path: [], query: [], body: true, unwrap: false },
 	"provider.remove": { op: "providerRemove", path: ["providerID"], query: [], body: false, unwrap: false },
 	"provider.update": { op: "providerUpdate", path: ["providerID"], query: [], body: true, unwrap: true },
-	"reference.list": { op: "referenceList", path: [], query: ["location[directory]"], body: false, unwrap: false },
-	"server.connect": { op: "serverConnect", path: ["code"], query: [], body: false, unwrap: false },
 	"server.info": { op: "serverInfo", path: [], query: [], body: false, unwrap: false },
 	"session.active": { op: "sessionActive", path: [], query: [], body: false, unwrap: true },
 	"session.background": { op: "sessionBackground", path: ["sessionID"], query: [], body: false, unwrap: false },
@@ -254,8 +256,8 @@ export const routes: Record<RouteKey, Route> = {
 	"shell.list": { op: "shellList", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"shell.output": { op: "shellOutput", path: ["id"], query: ["cursor", "limit", "location[directory]"], body: false, unwrap: false },
 	"shell.remove": { op: "shellRemove", path: ["id"], query: ["location[directory]"], body: false, unwrap: false },
-	"skill.disable": { op: "skillDisable", path: ["name"], query: [], body: false, unwrap: false },
-	"skill.enable": { op: "skillEnable", path: ["name"], query: [], body: false, unwrap: false },
+	"skill.disable": { op: "skillDisable", path: ["name"], query: ["location[directory]"], body: false, unwrap: false },
+	"skill.enable": { op: "skillEnable", path: ["name"], query: ["location[directory]"], body: false, unwrap: false },
 	"skill.get": { op: "skillGet", path: ["name"], query: ["location[directory]"], body: false, unwrap: true },
 	"skill.list": { op: "skillList", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"statistics.report": { op: "statisticsReport", path: [], query: ["from", "model", "project", "provider", "timezone", "to"], body: false, unwrap: false },
@@ -350,6 +352,13 @@ export type ContractApi = {
 			set: Operation<HeyApi.McpServerSetData, HeyApi.McpServerSetResponse>;
 		};
 	};
+	migration: {
+		coddy: {
+			run: Operation<HeyApi.MigrationCoddyRunData, HeyApi.MigrationCoddyRunResponse>;
+			scan: Operation<HeyApi.MigrationCoddyScanData, HeyApi.MigrationCoddyScanResponse>;
+			status: Operation<HeyApi.MigrationCoddyStatusData, HeyApi.MigrationCoddyStatusResponse>;
+		};
+	};
 	model: {
 		config: {
 			list: Operation<HeyApi.ModelConfigListData, HeyApi.ModelConfigListResponse>;
@@ -395,11 +404,7 @@ export type ContractApi = {
 		remove: Operation<HeyApi.ProviderRemoveData, HeyApi.ProviderRemoveResponse>;
 		update: Operation<HeyApi.ProviderUpdateData, HeyApi.ProviderUpdateResponseBody["data"]>;
 	};
-	reference: {
-		list: Operation<HeyApi.ReferenceListData, HeyApi.ReferenceListResponse>;
-	};
 	server: {
-		connect: Operation<HeyApi.ServerConnectData, HeyApi.ServerConnectResponse>;
 		info: Operation<HeyApi.ServerInfoData, HeyApi.ServerInfoResponse>;
 	};
 	session: {

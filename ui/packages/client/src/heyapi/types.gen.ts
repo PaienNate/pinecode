@@ -672,6 +672,7 @@ export type McpResourceTemplate = {
 export type McpServer = {
     integrationID?: string;
     name: string;
+    scope?: string;
     status: McpStatus;
     title?: string;
 };
@@ -748,6 +749,81 @@ export type McpToolInfo = {
     schema?: null | string | number | boolean | Array<unknown> | {};
 };
 
+export type MigrationCoddyCandidate = {
+    path: string;
+    sessionCount: number;
+};
+
+export type MigrationCoddyError = {
+    error: string;
+    sourceId: string;
+    title?: string;
+};
+
+export type MigrationCoddyJob = {
+    currentTitle?: string;
+    done: number;
+    error?: string;
+    result?: MigrationCoddyRunResult;
+    sourceDir?: string;
+    status: 'idle' | 'running' | 'completed' | 'failed';
+    total: number;
+};
+
+export type MigrationCoddyProject = {
+    alreadyImported: number;
+    cwd: string;
+    messageCount: number;
+    sessionCount: number;
+    subagentCount: number;
+    updatable: number;
+};
+
+export type MigrationCoddyRunRequestBody = {
+    cwds?: Array<string>;
+    includeArchived?: boolean;
+    includeScheduler?: boolean;
+    includeSubagents?: boolean;
+    mode?: 'skip' | 'update' | 'overwrite';
+    modelMap?: {
+        [key: string]: string;
+    };
+    sourceDir: string;
+};
+
+export type MigrationCoddyRunResult = {
+    entriesWritten: number;
+    errors: Array<MigrationCoddyError>;
+    failed: number;
+    imported: number;
+    mediaSaved: number;
+    projectsResolved: number;
+    skipped: number;
+    sourceDir: string;
+    updated: number;
+};
+
+export type MigrationCoddyScanRequestBody = {
+    includeArchived?: boolean;
+    includeScheduler?: boolean;
+    includeSubagents?: boolean;
+    sourceDir?: string;
+};
+
+export type MigrationCoddyScanResult = {
+    alreadyImported: number;
+    archivedSessions: number;
+    candidates: Array<MigrationCoddyCandidate>;
+    projects: Array<MigrationCoddyProject>;
+    schedulerSkipped: number;
+    sourceDir: string;
+    sourceModels: Array<string>;
+    subagentSessions: number;
+    totalMessages: number;
+    totalSessions: number;
+    updatable: number;
+};
+
 export type ModelCapabilities = {
     freeform?: Array<string>;
     input: Array<string>;
@@ -806,6 +882,7 @@ export type ModelInfo = {
     capabilities: ModelCapabilities;
     compatibility?: ModelCompatibility;
     cost: Array<ModelCost>;
+    defaultVariant?: string;
     enabled: boolean;
     experimental?: ModelInfoExperimental;
     family?: string;
@@ -879,10 +956,6 @@ export type ModelVariant = {
     };
     id: string;
     settings?: unknown;
-};
-
-export type PairingSession = {
-    token: string;
 };
 
 export type PermissionRequest = {
@@ -1224,32 +1297,6 @@ export type ProviderUpdateRequestBody = {
 export type ProviderUpdateResponseBody = {
     data: ProviderInfo;
 };
-
-export type ReferenceGitSource = {
-    branch?: string;
-    repository: string;
-    type: 'git';
-};
-
-export type ReferenceInfo = {
-    description?: string;
-    hidden?: boolean;
-    name: string;
-    path: string;
-    source: ReferenceSource;
-};
-
-export type ReferenceListResponseBody = {
-    data: Array<ReferenceInfo>;
-    location: LocationPublicRef;
-};
-
-export type ReferenceLocalSource = {
-    path: string;
-    type: 'local';
-};
-
-export type ReferenceSource = ReferenceLocalSource | ReferenceGitSource;
 
 export type Report = {
     dataset: string;
@@ -2735,12 +2782,12 @@ export type ExperimentalSkillFileData = {
     body?: never;
     path: {
         skillID: string;
-        path: string;
     };
-    query?: {
+    query: {
+        path: string;
         'location[directory]'?: string;
     };
-    url: '/api/experimental/skill/{skillID}/file/*path';
+    url: '/api/experimental/skill/{skillID}/file';
 };
 
 export type ExperimentalSkillFileErrors = {
@@ -3122,6 +3169,81 @@ export type McpServerSetResponses = {
 };
 
 export type McpServerSetResponse = McpServerSetResponses[keyof McpServerSetResponses];
+
+export type MigrationCoddyRunData = {
+    body: MigrationCoddyRunRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/migration/coddy/run';
+};
+
+export type MigrationCoddyRunErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type MigrationCoddyRunError = MigrationCoddyRunErrors[keyof MigrationCoddyRunErrors];
+
+export type MigrationCoddyRunResponses = {
+    /**
+     * OK
+     */
+    200: MigrationCoddyJob;
+};
+
+export type MigrationCoddyRunResponse = MigrationCoddyRunResponses[keyof MigrationCoddyRunResponses];
+
+export type MigrationCoddyScanData = {
+    body: MigrationCoddyScanRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/migration/coddy/scan';
+};
+
+export type MigrationCoddyScanErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type MigrationCoddyScanError = MigrationCoddyScanErrors[keyof MigrationCoddyScanErrors];
+
+export type MigrationCoddyScanResponses = {
+    /**
+     * OK
+     */
+    200: MigrationCoddyScanResult;
+};
+
+export type MigrationCoddyScanResponse = MigrationCoddyScanResponses[keyof MigrationCoddyScanResponses];
+
+export type MigrationCoddyStatusData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/migration/coddy/status';
+};
+
+export type MigrationCoddyStatusErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type MigrationCoddyStatusError = MigrationCoddyStatusErrors[keyof MigrationCoddyStatusErrors];
+
+export type MigrationCoddyStatusResponses = {
+    /**
+     * OK
+     */
+    200: MigrationCoddyJob;
+};
+
+export type MigrationCoddyStatusResponse = MigrationCoddyStatusResponses[keyof MigrationCoddyStatusResponses];
 
 export type ModelListData = {
     body?: never;
@@ -3690,33 +3812,6 @@ export type ProviderModelsResponses = {
 };
 
 export type ProviderModelsResponse = ProviderModelsResponses[keyof ProviderModelsResponses];
-
-export type ReferenceListData = {
-    body?: never;
-    path?: never;
-    query?: {
-        'location[directory]'?: string;
-    };
-    url: '/api/reference';
-};
-
-export type ReferenceListErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type ReferenceListError = ReferenceListErrors[keyof ReferenceListErrors];
-
-export type ReferenceListResponses = {
-    /**
-     * OK
-     */
-    200: ReferenceListResponseBody;
-};
-
-export type ReferenceListResponse = ReferenceListResponses[keyof ReferenceListResponses];
 
 export type SessionListData = {
     body?: never;
@@ -5004,7 +5099,9 @@ export type SkillDisableData = {
     path: {
         name: string;
     };
-    query?: never;
+    query?: {
+        'location[directory]'?: string;
+    };
     url: '/api/skill/{name}/disable';
 };
 
@@ -5031,7 +5128,9 @@ export type SkillEnableData = {
     path: {
         name: string;
     };
-    query?: never;
+    query?: {
+        'location[directory]'?: string;
+    };
     url: '/api/skill/{name}/enable';
 };
 
@@ -5509,33 +5608,6 @@ export type WorktreeRefreshResponses = {
 };
 
 export type WorktreeRefreshResponse = WorktreeRefreshResponses[keyof WorktreeRefreshResponses];
-
-export type ServerConnectData = {
-    body?: never;
-    path: {
-        code: string;
-    };
-    query?: never;
-    url: '/auth/connect/{code}';
-};
-
-export type ServerConnectErrors = {
-    /**
-     * Error
-     */
-    default: ErrorModel;
-};
-
-export type ServerConnectError = ServerConnectErrors[keyof ServerConnectErrors];
-
-export type ServerConnectResponses = {
-    /**
-     * OK
-     */
-    200: PairingSession;
-};
-
-export type ServerConnectResponse = ServerConnectResponses[keyof ServerConnectResponses];
 
 export type ClientOptions = {
     baseUrl: `${string}://openapi.huma.json` | (string & {});

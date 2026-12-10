@@ -2239,6 +2239,9 @@
           "name": {
             "type": "string"
           },
+          "scope": {
+            "type": "string"
+          },
           "status": {
             "$ref": "#/components/schemas/McpStatus"
           },
@@ -2552,6 +2555,303 @@
         ],
         "type": "object"
       },
+      "MigrationCoddyCandidate": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "sessionCount": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "sessionCount"
+        ],
+        "type": "object"
+      },
+      "MigrationCoddyError": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sourceId",
+          "error"
+        ],
+        "type": "object"
+      },
+      "MigrationCoddyJob": {
+        "additionalProperties": false,
+        "properties": {
+          "currentTitle": {
+            "type": "string"
+          },
+          "done": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/MigrationCoddyRunResult"
+          },
+          "sourceDir": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "idle",
+              "running",
+              "completed",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "done",
+          "total"
+        ],
+        "type": "object"
+      },
+      "MigrationCoddyProject": {
+        "additionalProperties": false,
+        "properties": {
+          "alreadyImported": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "cwd": {
+            "type": "string"
+          },
+          "messageCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sessionCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "subagentCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "updatable": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cwd",
+          "sessionCount",
+          "subagentCount",
+          "alreadyImported",
+          "updatable",
+          "messageCount"
+        ],
+        "type": "object"
+      },
+      "MigrationCoddyRunRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "cwds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "includeArchived": {
+            "type": "boolean"
+          },
+          "includeScheduler": {
+            "type": "boolean"
+          },
+          "includeSubagents": {
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "skip",
+              "update",
+              "overwrite"
+            ],
+            "type": "string"
+          },
+          "modelMap": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "sourceDir": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "sourceDir"
+        ],
+        "type": "object"
+      },
+      "MigrationCoddyRunResult": {
+        "additionalProperties": false,
+        "properties": {
+          "entriesWritten": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/MigrationCoddyError"
+            },
+            "type": "array"
+          },
+          "failed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "imported": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "mediaSaved": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "projectsResolved": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "skipped": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sourceDir": {
+            "type": "string"
+          },
+          "updated": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sourceDir",
+          "imported",
+          "updated",
+          "skipped",
+          "failed",
+          "entriesWritten",
+          "mediaSaved",
+          "projectsResolved",
+          "errors"
+        ],
+        "type": "object"
+      },
+      "MigrationCoddyScanRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "includeArchived": {
+            "type": "boolean"
+          },
+          "includeScheduler": {
+            "type": "boolean"
+          },
+          "includeSubagents": {
+            "type": "boolean"
+          },
+          "sourceDir": {
+            "maxLength": 4096,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MigrationCoddyScanResult": {
+        "additionalProperties": false,
+        "properties": {
+          "alreadyImported": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "archivedSessions": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/MigrationCoddyCandidate"
+            },
+            "type": "array"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/MigrationCoddyProject"
+            },
+            "type": "array"
+          },
+          "schedulerSkipped": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sourceDir": {
+            "type": "string"
+          },
+          "sourceModels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "subagentSessions": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalMessages": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalSessions": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "updatable": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sourceDir",
+          "candidates",
+          "totalSessions",
+          "subagentSessions",
+          "archivedSessions",
+          "schedulerSkipped",
+          "alreadyImported",
+          "updatable",
+          "totalMessages",
+          "projects",
+          "sourceModels"
+        ],
+        "type": "object"
+      },
       "ModelCapabilities": {
         "additionalProperties": false,
         "properties": {
@@ -2766,6 +3066,9 @@
               "$ref": "#/components/schemas/ModelCost"
             },
             "type": "array"
+          },
+          "defaultVariant": {
+            "type": "string"
           },
           "enabled": {
             "type": "boolean"
@@ -3023,18 +3326,6 @@
         },
         "required": [
           "id"
-        ],
-        "type": "object"
-      },
-      "PairingSession": {
-        "additionalProperties": false,
-        "properties": {
-          "token": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "token"
         ],
         "type": "object"
       },
@@ -4246,102 +4537,6 @@
           "data"
         ],
         "type": "object"
-      },
-      "ReferenceGitSource": {
-        "additionalProperties": false,
-        "properties": {
-          "branch": {
-            "type": "string"
-          },
-          "repository": {
-            "type": "string"
-          },
-          "type": {
-            "enum": [
-              "git"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "repository",
-          "type"
-        ],
-        "type": "object"
-      },
-      "ReferenceInfo": {
-        "additionalProperties": false,
-        "properties": {
-          "description": {
-            "type": "string"
-          },
-          "hidden": {
-            "type": "boolean"
-          },
-          "name": {
-            "type": "string"
-          },
-          "path": {
-            "type": "string"
-          },
-          "source": {
-            "$ref": "#/components/schemas/ReferenceSource"
-          }
-        },
-        "required": [
-          "name",
-          "path",
-          "source"
-        ],
-        "type": "object"
-      },
-      "ReferenceListResponseBody": {
-        "additionalProperties": false,
-        "properties": {
-          "data": {
-            "items": {
-              "$ref": "#/components/schemas/ReferenceInfo"
-            },
-            "type": "array"
-          },
-          "location": {
-            "$ref": "#/components/schemas/LocationPublicRef"
-          }
-        },
-        "required": [
-          "data",
-          "location"
-        ],
-        "type": "object"
-      },
-      "ReferenceLocalSource": {
-        "additionalProperties": false,
-        "properties": {
-          "path": {
-            "type": "string"
-          },
-          "type": {
-            "enum": [
-              "local"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "path",
-          "type"
-        ],
-        "type": "object"
-      },
-      "ReferenceSource": {
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/ReferenceLocalSource"
-          },
-          {
-            "$ref": "#/components/schemas/ReferenceGitSource"
-          }
-        ]
       },
       "Report": {
         "additionalProperties": false,
@@ -9276,7 +9471,7 @@
         ]
       }
     },
-    "/api/experimental/skill/{skillID}/file/*path": {
+    "/api/experimental/skill/{skillID}/file": {
       "get": {
         "operationId": "experimental.skill.file",
         "parameters": [
@@ -9289,7 +9484,8 @@
             }
           },
           {
-            "in": "path",
+            "explode": false,
+            "in": "query",
             "name": "path",
             "required": true,
             "schema": {
@@ -9958,6 +10154,119 @@
         "summary": "Create or replace an MCP server",
         "tags": [
           "mcp"
+        ]
+      }
+    },
+    "/api/migration/coddy/run": {
+      "post": {
+        "operationId": "migration.coddy.run",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MigrationCoddyRunRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationCoddyJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Start importing sessions from a coddy-agent sessions directory",
+        "tags": [
+          "migration"
+        ]
+      }
+    },
+    "/api/migration/coddy/scan": {
+      "post": {
+        "operationId": "migration.coddy.scan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MigrationCoddyScanRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationCoddyScanResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Scan a coddy-agent sessions directory",
+        "tags": [
+          "migration"
+        ]
+      }
+    },
+    "/api/migration/coddy/status": {
+      "get": {
+        "operationId": "migration.coddy.status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationCoddyJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get current coddy-agent migration job progress and result",
+        "tags": [
+          "migration"
         ]
       }
     },
@@ -10851,47 +11160,6 @@
         "summary": "Refresh provider models",
         "tags": [
           "provider"
-        ]
-      }
-    },
-    "/api/reference": {
-      "get": {
-        "operationId": "reference.list",
-        "parameters": [
-          {
-            "explode": false,
-            "in": "query",
-            "name": "location[directory]",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReferenceListResponseBody"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "List references",
-        "tags": [
-          "reference"
         ]
       }
     },
@@ -13101,6 +13369,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "location[directory]",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -13132,6 +13408,14 @@
             "in": "path",
             "name": "name",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "location[directory]",
             "schema": {
               "type": "string"
             }
@@ -13908,47 +14192,6 @@
         "summary": "Refresh worktrees",
         "tags": [
           "worktree"
-        ]
-      }
-    },
-    "/auth/connect/{code}": {
-      "get": {
-        "operationId": "server.connect",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "code",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PairingSession"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Redeem pairing code",
-        "tags": [
-          "server"
         ]
       }
     }
