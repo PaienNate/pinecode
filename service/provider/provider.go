@@ -39,14 +39,17 @@ type Model struct {
 
 // Input is one provider row to create or update.
 type Input struct {
-	Balance      *BalanceConfig
-	BalanceToken *string
-	Name         string
-	DisplayName  string
-	Type         string
-	APIKey       string
-	BaseURL      string
-	DefaultModel string
+	Balance         *BalanceConfig
+	BalanceToken    *string
+	Name            string
+	DisplayName     string
+	DisplayNamePtr  *string
+	Type            string
+	APIKey          string
+	BaseURL         string
+	BaseURLPtr      *string
+	DefaultModel    string
+	DefaultModelPtr *string
 	// WireAPI selects the wire protocol of an openai row: empty or "chat" for
 	// /chat/completions, "responses" for the Responses API. An empty value on
 	// Update leaves the stored one alone.
@@ -181,10 +184,31 @@ func Update(db *gorm.DB, id string, in Input) (*model.ProviderModel, error) {
 			updates["wire_api"] = in.WireAPI
 		}
 	}
+	nextBaseURL := stored.BaseURL
+	baseURLChanged := false
+	if in.BaseURLPtr != nil {
+		nextBaseURL = strings.TrimSpace(*in.BaseURLPtr)
+		baseURLChanged = strings.TrimRight(nextBaseURL, "/") != strings.TrimRight(strings.TrimSpace(stored.BaseURL), "/")
+	} else if in.BaseURL != "" {
+		nextBaseURL = strings.TrimSpace(in.BaseURL)
+		baseURLChanged = strings.TrimRight(nextBaseURL, "/") != strings.TrimRight(strings.TrimSpace(stored.BaseURL), "/")
+	}
+	typeChanged := strings.TrimSpace(in.Type) != "" && strings.TrimSpace(in.Type) != strings.TrimSpace(stored.Type)
+	if (baseURLChanged || typeChanged) && (stored.APIKey != "" || len(HTTPHeaders(*stored)) > 0) {
+		if strings.TrimSpace(in.APIKey) == "" && stored.APIKey != "" {
+			return nil, errors.New("changing provider baseURL or type requires re-entering apiKey")
+		}
+		if in.HTTPHeaders == nil && len(HTTPHeaders(*stored)) > 0 {
+			updates["http_headers"] = ""
+		}
+	}
+
 	if in.Name != "" {
 		updates["name"] = in.Name
 	}
-	if in.DisplayName != "" {
+	if in.DisplayNamePtr != nil {
+		updates["display_name"] = strings.TrimSpace(*in.DisplayNamePtr)
+	} else if in.DisplayName != "" {
 		updates["display_name"] = in.DisplayName
 	}
 	if in.Type != "" {
@@ -193,7 +217,9 @@ func Update(db *gorm.DB, id string, in Input) (*model.ProviderModel, error) {
 	if in.APIKey != "" {
 		updates["api_key"] = in.APIKey
 	}
-	if in.BaseURL != "" {
+	if in.BaseURLPtr != nil {
+		updates["base_url"] = nextBaseURL
+	} else if in.BaseURL != "" {
 		updates["base_url"] = in.BaseURL
 	}
 	if in.HTTPHeaders != nil {
@@ -202,7 +228,9 @@ func Update(db *gorm.DB, id string, in Input) (*model.ProviderModel, error) {
 		// once it is stored.
 		updates["http_headers"] = encodeHeaders(in.HTTPHeaders)
 	}
-	if in.DefaultModel != "" {
+	if in.DefaultModelPtr != nil {
+		updates["default_model"] = strings.TrimSpace(*in.DefaultModelPtr)
+	} else if in.DefaultModel != "" {
 		updates["default_model"] = in.DefaultModel
 	}
 	if in.SelectedModels != nil {

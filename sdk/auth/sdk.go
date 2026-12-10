@@ -371,8 +371,8 @@ func (client *APIClient) AdminUserList(page, size int) (int, *AdminUserListResul
 			"Authorization": client.Token,
 		},
 		Query: map[string]string{
-			"page": string(rune(page)),
-			"size": string(rune(size)),
+			"page": strconv.Itoa(page),
+			"size": strconv.Itoa(size),
 		},
 	}
 	var result AdminUserListResult
@@ -430,8 +430,8 @@ func (client *APIClient) AdminUserCreate(input AdminUserCreateInput) (int, *User
 
 func (client *APIClient) AdminUserDelete(id string) (int, any) {
 	req := request.Client{
-		URL:    client.Prefix + "/admin/user/" + id,
-		Method: "DELETE",
+		URL:    client.Prefix + "/admin/user/delete/" + id,
+		Method: "POST",
 		Header: map[string]string{
 			"Authorization": client.Token,
 		},
@@ -443,12 +443,13 @@ func (client *APIClient) AdminUserDelete(id string) (int, any) {
 }
 
 type AdminPasswordResetResult struct {
-	NewPassword string `json:"newPassword"`
+	Message  string `json:"message"`
+	Password string `json:"password"`
 }
 
 func (client *APIClient) AdminUserPasswordReset(id string) (int, *AdminPasswordResetResult) {
 	req := request.Client{
-		URL:    client.Prefix + "/admin/user/" + id + "/password-reset",
+		URL:    client.Prefix + "/admin/user/password-reset/" + id,
 		Method: "POST",
 		Header: map[string]string{
 			"Authorization": client.Token,

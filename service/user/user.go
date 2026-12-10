@@ -333,6 +333,27 @@ func UserDelete(userID string) error {
 		if err := revokeAllUserTokensTx(tx, userID); err != nil {
 			return err
 		}
+		if err := tx.Unscoped().Where("user_id = ?", userID).Delete(&model.OAuthBindingModel{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Unscoped().Where("user_id = ?", userID).Delete(&model.OAuthConsentModel{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Unscoped().Where("user_id = ?", userID).Delete(&model.PasswordResetTokenModel{}).Error; err != nil {
+			return err
+		}
+
+		// Release unique username and email_key before soft-deleting so the name/email
+		// can be re-created cleanly without colliding with the soft-deleted row.
+		releasedUsername := user.Username + ".deleted." + user.ID
+		if err := tx.Model(&user).Updates(map[string]any{
+			"username":   releasedUsername,
+			"email":      "",
+			"email_key":  nil,
+			"updated_at": time.Now(),
+		}).Error; err != nil {
+			return err
+		}
 
 		return tx.Delete(&user).Error
 	})

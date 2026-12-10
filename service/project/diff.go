@@ -107,6 +107,29 @@ func Changes(ctx context.Context, dir, mode, base string, lines int, patches, fo
 			}
 		}
 	}
+	// Batch numstat for all tracked files in one git process instead of spawning N processes.
+	trackedStats := map[string][2]int64{}
+	if len(fields) > 0 && len(raw) > 0 {
+		statArgs := append([]string{"--literal-pathspecs", "diff", "--numstat", "-z"}, common...)
+		statArgs = append(statArgs, revisions...)
+		statArgs = append(statArgs, "--", scope)
+		statOut, statErr := gitRead(ctx, root, statArgs...)
+		if statErr != nil {
+			return nil, statErr
+		}
+		for _, rec := range bytes.Split(bytes.TrimSuffix(statOut, []byte{0}), []byte{0}) {
+			if len(rec) == 0 {
+				continue
+			}
+			parts := bytes.SplitN(rec, []byte{'\t'}, 3)
+			if len(parts) == 3 {
+				add, _ := strconv.ParseInt(string(parts[0]), 10, 64)
+				del, _ := strconv.ParseInt(string(parts[1]), 10, 64)
+				trackedStats[string(parts[2])] = [2]int64{add, del}
+			}
+		}
+	}
+
 	keys := make([]string, 0, len(entries))
 	for file := range entries {
 		keys = append(keys, file)
@@ -120,47 +143,67 @@ func Changes(ctx context.Context, dir, mode, base string, lines int, patches, fo
 			continue
 		}
 		_, tracked := containsChange(fields, file)
-		run := func(format string) ([]byte, error) {
-			args := []string{"--literal-pathspecs", "diff", format}
-			args = append(args, common...)
-			if tracked {
-				args = append(args, revisions...)
-				args = append(args, "--", file)
-				return gitRead(ctx, root, args...)
+		if tracked {
+			if stat, ok := trackedStats[file]; ok {
+				change.Additions = stat[0]
+				change.Deletions = stat[1]
 			}
+		} else {
 			path := filepath.Join(root, filepath.FromSlash(file))
 			info, err := os.Lstat(path)
 			if err != nil {
 				return nil, err
 			}
-			if !info.Mode().IsRegular() {
-				return nil, nil
+			if info.Mode().IsRegular() {
+				canonical, err := filepath.EvalSymlinks(path)
+				if err != nil {
+					return nil, err
+				}
+				if canonical == path && info.Size() <= 4*1024*1024 {
+					if data, err := os.ReadFile(path); err == nil && !bytes.ContainsRune(data[:min(len(data), 8000)], 0) {
+						if len(data) > 0 {
+							count := int64(bytes.Count(data, []byte{'\n'}))
+							if data[len(data)-1] != '\n' {
+								count++
+							}
+							change.Additions = count
+						}
+					}
+				}
 			}
-			canonical, err := filepath.EvalSymlinks(path)
-			if err != nil {
-				return nil, err
-			}
-			if canonical != path {
-				return nil, nil
-			}
-			args = append(args, "--no-index", "--", os.DevNull, file)
-			out, err := gitRead(ctx, root, args...)
-			if gitExit(err, 1) {
-				err = nil
-			}
-			return out, err
-		}
-		counts, err := run("--numstat")
-		if err != nil {
-			return nil, err
-		}
-		parts := strings.SplitN(string(counts), "\t", 3)
-		if len(parts) >= 2 {
-			change.Additions, _ = strconv.ParseInt(parts[0], 10, 64)
-			change.Deletions, _ = strconv.ParseInt(parts[1], 10, 64)
 		}
 		if patches {
-			patch, err := run("--unified=" + strconv.Itoa(lines))
+			runPatch := func() ([]byte, error) {
+				args := []string{"--literal-pathspecs", "diff", "--unified=" + strconv.Itoa(lines)}
+				args = append(args, common...)
+				if tracked {
+					args = append(args, revisions...)
+					args = append(args, "--", file)
+					return gitRead(ctx, root, args...)
+				}
+				path := filepath.Join(root, filepath.FromSlash(file))
+				info, err := os.Lstat(path)
+				if err != nil {
+					return nil, err
+				}
+				if !info.Mode().IsRegular() {
+					return nil, nil
+				}
+				canonical, err := filepath.EvalSymlinks(path)
+				if err != nil {
+					return nil, err
+				}
+				if canonical != path {
+					return nil, nil
+				}
+				args = append(args, "--no-index", "--", os.DevNull, file)
+				out, err := gitRead(ctx, root, args...)
+				if gitExit(err, 1) {
+					err = nil
+				}
+				return out, err
+			}
+			patch, err := runPatch()
 			if err != nil {
 				return nil, err
 			}

@@ -145,7 +145,7 @@ type QueryResult struct {
 }
 
 func Query(params QueryParams) (*QueryResult, error) {
-	db := model.GetDB()
+	db := model.GetReadDB()
 	query := db.Model(&model.AuditLogModel{})
 
 	if params.UserID != "" {
@@ -168,7 +168,9 @@ func Query(params QueryParams) (*QueryResult, error) {
 	}
 
 	var total int64
-	query.Count(&total)
+	if err := query.Count(&total).Error; err != nil {
+		return nil, err
+	}
 
 	if params.Page <= 0 {
 		params.Page = 1

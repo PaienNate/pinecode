@@ -271,8 +271,8 @@ func DBClose() {
 type OAuthBindingModel struct {
 	StringPKBaseModel
 	UserID       string `gorm:"not null;index" json:"userId"`
-	Provider     string `gorm:"not null;index" json:"provider"`
-	ProviderUID  string `gorm:"not null;index:idx_provider_uid" json:"providerUid"`
+	Provider     string `gorm:"not null;uniqueIndex:idx_oauth_provider_uid" json:"provider"`
+	ProviderUID  string `gorm:"not null;uniqueIndex:idx_oauth_provider_uid" json:"providerUid"`
 	Username     string `json:"username"`
 	Email        string `json:"email"`
 	Avatar       string `json:"avatar"`

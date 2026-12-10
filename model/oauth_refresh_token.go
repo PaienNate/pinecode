@@ -9,7 +9,7 @@ type OAuthRefreshTokenModel struct {
 	ClientID             string    `gorm:"index;not null" json:"clientId"`
 	UserID               string    `gorm:"index;not null" json:"userId"`
 	Scope                string    `json:"scope"`
-	ExpiresAt            time.Time `gorm:"not null" json:"expiresAt"`
+	ExpiresAt            time.Time `gorm:"not null;index" json:"expiresAt"`
 	Revoked              bool      `gorm:"not null;default:false" json:"revoked"`
 	RequiresClientSecret bool      `gorm:"not null" json:"-"`
 }

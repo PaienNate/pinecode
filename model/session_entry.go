@@ -9,11 +9,11 @@ package model
 type SessionEntryModel struct {
 	ID string `gorm:"column:id;type:text;primaryKey"`
 
-	SessionID string `gorm:"column:session_id;type:text;not null;index:idx_session_entry_seq"`
+	SessionID string `gorm:"column:session_id;type:text;not null;uniqueIndex:idx_session_entry_seq"`
 	// ParentID links an entry to the one it follows; empty means the root.
 	ParentID string `gorm:"column:parent_id;type:text"`
 	// Seq orders entries within a session without depending on timestamps.
-	Seq int64 `gorm:"column:seq;not null;index:idx_session_entry_seq"`
+	Seq int64 `gorm:"column:seq;not null;uniqueIndex:idx_session_entry_seq"`
 
 	// Type is the entry kind: message, model_change, compaction, custom, ...
 	Type string `gorm:"column:type;type:text;not null;index"`

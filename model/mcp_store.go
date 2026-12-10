@@ -24,7 +24,7 @@ var stateColumns = []clause.Column{{Name: "workspace_id"}, {Name: "server"}}
 
 // ServerState returns every stored switch of one workspace.
 func (MCPStore) ServerState(workspace string) (map[string]mcp.ServerState, error) {
-	handle := GetDB()
+	handle := GetReadDB()
 	if handle == nil {
 		return map[string]mcp.ServerState{}, nil
 	}
@@ -94,7 +94,7 @@ func (MCPStore) SetDisabledTools(workspace, server string, tools []string) error
 
 // Approved reports whether this workspace approved exactly this declaration.
 func (MCPStore) Approved(workspace, server, fingerprint string) bool {
-	handle := GetDB()
+	handle := GetReadDB()
 	if handle == nil || fingerprint == "" {
 		return false
 	}

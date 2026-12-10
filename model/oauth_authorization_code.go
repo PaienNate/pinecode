@@ -11,7 +11,7 @@ type OAuthAuthorizationCodeModel struct {
 	RedirectURI         string    `gorm:"not null" json:"redirectUri"`        // 回调地址
 	Scope               string    `json:"scope"`                              // 授权范围
 	State               string    `json:"state"`                              // 客户端状态
-	ExpiresAt           time.Time `gorm:"not null" json:"expiresAt"`          // 过期时间（10分钟）
+	ExpiresAt           time.Time `gorm:"not null;index" json:"expiresAt"`    // 过期时间（10分钟）
 	Used                bool      `gorm:"not null;default:false" json:"used"` // 是否已使用
 	CodeChallenge       string    `json:"codeChallenge"`                      // PKCE challenge
 	CodeChallengeMethod string    `json:"codeChallengeMethod"`                // PKCE 方法（S256/plain）

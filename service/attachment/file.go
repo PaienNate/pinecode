@@ -62,10 +62,10 @@ func InitFileSystem(cfg *FSConfig) error {
 	appFs = afero.NewOsFs()
 
 	// 确保目录存在
-	if err := appFs.MkdirAll(cfg.TempDir, 0755); err != nil {
+	if err := appFs.MkdirAll(cfg.TempDir, 0700); err != nil {
 		return fmt.Errorf("创建临时目录失败: %w", err)
 	}
-	if err := appFs.MkdirAll(cfg.UploadDir, 0755); err != nil {
+	if err := appFs.MkdirAll(cfg.UploadDir, 0700); err != nil {
 		return fmt.Errorf("创建上传目录失败: %w", err)
 	}
 
@@ -110,7 +110,11 @@ func UploadFiles(files []*multipart.FileHeader, userID string, modelSolve func(i
 
 		targetPath := filepath.Join(fsConfig.UploadDir, fn)
 		targetPath = normalizePath(targetPath, false)
-		if err := appFs.Rename(tempFileName, targetPath); err != nil {
+		_, statErr := appFs.Stat(targetPath)
+		existed := statErr == nil
+		if existed {
+			_ = appFs.Remove(tempFileName)
+		} else if err := appFs.Rename(tempFileName, targetPath); err != nil {
 			_ = appFs.Remove(tempFileName)
 			return nil, nil, err
 		}
@@ -128,7 +132,9 @@ func UploadFiles(files []*multipart.FileHeader, userID string, modelSolve func(i
 		}
 
 		if _, err := Create(params); err != nil {
-			_ = appFs.Remove(targetPath)
+			if !existed {
+				_ = appFs.Remove(targetPath)
+			}
 			return nil, nil, err
 		}
 

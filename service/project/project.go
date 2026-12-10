@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"auth/model"
 )
@@ -103,9 +104,9 @@ func mainCheckout(root string) string {
 // The first one found becomes the canonical root.
 func discoverRoot(directory string) (string, string) {
 	for current := directory; ; {
-		for marker, vcs := range vcsMarkers {
-			if _, err := os.Stat(filepath.Join(current, marker)); err == nil {
-				return current, vcs
+		for _, entry := range vcsMarkers {
+			if _, err := os.Stat(filepath.Join(current, entry.marker)); err == nil {
+				return current, entry.vcs
 			}
 		}
 		parent := filepath.Dir(current)
@@ -116,11 +117,13 @@ func discoverRoot(directory string) (string, string) {
 	}
 }
 
-// vcsMarkers maps the marker a checkout leaves in its root to the VCS name the
-// contract reports.
-var vcsMarkers = map[string]string{
-	".git": "git",
-	".hg":  "hg",
+// vcsMarkers lists VCS markers in deterministic priority order.
+var vcsMarkers = []struct {
+	marker string
+	vcs    string
+}{
+	{marker: ".git", vcs: "git"},
+	{marker: ".hg", vcs: "hg"},
 }
 
 // ID derives the project id from its canonical path, the way the reference
@@ -146,24 +149,28 @@ func persist(db *gorm.DB, resolved Resolved) (*model.ProjectModel, error) {
 	id := ID(resolved.Canonical)
 	now := model.CurrentTimeMillis()
 
-	var existing model.ProjectModel
-	err := db.Where("id = ?", id).First(&existing).Error
-	switch {
-	case errors.Is(err, gorm.ErrRecordNotFound):
-		row := model.ProjectModel{
-			ID:          id,
-			Worktree:    resolved.Canonical,
-			Vcs:         resolved.Vcs,
-			TimeCreated: now,
-			TimeUpdated: now,
-			TimeActive:  now,
-			Sandboxes:   "[]",
-		}
-		if err := db.Create(&row).Error; err != nil {
-			return nil, fmt.Errorf("create project %s: %w", id, err)
-		}
+	row := model.ProjectModel{
+		ID:          id,
+		Worktree:    resolved.Canonical,
+		Vcs:         resolved.Vcs,
+		TimeCreated: now,
+		TimeUpdated: now,
+		TimeActive:  now,
+		Sandboxes:   "[]",
+	}
+	res := db.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "id"}},
+		DoNothing: true,
+	}).Create(&row)
+	if res.Error != nil {
+		return nil, fmt.Errorf("create project %s: %w", id, res.Error)
+	}
+	if res.RowsAffected > 0 {
 		return &row, nil
-	case err != nil:
+	}
+
+	var existing model.ProjectModel
+	if err := db.Where("id = ?", id).First(&existing).Error; err != nil {
 		return nil, fmt.Errorf("load project %s: %w", id, err)
 	}
 

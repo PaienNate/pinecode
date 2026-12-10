@@ -48,7 +48,8 @@ func sqliteDSN(path, txlock string) string {
 	for _, pragma := range sqliteConnPragmas {
 		values.Add("_pragma", pragma)
 	}
-	return "file:" + path + "?" + values.Encode()
+	escaped := strings.NewReplacer("%", "%25", "?", "%3F", "#", "%23").Replace(path)
+	return "file:" + escaped + "?" + values.Encode()
 }
 
 // sqlitePath strips the scheme and parameters from a DSN, leaving a file path
@@ -56,6 +57,9 @@ func sqliteDSN(path, txlock string) string {
 func sqlitePath(dsn string) string {
 	dsn = strings.TrimPrefix(dsn, "sqlite://")
 	if strings.HasPrefix(dsn, "file:") {
+		if strings.Contains(dsn, "mode=memory") {
+			return ":memory:"
+		}
 		if i := strings.IndexByte(dsn, '?'); i >= 0 {
 			dsn = dsn[:i]
 		}

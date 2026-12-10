@@ -92,7 +92,7 @@ func AccessTokenVerify(tokenString string) (*model.UserModel, error) {
 		return nil, ErrInvalidToken
 	}
 
-	db := model.GetDB()
+	db := model.GetReadDB()
 	var accessToken model.AccessTokenModel
 	if err := db.Where("id = ?", hashAccessToken(tokenString)).First(&accessToken).Error; err != nil {
 		return nil, ErrInvalidToken

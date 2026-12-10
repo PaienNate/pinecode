@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"auth/model"
 	"auth/service/project"
@@ -45,6 +46,21 @@ type CreateInput struct {
 	Subpath   string
 }
 
+// ValidateID rejects session IDs that could escape a path segment or corrupt filesystem roots.
+func ValidateID(id string) error {
+	if id == "" || len(id) > 128 || id == "." || id == ".." {
+		return errors.New("invalid session id")
+	}
+	for i := range len(id) {
+		c := id[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' {
+			continue
+		}
+		return errors.New("invalid session id: only ASCII letters, digits, '_' and '-' are allowed")
+	}
+	return nil
+}
+
 // Create resolves the location's project and stores the session.
 func Create(db *gorm.DB, in CreateInput) (*model.SessionModel, error) {
 	if strings.TrimSpace(in.Directory) == "" {
@@ -58,6 +74,9 @@ func Create(db *gorm.DB, in CreateInput) (*model.SessionModel, error) {
 
 	id := in.ID
 	if id != "" {
+		if err := ValidateID(id); err != nil {
+			return nil, fmt.Errorf("create session: %w", err)
+		}
 		if existing, getErr := Get(db, id); getErr == nil {
 			return existing, nil
 		}
@@ -89,6 +108,20 @@ func Create(db *gorm.DB, in CreateInput) (*model.SessionModel, error) {
 		TimeCreated: now,
 		TimeUpdated: now,
 		TimeIdle:    0,
+	}
+
+	if in.ID != "" {
+		res := db.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "id"}},
+			DoNothing: true,
+		}).Create(&row)
+		if res.Error != nil {
+			return nil, fmt.Errorf("create session %s: %w", id, res.Error)
+		}
+		if res.RowsAffected == 0 {
+			return Get(db, id)
+		}
+		return &row, nil
 	}
 
 	if err := db.Create(&row).Error; err != nil {
