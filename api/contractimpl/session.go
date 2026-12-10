@@ -105,9 +105,15 @@ func (d Deps) sessionCreate(in any) (any, error) {
 		return nil, humaBadRequest("a directory is required to create a session")
 	}
 
+	customID := derefString(req.Body.ID)
+	if customID != "" {
+		if err := session.ValidateID(customID); err != nil {
+			return nil, humaBadRequest(err.Error())
+		}
+	}
 	input := session.CreateInput{
 		Team:        strings.TrimSpace(req.Body.Team),
-		ID:          derefString(req.Body.ID),
+		ID:          customID,
 		ParentID:    derefString(req.Body.ParentID),
 		Title:       derefString(req.Body.Title),
 		AgentID:     derefString(req.Body.Agent),
@@ -198,13 +204,15 @@ func (d Deps) sessionRemove(req *contract.SessionRemoveRequest) (any, error) {
 		return nil, err
 	}
 	id := string(req.SessionID)
-	gate := d.Runs.gateFor(id)
-	select {
-	case gate <- struct{}{}:
-		defer d.Runs.release(id)
-	default:
+	if !d.Runs.tryAcquire(id) {
 		return nil, huma.Error409Conflict("session is running")
 	}
+	heldGates := []string{id}
+	defer func() {
+		for i := len(heldGates) - 1; i >= 0; i-- {
+			d.Runs.release(heldGates[i])
+		}
+	}()
 	d.Runs.admissions.Lock()
 	defer d.Runs.admissions.Unlock()
 	var removedIDs []string
@@ -213,7 +221,7 @@ func (d Deps) sessionRemove(req *contract.SessionRemoveRequest) (any, error) {
 			return err
 		}
 		// Cascade-delete descendants alongside the parent session (matching OpenCode),
-		// refusing only if a descendant is actively running.
+		// refusing only if a descendant is actively running or holds its execution gate.
 		queue := []string{id}
 		seen := map[string]bool{id: true}
 		for len(queue) > 0 {
@@ -228,9 +236,10 @@ func (d Deps) sessionRemove(req *contract.SessionRemoveRequest) (any, error) {
 				if seen[childID] {
 					continue
 				}
-				if d.Runs.active(childID) != nil {
+				if d.Runs.active(childID) != nil || !d.Runs.tryAcquire(childID) {
 					return huma.Error409Conflict("child session is running")
 				}
+				heldGates = append(heldGates, childID)
 				seen[childID] = true
 				queue = append(queue, childID)
 			}

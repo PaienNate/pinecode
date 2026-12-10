@@ -29,7 +29,12 @@ import (
 // artifact, and a workspace that suddenly grows a plan file is a workspace whose
 // diff nobody asked for. The session id keeps two sessions apart.
 func localRoot(sessionID string) string {
-	return filepath.Join(os.TempDir(), "pinecode-local", sessionID)
+	dirName := sessionID
+	if err := session.ValidateID(sessionID); err != nil {
+		sum := sha256.Sum256([]byte(sessionID))
+		dirName = fmt.Sprintf("invalid_%x", sum[:16])
+	}
+	return filepath.Join(os.TempDir(), "pinecode-local", dirName)
 }
 
 // planApproved reports whether the active branch of this session already
@@ -192,11 +197,9 @@ func planPrefix(text string) (string, bool) {
 // planCommand toggles or inspects plan mode (`/plan [on|off|yolo|status]`).
 func (d Deps) planCommand(rawArgs string) (string, error) {
 	arg := strings.ToLower(strings.TrimSpace(rawArgs))
-	cfg := utils.Current()
-	pm := cfg.Agent.PlanMode
-
 	switch arg {
 	case "", "status":
+		pm := utils.Current().Agent.PlanMode
 		if !pm.Enabled {
 			return "Plan mode is off. Run `/plan on` or `/plan yolo` to enable.", nil
 		}
@@ -204,6 +207,16 @@ func (d Deps) planCommand(rawArgs string) (string, error) {
 			return "Plan mode is on (yolo: approved plan hands off to prewalk target).", nil
 		}
 		return "Plan mode is on (working tree read-only until a plan is proposed and approved).", nil
+	case "on", "off", "yolo":
+	default:
+		return "", humaBadRequest("Usage: /plan [on|off|yolo|status]")
+	}
+
+	runtimeSettingsMu.Lock()
+	defer runtimeSettingsMu.Unlock()
+	staged := *utils.Current()
+	pm := staged.Agent.PlanMode
+	switch arg {
 	case "on":
 		pm.Enabled = true
 		pm.Yolo = false
@@ -212,13 +225,7 @@ func (d Deps) planCommand(rawArgs string) (string, error) {
 	case "yolo":
 		pm.Enabled = true
 		pm.Yolo = true
-	default:
-		return "", humaBadRequest("Usage: /plan [on|off|yolo|status]")
 	}
-
-	runtimeSettingsMu.Lock()
-	defer runtimeSettingsMu.Unlock()
-	staged := *utils.Current()
 	staged.Agent.PlanMode = pm
 	if err := utils.WriteConfig(&staged); err != nil {
 		return "", err

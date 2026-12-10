@@ -9,7 +9,6 @@ package contractimpl
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"os"
 	"reflect"
@@ -542,7 +541,17 @@ func requestedString(in any, field string) (string, bool) {
 
 // humaUnavailable reports a database that was never initialised.
 func humaUnavailable() error {
-	return errors.New("database is not initialised")
+	msg := "database is not initialised"
+	svc := "database"
+	return &taggedError{
+		status:  http.StatusServiceUnavailable,
+		message: msg,
+		body: contract.ServiceUnavailableErrorEncoded{
+			Tag:     "ServiceUnavailableError",
+			Message: msg,
+			Service: &svc,
+		},
+	}
 }
 
 // humaNotFound answers 404 with a detail the UI can show.
@@ -563,13 +572,19 @@ func humaNotFound(detail string) error {
 // The body is one of the contract's *Encoded structs, so a field renamed in the
 // contract breaks the build here instead of silently changing the wire shape.
 type taggedError struct {
+	status  int
 	body    any
 	message string
 }
 
 func (e *taggedError) Error() string { return e.message }
 
-func (e *taggedError) GetStatus() int { return http.StatusNotFound }
+func (e *taggedError) GetStatus() int {
+	if e.status > 0 {
+		return e.status
+	}
+	return http.StatusNotFound
+}
 
 func (e *taggedError) MarshalJSON() ([]byte, error) { return json.Marshal(e.body) }
 
@@ -632,6 +647,7 @@ func formNotFound(formID string) error {
 func formAlreadySettled(formID string) error {
 	message := "form already settled: " + formID
 	return &taggedError{
+		status:  http.StatusConflict,
 		message: message,
 		body: contract.FormAlreadySettledErrorEncoded{
 			Tag:     "FormAlreadySettledError",

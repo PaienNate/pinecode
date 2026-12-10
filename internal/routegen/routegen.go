@@ -154,6 +154,11 @@ func Run(docPath, typesFile, out string) error {
 			sort.Strings(e.queryParams)
 			e.hasBody = op.RequestBody != nil && op.RequestBody.Content["application/json"] != nil
 			e.binaryInput = op.RequestBody != nil && op.RequestBody.Content["application/octet-stream"] != nil
+			if e.hasBody {
+				if err := doc.checkParamBodyCollision(op.OperationID, e.pathParams, e.queryParams, op.RequestBody.Content["application/json"]); err != nil {
+					return err
+				}
+			}
 			if r := op.Responses["200"]; r != nil {
 				e.binaryOutput = r.Content["application/octet-stream"] != nil
 			}
@@ -374,4 +379,39 @@ func keyFromOperationID(id string) string {
 		parts = append(parts, current.String())
 	}
 	return strings.Join(parts, ".")
+}
+
+// checkParamBodyCollision rejects any operation whose flat adapter input would
+// silently shadow a JSON body property with a path or query parameter.
+func (d *document) checkParamBodyCollision(opID string, pathParams, queryParams []string, rawMedia json.RawMessage) error {
+	var m struct {
+		Schema map[string]any `json:"schema"`
+	}
+	if err := json.Unmarshal(rawMedia, &m); err != nil {
+		return fmt.Errorf("routegen: decode requestBody media for %s: %w", opID, err)
+	}
+	if m.Schema == nil {
+		return nil
+	}
+	resolved := d.resolve(m.Schema)
+	props, _ := resolved["properties"].(map[string]any)
+	if len(props) == 0 {
+		return nil
+	}
+	reserved := make(map[string]string, len(pathParams)+len(queryParams))
+	for _, p := range pathParams {
+		reserved[p] = "path"
+	}
+	for _, q := range queryParams {
+		reserved[q] = "query"
+		if idx := strings.IndexByte(q, '['); idx > 0 {
+			reserved[q[:idx]] = "query"
+		}
+	}
+	for prop := range props {
+		if source, conflict := reserved[prop]; conflict {
+			return fmt.Errorf("routegen: operation %s has %s parameter %q colliding with JSON body property of the same name", opID, source, prop)
+		}
+	}
+	return nil
 }

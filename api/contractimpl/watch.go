@@ -66,42 +66,40 @@ func (d Deps) pollWatches() {
 	w := d.Runs.watches
 	ticker := time.NewTicker(250 * time.Millisecond)
 	defer ticker.Stop()
-	for now := range ticker.C {
+	var done <-chan struct{}
+	if d.Lifetime != nil {
+		done = d.Lifetime.Done()
+	}
+	type watchCheck struct {
+		key   watchedPath
+		lease watchLease
+	}
+	type watchUpdate struct {
+		key     watchedPath
+		remove  bool
+		changed bool
+		info    fs.FileInfo
+		action  string
+	}
+	for {
+		var now time.Time
+		select {
+		case <-done:
+			w.mu.Lock()
+			w.running = false
+			w.mu.Unlock()
+			return
+		case now = <-ticker.C:
+		}
+
 		w.mu.Lock()
+		checks := make([]watchCheck, 0, len(w.leases))
 		for key, lease := range w.leases {
 			if !now.Before(lease.expires) {
 				delete(w.leases, key)
 				continue
 			}
-			root, err := d.fileRoot(key.directory)
-			if err != nil {
-				delete(w.leases, key)
-				continue
-			}
-			info, err := root.Stat(key.path)
-			root.Close()
-			action := "change"
-			if err != nil {
-				if !errors.Is(err, os.ErrNotExist) {
-					delete(w.leases, key)
-					continue
-				}
-				if lease.info == nil {
-					continue
-				}
-				info = nil
-				action = "unlink"
-			} else if !info.Mode().IsRegular() {
-				delete(w.leases, key)
-				continue
-			} else if lease.info == nil {
-				action = "add"
-			} else if os.SameFile(lease.info, info) && lease.info.ModTime().Equal(info.ModTime()) && lease.info.Size() == info.Size() {
-				continue
-			}
-			lease.info = info
-			w.leases[key] = lease
-			contract.PublishLocatedEvent("filesystem.changed", key.directory, map[string]any{"file": filepath.Join(key.directory, key.path), "event": action})
+			checks = append(checks, watchCheck{key: key, lease: lease})
 		}
 		if len(w.leases) == 0 {
 			w.running = false
@@ -109,5 +107,76 @@ func (d Deps) pollWatches() {
 			return
 		}
 		w.mu.Unlock()
+
+		updates := make([]watchUpdate, 0, len(checks))
+		for _, item := range checks {
+			root, err := d.fileRoot(item.key.directory)
+			if err != nil {
+				updates = append(updates, watchUpdate{key: item.key, remove: true})
+				continue
+			}
+			info, err := root.Stat(item.key.path)
+			_ = root.Close()
+			action := "change"
+			if err != nil {
+				if !errors.Is(err, os.ErrNotExist) {
+					updates = append(updates, watchUpdate{key: item.key, remove: true})
+					continue
+				}
+				if item.lease.info == nil {
+					continue
+				}
+				info = nil
+				action = "unlink"
+			} else if !info.Mode().IsRegular() {
+				updates = append(updates, watchUpdate{key: item.key, remove: true})
+				continue
+			} else if item.lease.info == nil {
+				action = "add"
+			} else if os.SameFile(item.lease.info, info) && item.lease.info.ModTime().Equal(info.ModTime()) && item.lease.info.Size() == info.Size() {
+				continue
+			}
+			updates = append(updates, watchUpdate{key: item.key, changed: true, info: info, action: action})
+		}
+
+		type pendingEvent struct {
+			dir    string
+			file   string
+			action string
+		}
+		var events []pendingEvent
+		w.mu.Lock()
+		for _, u := range updates {
+			current, ok := w.leases[u.key]
+			if !ok {
+				continue
+			}
+			if u.remove {
+				delete(w.leases, u.key)
+				continue
+			}
+			if u.changed {
+				current.info = u.info
+				w.leases[u.key] = current
+				events = append(events, pendingEvent{
+					dir:    u.key.directory,
+					file:   filepath.Join(u.key.directory, u.key.path),
+					action: u.action,
+				})
+			}
+		}
+		if len(w.leases) == 0 {
+			w.running = false
+			w.mu.Unlock()
+			for _, ev := range events {
+				contract.PublishLocatedEvent("filesystem.changed", ev.dir, map[string]any{"file": ev.file, "event": ev.action})
+			}
+			return
+		}
+		w.mu.Unlock()
+
+		for _, ev := range events {
+			contract.PublishLocatedEvent("filesystem.changed", ev.dir, map[string]any{"file": ev.file, "event": ev.action})
+		}
 	}
 }

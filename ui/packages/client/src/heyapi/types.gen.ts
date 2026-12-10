@@ -565,20 +565,20 @@ export type FsUploadResult = {
 
 export type JobCodeMode = {
     id: string;
-    kind: string;
+    kind: 'codemode';
     sessionID: string;
-    status: string;
+    status: 'running' | 'completed' | 'error' | 'cancelled';
     time: JobTime;
     title?: string;
 };
 
 export type JobImage = {
     id: string;
-    kind: string;
+    kind: 'image';
     model: string;
     path: string;
     sessionID: string;
-    status: string;
+    status: 'running' | 'completed' | 'error' | 'cancelled';
     time: JobTime;
     title?: string;
 };
@@ -588,10 +588,10 @@ export type JobInfo = JobShell | JobSubagent | JobImage | JobVideo | JobCodeMode
 export type JobShell = {
     command: string;
     id: string;
-    kind: string;
+    kind: 'shell';
     sessionID: string;
     shellID: string;
-    status: string;
+    status: 'running' | 'completed' | 'error' | 'cancelled';
     time: JobTime;
     title?: string;
 };
@@ -601,9 +601,9 @@ export type JobSubagent = {
     childSessionID: string;
     description: string;
     id: string;
-    kind: string;
+    kind: 'subagent';
     sessionID: string;
-    status: string;
+    status: 'running' | 'completed' | 'error' | 'cancelled';
     time: JobTime;
     title?: string;
 };
@@ -615,10 +615,10 @@ export type JobTime = {
 
 export type JobVideo = {
     id: string;
-    kind: string;
+    kind: 'video';
     path: string;
     sessionID: string;
-    status: string;
+    status: 'running' | 'completed' | 'error' | 'cancelled';
     time: JobTime;
     title?: string;
 };
@@ -1228,6 +1228,7 @@ export type ProviderInfo = {
     canonical?: string;
     compatibility?: ProviderCompatibility;
     defaultModel?: string;
+    hasAPIKey?: boolean;
     hasBalanceToken?: boolean;
     headers?: {
         [key: string]: string;
@@ -2582,11 +2583,11 @@ export type ExperimentalFsWatchResponses = {
 export type ExperimentalFsWatchResponse = ExperimentalFsWatchResponses[keyof ExperimentalFsWatchResponses];
 
 export type ExperimentalFsWriteData = {
-    body: Blob | File;
+    body?: Blob | File;
     path?: never;
-    query?: {
+    query: {
         'location[directory]'?: string;
-        path?: string;
+        path: string;
     };
     url: '/api/experimental/fs/write';
 };

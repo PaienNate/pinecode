@@ -20,8 +20,8 @@ import (
 func RegisterFilesystem(api huma.API, h Handler) {
 	huma.Register(api, ExperimentalFsUnwatchOp, wrap[ExperimentalFsUnwatchRequest, ExperimentalFsUnwatchResponse]("experimental.fs.unwatch", h))
 	huma.Register(api, ExperimentalFsWatchOp, wrap[ExperimentalFsWatchRequest, ExperimentalFsWatchResponse]("experimental.fs.watch", h))
-	huma.Register(api, ExperimentalFsWriteOp, wrap[ExperimentalFsWriteRequest, ExperimentalFsWriteResponse]("experimental.fs.write", h))
-	registerFileUpload(api, FsUploadOp, wrap[FsUploadRequest, FsUploadResponse]("fs.upload", h))
+	registerOptionalRawBody(api, ExperimentalFsWriteOp, wrap[ExperimentalFsWriteRequest, ExperimentalFsWriteResponse]("experimental.fs.write", h))
+	registerOptionalRawBody(api, FsUploadOp, wrap[FsUploadRequest, FsUploadResponse]("fs.upload", h))
 	huma.Register(api, FsFindOp, wrap[FsFindRequest, FsFindResponse]("fs.find", h))
 	huma.Register(api, FsListOp, wrap[FsListRequest, FsListResponse]("fs.list", h))
 	huma.Register(api, FsReadOp, wrap[FsReadRequest, FsReadResponse]("fs.read", h))
@@ -90,7 +90,7 @@ var ExperimentalFsWatchOp = huma.Operation{
 type ExperimentalFsWriteRequest struct {
 	RawBody           []byte `contentType:"application/octet-stream"`
 	LocationDirectory string `query:"location[directory]"`
-	Path              string `query:"path"`
+	Path              string `query:"path" required:"true"`
 }
 
 // ExperimentalFsWriteResponse is the 200 response for experimental.fs.write.
@@ -197,10 +197,14 @@ func fileResponses() map[string]*huma.Response {
 	return map[string]*huma.Response{"200": {Description: "File contents", Content: map[string]*huma.MediaType{"application/octet-stream": {Schema: &huma.Schema{Type: "string", Format: "binary"}}}}}
 }
 
-func registerFileUpload[I any](api huma.API, op huma.Operation, handler func(context.Context, *I) (*FsUploadResponse, error)) {
+func registerOptionalRawBody[I, O any](api huma.API, op huma.Operation, handler func(context.Context, *I) (*O, error)) {
 	op.RequestBody = &huma.RequestBody{}
 	huma.Register(api, op, handler)
 	// Huma marks all RawBody operations required during registration. An empty
 	// byte stream is a valid file, so leave the shared request body optional.
 	op.RequestBody.Required = false
+}
+
+func registerFileUpload[I any](api huma.API, op huma.Operation, handler func(context.Context, *I) (*FsUploadResponse, error)) {
+	registerOptionalRawBody(api, op, handler)
 }

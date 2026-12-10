@@ -23,17 +23,18 @@ func TestNotFoundConstructorsWriteTheContractTags(t *testing.T) {
 	}
 
 	cases := []struct {
-		name  string
-		err   error
-		tag   string
-		field string
-		value any
+		name   string
+		err    error
+		status int
+		tag    string
+		field  string
+		value  any
 	}{
-		{"session", sessionNotFound("ses_1"), "SessionNotFoundError", "sessionID", "ses_1"},
-		{"message", messageNotFound("ses_1", "msg_1"), "MessageNotFoundError", "messageID", "msg_1"},
-		{"permission", permissionNotFound("per_1"), "PermissionNotFoundError", "requestID", "per_1"},
-		{"form", formNotFound("frm_1"), "FormNotFoundError", "id", "frm_1"},
-		{"form-settled", formAlreadySettled("frm_1"), "FormAlreadySettledError", "id", "frm_1"},
+		{"session", sessionNotFound("ses_1"), http.StatusNotFound, "SessionNotFoundError", "sessionID", "ses_1"},
+		{"message", messageNotFound("ses_1", "msg_1"), http.StatusNotFound, "MessageNotFoundError", "messageID", "msg_1"},
+		{"permission", permissionNotFound("per_1"), http.StatusNotFound, "PermissionNotFoundError", "requestID", "per_1"},
+		{"form", formNotFound("frm_1"), http.StatusNotFound, "FormNotFoundError", "id", "frm_1"},
+		{"form-settled", formAlreadySettled("frm_1"), http.StatusConflict, "FormAlreadySettledError", "id", "frm_1"},
 	}
 
 	for _, test := range cases {
@@ -43,8 +44,8 @@ func TestNotFoundConstructorsWriteTheContractTags(t *testing.T) {
 			if !ok {
 				t.Fatalf("%T does not carry a status code", test.err)
 			}
-			if status := statused.GetStatus(); status != http.StatusNotFound {
-				t.Errorf("status = %d, want 404", status)
+			if status := statused.GetStatus(); status != test.status {
+				t.Errorf("status = %d, want %d", status, test.status)
 			}
 			encoded, err := json.Marshal(test.err)
 			if err != nil {

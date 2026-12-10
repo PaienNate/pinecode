@@ -16,13 +16,58 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humagin"
 
 	"auth/api/contract"
+	"auth/utils"
 )
 
-// fileRoot opens the directory the client named. A self-hosted server works on
-// the machine the user is sitting at, so the project picker may browse any
-// folder: the named directory is the boundary, not a slice of a fixed base.
+// fileRoot opens the directory the client named, enforcing configured workspace
+// root boundaries and preventing access to PineCode's own runtime data or
+// personal files directory through workspace file APIs.
 func (d Deps) fileRoot(directory string) (*os.Root, error) {
-	return os.OpenRoot(directory)
+	cleanDir := filepath.Clean(directory)
+	resolvedDir := cleanDir
+	if eval, err := filepath.EvalSymlinks(cleanDir); err == nil {
+		resolvedDir = eval
+	}
+	if root := strings.TrimSpace(utils.Current().WorkspaceRoot); root != "" {
+		if !pathWithinRoot(resolvedDir, root) {
+			return nil, humaBadRequest("path is outside configured workspaceRoot")
+		}
+	}
+	if root := strings.TrimSpace(os.Getenv("PINECODE_FILE_ROOT")); root != "" {
+		if !pathWithinRoot(resolvedDir, root) {
+			return nil, humaBadRequest("path is outside configured PINECODE_FILE_ROOT")
+		}
+	}
+	if dataDir, err := filepath.Abs("./data"); err == nil {
+		if info, statErr := os.Stat(dataDir); statErr == nil && info.IsDir() {
+			if pathWithinRoot(resolvedDir, dataDir) {
+				return nil, humaBadRequest("path overlaps server data directory")
+			}
+		}
+	}
+	return os.OpenRoot(cleanDir)
+}
+
+func pathWithinRoot(target, root string) bool {
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return false
+	}
+	if eval, err := filepath.EvalSymlinks(absRoot); err == nil {
+		absRoot = eval
+	}
+	absTarget, err := filepath.Abs(target)
+	if err != nil {
+		return false
+	}
+	if eval, err := filepath.EvalSymlinks(absTarget); err == nil {
+		absTarget = eval
+	}
+	rel, err := filepath.Rel(absRoot, absTarget)
+	if err != nil {
+		return false
+	}
+	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
 }
 
 func fsError(path string, err error) error {

@@ -407,6 +407,10 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 
 	var childRun *sessionRun
 	if in.runs != nil {
+		if err := in.runs.acquire(runCtx, in.child.ID); err != nil {
+			return subagent.Result{TranscriptID: in.child.ID, Status: "failed", Blocked: err.Error()}
+		}
+		defer in.runs.release(in.child.ID)
 		childRun = in.runs.begin(in.child.ID, child, cancelRun, nil, 0)
 		defer in.runs.end(in.child.ID)
 	}
@@ -530,7 +534,30 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 		runErr = err
 	}
 
+	// Propagate parent Stop cancellation so parent-interrupted members settle as "interrupted".
+	if childRun != nil && !childRun.wasAborted() && ctx.Err() != nil && in.runs != nil && in.child.ParentID != "" {
+		if parentRun := in.runs.active(in.child.ParentID); parentRun != nil && parentRun.wasAborted() {
+			childRun.aborted.Store(true)
+		}
+	}
 	aborted := childRun != nil && childRun.wasAborted()
+	if aborted && !turn.appended && turn.id != "" {
+		if encoded, encodeErr := piagent.EncodeAgentMessage(piagent.AssistantMessage{
+			Content:      piagent.ContentList{},
+			Model:        turn.model.ID,
+			Provider:     string(turn.model.ProviderID),
+			StopReason:   piagent.StopAborted,
+			ErrorMessage: "Step interrupted",
+			Timestamp:    time.Now().UnixMilli(),
+		}); encodeErr == nil {
+			_ = session.Append(in.db, in.child.ID, session.Entry{
+				ID:      turn.id,
+				Type:    "message",
+				Data:    turn.stamped(finishedPayload(encoded, true), 0),
+				Created: time.Now().UnixMilli(),
+			})
+		}
+	}
 	result := parseReport(finalText.String())
 	result.TranscriptID = in.child.ID
 	if runErr != nil {

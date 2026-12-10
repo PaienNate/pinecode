@@ -441,6 +441,7 @@ func (d Deps) drivePrompts(ctx context.Context, db *gorm.DB, sid string) error {
 			}
 		}
 		if err := d.executePrompts(ctx, db, sid, &w); err != nil {
+			retryGoal := false
 			if g != nil {
 				w.outcome = "failed"
 				w.failure = err.Error()
@@ -448,9 +449,7 @@ func (d Deps) drivePrompts(ctx context.Context, db *gorm.DB, sid string) error {
 				if saveErr := d.finishGoal(ctx, db, sid, &w); saveErr != nil {
 					return errors.Join(err, saveErr)
 				}
-				if w.kind != "wrapup" && goal.FailurePolicy(err, g.Failures) == "retry" {
-					continue
-				}
+				retryGoal = w.kind != "wrapup" && goal.FailurePolicy(err, g.Failures) == "retry"
 			}
 			idleID := newMessageID()
 			now := time.Now().UnixMilli()
@@ -471,11 +470,17 @@ func (d Deps) drivePrompts(ctx context.Context, db *gorm.DB, sid string) error {
 				"created": now,
 				"data":    failureEvent(sid, err.Error()),
 			})
+			if retryGoal {
+				continue
+			}
 			return nil
 		}
 		if w.outcome != "" && g != nil {
 			if err := d.finishGoal(ctx, db, sid, &w); err != nil {
-				return err
+				// executePrompts already persisted idle and published the terminal execution event;
+				// log finishGoal failure instead of emitting a duplicate unpersisted execution.failed.
+				log.Printf("session %s finishGoal: %v", sid, err)
+				return nil
 			}
 		}
 	}
@@ -534,12 +539,10 @@ func (d Deps) claimPrompts(db *gorm.DB, sid, reach string) ([]piagent.AgentMessa
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now().UnixMilli()
 	for _, id := range ids {
-		contract.PublishEvent(map[string]any{
-			"type":    "session.inbox.delivered",
-			"created": now,
-			"data":    map[string]any{"sessionID": sid, "inboxID": id},
+		contract.PublishTypedEvent("session.inbox.delivered", map[string]any{
+			"sessionID": sid,
+			"inboxID":   id,
 		})
 	}
 	return msgs, nil

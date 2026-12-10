@@ -38,13 +38,13 @@ type CommandInfo struct {
 }
 
 type CommandExecutionErrorEncoded struct {
-	Tag     string `json:"_tag"`
+	Tag     string `json:"_tag" enum:"CommandExecutionError"`
 	Command string `json:"command"`
 	Message string `json:"message"`
 }
 
 type CommandNotFoundErrorEncoded struct {
-	Tag     string `json:"_tag"`
+	Tag     string `json:"_tag" enum:"CommandNotFoundError"`
 	Command string `json:"command"`
 	Message string `json:"message"`
 }
@@ -397,7 +397,7 @@ type ConfigWebSearchInfoEncoded struct {
 }
 
 type ConflictErrorEncoded struct {
-	Tag      string  `json:"_tag"`
+	Tag      string  `json:"_tag" enum:"ConflictError"`
 	Message  string  `json:"message"`
 	Resource *string `json:"resource,omitempty"`
 }
@@ -456,7 +456,7 @@ type FileDiffInfo struct {
 }
 
 type FileNotFoundErrorEncoded struct {
-	Tag     string `json:"_tag"`
+	Tag     string `json:"_tag" enum:"FileNotFoundError"`
 	Message string `json:"message"`
 	Path    string `json:"path"`
 }
@@ -473,7 +473,7 @@ type FileSystemWrite struct {
 }
 
 type ForbiddenErrorEncoded struct {
-	Tag     string `json:"_tag"`
+	Tag     string `json:"_tag" enum:"ForbiddenError"`
 	Message string `json:"message"`
 }
 
@@ -715,19 +715,19 @@ type FormWhen1 struct {
 }
 
 type FormAlreadySettledErrorEncoded struct {
-	Tag     string `json:"_tag"`
+	Tag     string `json:"_tag" enum:"FormAlreadySettledError"`
 	ID      string `json:"id"`
 	Message string `json:"message"`
 }
 
 type FormInvalidAnswerErrorEncoded struct {
-	Tag     string `json:"_tag"`
+	Tag     string `json:"_tag" enum:"FormInvalidAnswerError"`
 	ID      string `json:"id"`
 	Message string `json:"message"`
 }
 
 type FormNotFoundErrorEncoded struct {
-	Tag     string `json:"_tag"`
+	Tag     string `json:"_tag" enum:"FormNotFoundError"`
 	ID      string `json:"id"`
 	Message string `json:"message"`
 }
@@ -825,32 +825,32 @@ type IntegrationOAuthMethod struct {
 }
 
 type IntegrationAttemptNotFoundErrorEncoded struct {
-	Tag           string `json:"_tag"`
+	Tag           string `json:"_tag" enum:"IntegrationAttemptNotFoundError"`
 	AttemptID     string `json:"attemptID"`
 	IntegrationID string `json:"integrationID"`
 	Message       string `json:"message"`
 }
 
 type IntegrationMethodNotFoundErrorEncoded struct {
-	Tag           string `json:"_tag"`
+	Tag           string `json:"_tag" enum:"IntegrationMethodNotFoundError"`
 	IntegrationID string `json:"integrationID"`
 	Message       string `json:"message"`
 	MethodID      string `json:"methodID"`
 }
 
 type IntegrationNotFoundErrorEncoded struct {
-	Tag           string `json:"_tag"`
+	Tag           string `json:"_tag" enum:"IntegrationNotFoundError"`
 	IntegrationID string `json:"integrationID"`
 	Message       string `json:"message"`
 }
 
 type InvalidCursorErrorEncoded struct {
-	Tag     string `json:"_tag"`
+	Tag     string `json:"_tag" enum:"InvalidCursorError"`
 	Message string `json:"message"`
 }
 
 type InvalidRequestErrorEncoded struct {
-	Tag     string  `json:"_tag"`
+	Tag     string  `json:"_tag" enum:"InvalidRequestError"`
 	Field   *string `json:"field,omitempty"`
 	Kind    *string `json:"kind,omitempty"`
 	Message string  `json:"message"`
@@ -859,9 +859,9 @@ type InvalidRequestErrorEncoded struct {
 // JobCodeMode mirrors the contract schema "Job.CodeMode".
 type JobCodeMode struct {
 	ID        string    `json:"id"`
-	Kind      string    `json:"kind"`
+	Kind      string    `json:"kind" enum:"codemode"`
 	SessionID SessionID `json:"sessionID"`
-	Status    JobStatus `json:"status"`
+	Status    JobStatus `json:"status" enum:"running,completed,error,cancelled"`
 	Time      JobTime   `json:"time"`
 	Title     *string   `json:"title,omitempty"`
 }
@@ -869,11 +869,11 @@ type JobCodeMode struct {
 // JobImage mirrors the contract schema "Job.Image".
 type JobImage struct {
 	ID        string    `json:"id"`
-	Kind      string    `json:"kind"`
+	Kind      string    `json:"kind" enum:"image"`
 	Model     string    `json:"model"`
 	Path      string    `json:"path"`
 	SessionID SessionID `json:"sessionID"`
-	Status    JobStatus `json:"status"`
+	Status    JobStatus `json:"status" enum:"running,completed,error,cancelled"`
 	Time      JobTime   `json:"time"`
 	Title     *string   `json:"title,omitempty"`
 }
@@ -898,10 +898,10 @@ const (
 type JobShell struct {
 	Command   string    `json:"command"`
 	ID        string    `json:"id"`
-	Kind      string    `json:"kind"`
+	Kind      string    `json:"kind" enum:"shell"`
 	SessionID SessionID `json:"sessionID"`
 	ShellID   string    `json:"shellID"`
-	Status    JobStatus `json:"status"`
+	Status    JobStatus `json:"status" enum:"running,completed,error,cancelled"`
 	Time      JobTime   `json:"time"`
 	Title     *string   `json:"title,omitempty"`
 }
@@ -922,9 +922,9 @@ type JobSubagent struct {
 	ChildSessionID SessionID `json:"childSessionID"`
 	Description    string    `json:"description"`
 	ID             string    `json:"id"`
-	Kind           string    `json:"kind"`
+	Kind           string    `json:"kind" enum:"subagent"`
 	SessionID      SessionID `json:"sessionID"`
-	Status         JobStatus `json:"status"`
+	Status         JobStatus `json:"status" enum:"running,completed,error,cancelled"`
 	Time           JobTime   `json:"time"`
 	Title          *string   `json:"title,omitempty"`
 }
@@ -939,10 +939,10 @@ type JobTime struct {
 // JobVideo mirrors the contract schema "Job.Video".
 type JobVideo struct {
 	ID        string    `json:"id"`
-	Kind      string    `json:"kind"`
+	Kind      string    `json:"kind" enum:"video"`
 	Path      string    `json:"path"`
 	SessionID SessionID `json:"sessionID"`
-	Status    JobStatus `json:"status"`
+	Status    JobStatus `json:"status" enum:"running,completed,error,cancelled"`
 	Time      JobTime   `json:"time"`
 	Title     *string   `json:"title,omitempty"`
 }
@@ -971,7 +971,7 @@ type LocationRef struct {
 }
 
 type LocationNotFoundErrorEncoded struct {
-	Tag      string            `json:"_tag"`
+	Tag      string            `json:"_tag" enum:"LocationNotFoundError"`
 	Location LocationPublicRef `json:"location"`
 	Message  string            `json:"message"`
 }
@@ -1181,7 +1181,7 @@ type McpStatusPending struct {
 }
 
 type McpServerNotFoundErrorEncoded struct {
-	Tag     string `json:"_tag"`
+	Tag     string `json:"_tag" enum:"McpServerNotFoundError"`
 	Message string `json:"message"`
 	Server  string `json:"server"`
 }
@@ -1190,7 +1190,7 @@ type McpServerNotFoundErrorEncoded struct {
 type MediaHash string
 
 type MessageNotFoundErrorEncoded struct {
-	Tag       string `json:"_tag"`
+	Tag       string `json:"_tag" enum:"MessageNotFoundError"`
 	Message   string `json:"message"`
 	MessageID string `json:"messageID"`
 	SessionID string `json:"sessionID"`
@@ -1405,7 +1405,7 @@ type PermissionSource struct {
 }
 
 type PermissionNotFoundErrorEncoded struct {
-	Tag       string `json:"_tag"`
+	Tag       string `json:"_tag" enum:"PermissionNotFoundError"`
 	Message   string `json:"message"`
 	RequestID string `json:"requestID"`
 }
@@ -1541,7 +1541,7 @@ type ProjectTime struct {
 type ProjectVcs string
 
 type ProjectNotFoundErrorEncoded struct {
-	Tag       string `json:"_tag"`
+	Tag       string `json:"_tag" enum:"ProjectNotFoundError"`
 	Message   string `json:"message"`
 	ProjectID string `json:"projectID"`
 }
@@ -1645,6 +1645,7 @@ type ProviderID string
 type ProviderInfo struct {
 	Balance         *ProviderBalanceConfig `json:"balance,omitempty"`
 	HasBalanceToken *bool                  `json:"hasBalanceToken,omitempty"`
+	HasAPIKey       *bool                  `json:"hasAPIKey,omitempty"`
 	Activation      string                 `json:"activation"`
 	APIKey          *string                `json:"apiKey,omitempty"`
 	BaseURL         *string                `json:"baseURL,omitempty"`
@@ -1706,13 +1707,13 @@ const (
 type PtyID string
 
 type PtyFeatureUnsupportedErrorEncoded struct {
-	Tag     string `json:"_tag"`
+	Tag     string `json:"_tag" enum:"PtyFeatureUnsupportedError"`
 	Feature string `json:"feature"`
 	Message string `json:"message"`
 }
 
 type PtyNotFoundErrorEncoded struct {
-	Tag     string `json:"_tag"`
+	Tag     string `json:"_tag" enum:"PtyNotFoundError"`
 	Message string `json:"message"`
 	PTYID   string `json:"ptyID"`
 }
@@ -1764,14 +1765,14 @@ type RpcOutput struct {
 }
 
 type RpcErrorEncoded struct {
-	Tag     string `json:"_tag"`
+	Tag     string `json:"_tag" enum:"RpcError"`
 	Data    any    `json:"data,omitempty"`
 	Message string `json:"message"`
 	Type    string `json:"type"`
 }
 
 type RpcInternalErrorEncoded struct {
-	Tag     string `json:"_tag"`
+	Tag     string `json:"_tag" enum:"RpcInternalError"`
 	Data    any    `json:"data,omitempty"`
 	Message string `json:"message"`
 	Type    string `json:"type"`
@@ -1795,7 +1796,7 @@ type ServerInfo struct {
 }
 
 type ServiceUnavailableErrorEncoded struct {
-	Tag     string  `json:"_tag"`
+	Tag     string  `json:"_tag" enum:"ServiceUnavailableError"`
 	Message string  `json:"message"`
 	Service *string `json:"service,omitempty"`
 }
@@ -2304,7 +2305,7 @@ type SessionActive struct {
 }
 
 type SessionBusyErrorEncoded struct {
-	Tag       string `json:"_tag"`
+	Tag       string `json:"_tag" enum:"SessionBusyError"`
 	Message   string `json:"message"`
 	SessionID string `json:"sessionID"`
 }
@@ -2335,7 +2336,7 @@ type SessionMessagesResponse struct {
 }
 
 type SessionNotFoundErrorEncoded struct {
-	Tag       string `json:"_tag"`
+	Tag       string `json:"_tag" enum:"SessionNotFoundError"`
 	Message   string `json:"message"`
 	SessionID string `json:"sessionID"`
 }
@@ -2379,7 +2380,7 @@ type ShellInfo struct {
 }
 
 type ShellNotFoundErrorEncoded struct {
-	Tag     string `json:"_tag"`
+	Tag     string `json:"_tag" enum:"ShellNotFoundError"`
 	ID      string `json:"id"`
 	Message string `json:"message"`
 }
@@ -2408,13 +2409,13 @@ type SkillInfo struct {
 type SkillName string
 
 type SkillLoadErrorEncoded struct {
-	Tag     string  `json:"_tag"`
+	Tag     string  `json:"_tag" enum:"SkillLoadError"`
 	Message string  `json:"message"`
 	Skill   SkillID `json:"skill"`
 }
 
 type SkillNotFoundErrorEncoded struct {
-	Tag     string  `json:"_tag"`
+	Tag     string  `json:"_tag" enum:"SkillNotFoundError"`
 	Message string  `json:"message"`
 	Skill   SkillID `json:"skill"`
 }
@@ -2464,12 +2465,12 @@ type ToolTextContent struct {
 }
 
 type UnauthorizedErrorEncoded struct {
-	Tag     string `json:"_tag"`
+	Tag     string `json:"_tag" enum:"UnauthorizedError"`
 	Message string `json:"message"`
 }
 
 type UnknownErrorEncoded struct {
-	Tag     string  `json:"_tag"`
+	Tag     string  `json:"_tag" enum:"UnknownError"`
 	Message string  `json:"message"`
 	Ref     *string `json:"ref,omitempty"`
 }
@@ -2590,7 +2591,7 @@ const (
 )
 
 type VcsInitNotSupportedErrorEncoded struct {
-	Tag        string `json:"_tag"`
+	Tag        string `json:"_tag" enum:"VcsInitNotSupportedError"`
 	Message    string `json:"message"`
 	ProviderID string `json:"providerID"`
 }
@@ -2643,7 +2644,7 @@ type WorktreeErrorEncodedData struct {
 }
 
 type WorktreeErrorEncoded struct {
-	Tag  string                   `json:"_tag"`
+	Tag  string                   `json:"_tag" enum:"WorktreeError"`
 	Data WorktreeErrorEncodedData `json:"data"`
 	Name string                   `json:"name"`
 }

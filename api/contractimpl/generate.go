@@ -2,16 +2,14 @@ package contractimpl
 
 import (
 	"context"
-	"errors"
 	"strings"
 
-	"gorm.io/gorm"
+	"github.com/danielgtaylor/huma/v2"
 
 	"auth/api/contract"
 	"auth/internal/llm"
 	"auth/internal/piagent"
 	"auth/internal/piagentcoddy"
-	"auth/model"
 )
 
 // Side questions share the main turn's model and replay rules but never enter
@@ -31,7 +29,7 @@ func (d Deps) sessionGenerate(ctx context.Context, req *contract.SessionGenerate
 	if err != nil {
 		return nil, err
 	}
-	p, _, _, err := d.summarizerFor(db, *row)
+	p, _, modelID, err := d.summarizerFor(db, *row)
 	if err != nil {
 		return nil, err
 	}
@@ -55,16 +53,25 @@ func (d Deps) sessionGenerate(ctx context.Context, req *contract.SessionGenerate
 		return nil, err
 	}
 	if response == nil || strings.TrimSpace(response.Content) == "" {
-		return nil, errors.New("no text returned for side question")
+		return nil, huma.Error502BadGateway("no text returned for side question")
 	}
-	usage := contract.TokenUsageInfo{Input: float64(response.InputTokens), Output: float64(response.OutputTokens), Reasoning: float64(response.ReasoningTokens), Cache: contract.TokenUsageInfoCache{Read: float64(response.CachedInputTokens)}}
-	result := db.Model(&model.SessionModel{}).Where("id = ?", id).Updates(map[string]any{"tokens_input": gorm.Expr("tokens_input + ?", response.InputTokens), "tokens_output": gorm.Expr("tokens_output + ?", response.OutputTokens), "tokens_reasoning": gorm.Expr("tokens_reasoning + ?", response.ReasoningTokens), "tokens_cache_read": gorm.Expr("tokens_cache_read + ?", response.CachedInputTokens)})
-	if result.Error != nil {
-		return nil, result.Error
+	piUsage := piagent.Usage{
+		Input:     response.InputTokens,
+		Output:    response.OutputTokens,
+		CacheRead: response.CachedInputTokens,
 	}
-	if result.RowsAffected == 0 {
-		return nil, sessionNotFound(id)
+	if response.ReasoningTokens > 0 {
+		r := response.ReasoningTokens
+		piUsage.Reasoning = &r
 	}
+	input, output, reasoning, cacheRead, cacheWrite := disjointUsage(piUsage)
+	usage := contract.TokenUsageInfo{
+		Input:     float64(input),
+		Output:    float64(output),
+		Reasoning: float64(reasoning),
+		Cache:     contract.TokenUsageInfoCache{Read: float64(cacheRead), Write: float64(cacheWrite)},
+	}
+	recordSessionUsage(db, id, modelID, piUsage)
 	out := &contract.SessionGenerateResponse2{}
 	out.Body.Data = contract.SessionGenerateResponseData{Text: response.Content, Tokens: usage}
 	return out, nil

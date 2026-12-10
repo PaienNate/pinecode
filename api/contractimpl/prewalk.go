@@ -71,7 +71,7 @@ func publishPrewalkArmed(sessionID string, arm prewalk.Arm) {
 	payload := map[string]any{
 		"sessionID": sessionID,
 		"target": contract.ModelRef{
-			ID:         arm.Target.ID,
+			ID:         prewalkCatalogModelID(arm.Target),
 			ProviderID: contract.ProviderID(arm.Target.Provider),
 			Variant:    variantPtr(arm.Thinking),
 		},
@@ -90,7 +90,7 @@ func publishPrewalkDisarmed(sessionID string, arm prewalk.Arm, reason string) {
 	}
 	if arm.Target.ID != "" {
 		payload["target"] = contract.ModelRef{
-			ID:         arm.Target.ID,
+			ID:         prewalkCatalogModelID(arm.Target),
 			ProviderID: contract.ProviderID(arm.Target.Provider),
 			Variant:    variantPtr(arm.Thinking),
 		}
@@ -757,10 +757,14 @@ func (d Deps) prewalkCommand(db *gorm.DB, sessionID, rawArgs string) (string, er
 		}
 		state.mu.Unlock()
 		run := d.Runs.active(sessionID)
-		if existing == nil && run != nil && run.prewalk != nil {
-			if arm, ok := run.prewalk.Arm(); ok {
-				existing = &arm
+		if existing == nil && run != nil {
+			run.handoffMu.Lock()
+			if run.prewalk != nil {
+				if arm, ok := run.prewalk.Arm(); ok {
+					existing = &arm
+				}
 			}
+			run.handoffMu.Unlock()
 		}
 		return existing, run
 	}
@@ -768,8 +772,12 @@ func (d Deps) prewalkCommand(db *gorm.DB, sessionID, rawArgs string) (string, er
 	if verb != "restart" {
 		if existing, run := currentArm(); existing != nil {
 			if existing.Target.ID == target.ID && existing.Target.Provider == target.Provider && existing.Thinking == targetThinking {
-				if run != nil && run.prewalk != nil {
-					run.prewalk.PromoteManual()
+				if run != nil {
+					run.handoffMu.Lock()
+					if run.prewalk != nil {
+						run.prewalk.PromoteManual()
+					}
+					run.handoffMu.Unlock()
 				}
 				state.mu.Lock()
 				if state.manualArm != nil {
@@ -839,7 +847,10 @@ func (d Deps) prewalkCommand(db *gorm.DB, sessionID, rawArgs string) (string, er
 		}
 	}
 
-	if _, err := persistSessionPrewalkModel(db, sessionID, prewalkModelSpec{Model: source, Thinking: sourceThinking}, map[string]any{"restarted": true}); err != nil {
+	if err := d.Runs.selectModel(sessionID, func() error {
+		_, err := persistSessionPrewalkModel(db, sessionID, prewalkModelSpec{Model: source, Thinking: sourceThinking}, map[string]any{"restarted": true})
+		return err
+	}); err != nil {
 		return "", fmt.Errorf("restart prewalk model: %w", err)
 	}
 	state.mu.Lock()
@@ -1017,14 +1028,18 @@ func (d Deps) prepareAutoPrewalk(
 		}
 	}
 
-	contract.PublishTypedEvent("session.prewalk.decision", map[string]any{
+	decisionPayload := map[string]any{
 		"sessionID":   row.ID,
 		"route":       string(decision.Route),
 		"probability": decision.Probability,
 		"armed":       armed,
-		"reported":    reported,
+		"reported":    reported != "",
 		"escalated":   escalated,
-	})
+	}
+	if reported != "" {
+		decisionPayload["summary"] = reported
+	}
+	contract.PublishTypedEvent("session.prewalk.decision", decisionPayload)
 	return outcome
 }
 

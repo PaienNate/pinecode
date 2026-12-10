@@ -308,11 +308,6 @@ func (d Deps) finishSlashPrompt(sid string, clientID *contract.SessionMessageID,
 		"inboxID":   id,
 	})
 	publishCommandNotice(sid, command, text)
-	if d.Runs.active(sid) == nil {
-		contract.PublishTypedEvent("session.execution.succeeded", map[string]any{
-			"sessionID": sid,
-		})
-	}
 	return admittedPrompt(id, sid, "steer", text, time.Now().UnixMilli())
 }
 

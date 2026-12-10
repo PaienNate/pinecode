@@ -138,9 +138,25 @@ func (r *runRegistry) acquire(ctx context.Context, sessionID string) error {
 	}
 }
 
-// release frees the session's turn slot.
-func (r *runRegistry) release(sessionID string) {
+// tryAcquire attempts to take the session's turn slot without blocking.
+func (r *runRegistry) tryAcquire(sessionID string) bool {
 	gate := r.gateFor(sessionID)
+	select {
+	case gate <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
+// release frees the session's turn slot without re-creating a forgotten gate.
+func (r *runRegistry) release(sessionID string) {
+	r.mu.Lock()
+	gate, ok := r.gates[sessionID]
+	r.mu.Unlock()
+	if !ok {
+		return
+	}
 	select {
 	case <-gate:
 	default:
@@ -342,20 +358,34 @@ func (r *runRegistry) releasePrewalkHandoff(sessionID string) {
 func (r *runRegistry) interrupt(sessionID string, resume bool) bool {
 	r.mu.Lock()
 	run := r.runs[sessionID]
-	if run == nil || !run.aborted.CompareAndSwap(false, true) {
+	var shellCancels []context.CancelFunc
+	for _, sh := range r.shells {
+		if sh != nil && sh.sessionID == sessionID && sh.info.Status == "running" && sh.cancel != nil {
+			shellCancels = append(shellCancels, sh.cancel)
+		}
+	}
+	runInterrupted := run != nil && run.aborted.CompareAndSwap(false, true)
+	if !runInterrupted && len(shellCancels) == 0 {
 		r.mu.Unlock()
 		return false
 	}
-	r.afterStop[sessionID] = "paused"
-	if resume {
-		r.afterStop[sessionID] = "steer"
+	if runInterrupted {
+		r.afterStop[sessionID] = "paused"
+		if resume {
+			r.afterStop[sessionID] = "steer"
+		}
 	}
 	r.mu.Unlock()
-	if run.cancel != nil {
-		run.cancel()
+	for _, cancel := range shellCancels {
+		cancel()
 	}
-	if run.agent != nil {
-		run.agent.Abort()
+	if runInterrupted {
+		if run.cancel != nil {
+			run.cancel()
+		}
+		if run.agent != nil {
+			run.agent.Abort()
+		}
 	}
 	return true
 }

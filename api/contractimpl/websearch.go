@@ -152,7 +152,7 @@ func (d Deps) webSearchTest(ctx context.Context, req *contract.WebSearchTestRequ
 func (d Deps) webSearchProviders(req *contract.WebsearchProvidersRequest) (any, error) {
 	cfg, err := d.searchConfig()
 	if err != nil {
-		return nil, errors.New("could not read web search settings")
+		return nil, huma.Error500InternalServerError("could not read web search settings")
 	}
 	directory := req.LocationDirectory
 	if directory == "" {

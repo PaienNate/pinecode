@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -812,24 +813,48 @@ func normalizeJSONObject(raw string) []byte {
 }
 
 func (b *entryBuilder) readImagePart(part coddyImagePart) (data []byte, mimeType, name string, ok bool) {
+	const maxImportImageBytes = 32 << 20
 	name = strings.TrimSpace(part.Name)
 	mimeType = strings.TrimSpace(part.MIMEType)
 
-	// 1. Try explicit FilePath or bundle-local assets/<basename>.
-	candidates := make([]string, 0, 2)
-	if p := strings.TrimSpace(part.FilePath); p != "" {
-		candidates = append(candidates, p)
-		candidates = append(candidates, filepath.Join(b.bundleDir, "assets", filepath.Base(p)))
-	} else if name != "" {
-		candidates = append(candidates, filepath.Join(b.bundleDir, "assets", filepath.Base(name)))
-	}
-	for _, p := range candidates {
-		if raw, err := os.ReadFile(p); err == nil && len(raw) > 0 {
-			data = raw
-			if name == "" {
-				name = filepath.Base(p)
+	// 1. Confine disk reads strictly inside b.bundleDir so untrusted bundles cannot read arbitrary host files.
+	if b.bundleDir != "" {
+		if root, err := os.OpenRoot(b.bundleDir); err == nil {
+			defer root.Close()
+			candidates := make([]string, 0, 2)
+			if p := strings.TrimSpace(part.FilePath); p != "" {
+				if rel, relErr := filepath.Rel(b.bundleDir, p); relErr == nil && filepath.IsLocal(rel) {
+					candidates = append(candidates, rel)
+				} else if filepath.IsLocal(p) {
+					candidates = append(candidates, p)
+				}
+				candidates = append(candidates, filepath.Join("assets", filepath.Base(p)))
+			} else if name != "" {
+				candidates = append(candidates, filepath.Join("assets", filepath.Base(name)))
 			}
-			break
+			for _, relPath := range candidates {
+				if !filepath.IsLocal(relPath) {
+					continue
+				}
+				f, openErr := root.Open(relPath)
+				if openErr != nil {
+					continue
+				}
+				info, statErr := f.Stat()
+				if statErr != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > maxImportImageBytes {
+					_ = f.Close()
+					continue
+				}
+				raw, readErr := io.ReadAll(io.LimitReader(f, maxImportImageBytes+1))
+				_ = f.Close()
+				if readErr == nil && len(raw) > 0 && len(raw) <= maxImportImageBytes {
+					data = raw
+					if name == "" {
+						name = filepath.Base(relPath)
+					}
+					break
+				}
+			}
 		}
 	}
 

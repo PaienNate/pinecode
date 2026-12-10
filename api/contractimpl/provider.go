@@ -133,12 +133,14 @@ func providerDTO(row model.ProviderModel) contract.ProviderInfo {
 	slug := row.Name
 	providerType := row.Type
 	baseURL := row.BaseURL
-	apiKey := row.APIKey
 	defaultModel := row.DefaultModel
+	if row.APIKey != "" {
+		hasKey := true
+		info.HasAPIKey = &hasKey
+	}
 	info.Slug = &slug
 	info.Type = &providerType
 	info.BaseURL = &baseURL
-	info.APIKey = &apiKey
 	info.DefaultModel = &defaultModel
 	// The editor writes both back, so both come with the row: the protocol it
 	// selected, and the headers its endpoint needs.
@@ -396,16 +398,19 @@ func (d Deps) providerUpdate(ctx context.Context, in any) (any, error) {
 
 	row, err := provider.Update(db, id, provider.Input{
 		Balance: balanceInput(req.Body.Balance), BalanceToken: req.Body.BalanceToken,
-		Name:           derefString(req.Body.Name),
-		DisplayName:    derefString(req.Body.DisplayName),
-		Type:           derefString(req.Body.Type),
-		APIKey:         derefString(req.Body.APIKey),
-		BaseURL:        derefString(req.Body.BaseURL),
-		DefaultModel:   derefString(req.Body.DefaultModel),
-		SelectedModels: providerModelsInput(req.Body.Models),
-		Enabled:        req.Body.Enabled,
-		WireAPI:        derefString(req.Body.WireAPI),
-		HTTPHeaders:    req.Body.Headers,
+		Name:            derefString(req.Body.Name),
+		DisplayName:     derefString(req.Body.DisplayName),
+		DisplayNamePtr:  req.Body.DisplayName,
+		Type:            derefString(req.Body.Type),
+		APIKey:          derefString(req.Body.APIKey),
+		BaseURL:         derefString(req.Body.BaseURL),
+		BaseURLPtr:      req.Body.BaseURL,
+		DefaultModel:    derefString(req.Body.DefaultModel),
+		DefaultModelPtr: req.Body.DefaultModel,
+		SelectedModels:  providerModelsInput(req.Body.Models),
+		Enabled:         req.Body.Enabled,
+		WireAPI:         derefString(req.Body.WireAPI),
+		HTTPHeaders:     req.Body.Headers,
 	})
 	if err != nil {
 		if errors.Is(err, provider.ErrNotFound) {

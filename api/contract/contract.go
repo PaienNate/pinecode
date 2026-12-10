@@ -48,6 +48,7 @@ func wrap[I, O any](opID string, h Handler) func(context.Context, *I) (*O, error
 			return nil, huma.Error500InternalServerError(fmt.Sprintf(
 				"%s: handler returned %T, expected %T", opID, out, &zero))
 		}
+		Normalize(typed)
 		return typed, nil
 	}
 }

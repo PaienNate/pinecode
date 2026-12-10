@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -221,11 +222,28 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		if !executionStarted {
 			return
 		}
+		idleID := newMessageID()
+		now := time.Now().UnixMilli()
+		_ = session.Append(db, sessionID, session.Entry{
+			ID:      idleID,
+			Type:    "idle",
+			Data:    idleMarkerData(outcome, ""),
+			Created: now,
+		})
+		_ = db.Model(&model.SessionModel{}).Where("id = ?", sessionID).Updates(map[string]any{
+			"time_idle": now,
+			"outcome":   outcome,
+		}).Error
 		data := map[string]any{"sessionID": sessionID}
 		if outcome == "interrupted" {
 			data["reason"] = "user"
 		}
-		contract.PublishTypedEvent("session.execution."+outcome, data)
+		contract.PublishEvent(map[string]any{
+			"type":    "session.execution." + outcome,
+			"id":      "evt_" + strings.TrimPrefix(idleID, "msg_"),
+			"created": now,
+			"data":    data,
+		})
 	}
 	if err := db.Model(&model.SessionModel{}).Where("id = ?", sessionID).Update("time_busy", run.started.UnixMilli()).Error; err != nil {
 		return err
@@ -1234,13 +1252,22 @@ func permissionForTool(name string, args json.RawMessage, cwd string) (string, [
 	}
 
 	switch name {
-	case "read", "glob", "grep", "list", "skill", "webfetch", "websearch", "canvas_inspect":
+	case "read", "glob", "grep", "list":
+		if p := textField(fields, "path"); p != "" {
+			if outside := outsidePaths([]string{p}, cwd); len(outside) > 0 {
+				return "external_directory", outside, []string{"*"}
+			}
+			return "read", []string{p}, []string{"*"}
+		}
+		return "read", []string{"*"}, []string{"*"}
+
+	case "skill", "webfetch", "websearch", "canvas_inspect":
 		return "read", []string{"*"}, []string{"*"}
 
 	case "propose":
 		return "question", []string{"*"}, []string{"*"}
 
-	case "write", "edit", "apply_patch", "mkdir", "touch", "rm", "rmdir", "mv":
+	case "write", "edit", "apply_patch", "mkdir", "touch", "rm", "rmdir", "mv", "canvas_show":
 		paths := changedPaths(name, fields)
 		if outside := outsidePaths(paths, cwd); len(outside) > 0 {
 			return "external_directory", outside, []string{"*"}
@@ -1332,19 +1359,62 @@ func outsidePaths(paths []string, cwd string) []string {
 	return outside
 }
 
-// escapesDirectory reports whether a path, read from cwd, leaves it.
+// escapesDirectory reports whether a path, read from cwd, leaves it,
+// resolving symlinks along the existing ancestor chain so workspace symlinks
+// pointing outside cwd cannot bypass external_directory checks.
 func escapesDirectory(path, cwd string) bool {
 	resolved := path
 	if !filepath.IsAbs(resolved) {
 		resolved = filepath.Join(cwd, resolved)
 	}
+	realCWD := resolveSymlinkChain(cwd)
+	realPath := resolveSymlinkChain(resolved)
 
-	rel, err := filepath.Rel(cwd, resolved)
+	rel, err := filepath.Rel(realCWD, realPath)
 	if err != nil {
 		return true
 	}
 
 	return rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+func resolveSymlinkChain(target string) string {
+	abs, err := filepath.Abs(filepath.Clean(target))
+	if err != nil {
+		return filepath.Clean(target)
+	}
+	current := abs
+	var missing []string
+	for {
+		if resolved, evalErr := filepath.EvalSymlinks(current); evalErr == nil {
+			for i := len(missing) - 1; i >= 0; i-- {
+				resolved = filepath.Join(resolved, missing[i])
+			}
+			return filepath.Clean(resolved)
+		} else if !os.IsNotExist(evalErr) {
+			return abs
+		}
+		if _, lstatErr := os.Lstat(current); lstatErr == nil {
+			// Dangling symlink: resolve its link target to catch links escaping cwd.
+			if linkTarget, linkErr := os.Readlink(current); linkErr == nil {
+				if !filepath.IsAbs(linkTarget) {
+					linkTarget = filepath.Join(filepath.Dir(current), linkTarget)
+				}
+				resolved := filepath.Clean(linkTarget)
+				for i := len(missing) - 1; i >= 0; i-- {
+					resolved = filepath.Join(resolved, missing[i])
+				}
+				return resolved
+			}
+			return abs
+		}
+		parent := filepath.Dir(current)
+		if parent == current {
+			return abs
+		}
+		missing = append(missing, filepath.Base(current))
+		current = parent
+	}
 }
 
 // textField reads one string argument.

@@ -2,6 +2,7 @@ package contractimpl
 
 import (
 	"context"
+	"encoding/json"
 	"log"
 	"os/exec"
 	"strconv"
@@ -12,6 +13,8 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"auth/api/contract"
+	hookspkg "auth/internal/hooks"
+	"auth/internal/permission"
 	"auth/internal/platform"
 	"auth/service/session"
 )
@@ -44,9 +47,10 @@ func (s *shellCapture) output(cursor, limit int64) contract.ShellOutputResponseB
 }
 
 type shellExecution struct {
-	info   contract.ShellInfo
-	output shellCapture
-	cancel context.CancelFunc
+	sessionID string
+	info      contract.ShellInfo
+	output    shellCapture
+	cancel    context.CancelFunc
 }
 
 func (d Deps) sessionShell(req *contract.SessionShellRequest) (any, error) {
@@ -79,6 +83,16 @@ func (d Deps) sessionShell(req *contract.SessionShellRequest) (any, error) {
 		return nil, err
 	}
 	root.Close()
+	// Enforce operator PreToolUse hooks and session/global shell permission policy.
+	shellArgs, _ := json.Marshal(map[string]string{"command": command})
+	if refused, reason := refusedByHook(context.Background(), turnHooks(), hookspkg.EventPreToolUse,
+		hookInput(context.Background(), id, row.Directory, "shell", shellArgs)); refused {
+		return nil, huma.Error403Forbidden("shell command blocked by hook: " + reason)
+	}
+	policy := permissionSet(db, row.ProjectID, row.Permissions)
+	if policy.Evaluate("shell", command) == permission.Deny {
+		return nil, huma.Error403Forbidden("shell command denied by permission policy")
+	}
 	shell := strings.TrimSpace(agentConfig().Shell.Command)
 	if shell == "" {
 		shell = "sh"
@@ -101,13 +115,41 @@ func (d Deps) sessionShell(req *contract.SessionShellRequest) (any, error) {
 	platform.DetachProcessGroup(cmd)
 	cmd.Cancel = func() error { return platform.TerminateProcessGroup(cmd, 200*time.Millisecond) }
 	stamp := time.Now().UnixMilli()
-	run := &shellExecution{cancel: cancel, info: contract.ShellInfo{ID: contract.ShellID(key), Command: command, Cwd: row.Directory, Shell: shell, Status: "running", Time: contract.ShellInfoTime{Started: float64(stamp)}, Metadata: map[string]contract.JSONValue{"sessionID": {Value: id}}}}
+	run := &shellExecution{sessionID: id, cancel: cancel, info: contract.ShellInfo{ID: contract.ShellID(key), Command: command, Cwd: row.Directory, Shell: shell, Status: "running", Time: contract.ShellInfoTime{Started: float64(stamp)}, Metadata: map[string]contract.JSONValue{"sessionID": {Value: id}}}}
 	cmd.Stdout, cmd.Stderr = &run.output, &run.output
 	d.Runs.mu.Lock()
-	if _, exists := d.Runs.shells[key]; exists || len(d.Runs.shells) >= 64 {
+	runningCount := 0
+	for _, existing := range d.Runs.shells {
+		if existing != nil && existing.info.Status == "running" {
+			runningCount++
+		}
+	}
+	if _, exists := d.Runs.shells[key]; exists || runningCount >= 64 {
 		d.Runs.mu.Unlock()
 		cancel()
 		return nil, huma.Error409Conflict("duplicate shell ID or shell capacity reached")
+	}
+	// Evict oldest completed shell records if history cache exceeds 256 entries.
+	for len(d.Runs.shells) >= 256 {
+		var oldestKey string
+		var oldestCompleted float64
+		for k, existing := range d.Runs.shells {
+			if existing == nil || existing.info.Status == "running" {
+				continue
+			}
+			completedAt := existing.info.Time.Started
+			if existing.info.Time.Completed != nil {
+				completedAt = *existing.info.Time.Completed
+			}
+			if oldestKey == "" || completedAt < oldestCompleted {
+				oldestKey = k
+				oldestCompleted = completedAt
+			}
+		}
+		if oldestKey == "" {
+			break
+		}
+		delete(d.Runs.shells, oldestKey)
 	}
 	if err := cmd.Start(); err != nil {
 		d.Runs.mu.Unlock()
