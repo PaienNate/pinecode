@@ -50,7 +50,12 @@ export async function* subscribeEvents(
 		throw new ClientError("Transport", { cause })
 	}
 
-	if (!response.ok || !response.body) throw new ClientError("UnexpectedStatus", { cause: { status: response.status } })
+	if (!response.ok || !response.body) {
+		if (response.status === 401 && typeof globalThis.dispatchEvent === "function" && typeof CustomEvent === "function") {
+			globalThis.dispatchEvent(new CustomEvent("pinecode:unauthorized"))
+		}
+		throw new ClientError("UnexpectedStatus", { cause: { status: response.status } })
+	}
 
 	const reader = response.body.getReader()
 	let buffer = ""

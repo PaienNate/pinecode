@@ -1,36 +1,69 @@
 import { Match, Switch, Show, createSignal, onCleanup, onMount, type ParentProps } from "solid-js"
+import { Button } from "@opencode/ui/button"
+import { Field } from "@opencode/ui/field"
+import { Loader } from "@opencode/ui/loader"
+import { TextInput } from "@opencode/ui/text-input"
 import { useLanguage } from "@/runtime/i18n/language"
 import { withBasePath } from "@/runtime/platform/base-path"
 
-type AuthState = { phase: "checking" | "ready" | "local" | "failed" } | { phase: "login" | "submitting"; error?: boolean; captcha?: { id: string; contentType: string; data: string } }
+type CaptchaData = { id: string; contentType: string; data: string }
+
+type AuthState =
+  | { phase: "checking" | "ready" | "local" | "failed" }
+  | { phase: "login" | "submitting"; error?: string; captcha?: CaptchaData }
+  | { phase: "bootstrap" | "bootstrapping"; error?: string }
+
+async function readErrorMessage(response: Response, fallback: string): Promise<string> {
+  try {
+    const body = (await response.json()) as {
+      detail?: unknown
+      message?: unknown
+      errors?: Array<{ message?: unknown }>
+    }
+    if (typeof body.detail === "string" && body.detail.trim()) return body.detail.trim()
+    if (typeof body.message === "string" && body.message.trim()) return body.message.trim()
+    const first = body.errors?.[0]?.message
+    if (typeof first === "string" && first.trim()) return first.trim()
+  } catch {
+    // Response is not JSON; fall back to localized message.
+  }
+  return fallback
+}
 
 export function WorkbenchAuth(props: ParentProps) {
   const language = useLanguage()
   const [state, setState] = createSignal<AuthState>({ phase: "checking" })
   const controller = new AbortController()
-  const request = (path: string, options?: RequestInit) => fetch(withBasePath(path), {
-    ...options, credentials: "same-origin", signal: controller.signal, cache: "no-store",
-  })
-  async function loginScreen(error = false) {
+  const request = (path: string, options?: RequestInit) =>
+    fetch(withBasePath(path), {
+      ...options,
+      credentials: "same-origin",
+      signal: controller.signal,
+      cache: "no-store",
+    })
+
+  async function loginScreen(error?: string) {
     const response = await request("/api/v1/captcha/config")
     if (!response.ok) throw new Error("captcha configuration unavailable")
-    const config = await response.json() as { loginEnabled: boolean }
+    const config = (await response.json()) as { loginEnabled: boolean }
     if (!config.loginEnabled) return setState({ phase: "login", error })
     const image = await request("/api/v1/captcha/generate")
     if (!image.ok) throw new Error("captcha unavailable")
     setState({
       phase: "login",
       error,
-      captcha: (await image.json()) as { id: string; contentType: string; data: string },
+      captcha: (await image.json()) as CaptchaData,
     })
   }
+
   async function verify(initial = false) {
     try {
       if (initial) {
         const response = await request("/api/v1/ui/config")
         if (!response.ok) throw new Error("workbench configuration unavailable")
-        const config = await response.json() as { noAuth?: boolean }
+        const config = (await response.json()) as { noAuth?: boolean; needsBootstrap?: boolean }
         if (config.noAuth) return setState({ phase: "local" })
+        if (config.needsBootstrap) return setState({ phase: "bootstrap" })
       }
       const response = await request("/api/v1/user/info")
       if (response.ok) return setState({ phase: "ready" })
@@ -40,45 +73,263 @@ export function WorkbenchAuth(props: ParentProps) {
       if (!controller.signal.aborted && initial) setState({ phase: "failed" })
     }
   }
+
   onMount(() => {
     void verify(true)
+    const onUnauthorized = () => {
+      const phase = state().phase
+      if (phase === "ready") {
+        void loginScreen().catch(() => {
+          if (!controller.signal.aborted) setState({ phase: "failed" })
+        })
+      }
+    }
+    window.addEventListener("pinecode:unauthorized", onUnauthorized)
     const timer = window.setInterval(() => {
       if (state().phase === "ready") void verify()
     }, 15_000)
-    onCleanup(() => { window.clearInterval(timer); controller.abort() })
+    onCleanup(() => {
+      window.removeEventListener("pinecode:unauthorized", onUnauthorized)
+      window.clearInterval(timer)
+      controller.abort()
+    })
   })
+
   async function signin(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
     event.preventDefault()
     const current = state()
     if (current.phase !== "login") return
     const fields = new FormData(event.currentTarget)
-    setState({ ...current, phase: "submitting" })
+    setState({ ...current, phase: "submitting", error: undefined })
     try {
       const response = await request("/api/v1/user/browser-session", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: fields.get("username"), password: fields.get("password"), captcha: fields.get("captcha") ?? undefined, captchaId: current.captcha?.id }),
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: fields.get("username"),
+          password: fields.get("password"),
+          captcha: fields.get("captcha") ?? undefined,
+          captchaId: current.captcha?.id,
+        }),
       })
       if (response.ok) return void setState({ phase: "ready" })
-      await loginScreen(true)
+      const reason = await readErrorMessage(response, language.t("auth.failed"))
+      await loginScreen(reason)
     } catch {
       if (!controller.signal.aborted) setState({ phase: "failed" })
     }
   }
-  const form = () => { const current = state(); return current.phase === "login" || current.phase === "submitting" ? current : undefined }
-  return <Switch>
-    <Match when={state().phase === "ready" || state().phase === "local"}>
-      <Show when={state().phase === "local"}><div role="status" class="fixed right-3 top-10 z-50 rounded bg-v2-background-bg-muted px-2 py-1">{language.t("auth.localMode")}</div></Show>
-      {props.children}
-    </Match>
-    <Match when={form()}>{(current) => <main class="grid min-h-screen place-items-center p-4"><form class="flex w-full max-w-sm flex-col gap-3 rounded-lg border border-v2-border-border-base p-6" onSubmit={signin}>
-      <h1 class="m-0 text-lg">{language.t("auth.signin")}</h1>
-      <label>{language.t("auth.username")}<input class="block w-full rounded border p-2" name="username" autocomplete="username" required /></label>
-      <label>{language.t("auth.password")}<input class="block w-full rounded border p-2" name="password" type="password" autocomplete="current-password" required /></label>
-      <Show when={current().captcha}>{(captcha) => <label>{language.t("auth.captcha")}<img alt={language.t("auth.captcha")} src={`data:${captcha().contentType};base64,${captcha().data}`} /><input class="block w-full rounded border p-2" name="captcha" required /></label>}</Show>
-      <Show when={current().error}><p role="alert">{language.t("auth.failed")}</p></Show>
-      <button class="rounded border px-3 py-2" disabled={state().phase === "submitting"} type="submit">{language.t("auth.signin")}</button>
-    </form></main>}</Match>
-    <Match when={state().phase === "failed"}><main class="grid min-h-screen place-content-center gap-3"><p role="alert">{language.t("auth.unavailable")}</p><button onClick={() => { setState({ phase: "checking" }); void verify(true) }}>{language.t("usage.retry")}</button></main></Match>
-    <Match when={state().phase === "checking"}><main class="grid min-h-screen place-items-center" role="status">{language.t("auth.checking")}</main></Match>
-  </Switch>
+
+  async function bootstrap(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
+    event.preventDefault()
+    const current = state()
+    if (current.phase !== "bootstrap") return
+    const fields = new FormData(event.currentTarget)
+    const username = String(fields.get("username") ?? "").trim()
+    const password = String(fields.get("password") ?? "")
+    const confirm = String(fields.get("confirmPassword") ?? "")
+    if (password !== confirm) {
+      setState({ phase: "bootstrap", error: language.t("auth.passwordMismatch") })
+      return
+    }
+    setState({ phase: "bootstrapping", error: undefined })
+    try {
+      const response = await request("/api/v1/user/bootstrap", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      })
+      if (response.ok) return void setState({ phase: "ready" })
+      if (response.status === 409) return await loginScreen()
+      const reason = await readErrorMessage(response, language.t("auth.actionFailed"))
+      setState({ phase: "bootstrap", error: reason })
+    } catch {
+      if (!controller.signal.aborted) setState({ phase: "failed" })
+    }
+  }
+
+  const loginForm = () => {
+    const current = state()
+    return current.phase === "login" || current.phase === "submitting" ? current : undefined
+  }
+
+  const bootstrapForm = () => {
+    const current = state()
+    return current.phase === "bootstrap" || current.phase === "bootstrapping" ? current : undefined
+  }
+
+  return (
+    <Switch>
+      <Match when={state().phase === "ready" || state().phase === "local"}>
+        <Show when={state().phase === "local"}>
+          <div
+            role="status"
+            class="fixed right-3 top-10 z-50 rounded-md border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 px-2.5 py-1 text-11-regular text-v2-text-text-muted shadow-xs"
+          >
+            {language.t("auth.localMode")}
+          </div>
+        </Show>
+        {props.children}
+      </Match>
+
+      <Match when={bootstrapForm()}>
+        {(current) => (
+          <main class="grid min-h-screen place-items-center bg-v2-background-bg-layer-01 p-4">
+            <form
+              class="flex w-full max-w-[380px] flex-col gap-4 rounded-xl border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base p-6 shadow-sm"
+              onSubmit={bootstrap}
+            >
+              <div class="flex flex-col gap-1">
+                <h1 class="m-0 text-16-medium text-v2-text-text-strong">{language.t("auth.bootstrapTitle")}</h1>
+                <p class="m-0 text-12-regular text-v2-text-text-muted">{language.t("auth.bootstrapDescription")}</p>
+              </div>
+              <Field>
+                <Field.Label>{language.t("auth.newUsername")}</Field.Label>
+                <TextInput
+                  class="!w-full min-w-0"
+                  name="username"
+                  autocomplete="username"
+                  appearance="large"
+                  minLength={2}
+                  required
+                />
+              </Field>
+              <Field>
+                <Field.Label>{language.t("auth.password")}</Field.Label>
+                <TextInput
+                  class="!w-full min-w-0"
+                  name="password"
+                  type="password"
+                  autocomplete="new-password"
+                  appearance="large"
+                  minLength={6}
+                  required
+                />
+              </Field>
+              <Field>
+                <Field.Label>{language.t("auth.confirmPassword")}</Field.Label>
+                <TextInput
+                  class="!w-full min-w-0"
+                  name="confirmPassword"
+                  type="password"
+                  autocomplete="new-password"
+                  appearance="large"
+                  minLength={6}
+                  required
+                />
+              </Field>
+              <Show when={current().error}>
+                {(err) => (
+                  <p
+                    role="alert"
+                    class="m-0 rounded-md border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger-subtle px-3 py-2 text-12-regular text-v2-state-fg-danger"
+                  >
+                    {err()}
+                  </p>
+                )}
+              </Show>
+              <Button
+                variant="submit"
+                size="large"
+                class="w-full justify-center"
+                disabled={state().phase === "bootstrapping"}
+                type="submit"
+              >
+                {language.t("auth.bootstrapSubmit")}
+              </Button>
+            </form>
+          </main>
+        )}
+      </Match>
+
+      <Match when={loginForm()}>
+        {(current) => (
+          <main class="grid min-h-screen place-items-center bg-v2-background-bg-layer-01 p-4">
+            <form
+              class="flex w-full max-w-[380px] flex-col gap-4 rounded-xl border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base p-6 shadow-sm"
+              onSubmit={signin}
+            >
+              <div class="flex flex-col gap-1">
+                <h1 class="m-0 text-16-medium text-v2-text-text-strong">{language.t("auth.signin")}</h1>
+                <p class="m-0 text-12-regular text-v2-text-text-muted">{language.t("auth.signinDescription")}</p>
+              </div>
+              <Field>
+                <Field.Label>{language.t("auth.username")}</Field.Label>
+                <TextInput class="!w-full min-w-0" name="username" autocomplete="username" appearance="large" required />
+              </Field>
+              <Field>
+                <Field.Label>{language.t("auth.password")}</Field.Label>
+                <TextInput class="!w-full min-w-0" name="password" type="password" autocomplete="current-password" appearance="large" required />
+              </Field>
+              <Show when={current().captcha}>
+                {(captcha) => (
+                  <Field>
+                    <Field.Label>{language.t("auth.captcha")}</Field.Label>
+                    <div class="flex items-center gap-2">
+                      <img
+                        alt={language.t("auth.captcha")}
+                        class="h-9 rounded-md border-[0.5px] border-v2-border-border-muted cursor-pointer"
+                        title={language.t("auth.refreshCaptcha")}
+                        onClick={() => void loginScreen(current().error)}
+                        src={`data:${captcha().contentType};base64,${captcha().data}`}
+                      />
+                      <TextInput name="captcha" appearance="large" class="flex-1" required />
+                    </div>
+                  </Field>
+                )}
+              </Show>
+              <Show when={current().error}>
+                {(err) => (
+                  <p
+                    role="alert"
+                    class="m-0 rounded-md border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger-subtle px-3 py-2 text-12-regular text-v2-state-fg-danger"
+                  >
+                    {err()}
+                  </p>
+                )}
+              </Show>
+              <Button
+                variant="submit"
+                size="large"
+                class="w-full justify-center"
+                disabled={state().phase === "submitting"}
+                type="submit"
+              >
+                {language.t("auth.signin")}
+              </Button>
+            </form>
+          </main>
+        )}
+      </Match>
+
+      <Match when={state().phase === "failed"}>
+        <main class="grid min-h-screen place-content-center gap-3 bg-v2-background-bg-layer-01 p-4 text-center">
+          <p role="alert" class="m-0 text-13-regular text-v2-state-fg-danger">
+            {language.t("auth.unavailable")}
+          </p>
+          <div class="flex justify-center">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setState({ phase: "checking" })
+                void verify(true)
+              }}
+            >
+              {language.t("usage.retry")}
+            </Button>
+          </div>
+        </main>
+      </Match>
+
+      <Match when={state().phase === "checking"}>
+        <main
+          class="flex min-h-screen items-center justify-center gap-2 bg-v2-background-bg-layer-01 text-13-regular text-v2-text-text-muted"
+          role="status"
+        >
+          <Loader />
+          <span>{language.t("auth.checking")}</span>
+        </main>
+      </Match>
+    </Switch>
+  )
 }

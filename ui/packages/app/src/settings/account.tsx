@@ -1,102 +1,521 @@
 import { For, Show, createResource, createSignal, onCleanup } from "solid-js"
+import { Badge } from "@opencode/ui/badge"
 import { Button } from "@opencode/ui/button"
+import { useDialog } from "@opencode/ui/context/dialog"
+import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
+import { Field } from "@opencode/ui/field"
+import { Icon } from "@opencode/ui/icon"
+import { IconButton } from "@opencode/ui/icon-button"
+import { Loader } from "@opencode/ui/loader"
+import { Menu } from "@opencode/ui/menu"
+import { TextInput } from "@opencode/ui/text-input"
 import { useLanguage } from "@/runtime/i18n/language"
 import { withBasePath } from "@/runtime/platform/base-path"
+import { showToast } from "@/shell/notifications/toast"
+import { SettingsList } from "./list"
 import { SettingsRow } from "./row"
 
 type User = { id: string; username: string; isAdmin: boolean; disabled: boolean }
 const adminPath = "/api/v1/admin/user"
 
-export function AccountSettings() {
+async function apiJson(path: string, method = "GET", body?: unknown, signal?: AbortSignal) {
+  return fetch(withBasePath(path), {
+    method,
+    credentials: "same-origin",
+    cache: "no-store",
+    signal,
+    ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+  })
+}
+
+async function parseError(response: Response, fallback: string): Promise<string> {
+  try {
+    const data = (await response.json()) as {
+      detail?: unknown
+      message?: unknown
+      errors?: Array<{ message?: unknown }>
+    }
+    if (typeof data.detail === "string" && data.detail.trim()) return data.detail.trim()
+    if (typeof data.message === "string" && data.message.trim()) return data.message.trim()
+    const first = data.errors?.[0]?.message
+    if (typeof first === "string" && first.trim()) return first.trim()
+  } catch {
+    // Non-JSON response
+  }
+  return fallback
+}
+
+function DialogChangePassword() {
+  const dialog = useDialog()
+  const language = useLanguage()
+  const [currentPassword, setCurrentPassword] = createSignal("")
+  const [newPassword, setNewPassword] = createSignal("")
+  const [confirmPassword, setConfirmPassword] = createSignal("")
+  const [busy, setBusy] = createSignal(false)
+  const [error, setError] = createSignal("")
+
+  const submit = async (event: SubmitEvent) => {
+    event.preventDefault()
+    if (busy()) return
+    if (newPassword() !== confirmPassword()) {
+      setError(language.t("auth.passwordMismatch"))
+      return
+    }
+    setBusy(true)
+    setError("")
+    try {
+      const response = await apiJson("/api/v1/user/browser-password", "POST", {
+        password: currentPassword(),
+        passwordNew: newPassword(),
+      })
+      if (!response.ok) {
+        setError(await parseError(response, language.t("auth.actionFailed")))
+        return
+      }
+      showToast({ variant: "success", title: language.t("auth.saved") })
+      dialog.close()
+    } catch {
+      setError(language.t("auth.actionFailed"))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog fit>
+      <form onSubmit={submit}>
+        <DialogHeader>
+          <DialogTitleGroup title={language.t("auth.changePassword")} />
+        </DialogHeader>
+        <DialogBody class="flex flex-col gap-3">
+          <Field>
+            <Field.Label>{language.t("auth.currentPassword")}</Field.Label>
+            <TextInput
+              type="password"
+              autocomplete="current-password"
+              value={currentPassword()}
+              onInput={(e) => setCurrentPassword(e.currentTarget.value)}
+              required
+            />
+          </Field>
+          <Field>
+            <Field.Label>{language.t("auth.newPassword")}</Field.Label>
+            <TextInput
+              type="password"
+              autocomplete="new-password"
+              minLength={8}
+              value={newPassword()}
+              onInput={(e) => setNewPassword(e.currentTarget.value)}
+              required
+            />
+          </Field>
+          <Field>
+            <Field.Label>{language.t("auth.confirmPassword")}</Field.Label>
+            <TextInput
+              type="password"
+              autocomplete="new-password"
+              minLength={8}
+              value={confirmPassword()}
+              onInput={(e) => setConfirmPassword(e.currentTarget.value)}
+              required
+            />
+          </Field>
+          <Show when={error()}>
+            {(msg) => <p role="alert" class="m-0 text-12-regular text-v2-state-fg-danger">{msg()}</p>}
+          </Show>
+        </DialogBody>
+        <DialogFooter>
+          <Button type="button" variant="ghost-muted" onClick={() => dialog.close()}>
+            {language.t("common.cancel")}
+          </Button>
+          <Button type="submit" variant="submit" disabled={busy()}>
+            {language.t("common.save")}
+          </Button>
+        </DialogFooter>
+      </form>
+    </Dialog>
+  )
+}
+
+function DialogResetUserPassword(props: { user: User; onDone: () => void }) {
+  const dialog = useDialog()
+  const language = useLanguage()
+  const [password, setPassword] = createSignal("")
+  const [busy, setBusy] = createSignal(false)
+  const [error, setError] = createSignal("")
+
+  const submit = async (event: SubmitEvent) => {
+    event.preventDefault()
+    if (busy()) return
+    setBusy(true)
+    setError("")
+    try {
+      const response = await apiJson(`${adminPath}/password-reset/${encodeURIComponent(props.user.id)}`, "POST", {
+        password: password(),
+      })
+      if (!response.ok) {
+        setError(await parseError(response, language.t("auth.actionFailed")))
+        return
+      }
+      showToast({ variant: "success", title: language.t("auth.saved") })
+      props.onDone()
+      dialog.close()
+    } catch {
+      setError(language.t("auth.actionFailed"))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog fit>
+      <form onSubmit={submit}>
+        <DialogHeader>
+          <DialogTitleGroup title={language.t("auth.resetPasswordTitle", { username: props.user.username })} />
+        </DialogHeader>
+        <DialogBody class="flex flex-col gap-3">
+          <Field>
+            <Field.Label>{language.t("auth.newPassword")}</Field.Label>
+            <TextInput
+              type="password"
+              autocomplete="new-password"
+              minLength={8}
+              value={password()}
+              onInput={(e) => setPassword(e.currentTarget.value)}
+              required
+            />
+          </Field>
+          <Show when={error()}>
+            {(msg) => <p role="alert" class="m-0 text-12-regular text-v2-state-fg-danger">{msg()}</p>}
+          </Show>
+        </DialogBody>
+        <DialogFooter>
+          <Button type="button" variant="ghost-muted" onClick={() => dialog.close()}>
+            {language.t("common.cancel")}
+          </Button>
+          <Button type="submit" variant="submit" disabled={busy()}>
+            {language.t("auth.resetPassword")}
+          </Button>
+        </DialogFooter>
+      </form>
+    </Dialog>
+  )
+}
+
+function DialogDeleteUser(props: { user: User; onDeleted: () => void }) {
+  const dialog = useDialog()
+  const language = useLanguage()
+  const [busy, setBusy] = createSignal(false)
+  const [error, setError] = createSignal("")
+
+  const confirm = async () => {
+    if (busy()) return
+    setBusy(true)
+    setError("")
+    try {
+      const response = await apiJson(`${adminPath}/delete/${encodeURIComponent(props.user.id)}`, "POST")
+      if (!response.ok) {
+        setError(await parseError(response, language.t("auth.actionFailed")))
+        return
+      }
+      showToast({ variant: "success", title: language.t("auth.saved") })
+      props.onDeleted()
+      dialog.close()
+    } catch {
+      setError(language.t("auth.actionFailed"))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog fit>
+      <DialogHeader>
+        <DialogTitleGroup
+          title={language.t("auth.deleteConfirmTitle", { username: props.user.username })}
+          description={language.t("auth.deleteConfirmDescription")}
+        />
+      </DialogHeader>
+      <Show when={error()}>
+        {(msg) => (
+          <DialogBody>
+            <p role="alert" class="m-0 text-12-regular text-v2-state-fg-danger">{msg()}</p>
+          </DialogBody>
+        )}
+      </Show>
+      <DialogFooter>
+        <Button type="button" variant="neutral" onClick={() => dialog.close()}>
+          {language.t("common.cancel")}
+        </Button>
+        <Button type="button" variant="danger" disabled={busy()} onClick={() => void confirm()}>
+          {language.t("auth.deleteUser")}
+        </Button>
+      </DialogFooter>
+    </Dialog>
+  )
+}
+
+function DialogAccountManager() {
+  const dialog = useDialog()
   const language = useLanguage()
   const abort = new AbortController()
   onCleanup(() => abort.abort())
-  const request = (path: string, method = "GET", body?: unknown) => fetch(withBasePath(path), {
-    method, credentials: "same-origin", cache: "no-store", signal: abort.signal,
-    ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+
+  const [page, setPage] = createSignal(1)
+  const [username, setUsername] = createSignal("")
+  const [password, setPassword] = createSignal("")
+  const [busy, setBusy] = createSignal(false)
+
+  const [users, { refetch }] = createResource(page, async (currentPage) => {
+    const response = await apiJson(`${adminPath}/list?includeDisabled=true&page=${currentPage}`, "GET", undefined, abort.signal)
+    if (!response.ok) throw new Error(await parseError(response, language.t("auth.actionFailed")))
+    return (await response.json()) as { items: User[]; total: number; size: number }
   })
+
+  const createAccount = async (event: SubmitEvent) => {
+    event.preventDefault()
+    if (busy()) return
+    setBusy(true)
+    try {
+      const response = await apiJson(`${adminPath}/create`, "POST", {
+        username: username().trim(),
+        password: password(),
+      })
+      if (!response.ok) {
+        showToast({ variant: "error", title: await parseError(response, language.t("auth.actionFailed")) })
+        return
+      }
+      setUsername("")
+      setPassword("")
+      showToast({ variant: "success", title: language.t("auth.saved") })
+      void refetch()
+    } catch {
+      showToast({ variant: "error", title: language.t("auth.actionFailed") })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const toggleDisabled = async (user: User) => {
+    if (busy()) return
+    setBusy(true)
+    try {
+      const op = user.disabled ? "enable" : "disable"
+      const response = await apiJson(`${adminPath}/${op}/${encodeURIComponent(user.id)}`, "POST")
+      if (!response.ok) {
+        showToast({ variant: "error", title: await parseError(response, language.t("auth.actionFailed")) })
+        return
+      }
+      showToast({ variant: "success", title: language.t("auth.saved") })
+      void refetch()
+    } catch {
+      showToast({ variant: "error", title: language.t("auth.actionFailed") })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const totalPages = () => {
+    const list = users.latest
+    if (!list || list.size <= 0) return 1
+    return Math.max(1, Math.ceil(list.total / list.size))
+  }
+
+  return (
+    <Dialog size="large">
+      <DialogHeader>
+        <DialogTitleGroup title={language.t("auth.admin")} />
+      </DialogHeader>
+      <DialogBody class="flex flex-col gap-4">
+        <form class="flex flex-wrap items-end gap-2" onSubmit={createAccount}>
+          <Field class="min-w-[160px] flex-1">
+            <Field.Label>{language.t("auth.newUsername")}</Field.Label>
+            <TextInput
+              class="!w-full min-w-0"
+              value={username()}
+              onInput={(e) => setUsername(e.currentTarget.value)}
+              minLength={2}
+              required
+            />
+          </Field>
+          <Field class="min-w-[160px] flex-1">
+            <Field.Label>{language.t("auth.newPassword")}</Field.Label>
+            <TextInput
+              class="!w-full min-w-0"
+              type="password"
+              autocomplete="new-password"
+              value={password()}
+              onInput={(e) => setPassword(e.currentTarget.value)}
+              minLength={8}
+              required
+            />
+          </Field>
+          <Button type="submit" variant="submit" disabled={busy()}>
+            {language.t("auth.createUser")}
+          </Button>
+        </form>
+
+        <Show when={users.loading && !users.latest}>
+          <div class="flex items-center justify-center gap-2 py-6 text-13-regular text-v2-text-text-muted">
+            <Loader />
+            <span>{language.t("auth.checking")}</span>
+          </div>
+        </Show>
+
+        <Show when={users.error}>
+          <div class="flex items-center justify-between rounded-lg border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger-subtle px-3 py-2 text-12-regular text-v2-state-fg-danger">
+            <span>{users.error instanceof Error ? users.error.message : language.t("auth.actionFailed")}</span>
+            <Button size="small" variant="outline" onClick={() => void refetch()}>
+              {language.t("usage.retry")}
+            </Button>
+          </div>
+        </Show>
+
+        <Show when={!users.error && users.latest}>
+          {(list) => (
+            <div class="flex flex-col gap-3">
+              <SettingsList>
+                <For each={list().items}>
+                  {(user) => (
+                    <SettingsRow
+                      title={
+                        <span class="inline-flex items-center gap-2">
+                          <span>{user.username}</span>
+                          <Badge variant={user.disabled ? "danger" : "subtle"}>
+                            {user.disabled ? language.t("auth.disabledStatus") : language.t("auth.memberRole")}
+                          </Badge>
+                        </span>
+                      }
+                    >
+                      <Menu gutter={4} modal={false} placement="bottom-end">
+                        <Menu.Trigger
+                          as={IconButton}
+                          variant="ghost-muted"
+                          size="small"
+                          aria-label={user.username}
+                          icon={<Icon name="outline-dots" />}
+                        />
+                        <Menu.Portal>
+                          <Menu.Content class="min-w-[150px]">
+                            <Menu.Item onSelect={() => void toggleDisabled(user)}>
+                              {language.t(user.disabled ? "auth.enable" : "auth.disable")}
+                            </Menu.Item>
+                            <Menu.Item
+                              onSelect={() =>
+                                dialog.show(() => (
+                                  <DialogResetUserPassword user={user} onDone={() => void refetch()} />
+                                ))
+                              }
+                            >
+                              {language.t("auth.resetPassword")}
+                            </Menu.Item>
+                            <Menu.Separator />
+                            <Menu.Item
+                              class="text-v2-state-fg-danger"
+                              onSelect={() =>
+                                dialog.show(() => (
+                                  <DialogDeleteUser user={user} onDeleted={() => void refetch()} />
+                                ))
+                              }
+                            >
+                              {language.t("auth.deleteUser")}
+                            </Menu.Item>
+                          </Menu.Content>
+                        </Menu.Portal>
+                      </Menu>
+                    </SettingsRow>
+                  )}
+                </For>
+              </SettingsList>
+
+              <div class="flex items-center justify-between text-12-regular text-v2-text-text-muted">
+                <span>
+                  {language.t("auth.pageSummary", {
+                    page: page(),
+                    pages: totalPages(),
+                    total: list().total,
+                  })}
+                </span>
+                <div class="flex items-center gap-2">
+                  <Button
+                    size="small"
+                    variant="outline"
+                    disabled={page() <= 1 || users.loading}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  >
+                    {language.t("auth.previous")}
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="outline"
+                    disabled={page() >= totalPages() || users.loading}
+                    onClick={() => setPage((p) => p + 1)}
+                  >
+                    {language.t("auth.next")}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+        </Show>
+      </DialogBody>
+      <DialogFooter>
+        <Button type="button" variant="neutral" onClick={() => dialog.close()}>
+          {language.t("common.close")}
+        </Button>
+      </DialogFooter>
+    </Dialog>
+  )
+}
+
+export function AccountSettings() {
+  const dialog = useDialog()
+  const language = useLanguage()
+  const abort = new AbortController()
+  onCleanup(() => abort.abort())
+
+  const [signingOut, setSigningOut] = createSignal(false)
   const [account] = createResource(async (): Promise<User | undefined> => {
-    const config = await request("/api/v1/ui/config")
+    const config = await apiJson("/api/v1/ui/config", "GET", undefined, abort.signal)
     if (!config.ok || ((await config.json()) as { noAuth?: boolean }).noAuth) return
-    const response = await request("/api/v1/user/info")
+    const response = await apiJson("/api/v1/user/info", "GET", undefined, abort.signal)
     return response.ok ? ((await response.json()) as { user: User }).user : undefined
   })
-  const [panel, setPanel] = createSignal<"profile" | "admin">()
-  const [page, setPage] = createSignal(1)
-  const [users, { refetch }] = createResource(() => account()?.isAdmin && panel() === "admin" && page(), async (page) => {
-    const response = await request(`${adminPath}/list?includeDisabled=true&page=${page}`)
-    if (!response.ok) throw new Error(language.t("auth.actionFailed"))
-    return await response.json() as { items: User[]; total: number; size: number }
-  })
-  const [result, setResult] = createSignal<"busy" | "failed" | "saved">()
-  async function action(path: string, method: string, body?: unknown, after?: () => void) {
-    if (result() === "busy") return
-    setResult("busy")
+
+  const signout = async () => {
+    if (signingOut()) return
+    setSigningOut(true)
     try {
-      const response = await request(path, method, body)
-      if (!response.ok) return void setResult("failed")
-      setResult("saved")
-      after?.()
+      const response = await apiJson("/api/v1/user/browser-session", "DELETE")
+      if (!response.ok) {
+        showToast({ variant: "error", title: await parseError(response, language.t("auth.actionFailed")) })
+        return
+      }
+      location.reload()
     } catch {
-      if (!abort.signal.aborted) setResult("failed")
+      showToast({ variant: "error", title: language.t("auth.actionFailed") })
+    } finally {
+      setSigningOut(false)
     }
   }
-  const change = (path: string) => (event: SubmitEvent & { currentTarget: HTMLFormElement }) => {
-    event.preventDefault()
-    const form = event.currentTarget
-    const fields = Object.fromEntries(new FormData(form))
-    void action(path, "POST", fields, () => { form.reset(); if (panel() === "admin") void refetch() })
-  }
-  const operate = (op: string, user: User, body?: unknown) => {
-    if (window.confirm(language.t("auth.confirm"))) {
-      void action(`${adminPath}/${op}/${encodeURIComponent(user.id)}`, "POST", body, () => void refetch())
-    }
-  }
-  return <Show when={account()}>{(me) => <>
-    <SettingsRow title={language.t("auth.account")} description={me().username}>
-      <div class="flex gap-2">
-        <Button variant="outline" onClick={() => setPanel(panel() === "profile" ? undefined : "profile")}>{language.t("auth.profile")}</Button>
-        <Show when={me().isAdmin}><Button variant="outline" onClick={() => setPanel(panel() === "admin" ? undefined : "admin")}>{language.t("auth.admin")}</Button></Show>
-        <Button variant="outline" disabled={result() === "busy"} onClick={() => void action("/api/v1/user/browser-session", "DELETE", undefined, () => location.reload())}>{language.t("auth.signout")}</Button>
-      </div>
-    </SettingsRow>
-    <Show when={panel() === "profile"}><form class="flex flex-wrap gap-2 p-3" onSubmit={change("/api/v1/user/browser-password")}>
-      <input name="password" type="password" autocomplete="current-password" placeholder={language.t("auth.currentPassword")} aria-label={language.t("auth.currentPassword")} required />
-      <input name="passwordNew" type="password" autocomplete="new-password" placeholder={language.t("auth.newPassword")} aria-label={language.t("auth.newPassword")} minlength={8} required />
-      <Button type="submit" variant="outline" disabled={result() === "busy"}>{language.t("auth.changePassword")}</Button>
-    </form></Show>
-    <Show when={panel() === "admin" && me().isAdmin}>
-      <form class="flex flex-wrap gap-2 p-3" onSubmit={change(`${adminPath}/create`)}>
-        <input name="username" placeholder={language.t("auth.username")} aria-label={language.t("auth.username")} required />
-        <input name="password" type="password" autocomplete="new-password" placeholder={language.t("auth.newPassword")} aria-label={language.t("auth.newPassword")} minlength={8} required />
-        <Button type="submit" variant="outline" disabled={result() === "busy"}>{language.t("auth.createUser")}</Button>
-      </form>
-      <Show when={users.loading}><p role="status">{language.t("auth.checking")}</p></Show>
-      <Show when={!!users.error}><p role="alert">{language.t("auth.actionFailed")}</p><Button onClick={() => void refetch()}>{language.t("usage.retry")}</Button></Show>
-      <Show when={!users.error && users.latest}>{(list) => <>
-        <For each={list().items}>{(user) => <SettingsRow title={user.username} description={user.isAdmin ? language.t("auth.adminRole") : language.t("auth.memberRole")}>
-          <div class="flex flex-wrap gap-2">
-            <Button variant="outline" disabled={result() === "busy"} onClick={() => operate(user.disabled ? "enable" : "disable", user)}>{language.t(user.disabled ? "auth.enable" : "auth.disable")}</Button>
-            <Button variant="outline" disabled={result() === "busy"} onClick={() => operate(user.isAdmin ? "revoke-admin" : "grant-admin", user)}>{language.t(user.isAdmin ? "auth.revokeAdmin" : "auth.grantAdmin")}</Button>
-            <form class="flex gap-2" onSubmit={(event) => {
-              event.preventDefault()
-              const form = event.currentTarget
-              const password = new FormData(form).get("password")
-              if (typeof password !== "string" || password.length < 8) return
-              operate("password-reset", user, { password })
-              form.reset()
-            }}><input name="password" type="password" autocomplete="new-password" aria-label={language.t("auth.newPassword")} minlength={8} required />
-            <Button type="submit" variant="outline" disabled={result() === "busy"}>{language.t("auth.resetPassword")}</Button></form>
-            <Button variant="outline" disabled={result() === "busy"} onClick={() => operate("delete", user)}>{language.t("auth.deleteUser")}</Button>
+
+  return (
+    <Show when={account()}>
+      {(me) => (
+        <SettingsRow title={language.t("auth.account")} description={me().username}>
+          <div class="flex flex-wrap items-center gap-2">
+            <Button size="small" variant="outline" onClick={() => dialog.show(() => <DialogChangePassword />)}>
+              {language.t("auth.profile")}
+            </Button>
+            <Button size="small" variant="outline" onClick={() => dialog.show(() => <DialogAccountManager />)}>
+              {language.t("auth.admin")}
+            </Button>
+            <Button size="small" variant="ghost-danger" disabled={signingOut()} onClick={() => void signout()}>
+              {language.t("auth.signout")}
+            </Button>
           </div>
-        </SettingsRow>}</For>
-        <div class="flex gap-2 p-3">
-          <Button variant="outline" disabled={page() === 1 || users.loading} onClick={() => setPage(page() - 1)}>{language.t("auth.previous")}</Button>
-          <Button variant="outline" disabled={page() * list().size >= list().total || users.loading} onClick={() => setPage(page() + 1)}>{language.t("auth.next")}</Button>
-        </div>
-      </>}</Show>
+        </SettingsRow>
+      )}
     </Show>
-    <Show when={result() === "failed"}><p role="alert">{language.t("auth.actionFailed")}</p></Show>
-    <Show when={result() === "saved"}><p role="status">{language.t("auth.saved")}</p></Show>
-  </>}</Show>
+  )
 }

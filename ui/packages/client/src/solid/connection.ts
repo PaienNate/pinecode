@@ -1,6 +1,6 @@
 import { batch, onCleanup } from "solid-js"
 import { createStore } from "solid-js/store"
-import type { OpenCodeClient, OpenCodeEvent } from "../promise"
+import { isUnauthorizedError, type OpenCodeClient, type OpenCodeEvent } from "../promise"
 
 export type ClientConnectionStatus = "connected" | "connecting" | "reconnecting"
 export type ClientConnectionEvent = {
@@ -160,6 +160,11 @@ export function createClientConnection(initialApi: OpenCodeClient, options: Clie
       const message = errorMessage(result.error)
       record("disconnected", attempt, message)
       options.log?.info?.("event stream disconnected", { attempt, error: message })
+      if (isUnauthorizedError(result.error)) {
+        started = false
+        setConnection({ status: "connecting", attempt: 0, error: message })
+        return
+      }
       setConnection({ status: "reconnecting", attempt, error: message })
 
       if (options.reconnect) {

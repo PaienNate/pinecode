@@ -9,6 +9,7 @@
 // writes `_tag`, `message` and the fields its error carries.
 
 import { ContractError } from "../heyapi-adapter/index.js"
+import { ClientError } from "../client-error.js"
 
 export { ClientError, type ClientErrorReason } from "../client-error.js"
 
@@ -52,7 +53,15 @@ const tagged =
 /** The request itself was malformed. */
 export const isInvalidRequestError = tagged<"InvalidRequestError", InvalidRequestError>("InvalidRequestError")
 /** The caller's token was missing or expired. */
-export const isUnauthorizedError = tagged("UnauthorizedError")
+export function isUnauthorizedError(value: unknown): value is UnauthorizedError {
+	if (tagOf(value) === "UnauthorizedError") return true
+	if (value instanceof ContractError && value.status === 401) return true
+	if (value instanceof ClientError && value.reason === "UnexpectedStatus") {
+		const cause = value.cause as { status?: unknown } | undefined
+		if (cause?.status === 401) return true
+	}
+	return false
+}
 /** The caller may not do this here. */
 export const isForbiddenError = tagged("ForbiddenError")
 /** The named directory is not one this server knows. */

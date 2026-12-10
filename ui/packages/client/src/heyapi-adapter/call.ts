@@ -139,6 +139,9 @@ export async function call<T>(
 	}
 	if (result.error !== undefined) {
 		const status = result.response?.status
+		if (status === 401 && typeof globalThis.dispatchEvent === "function" && typeof CustomEvent === "function") {
+			globalThis.dispatchEvent(new CustomEvent("pinecode:unauthorized"))
+		}
 		const error = result.error
 		const structured = error !== null && typeof error === "object" && Object.keys(error).length > 0
 		if (status && status >= 500 && !structured) {
