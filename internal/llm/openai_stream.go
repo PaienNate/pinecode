@@ -706,6 +706,7 @@ func (p *openAIProvider) Stream(ctx context.Context, messages []Message, tools [
 				return &Response{
 					ServiceTier:       serviceTier,
 					Content:           fullContent,
+					Reasoning:         reasoningBuf.String(),
 					ToolCalls:         toolCalls,
 					StopReason:        sr,
 					UsageKnown:        usageKnown,
@@ -737,6 +738,7 @@ func (p *openAIProvider) Stream(ctx context.Context, messages []Message, tools [
 	return &Response{
 		ServiceTier:       serviceTier,
 		Content:           fullContent,
+		Reasoning:         reasoningBuf.String(),
 		ToolCalls:         toolCalls,
 		StopReason:        stopReason,
 		UsageKnown:        usageKnown,

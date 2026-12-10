@@ -624,10 +624,13 @@ func (a *Agent) runWithLifecycle(ctx context.Context, executor func(ctx context.
 // handleRunFailure records the failure as an assistant message.
 //
 // pi does this so the error is part of the history: the next attempt sees what
-// went wrong instead of starting from a transcript that hides it.
+// went wrong instead of starting from a transcript that hides it. When a step
+// was already streaming (EventMessageStart already emitted), we settle that
+// in-flight message in place rather than opening a second empty assistant row.
 func (a *Agent) handleRunFailure(ctx context.Context, failure error) {
 	a.mu.Lock()
 	model := a.model
+	streaming, hasStreaming := a.streamingMessage.(AssistantMessage)
 	a.mu.Unlock()
 
 	stopReason := StopError
@@ -635,18 +638,35 @@ func (a *Agent) handleRunFailure(ctx context.Context, failure error) {
 		stopReason = StopAborted
 	}
 
-	message := AssistantMessage{
-		Content:      ContentList{TextContent{Text: ""}},
-		API:          model.API,
-		Provider:     model.Provider,
-		Model:        model.ID,
-		Usage:        emptyUsage(),
-		StopReason:   stopReason,
-		ErrorMessage: failure.Error(),
-		Timestamp:    time.Now().UnixMilli(),
+	var message AssistantMessage
+	if hasStreaming {
+		message = streaming
+		if message.API == "" {
+			message.API = model.API
+		}
+		if message.Provider == "" {
+			message.Provider = model.Provider
+		}
+		if message.Model == "" {
+			message.Model = model.ID
+		}
+		message.StopReason = stopReason
+		message.ErrorMessage = failure.Error()
+		message.Timestamp = time.Now().UnixMilli()
+	} else {
+		message = AssistantMessage{
+			Content:      ContentList{TextContent{Text: ""}},
+			API:          model.API,
+			Provider:     model.Provider,
+			Model:        model.ID,
+			Usage:        emptyUsage(),
+			StopReason:   stopReason,
+			ErrorMessage: failure.Error(),
+			Timestamp:    time.Now().UnixMilli(),
+		}
+		_ = a.processEvents(ctx, AgentEvent{Type: EventMessageStart, Message: message})
 	}
 
-	_ = a.processEvents(ctx, AgentEvent{Type: EventMessageStart, Message: message})
 	_ = a.processEvents(ctx, AgentEvent{Type: EventMessageEnd, Message: message})
 	_ = a.processEvents(ctx, AgentEvent{Type: EventTurnEnd, Message: message, ToolResults: []AgentMessage{}})
 	_ = a.processEvents(ctx, AgentEvent{Type: EventAgentEnd, Messages: []AgentMessage{message}})

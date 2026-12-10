@@ -117,6 +117,10 @@ func anthropicThinkingBudget(level string, maxTokens int) int64 {
 		frac = 0.5
 	case "high":
 		frac = 0.75
+	case "xhigh":
+		frac = 0.85
+	case "max":
+		frac = 0.90
 	default:
 		return 0
 	}
@@ -414,7 +418,12 @@ func (p *anthropicProvider) splitMessages(messages []Message) (string, []anthrop
 
 	for _, m := range messages {
 		if m.Role == RoleSystem {
-			system = m.Content
+			if strings.TrimSpace(m.Content) != "" {
+				if system != "" {
+					system += "\n\n"
+				}
+				system += m.Content
+			}
 			continue
 		}
 

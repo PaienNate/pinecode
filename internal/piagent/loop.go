@@ -285,6 +285,7 @@ func runLoop(
 				// end: the context can be shortened once and the step retried.
 				if recovery, ok := recoverFromOverflow(ctx, config, *currentContext, *newMessages, err, &overflowRecovered); ok {
 					*currentContext = *recovery
+					lastCompletedTurn = nil
 					continue
 				}
 				return err
@@ -347,6 +348,10 @@ func runLoop(
 			}
 			if err := emit(AgentEvent{Type: EventTurnEnd, Message: message, ToolResults: toolResults}); err != nil {
 				return err
+			}
+
+			if ctx.Err() != nil {
+				return emit(AgentEvent{Type: EventAgentEnd, Messages: *newMessages})
 			}
 
 			if decision != nil && decision.End {
@@ -687,8 +692,10 @@ func streamAssistantResponse(
 			}
 			if event.Partial != nil {
 				partial = event.Partial
-				currentContext.Messages[len(currentContext.Messages)-1] = *partial
+			} else {
+				applyPartialDelta(partial, event)
 			}
+			currentContext.Messages[len(currentContext.Messages)-1] = *partial
 			// A delta is the first thing a reader sees, so it is forwarded even
 			// though the adapter restates the whole message only at the start. The
 			// current partial rides along so a subscriber can resolve a block by
@@ -728,6 +735,76 @@ func streamAssistantResponse(
 		return AssistantMessage{}, fmt.Errorf("model stream ended before the final message: %w", io.ErrUnexpectedEOF)
 	}
 	return AssistantMessage{}, fmt.Errorf("stream ended without a message: %w", io.ErrUnexpectedEOF)
+}
+
+// applyPartialDelta folds a stream delta into partial when the adapter did not
+// attach an updated snapshot, so mid-stream aborts preserve streamed text and
+// reasoning instead of persisting an empty placeholder.
+func applyPartialDelta(partial *AssistantMessage, event AssistantStreamEvent) {
+	if partial == nil || event.ContentIndex < 0 {
+		return
+	}
+	idx := event.ContentIndex
+	ensureIndex := func(defaultBlock Content) {
+		for len(partial.Content) <= idx {
+			partial.Content = append(partial.Content, defaultBlock)
+		}
+	}
+	switch event.Type {
+	case "text_start":
+		ensureIndex(TextContent{})
+		partial.Content[idx] = TextContent{}
+	case "text_delta":
+		ensureIndex(TextContent{})
+		cur, _ := partial.Content[idx].(TextContent)
+		cur.Text += event.Delta
+		partial.Content[idx] = cur
+	case "text_end":
+		ensureIndex(TextContent{})
+		if event.Content != "" {
+			partial.Content[idx] = TextContent{Text: event.Content}
+		}
+	case "thinking_start":
+		ensureIndex(ThinkingContent{})
+		partial.Content[idx] = ThinkingContent{}
+	case "thinking_delta":
+		ensureIndex(ThinkingContent{})
+		cur, _ := partial.Content[idx].(ThinkingContent)
+		cur.Thinking += event.Delta
+		partial.Content[idx] = cur
+	case "thinking_end":
+		ensureIndex(ThinkingContent{})
+		if event.Content != "" {
+			partial.Content[idx] = ThinkingContent{Thinking: event.Content}
+		}
+	case "toolcall_start":
+		ensureIndex(ToolCall{})
+		if event.ToolCall != nil {
+			partial.Content[idx] = *event.ToolCall
+		} else {
+			partial.Content[idx] = ToolCall{}
+		}
+	case "toolcall_delta":
+		ensureIndex(ToolCall{})
+		cur, _ := partial.Content[idx].(ToolCall)
+		if event.ToolCall != nil {
+			if event.ToolCall.ID != "" {
+				cur.ID = event.ToolCall.ID
+			}
+			if event.ToolCall.Name != "" {
+				cur.Name = event.ToolCall.Name
+			}
+		}
+		if event.Delta != "" {
+			cur.Arguments = append(cur.Arguments, event.Delta...)
+		}
+		partial.Content[idx] = cur
+	case "toolcall_end":
+		ensureIndex(ToolCall{})
+		if event.ToolCall != nil {
+			partial.Content[idx] = *event.ToolCall
+		}
+	}
 }
 
 // finalMessage records the thinking level the loop asked for on the response.

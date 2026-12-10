@@ -351,12 +351,17 @@ func (b *builder) chunk(chunk llm.StreamChunk) {
 		b.closeBlock()
 		b.ensureStarted()
 		b.index = len(b.partial.Content)
-		b.partial.Content = append(b.partial.Content, piagent.ToolCall{
+		started := piagent.ToolCall{
 			ID:   chunk.ToolCallNamed.ID,
 			Name: chunk.ToolCallNamed.Name,
-		})
+		}
+		b.partial.Content = append(b.partial.Content, started)
 		b.kind = blockTool
-		b.emit(piagent.AssistantStreamEvent{Type: "toolcall_start", ContentIndex: b.index})
+		b.emit(piagent.AssistantStreamEvent{
+			Type:         "toolcall_start",
+			ContentIndex: b.index,
+			ToolCall:     &started,
+		})
 	}
 
 	if chunk.ToolCallDelta != nil {
@@ -368,9 +373,15 @@ func (b *builder) chunk(chunk llm.StreamChunk) {
 			b.kind = blockTool
 			b.emit(piagent.AssistantStreamEvent{Type: "toolcall_start", ContentIndex: b.index})
 		}
+		var active *piagent.ToolCall
+		if tc, ok := b.partial.Content[b.index].(piagent.ToolCall); ok {
+			copyTC := tc
+			active = &copyTC
+		}
 		b.emit(piagent.AssistantStreamEvent{
 			Type:         "toolcall_delta",
 			ContentIndex: b.index,
+			ToolCall:     active,
 			Delta:        chunk.ToolCallDelta.InputJSON,
 		})
 	}
