@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -12,6 +13,8 @@ import (
 
 	"auth/api"
 	"auth/internal/apidump"
+	"auth/internal/llm"
+	"auth/internal/lsp"
 	"auth/internal/mcp"
 	"auth/internal/prewalk"
 	"auth/internal/routegen"
@@ -45,6 +48,7 @@ func run() error {
 		Prewalk     bool   `long:"prewalk" description:"为启动会话武装 prewalk 交接"`
 		NoPrewalk   bool   `long:"no-prewalk" description:"为启动会话禁用 prewalk 与 auto-prewalk（直到 /new）"`
 		PrewalkInto string `long:"prewalk-into" description:"为启动会话武装 prewalk 并指定目标模型"`
+		Pprof       string `long:"pprof" description:"启动仅本机回环的 pprof 诊断监听地址（例如 127.0.0.1:6060）"`
 	}
 
 	_, err := flags.Parse(&opts)
@@ -86,6 +90,9 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("读取配置失败: %w", err)
 	}
+	if opts.Pprof != "" {
+		config.PprofAddr = opts.Pprof
+	}
 	utils.LoggerInit(config.LogFile, "auth", true)
 	logInstancePaths(config)
 	if config.RegisterOpen {
@@ -108,6 +115,10 @@ func run() error {
 	// database. Wiring it here is what keeps the MCP package free of a database
 	// dependency: this is the one place that owns both.
 	mcp.SetStore(model.NewMCPStore())
+	lsp.Shared().SetDisabled(config.Agent.LSP.Disabled)
+	llm.SetACPLogger(slog.Default())
+	defer llm.StopACPAgents()
+	defer lsp.StopServers()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

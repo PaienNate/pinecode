@@ -343,6 +343,48 @@ func ProtectOpenAPIDocs(router *gin.Engine, docsPath string, adminTokens []strin
 	})
 }
 
+// ProtectPprof guards /debug/pprof/* endpoints on the main HTTP server.
+// In no-auth mode only same-origin loopback requests are allowed; otherwise an
+// admin token or an authenticated admin user session is required.
+func ProtectPprof(adminTokens []string, noAuth bool) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if noAuth {
+			if noAuthRequestAllowed(c.Request) {
+				c.Next()
+				return
+			}
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
+				"code":    "INVALID_ORIGIN",
+				"message": "无鉴权模式仅允许本机回环同源访问 pprof",
+			})
+			return
+		}
+		token := getToken(c)
+		if token != "" {
+			if matchAdminToken(adminTokens, token) {
+				c.Next()
+				return
+			}
+			if u, err := userService.AccessTokenVerify(token); err == nil {
+				if u != nil && u.IsAdmin {
+					c.Next()
+					return
+				}
+				c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
+					"code":    "FORBIDDEN",
+					"message": "仅管理员可访问 pprof 性能诊断端点",
+				})
+				return
+			}
+		}
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
+			"_tag":    "UnauthorizedError",
+			"code":    "UNAUTHORIZED",
+			"message": "需要管理员凭证才能访问 pprof 性能诊断端点",
+		})
+	}
+}
+
 // parseAddr 解析对端地址，解析失败时返回零值，调用方据此跳过可信代理判断。
 func parseAddr(raw string) (netip.Addr, bool) {
 	parsed, err := netip.ParseAddr(raw)

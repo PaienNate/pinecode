@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"slices"
 	"sync/atomic"
 
 	"github.com/knadh/koanf/parsers/yaml"
@@ -27,6 +28,7 @@ func Current() *AppConfig {
 	if active := currentConfig.Load(); active != nil {
 		clone := *active
 		clone.Agent.Agents = maps.Clone(active.Agent.Agents)
+		clone.Agent.LSP.Disabled = slices.Clone(active.Agent.LSP.Disabled)
 		return &clone
 	}
 	defaults := defaultConfig()
@@ -42,8 +44,14 @@ type AppConfig struct {
 
 	ServeAt string `json:"serveAt" yaml:"serveAt"`
 
-	// WorkspaceRoot is the directory the agent may read and write; empty means the
-	// process working directory. The project picker may still browse elsewhere.
+	// PprofAddr optionally starts a dedicated loopback-only pprof HTTP server
+	// (e.g. "127.0.0.1:6060") for local `go tool pprof` capture without auth headers.
+	PprofAddr string `json:"pprofAddr" yaml:"pprofAddr"`
+
+	// WorkspaceRoot is the server's default workspace directory when no project
+	// is specified; empty means the process working directory. Projects and the
+	// folder picker may still open any directory on the host unless
+	// PINECODE_FILE_ROOT is explicitly set.
 	WorkspaceRoot string `json:"workspaceRoot" yaml:"workspaceRoot"`
 
 	// NoAuth disables the workbench login. This is a single-user coding agent:
