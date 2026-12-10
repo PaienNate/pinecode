@@ -117,6 +117,26 @@ func TestModelResolverRejectsAnUnknownProvider(t *testing.T) {
 	}
 }
 
+func TestModelResolverSetCurrentTargetChangesThinkingAndCacheKey(t *testing.T) {
+	row := model.ProviderModel{ID: "prv_1", Name: "relay", Type: "openai", BaseURL: "http://127.0.0.1:1/v1"}
+	ref := piagent.ModelRef{Provider: row.ID, ID: "model-a"}
+	resolver := newModelResolver([]model.ProviderModel{row}, `{"providerID":"prv_1","modelID":"model-a","variant":"high"}`)
+
+	highProvider, err := resolver.Resolve(ref)
+	if err != nil {
+		t.Fatalf("resolve high: %v", err)
+	}
+
+	resolver.setCurrentTarget(ref, "low")
+	lowProvider, err := resolver.Resolve(ref)
+	if err != nil {
+		t.Fatalf("resolve low: %v", err)
+	}
+	if highProvider == lowProvider {
+		t.Fatal("same-model thinking change reused the cached provider for the old thinking level")
+	}
+}
+
 func buildTestProvider(t *testing.T, row model.ProviderModel, modelID string) llm.Provider {
 	t.Helper()
 	provider, err := llm.NewProvider(providerInputFromRow(row, modelID, agentconfig.ModelSettings{}))

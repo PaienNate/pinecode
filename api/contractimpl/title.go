@@ -83,9 +83,7 @@ func generateSessionTitle(parent context.Context, db *gorm.DB, row model.Session
 		return errors.New("标题模型的供应商未启用")
 	}
 	settings, _ := cfg.ModelSettingsFor(modelReference(selected, id))
-	if variant == "off" {
-		settings.ReasoningDefault = ""
-	} else if variant != "" {
+	if variant != "" && variant != "inherit" {
 		settings.ReasoningDefault = variant
 	}
 	p, err := llm.NewProvider(providerInputFromRow(selected, id, settings))

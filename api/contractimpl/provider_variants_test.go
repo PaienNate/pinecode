@@ -5,6 +5,7 @@ import (
 
 	"auth/api/contract"
 	"auth/internal/agentconfig"
+	"auth/model"
 )
 
 // A model the reader configured has to offer exactly those levels, or the
@@ -78,12 +79,12 @@ func TestApplySessionVariantOverridesTheModelDefault(t *testing.T) {
 	}
 }
 
-// `off` is the composer's name for no reasoning; a provider is turned off by
-// sending no effort at all, not by sending the word.
-func TestApplySessionVariantTranslatesOffToNoEffort(t *testing.T) {
+// `off` must survive to the provider layer so backends whose thinking is ON by
+// default (DeepSeek, Anthropic adaptive OnByDefault, Codex, Qwen3) disable it.
+func TestApplySessionVariantPreservesOffForProvider(t *testing.T) {
 	got := applySessionVariant(agentconfig.ModelSettings{ReasoningDefault: "low"}, `{"variant":"off"}`)
-	if got.ReasoningDefault != "" {
-		t.Fatalf("reasoning default = %q, want empty", got.ReasoningDefault)
+	if got.ReasoningDefault != "off" {
+		t.Fatalf("reasoning default = %q, want off", got.ReasoningDefault)
 	}
 }
 
@@ -92,6 +93,30 @@ func TestApplySessionVariantKeepsTheDefaultWithoutAVariant(t *testing.T) {
 	got := applySessionVariant(agentconfig.ModelSettings{ReasoningDefault: "medium"}, `{"modelID":"m"}`)
 	if got.ReasoningDefault != "medium" {
 		t.Fatalf("reasoning default = %q, want medium", got.ReasoningDefault)
+	}
+}
+
+func TestModelVariantsForAutoDetectsAndRespectsProviderRules(t *testing.T) {
+	codexRow := model.ProviderModel{ID: "prv_cx", Type: "codex"}
+	gotCodex := idsOf(modelVariantsFor(codexRow, "gpt-5", agentconfig.ModelSettings{}))
+	if len(gotCodex) == 0 || gotCodex[0] != "none" {
+		t.Fatalf("codex gpt-5 variants = %v, want leading none (remapped from minimal)", gotCodex)
+	}
+
+	anthRow := model.ProviderModel{ID: "prv_an", Type: "anthropic"}
+	gotAlwaysOn := idsOf(modelVariantsFor(anthRow, "claude-opus-5-5", agentconfig.ModelSettings{AllowReasoningOff: true}))
+	for _, lv := range gotAlwaysOn {
+		if lv == "off" {
+			t.Fatalf("Anthropic AlwaysOn model offered off: %v", gotAlwaysOn)
+		}
+	}
+
+	in := providerInputFromRow(anthRow, "claude-sonnet-4-5", agentconfig.ModelSettings{
+		ReasoningDefault: "high",
+		Temperature:      0.5,
+	})
+	if in.TemperatureSet {
+		t.Fatal("configured Temperature set TemperatureSet=true, which sends temperature alongside thinking")
 	}
 }
 

@@ -23,21 +23,20 @@ import (
 // endpoint.
 type modelResolver struct {
 	providers []model.ProviderModel
-	// variant is the session's stored model string, which carries a reasoning
-	// override applied on top of the model's own settings. It is the session's
-	// choice, so it stays in force whichever model a hand-off moves to.
-	variant string
 
-	mu      sync.Mutex
-	cache   map[string]llm.Provider
-	current piagent.ModelRef
+	mu              sync.Mutex
+	cache           map[string]llm.Provider
+	current         piagent.ModelRef
+	thinking        string
+	windowOverrides map[string]int
 }
 
 func newModelResolver(providers []model.ProviderModel, sessionModel string) *modelResolver {
 	return &modelResolver{
-		providers: providers,
-		variant:   sessionModel,
-		cache:     make(map[string]llm.Provider),
+		providers:       providers,
+		thinking:        sessionModelVariant(sessionModel),
+		cache:           make(map[string]llm.Provider),
+		windowOverrides: make(map[string]int),
 	}
 }
 
@@ -51,7 +50,8 @@ func (r *modelResolver) Resolve(ref piagent.ModelRef) (llm.Provider, error) {
 	defer r.mu.Unlock()
 
 	r.current = ref
-	if built, ok := r.cache[modelResolverKey(ref)]; ok {
+	key := modelResolverKey(ref, r.thinking)
+	if built, ok := r.cache[key]; ok {
 		return built, nil
 	}
 
@@ -60,12 +60,12 @@ func (r *modelResolver) Resolve(ref piagent.ModelRef) (llm.Provider, error) {
 		return nil, fmt.Errorf("model resolver: no provider row %q", ref.Provider)
 	}
 
-	built, err := llm.NewProvider(providerInputFromRow(row, ref.ID, r.settingsFor(row, ref.ID)))
+	built, err := llm.NewProvider(providerInputFromRow(row, ref.ID, r.settingsFor(row, ref.ID, r.thinking)))
 	if err != nil {
 		return nil, fmt.Errorf("model resolver: provider %s: %w", row.Name, err)
 	}
 
-	r.cache[modelResolverKey(ref)] = built
+	r.cache[key] = built
 	return built, nil
 }
 
@@ -77,7 +77,7 @@ func (r *modelResolver) seed(ref piagent.ModelRef, provider llm.Provider) {
 	defer r.mu.Unlock()
 
 	r.current = ref
-	r.cache[modelResolverKey(ref)] = provider
+	r.cache[modelResolverKey(ref, r.thinking)] = provider
 }
 
 // target is the model the turn is on now, together with the provider and the
@@ -89,6 +89,8 @@ func (r *modelResolver) seed(ref piagent.ModelRef, provider llm.Provider) {
 func (r *modelResolver) target() (piagent.ModelRef, llm.Provider, int, error) {
 	r.mu.Lock()
 	ref := r.current
+	thinking := r.thinking
+	override := r.windowOverrides[ref.Provider+"\x00"+ref.ID]
 	r.mu.Unlock()
 
 	provider, err := r.Resolve(ref)
@@ -101,32 +103,58 @@ func (r *modelResolver) target() (piagent.ModelRef, llm.Provider, int, error) {
 		return piagent.ModelRef{}, nil, 0, fmt.Errorf("model resolver: no provider row %q", ref.Provider)
 	}
 
-	window, _ := effectiveWindow(r.settingsFor(row, ref.ID), row, ref.ID)
+	window, _ := effectiveWindow(r.settingsFor(row, ref.ID, thinking), row, ref.ID)
+	if override > 0 {
+		window = override
+	}
 	return ref, provider, window, nil
 }
 
-// setCurrent moves the recorded model without resolving one.
-//
-// A hand-off needs it: the fold that follows the switch must measure against the
-// target's window, not the model the turn just left, and the next request — the
-// one that would otherwise be the first to record it — has not been built yet.
-func (r *modelResolver) setCurrent(ref piagent.ModelRef) {
+// setWindowOverride records a context window override (such as a team lead's
+// ContextWindowOverride) for a specific model reference so mid-turn compaction
+// measures against it instead of falling back to model defaults.
+func (r *modelResolver) setWindowOverride(ref piagent.ModelRef, window int) {
+	if window <= 0 {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.windowOverrides == nil {
+		r.windowOverrides = make(map[string]int)
+	}
+	r.windowOverrides[ref.Provider+"\x00"+ref.ID] = window
+}
+
+// setCurrentTarget moves both the recorded model and its reasoning override so
+// mid-turn handoffs (including same-model thinking changes) resolve a provider
+// configured with the target's thinking level instead of the planner's.
+func (r *modelResolver) setCurrentTarget(ref piagent.ModelRef, thinking string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.current = ref
+	r.thinking = thinking
 }
 
-// settingsFor is the model's stored settings with the session's reasoning
-// override on top, which is what the prompt path applies to the starting model.
-func (r *modelResolver) settingsFor(row model.ProviderModel, modelID string) agentconfig.ModelSettings {
+// settingsFor is the model's stored settings with an optional reasoning
+// override on top.
+func (r *modelResolver) settingsFor(row model.ProviderModel, modelID, override string) agentconfig.ModelSettings {
 	settings, _ := agentConfig().ModelSettingsFor(modelReference(row, modelID))
-	return applySessionVariant(settings, r.variant)
+	return applyThinkingOverride(settings, override)
 }
 
-// modelResolverKey identifies a provider-and-model pair. The separator cannot
-// appear in either half, so two pairs cannot collide into one cache entry.
-func modelResolverKey(ref piagent.ModelRef) string {
-	return ref.Provider + "\x00" + ref.ID
+func applyThinkingOverride(settings agentconfig.ModelSettings, variant string) agentconfig.ModelSettings {
+	if variant == "" || variant == "inherit" {
+		return settings
+	}
+	settings.ReasoningDefault = variant
+	return settings
+}
+
+// modelResolverKey identifies a provider, model, and reasoning-override triple.
+// The separator cannot appear in any component, so distinct thinking levels on
+// the same model never collide into one cached provider.
+func modelResolverKey(ref piagent.ModelRef, thinking string) string {
+	return ref.Provider + "\x00" + ref.ID + "\x00" + thinking
 }
 
 // providerByID finds a provider row by the id a model reference carries.

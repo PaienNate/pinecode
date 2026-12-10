@@ -74,8 +74,8 @@ func TestProviderInputFromRowCarriesModelSettings(t *testing.T) {
 	if got.MaxTokens != 2048 {
 		t.Errorf("max tokens = %d, want 2048", got.MaxTokens)
 	}
-	if got.Temperature != 0.3 || !got.TemperatureSet {
-		t.Errorf("temperature = %v (set %v), want 0.3 marked as asked for", got.Temperature, got.TemperatureSet)
+	if got.Temperature != 0.3 || got.TemperatureSet {
+		t.Errorf("temperature = %v (set %v), want 0.3 as configured (not per-request override next to reasoning)", got.Temperature, got.TemperatureSet)
 	}
 }
 

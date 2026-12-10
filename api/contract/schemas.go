@@ -1265,26 +1265,27 @@ type ModelInfoTime struct {
 
 // ModelInfo mirrors the contract schema "Model.Info".
 type ModelInfo struct {
-	Body          map[string]JSONValue   `json:"body,omitempty"`
-	Canonical     *ProviderID            `json:"canonical,omitempty"`
-	Capabilities  ModelCapabilities      `json:"capabilities"`
-	Compatibility *ModelCompatibility    `json:"compatibility,omitempty"`
-	Cost          []ModelCost            `json:"cost"`
-	Enabled       bool                   `json:"enabled"`
-	Experimental  *ModelInfoExperimental `json:"experimental,omitempty"`
-	Family        *string                `json:"family,omitempty"`
-	Headers       map[string]string      `json:"headers,omitempty"`
-	ID            string                 `json:"id"`
-	Limit         ModelInfoLimit         `json:"limit"`
-	ModelID       string                 `json:"modelID"`
-	Name          string                 `json:"name"`
-	Package       *string                `json:"package,omitempty"`
-	ProviderID    ProviderID             `json:"providerID"`
-	Settings      *ModelSettings         `json:"settings,omitempty"`
-	Status        string                 `json:"status"`
-	Time          ModelInfoTime          `json:"time"`
-	Type          *ModelType             `json:"type,omitempty"`
-	Variants      []ModelVariant         `json:"variants"`
+	Body           map[string]JSONValue   `json:"body,omitempty"`
+	Canonical      *ProviderID            `json:"canonical,omitempty"`
+	Capabilities   ModelCapabilities      `json:"capabilities"`
+	Compatibility  *ModelCompatibility    `json:"compatibility,omitempty"`
+	Cost           []ModelCost            `json:"cost"`
+	DefaultVariant *string                `json:"defaultVariant,omitempty"`
+	Enabled        bool                   `json:"enabled"`
+	Experimental   *ModelInfoExperimental `json:"experimental,omitempty"`
+	Family         *string                `json:"family,omitempty"`
+	Headers        map[string]string      `json:"headers,omitempty"`
+	ID             string                 `json:"id"`
+	Limit          ModelInfoLimit         `json:"limit"`
+	ModelID        string                 `json:"modelID"`
+	Name           string                 `json:"name"`
+	Package        *string                `json:"package,omitempty"`
+	ProviderID     ProviderID             `json:"providerID"`
+	Settings       *ModelSettings         `json:"settings,omitempty"`
+	Status         string                 `json:"status"`
+	Time           ModelInfoTime          `json:"time"`
+	Type           *ModelType             `json:"type,omitempty"`
+	Variants       []ModelVariant         `json:"variants"`
 }
 
 // ModelMaxTokensField lists the "Model.MaxTokensField" values.

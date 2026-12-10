@@ -9,6 +9,7 @@ import (
 
 	"auth/api/contract"
 	"auth/internal/agentconfig"
+	"auth/internal/config"
 	"auth/internal/llm"
 	"auth/internal/llm/models"
 	"auth/model"
@@ -178,11 +179,27 @@ func modelDTO(row model.ProviderModel, entry provider.Model, settings agentconfi
 	// reader's own value first, then the provider's, then the catalog's, so a
 	// model that never reported one is not read as zero.
 	window, estimated := modelWindow(row, entry.ID)
-	variants := modelVariantsFrom(settings)
+	variants := modelVariantsFor(row, entry.ID, settings)
 	inputs := []string{"text"}
 	limits, _ := models.Lookup(entry.ID)
 	if settings.Multimodal || limits.Multimodal {
 		inputs = append(inputs, "image")
+	}
+
+	cost := []contract.ModelCost{}
+	if price, ok := models.LookupPrice(entry.ID); ok && (price.Input > 0 || price.Output > 0) {
+		cached := price.Input
+		if price.Cached != nil {
+			cached = *price.Cached
+		}
+		cost = append(cost, contract.ModelCost{
+			Input:  contract.MoneyUSDPerMillionTokens(price.Input),
+			Output: contract.MoneyUSDPerMillionTokens(price.Output),
+			Cache: contract.ModelCostCache{
+				Read:  contract.MoneyUSDPerMillionTokens(cached),
+				Write: contract.MoneyUSDPerMillionTokens(price.Input),
+			},
+		})
 	}
 
 	return contract.ModelInfo{
@@ -198,10 +215,11 @@ func modelDTO(row model.ProviderModel, entry provider.Model, settings agentconfi
 			Output: []string{"text"},
 			Tools:  true,
 		},
-		Limit:         contract.ModelInfoLimit{Context: int64(window), Estimated: estimated},
-		Cost:          []contract.ModelCost{},
-		Variants:      variants,
-		Compatibility: modelCompatibility(variants),
+		Limit:          contract.ModelInfoLimit{Context: int64(window), Estimated: estimated},
+		Cost:           cost,
+		DefaultVariant: variantPtr(settings.ReasoningDefault),
+		Variants:       variants,
+		Compatibility:  modelCompatibility(variants),
 	}
 }
 
@@ -209,6 +227,31 @@ func modelDTO(row model.ProviderModel, entry provider.Model, settings agentconfi
 // named a reasoning default for but never listed levels for. Without them the
 // selector has nothing to show even though a level was configured.
 var defaultReasoningLevels = []string{"low", "medium", "high"}
+
+// modelVariantsFor resolves the reasoning levels for a concrete provider+model:
+// explicit per-model configuration wins, falling back to model-ID auto-detection
+// (adjusted for Codex minimal->none and Anthropic AlwaysOn off-guard).
+func modelVariantsFor(row model.ProviderModel, modelID string, settings agentconfig.ModelSettings) []contract.ModelVariant {
+	effective := settings
+	entryRef := modelReference(row, modelID)
+	// Explicit empty slice (`reasoning_levels: []`) hides the selector rather
+	// than falling back to model-ID auto-detection; nil means auto-detect.
+	if effective.ReasoningLevels != nil && len(effective.ReasoningLevels) == 0 && strings.TrimSpace(effective.ReasoningDefault) == "" {
+		return []contract.ModelVariant{}
+	}
+	if effective.ReasoningLevels == nil && strings.TrimSpace(effective.ReasoningDefault) == "" {
+		effective.ReasoningLevels = config.ReasoningLevelsForProviderType(&config.ModelEntry{Model: entryRef}, row.Type)
+	} else if row.Type == "codex" && len(effective.ReasoningLevels) > 0 {
+		effective.ReasoningLevels = config.ReasoningLevelsForProviderType(&config.ModelEntry{
+			Model:           entryRef,
+			ReasoningLevels: &effective.ReasoningLevels,
+		}, row.Type)
+	}
+	if row.Type == "anthropic" && config.ClaudeThinkingFor(modelID).AlwaysOn {
+		effective.AllowReasoningOff = false
+	}
+	return modelVariantsFrom(effective)
+}
 
 // modelVariantsFrom lists the reasoning levels the composer offers for a model.
 //
@@ -287,18 +330,12 @@ func sessionModelVariant(sessionModel string) string {
 // applySessionVariant lets the level the composer picked for this session win
 // over the model's configured default.
 //
-// Without this the selector is decoration: the session stores a variant that
-// never reaches the provider, so every level runs at the model's default. An
-// empty effort is what turns thinking off downstream — `off` is a name the
-// composer uses, not one a provider understands.
+// Preserves `"off"` verbatim so providers that default to thinking ON (DeepSeek,
+// Anthropic OnByDefault, Qwen3, Codex, Kimi, Devin) receive an explicit disable
+// rather than an empty string that falls back to backend defaults.
 func applySessionVariant(settings agentconfig.ModelSettings, sessionModel string) agentconfig.ModelSettings {
 	variant := sessionModelVariant(sessionModel)
-	if variant == "" {
-		return settings
-	}
-
-	if variant == "off" {
-		settings.ReasoningDefault = ""
+	if variant == "" || variant == "inherit" {
 		return settings
 	}
 
@@ -514,9 +551,11 @@ func providerInputFromRow(row model.ProviderModel, modelID string, settings agen
 		ReasoningEffort: settings.ReasoningDefault,
 		MaxTokens:       settings.MaxTokens,
 		Temperature:     settings.Temperature,
-		// A stored temperature of zero is indistinguishable from "not
-		// configured" in the file, so only a non-zero one is sent as a choice.
-		TemperatureSet: settings.Temperature != 0,
+		// TemperatureSet is reserved for explicit per-request overrides that
+		// travel even next to reasoning; configured Temperature must be left
+		// out when reasoning is active so Anthropic/OpenAI reasoning models do
+		// not reject the request with HTTP 400.
+		TemperatureSet: false,
 	}
 	if settings.Stream != nil && !*settings.Stream {
 		input.DisableStream = true

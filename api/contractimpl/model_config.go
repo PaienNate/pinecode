@@ -173,7 +173,7 @@ func emptyModelSettings(entry agentconfig.ModelSettings) bool {
 		entry.MaxContextTokens == 0 &&
 		!entry.Multimodal &&
 		entry.Stream == nil &&
-		len(entry.ReasoningLevels) == 0 &&
+		entry.ReasoningLevels == nil &&
 		entry.ReasoningDefault == "" &&
 		!entry.AllowReasoningOff &&
 		entry.Toolset == ""
