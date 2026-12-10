@@ -970,8 +970,12 @@ function handleEvent(event: OpenCodeEvent) {
       }
       case "session.model.selected": {
         const previous = event.data.previous ?? store.session.info[event.data.sessionID]?.model
-        if (store.session.info[event.data.sessionID])
+        if (store.session.info[event.data.sessionID]) {
           setStore("session", "info", event.data.sessionID, "model", event.data.model)
+          // Server clears team on manual model switches and prewalk handoffs; keep
+          // the cached session row aligned so submit() doesn't skip model switches.
+          setStore("session", "info", event.data.sessionID, "team", undefined)
+        }
         if (!store.session.message[event.data.sessionID]) return
         // The row is local only: no endpoint stores a model-switched message, so
         // asking for the id `fromEvent` mints here can only ever answer 404.
@@ -982,6 +986,16 @@ function handleEvent(event: OpenCodeEvent) {
           previous,
           time: { created: event.created },
         })
+        return
+      }
+      case "session.team.changed": {
+        const sid = event.data.sessionID
+        if (store.session.info[sid]) {
+          setStore("session", "info", sid, "team", event.data.team || undefined)
+          if (event.data.model) setStore("session", "info", sid, "model", event.data.model)
+        }
+        result.session.invalidate(sid)
+        refresh(() => result.session.sync(sid))
         return
       }
       case "session.renamed": {
@@ -1207,7 +1221,13 @@ function handleEvent(event: OpenCodeEvent) {
           assistant.native = jsonRecord(event.data.native)
           assistant.cost = event.data.cost
           assistant.tokens = event.data.tokens
-          if (event.data.snapshot) assistant.snapshot = { ...assistant.snapshot, end: event.data.snapshot }
+          if (event.data.snapshot || event.data.files?.length) {
+            assistant.snapshot = {
+              ...assistant.snapshot,
+              ...(event.data.snapshot ? { end: event.data.snapshot } : {}),
+              ...(event.data.files?.length ? { files: [...event.data.files] } : {}),
+            }
+          }
         })
         return
       }
@@ -1449,7 +1469,18 @@ function handleEvent(event: OpenCodeEvent) {
           if (current?.status === "running") current.summary += event.data.text
         })
         return
-      case "session.compaction.ended":
+      case "session.compaction.ended": {
+        const refused = (event.data as { refused?: string }).refused
+        if (refused && event.data.text === undefined) {
+          message.update(event.data.sessionID, (draft, index) => {
+            const position = draft.findLastIndex((item) => item.type === "compaction" && item.status === "running")
+            if (position === -1) return
+            const [removed] = draft.splice(position, 1)
+            if (removed) index.delete(removed.id)
+            message.reindex(draft, index, position)
+          })
+          return
+        }
         message.update(event.data.sessionID, (draft, index) => {
           const position = draft.findLastIndex((item) => item.type === "compaction" && item.status === "running")
           const current = draft[position]
@@ -1459,7 +1490,7 @@ function handleEvent(event: OpenCodeEvent) {
               reason: event.data.reason,
               model: event.data.model,
               native: jsonRecord(event.data.native),
-              summary: event.data.text,
+              summary: event.data.text ?? "",
               cost: event.data.cost,
               tokens: event.data.tokens,
             })
@@ -1472,13 +1503,14 @@ function handleEvent(event: OpenCodeEvent) {
             reason: event.data.reason,
             model: event.data.model,
             native: jsonRecord(event.data.native),
-            summary: event.data.text,
+            summary: event.data.text ?? "",
             cost: event.data.cost,
             tokens: event.data.tokens,
             time: { created: event.created },
           })
         })
         return
+      }
       case "session.compaction.failed":
         if (event.data.inputID) removePending(event.data.sessionID, event.data.inputID)
         message.update(event.data.sessionID, (draft, index) => {
@@ -1568,14 +1600,27 @@ function handleEvent(event: OpenCodeEvent) {
     }
 
     if (!event.location) {
-      // A catalog change published outside a Location's context (a plugin's deferred registration) carries no
-      // location, and the catalog publishes no further event once it settles. It may belong to any Location here.
+      // A catalog or global config change published outside a Location's context
+      // applies across every open Location here.
       const type = event.type
-      if (isCatalogEvent(type))
-        Object.keys(store.location).forEach((key) => {
-          const ref = JSON.parse(key) as [string, string | null]
-          refreshCatalog(type, { directory: ref[0], workspaceID: ref[1] ?? undefined })
+      const locations = Object.keys(store.location).map((key) => {
+        const ref = JSON.parse(key) as [string, string | null]
+        return { directory: ref[0], workspaceID: ref[1] ?? undefined }
+      })
+      if (isCatalogEvent(type)) {
+        locations.forEach((loc) => refreshCatalog(type, loc))
+      } else if (type === "config.updated") {
+        locations.forEach((loc) => {
+          refreshLocation("config", result.location.config, loc)
+          dormantFlags.delete(locationKey(loc))
+          refreshLocation("flags", flags, loc)
+          if (hasLocation("websearch", loc)) refresh(() => result.location.websearch.refresh(loc))
         })
+      } else if (type === "websearch.updated") {
+        locations.forEach((loc) => {
+          if (hasLocation("websearch", loc)) refresh(() => result.location.websearch.refresh(loc))
+        })
+      }
       return
     }
     const location = event.location
@@ -2222,9 +2267,19 @@ function handleEvent(event: OpenCodeEvent) {
                 item.type === "user" || item.type === "synthetic" ? [item.id] : [],
               ),
             )
-            const local = (store.session.message[sessionID] ?? []).filter(
-              (item) => !ids.has(item.id) && (outbox.has(item.id) || admitted.has(item.id)),
-            )
+            const inFlight = new Set<string>()
+            const local = (store.session.message[sessionID] ?? []).filter((item) => {
+              if (ids.has(item.id)) return false
+              if (outbox.has(item.id) || admitted.has(item.id)) return true
+              // Protect an in-progress streamed assistant row during mid-stream SSE
+              // reconnects: it is not persisted in SQLite until EventMessageEnd, so
+              // wiping it here would cause all remaining text/tool deltas to drop.
+              if (item.type === "assistant" && item.time.completed === undefined && store.session.active[sessionID] === "running") {
+                inFlight.add(item.id)
+                return true
+              }
+              return false
+            })
             // The pages the reader loaded stay when the fetched messages start inside them: the messages before
             // that point cannot have been removed, since a revert removes from its boundary to the end.
             const kept = before(history(), fetched)?.map((item) => refreshed.get(item.id) ?? item)
@@ -2240,7 +2295,7 @@ function handleEvent(event: OpenCodeEvent) {
               anchored.add(sessionID)
               stranded.delete(sessionID)
               // A reload can replace a part whose stream this client was following with the server's empty read.
-              clearStreaming(new Set(messages.map((message) => message.id)))
+              clearStreaming(new Set(messages.filter((m) => !inFlight.has(m.id)).map((message) => message.id)))
               messageIndex.set(sessionID, new Map(messages.map((message, index) => [message.id, index])))
               setStore("session", "message", sessionID, reconcile(messages))
               // Kept pages keep the cursor to the page before them.

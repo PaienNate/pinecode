@@ -23,6 +23,7 @@ import { useComposerState } from "./persistence"
 import { useConfiguredModel } from "@/providers/models/configured"
 import { useGlobal } from "@/runtime/server/runtime"
 import { composerModelLabelKey, composerModelLabels, composerProviderName } from "./model-label"
+import { clearSwitchedModel } from "./submit"
 
 export function createComposerControls(input: { model?: ModelSelection; sessionID?: () => string | undefined; draft?: { team: () => string | undefined; setTeam: (name?: string) => void } } = {}) {
   const local = useLocal()
@@ -40,8 +41,20 @@ export function createComposerControls(input: { model?: ModelSelection; sessionI
     async select(option) {
       const sessionID = input.sessionID?.()
       if (sessionID && (option.kind === "team" || target.team())) {
-        if (option.kind === "team") await api.session.team.set({sessionID, team:option.name})
-        else await api.session.switch.model({sessionID, model:{id:option.key.modelID,providerID:option.key.providerID}})
+        if (option.kind === "team") {
+          await api.session.team.set({ sessionID, team: option.name })
+        } else {
+          const variant = selection.variant.current(option.key)
+          await api.session.switch.model({
+            sessionID,
+            model: {
+              id: option.key.modelID,
+              providerID: option.key.providerID,
+              ...(variant ? { variant } : {}),
+            },
+          })
+        }
+        clearSwitchedModel(sessionID)
         data.session.invalidate(sessionID)
         await data.session.sync(sessionID)
         if (input.sessionID?.() !== sessionID) return
@@ -331,7 +344,10 @@ export function createComposerModelSelection(input: {
 
         return (
           getConfiguredAgentVariant({ agent: input.agent(), model: target }) ??
-          getConfiguredAgentVariant({ agent: { model: global, variant: global?.variant }, model: target })
+          getConfiguredAgentVariant({ agent: { model: global, variant: global?.variant }, model: target }) ??
+          (model.defaultVariant && model.variants && Object.hasOwn(model.variants, model.defaultVariant)
+            ? model.defaultVariant
+            : undefined)
         )
       },
       current(item?: ModelKey) {

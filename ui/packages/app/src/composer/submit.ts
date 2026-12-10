@@ -891,7 +891,7 @@ function sendCommand(
             mention: file.mention,
           })),
           agents: request.agents,
-          skills: request.skills,
+          skills: request.skills.map(({ id, mention }) => ({ id, mention })),
           delivery: value.delivery,
         }),
       // What the request waits for is not part of its place in the chain's order. A send cancelled while it waits on
@@ -908,6 +908,12 @@ function sendCommand(
     await sending
     session.data.session.acceptSend(session.id)
   })
+}
+
+// Per-session cache of the last model/variant sent to session.switchModel.
+// Cleared when a server-driven model switch (e.g. prewalk) changes the model.
+export function clearSwitchedModel(sessionID: string) {
+  switched.delete(sessionID)
 }
 
 async function applySelection(
@@ -1012,7 +1018,7 @@ async function admitPrompt(
       mention: file.mention,
     })),
     agents: request.agents,
-    skills: request.skills,
+    skills: request.skills.map(({ id, mention }) => ({ id, mention })),
     metadata: {
       displayText: request.displayText,
       comments: request.comments,

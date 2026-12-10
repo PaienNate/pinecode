@@ -3,9 +3,9 @@ import { useData } from "@/runtime/server/current"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { useServerSDK } from "@/runtime/server/client"
 
-// The config schema types an agent's `model` object loosely; this is the shape
-// the server writes for the object form.
-type ConfigModelRef = { providerID: string; model: string; variant?: string }
+// The config schema types an agent's `model` object loosely; the server writes
+// `id` (contract.ModelRef), while older fixtures may use `model`.
+type ConfigModelRef = { providerID: string; id?: string; model?: string; variant?: string }
 
 export function useConfiguredModel() {
   const data = useData()
@@ -29,7 +29,10 @@ export function useConfiguredModel() {
 
     if (typeof model !== "string") {
       const ref = model as ConfigModelRef
-      return { providerID: ref.providerID, modelID: ref.model, variant: ref.variant }
+      const rawID = ref.id ?? ref.model ?? ""
+      if (!rawID) return
+      const modelID = ref.providerID && rawID.startsWith(`${ref.providerID}/`) ? rawID : `${ref.providerID}/${rawID}`
+      return { providerID: ref.providerID, modelID, variant: ref.variant }
     }
     const [providerID, ...parts] = model.split("/")
 

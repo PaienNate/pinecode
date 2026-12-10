@@ -3,6 +3,7 @@ import { base64Encode } from "@opencode/util/encode"
 import { useParams } from "@solidjs/router"
 import { batch, createEffect, createMemo, createRoot, createSignal, onCleanup, untrack } from "solid-js"
 import { Predicate, Schema, SchemaGetter } from "effect"
+import { clearSwitchedModel } from "@/composer/submit"
 import { useModels } from "@/providers/models/models"
 import { useSettings } from "@/settings/model"
 import { useProviders } from "@/providers/catalog/providers"
@@ -510,7 +511,10 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
         getConfiguredAgentVariant({
           agent: { model: global, variant: global?.variant },
           model: { providerID: model.provider.id, modelID: model.id, variants: model.variants },
-        })
+        }) ??
+        (model.defaultVariant && model.variants && Object.hasOwn(model.variants, model.defaultVariant)
+          ? model.defaultVariant
+          : undefined)
       )
     }
 
@@ -546,22 +550,37 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
         .filter((item): item is NonNullable<typeof item> => !!item),
     )
 
-    const reconcile = (sessionID: string) => {
+    const reconcile = (sessionID: string, forced = false) => {
+      if (forced) clearSwitchedModel(sessionID)
       const target = workspace()
       target.dispatch({
         type: "commit.reconciled",
         sessionID,
         visible: target.visible(sessionID),
         durable: data.session.get(sessionID),
+        forced,
       })
     }
 
-    onCleanup(serverSDK.event.on("session.model.selected", (event) => reconcile(event.data.sessionID)))
+    onCleanup(
+      serverSDK.event.on("session.model.selected", (event) => {
+        const prewalk = (event.data as { prewalk?: boolean }).prewalk === true
+        clearSwitchedModel(event.data.sessionID)
+        reconcile(event.data.sessionID, prewalk)
+      }),
+    )
+    onCleanup(
+      serverSDK.event.on("session.team.changed", (event) => {
+        clearSwitchedModel(event.data.sessionID)
+        reconcile(event.data.sessionID, true)
+      }),
+    )
     onCleanup(serverSDK.event.on("session.agent.selected", (event) => reconcile(event.data.sessionID)))
     onCleanup(
-      serverSDK.event.on("session.deleted", (event) =>
-        workspace().dispatch({ type: "session.deleted", sessionID: event.data.sessionID }),
-      ),
+      serverSDK.event.on("session.deleted", (event) => {
+        clearSwitchedModel(event.data.sessionID)
+        workspace().dispatch({ type: "session.deleted", sessionID: event.data.sessionID })
+      }),
     )
 
     const currentKey = () => {

@@ -1858,7 +1858,7 @@ describe("Composer submission", () => {
 
     expect(request.files).toMatchObject([{ name: "app.ts", mention: { text: "@src/app.ts" } }])
     expect(request.agents).toMatchObject([{ name: "review", mention: { text: "@review" } }])
-    expect(request.skills).toMatchObject([{ id: "effect", name: "Effect", mention: { text: "@effect" } }])
+    expect(request.skills).toMatchObject([{ id: "effect", mention: { text: "@effect" } }])
     expect(request.delivery).toBe("steer")
     expect(request.attachmentReferences).toEqual(["Attached file: `C:/repo/uploads/log.txt`"])
     expect(request.text).toBe("@src/app.ts @review @effect")

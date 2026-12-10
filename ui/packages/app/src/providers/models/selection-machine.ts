@@ -91,6 +91,8 @@ export type ModelSelectionEvent =
       readonly sessionID: string
       readonly visible: boolean
       readonly durable: DurableSelection | undefined
+      /** Server-initiated model switch (e.g. prewalk handoff) supersedes any local override. */
+      readonly forced?: boolean
     }
   | { readonly type: "commit.cancelled"; readonly sessionID: string; readonly attempt: number }
   | { readonly type: "commit.timed-out"; readonly sessionID: string; readonly attempt: number }
@@ -197,6 +199,14 @@ export function transitionModelSelection(
   }
 
   if (event.type === "commit.reconciled") {
+    if (event.forced) {
+      if (!prev || prev.phase === "committed") return same
+      return settle(
+        state,
+        event.sessionID,
+        Object.keys(prev.choices).length > 0 ? { phase: "committed", choices: prev.choices } : undefined,
+      )
+    }
     if (prev?.phase !== "awaiting-ack" || !matchesDurable(prev.target, event.durable)) return same
 
     return settle(state, event.sessionID, release(prev, prev.target, event.visible))

@@ -1,6 +1,6 @@
 import { ImagePreview } from "@opencode/ui/image-preview"
 import { useDialog } from "@opencode/ui/context/dialog"
-import type { ReferenceInfo, SessionInfo } from "@opencode/client/promise"
+import type { SessionInfo } from "@opencode/client/promise"
 import type { Links, MountedSession } from "@opencode/plugin/gui"
 import { createComponent, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js"
 import { Predicate } from "effect"
@@ -179,31 +179,27 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
     ])
   }
 
-  const referenceDescription = (reference: ReferenceInfo) =>
-    reference.source.type === "git" ? reference.source.repository : reference.source.path
-
-  const references = createMemo(() =>
-    (data.location.reference.list({ directory: sdk().directory }) ?? [])
-      .filter((reference) => !reference.hidden)
-      .map((reference) => ({
-        id: `reference:${reference.name}`,
-        kind: "reference" as const,
-        label: `@${reference.name}`,
-        path: reference.path,
-        description: reference.description ?? referenceDescription(reference),
+  const references = createMemo(
+    () =>
+      [] as Array<{
+        id: string
+        kind: "reference"
+        label: string
+        path: string
+        description: string
         mention: {
-          type: "file" as const,
-          path: reference.path,
-          content: `@${reference.name}`,
-          start: 0,
-          end: 0,
-          mime: "application/x-directory",
-          filename: reference.name,
-        },
-      })),
+          type: "file"
+          path: string
+          content: string
+          start: number
+          end: number
+          mime: string
+          filename: string
+        }
+      }>,
   )
 
-  const skills = createMemo(() => data.location.skill.list({ directory: sdk().directory }) ?? [])
+  const skills = createMemo(() => (data.location.skill.list({ directory: sdk().directory }) ?? []).filter((skill) => skill.enabled))
 
   // Keep searched sessions local until one is actually picked, so opening `@` does not flush the global session
   // store once per search result across every open tab.
@@ -540,6 +536,7 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
       },
       variant: {
         options: () => {
+          if (adapter.controls().model.target?.team()) return []
           const preview = adapter.controls().model.preview
 
           return (preview ? ["default", ...preview.variants] : variants()).map((value) => ({ id: value, label: value }))

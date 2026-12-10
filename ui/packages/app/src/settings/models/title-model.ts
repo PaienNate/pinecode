@@ -15,9 +15,9 @@ type ConfigDocument = Extract<ConfigEntry, { type: "document" }>
 
 type ConfigModelValue = NonNullable<NonNullable<ConfigDocument["info"]["agents"]>[string]["model"]>
 
-// The config schema types an agent's `model` object loosely; this is the shape
-// the server writes for the object form.
-type ConfigModelRef = { providerID: string; model: string; variant?: string }
+// The config schema types an agent's `model` object loosely; the server writes
+// `id` (contract.ModelRef), while older fixtures may use `model`.
+type ConfigModelRef = { providerID: string; id?: string; model?: string; variant?: string }
 
 type TitleModelRef = {
   readonly providerID: string
@@ -31,7 +31,10 @@ function formatConfigModelSelection(value: ConfigModelValue | undefined) {
   if (Predicate.isString(value)) return value.trim()
 
   const ref = value as ConfigModelRef
-  return `${ref.providerID}/${ref.model}${ref.variant ? `#${ref.variant}` : ""}`
+  const modelID = ref.id ?? ref.model ?? ""
+  if (!modelID) return ""
+  const qualified = ref.providerID && modelID.startsWith(`${ref.providerID}/`) ? modelID : `${ref.providerID}/${modelID}`
+  return `${qualified}${ref.variant ? `#${ref.variant}` : ""}`
 }
 
 function extractGlobalTitleModel(entries: readonly ConfigEntry[]) {

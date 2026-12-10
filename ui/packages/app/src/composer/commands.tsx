@@ -126,6 +126,7 @@ export const useComposerCommands = (input: { model?: ModelSelection; target?: Co
       id: "config.reload",
       title: language.t("command.config.reload"),
       description: language.t("command.config.reload.description"),
+      slash: "reload",
       onSelect: () => reloadConfig({ type: "reload.requested" }),
     }),
     agentCommand({

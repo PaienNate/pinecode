@@ -272,8 +272,8 @@ export const ProjectSettingsExtensions: Component<{
   // shared one and the checkout's, or a row would keep the state it had.
   const skillSwitch = createSkillSwitch({
     api: {
-      enable: (input) => serverSDK.api.skill.enable(input),
-      disable: (input) => serverSDK.api.skill.disable(input),
+      enable: (input) => serverSDK.api.skill.enable({ ...input, location: { directory: directorySDK().directory } }),
+      disable: (input) => serverSDK.api.skill.disable({ ...input, location: { directory: directorySDK().directory } }),
     },
     refresh: () => {
       const ref = { directory: directorySDK().directory }
@@ -301,15 +301,21 @@ export const ProjectSettingsExtensions: Component<{
   })
 
   const globalMcpNames = createMemo(() =>
-    [...new Set((data.location.mcp.server.list() ?? []).map((server) => server.name))].sort(),
+    [
+      ...new Set(
+        (data.location.mcp.server.list() ?? [])
+          .filter((server) => server.scope !== "project")
+          .map((server) => server.name),
+      ),
+    ].sort(),
   )
 
   const projectMcpNames = createMemo(() => {
     const shared = new Set(globalMcpNames())
 
     return (data.location.mcp.server.list({ directory: directorySDK().directory }) ?? [])
+      .filter((server) => (server.scope !== undefined ? server.scope === "project" : !shared.has(server.name)))
       .map((server) => server.name)
-      .filter((name) => !shared.has(name))
       .sort()
   })
 

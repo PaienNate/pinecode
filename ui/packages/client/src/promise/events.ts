@@ -4,18 +4,67 @@
 // stream is the one call it cannot, so the reading of frames lives here.
 
 import type { OpenCodeEvent as ProtocolEvent } from "@opencode/protocol/groups/event"
-import type { LocationPublicRef, SessionGoal } from "../heyapi/types.gen"
+import type { LocationPublicRef, ModelRef, SessionGoal } from "../heyapi/types.gen"
 
 import { ClientError } from "../client-error.js"
 import { apiBaseUrl } from "../heyapi-adapter/index.js"
 
-export type OpenCodeEvent = ProtocolEvent | {
-  readonly type: "session.goal.changed"
-  readonly id: string
-  readonly created: number
-  readonly location?: LocationPublicRef
-  readonly data: { readonly sessionID: string; readonly goal: SessionGoal | null }
-}
+export type OpenCodeEvent =
+  | ProtocolEvent
+  | {
+      readonly type: "session.goal.changed"
+      readonly id: string
+      readonly created: number
+      readonly location?: LocationPublicRef
+      readonly data: { readonly sessionID: string; readonly goal: SessionGoal | null }
+    }
+  | {
+      readonly type: "session.team.changed"
+      readonly id: string
+      readonly created: number
+      readonly location?: LocationPublicRef
+      readonly data: { readonly sessionID: string; readonly team: string; readonly model?: ModelRef }
+    }
+  | {
+      readonly type: "session.prewalk.armed"
+      readonly id: string
+      readonly created: number
+      readonly location?: LocationPublicRef
+      readonly data: {
+        readonly sessionID: string
+        readonly target?: ModelRef
+        readonly auto?: boolean
+        readonly source?: string
+      }
+    }
+  | {
+      readonly type: "session.prewalk.disarmed"
+      readonly id: string
+      readonly created: number
+      readonly location?: LocationPublicRef
+      readonly data: { readonly sessionID: string; readonly reason?: string }
+    }
+  | {
+      readonly type: "session.prewalk.decision"
+      readonly id: string
+      readonly created: number
+      readonly location?: LocationPublicRef
+      readonly data: {
+        readonly sessionID: string
+        readonly route?: string
+        readonly probability?: number
+        readonly armed?: boolean
+        readonly reported?: boolean
+        readonly escalated?: boolean
+      }
+    }
+  | {
+      readonly type: "session.hook.stop"
+      readonly id: string
+      readonly created: number
+      readonly location?: LocationPublicRef
+      readonly data: { readonly sessionID: string; readonly reason?: string }
+    }
 
 export type EventStreamConfig = {
 	readonly baseUrl?: string
