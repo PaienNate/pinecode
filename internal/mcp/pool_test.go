@@ -279,8 +279,8 @@ func TestDisconnectKeepsToolsAndCallRevives(t *testing.T) {
 	if len(pool.Tools(cwd)) != 2 {
 		t.Fatalf("tools after disconnect = %+v, want them kept", pool.Tools(cwd))
 	}
-	if status := pool.Servers(cwd)[0].Status.Status; status != StatusPending {
-		t.Fatalf("status = %s, want pending", status)
+	if status := pool.Servers(cwd)[0].Status.Status; status != StatusDisabled {
+		t.Fatalf("status = %s, want disabled", status)
 	}
 
 	if _, err := pool.Call(context.Background(), cwd, "srv", "read_file", json.RawMessage(`{}`)); err != nil {
@@ -332,8 +332,8 @@ func TestDisabledAndUnapprovedServersDoNotStart(t *testing.T) {
 		if len(pool.Tools(cwd)) != 0 {
 			t.Fatal("an unapproved workspace server was started")
 		}
-		if status := pool.Servers(cwd)[0].Status.Status; status != StatusPending {
-			t.Fatalf("status = %s, want pending", status)
+		if status := pool.Servers(cwd)[0].Status.Status; status != StatusDisabled {
+			t.Fatalf("status = %s, want disabled", status)
 		}
 
 		// Connecting it by name is the approval: the reader asked for this one.

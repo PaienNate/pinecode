@@ -34,8 +34,14 @@ func (d Deps) mcpList(in any) (any, error) {
 
 	data := make([]contract.McpServer, 0, len(servers))
 	for _, server := range servers {
+		scope := contract.McpScope(server.Scope)
+		var scopePtr *contract.McpScope
+		if scope != "" {
+			scopePtr = &scope
+		}
 		data = append(data, contract.McpServer{
 			Name:   server.Name,
+			Scope:  scopePtr,
 			Title:  textPointer(server.Title),
 			Status: mcpStatus(server.Status),
 		})
@@ -108,10 +114,15 @@ func (d Deps) mcpConnect(ctx context.Context, in any) (any, error) {
 	}
 
 	if err := d.mcpPool().Connect(ctx, dir, name); err != nil {
-		return nil, humaNotFound(err.Error())
+		contract.PublishLocatedEvent("mcp.status.changed", dir, map[string]any{"server": name})
+		if strings.Contains(err.Error(), "not declared") {
+			return nil, humaNotFound(err.Error())
+		}
+		return nil, huma.Error502BadGateway(err.Error())
 	}
 
-	contract.PublishTypedEvent("mcp.status.changed", map[string]any{"server": name})
+	contract.PublishLocatedEvent("mcp.status.changed", dir, map[string]any{"server": name})
+	contract.PublishLocatedEvent("mcp.resources.changed", dir, map[string]any{"server": name})
 	return &contract.ExperimentalMcpConnectResponse{}, nil
 }
 
@@ -134,16 +145,24 @@ func (d Deps) mcpDisconnect(ctx context.Context, in any) (any, error) {
 		return nil, humaNotFound(err.Error())
 	}
 
-	contract.PublishTypedEvent("mcp.status.changed", map[string]any{"server": name})
+	contract.PublishLocatedEvent("mcp.status.changed", dir, map[string]any{"server": name})
+	contract.PublishLocatedEvent("mcp.resources.changed", dir, map[string]any{"server": name})
 	return &contract.ExperimentalMcpDisconnectResponse{}, nil
 }
 
 // mcpPool is the pool these operations talk to.
 func (d Deps) mcpPool() *mcp.Pool {
+	var pool *mcp.Pool
 	if d.MCP != nil {
-		return d.MCP
+		pool = d.MCP
+	} else {
+		pool = mcp.Shared()
 	}
-	return mcp.Shared()
+	pool.SetOnChange(func(dir, server string) {
+		contract.PublishLocatedEvent("mcp.status.changed", dir, map[string]any{"server": server})
+		contract.PublishLocatedEvent("mcp.resources.changed", dir, map[string]any{"server": server})
+	})
+	return pool
 }
 
 // mcpStatus maps the pool's phase to the contract's tagged union.
@@ -187,16 +206,18 @@ func (d Deps) mcpServerGet(ctx context.Context, in any) (any, error) {
 		return nil, humaBadRequest("no server was named")
 	}
 
-	// The caller does not name a scope: the listing a row comes from does not
-	// carry one. The workspace's own file wins over the shared one, which is the
-	// same rule Load applies when both declare the same name, and the answer says
-	// which file it came from.
-	detail, found := d.resolveDetail(dir, name)
-	if !found {
+	// Ensure the server is declared before starting it, then start it BEFORE
+	// building the detail payload so the first open returns its live tools.
+	if _, found := d.resolveDetail(dir, name); !found {
 		return nil, humaNotFound("MCP server " + name + " is not declared")
 	}
 
 	d.mcpPool().EnsureStarted(ctx, dir, name)
+
+	detail, found := d.resolveDetail(dir, name)
+	if !found {
+		return nil, humaNotFound("MCP server " + name + " is not declared")
+	}
 
 	return &contract.McpServerGetResponse{Body: contract.McpServerDetailResponseBody{
 		Data:     detail,
@@ -246,7 +267,8 @@ func (d Deps) mcpServerSet(ctx context.Context, in any) (any, error) {
 		return nil, mcpWriteError(err)
 	}
 
-	contract.PublishTypedEvent("mcp.status.changed", map[string]any{"server": name})
+	contract.PublishLocatedEvent("mcp.status.changed", dir, map[string]any{"server": name})
+	contract.PublishLocatedEvent("mcp.resources.changed", dir, map[string]any{"server": name})
 
 	detail, found := d.mcpDetail(dir, name, scope)
 	if !found {
@@ -282,7 +304,8 @@ func (d Deps) mcpServerRemove(_ context.Context, in any) (any, error) {
 		return nil, mcpWriteError(err)
 	}
 
-	contract.PublishTypedEvent("mcp.status.changed", map[string]any{"server": name})
+	contract.PublishLocatedEvent("mcp.status.changed", dir, map[string]any{"server": name})
+	contract.PublishLocatedEvent("mcp.resources.changed", dir, map[string]any{"server": name})
 	return &contract.McpServerRemoveResponse{}, nil
 }
 

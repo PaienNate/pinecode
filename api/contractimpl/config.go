@@ -238,8 +238,11 @@ func (d Deps) locationReload() (any, error) {
 	if err := utils.ReloadRuntimeConfig(); err != nil {
 		return nil, humaBadRequest("configuration could not be reloaded")
 	}
-	for _, event := range []string{"config.updated", "model.updated", "agent.updated"} {
+	d.mcpPool().Close()
+	for _, event := range []string{"config.updated", "model.updated", "agent.updated", "command.updated", "skill.updated"} {
 		contract.PublishTypedEvent(event, map[string]any{})
 	}
+	contract.PublishLocatedEvent("mcp.status.changed", d.Directory, map[string]any{})
+	contract.PublishLocatedEvent("mcp.resources.changed", d.Directory, map[string]any{})
 	return &contract.LocationReloadResponse{}, nil
 }

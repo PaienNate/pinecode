@@ -119,7 +119,7 @@ func TestStatusOf(t *testing.T) {
 		error     string
 	}{
 		{"idle open", Idle{}, true, StatusConnected, ""},
-		{"idle closed", Idle{}, false, StatusPending, ""},
+		{"idle closed", Idle{}, false, StatusDisabled, ""},
 		{"starting", Starting{Started: 1}, false, StatusPending, ""},
 		{"disabled", Disabled{}, false, StatusDisabled, ""},
 		{"needs auth", NeedsAuth{Error: "401"}, false, StatusNeedsAuth, "401"},

@@ -200,12 +200,10 @@ func Load(options LoadOptions) Loaded {
 	for _, name := range names {
 		declaration := merged[name]
 		if state, ok := states[name]; ok {
-			// A switch the reader set wins over a file that says otherwise, and it
-			// can only ever turn a server off: the file is not a way to force one on.
-			declaration.Disabled = declaration.Disabled || state.Disabled
-			if len(state.DisabledTools) > 0 {
-				declaration.DisabledTools = state.DisabledTools
-			}
+			// Stored per-workspace switches override file defaults so the reader
+			// can both disable and re-enable servers or clear disabledTools.
+			declaration.Disabled = state.Disabled
+			declaration.DisabledTools = state.DisabledTools
 		}
 		loaded.Declarations = append(loaded.Declarations, declaration)
 	}

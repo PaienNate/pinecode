@@ -55,6 +55,27 @@ type Pool struct {
 	// in-memory server through the same code path the production one takes,
 	// rather than through a parallel one that proves nothing.
 	dial dialFunc
+
+	// onChange, when set, notifies the caller whenever a server's connection
+	// status or tool catalog changes asynchronously.
+	onChange func(dir, server string)
+}
+
+// SetOnChange installs an optional callback invoked when a server's status or
+// catalog changes asynchronously (handshake finish, crash, idle close, tools changed).
+func (p *Pool) SetOnChange(fn func(dir, server string)) {
+	p.mu.Lock()
+	p.onChange = fn
+	p.mu.Unlock()
+}
+
+func (p *Pool) notify(dir, server string) {
+	p.mu.Lock()
+	fn := p.onChange
+	p.mu.Unlock()
+	if fn != nil {
+		fn(dir, server)
+	}
 }
 
 // entry is one server in one directory.
@@ -94,7 +115,7 @@ func New(log *slog.Logger) *Pool {
 		home:    agentconfig.Home(),
 		trust:   config.MCP.ProjectTrust,
 		idle:    idle,
-		dial:    dialStdio,
+		dial:    dialServer,
 	}
 }
 
@@ -116,7 +137,7 @@ func NewPool(log *slog.Logger, home, trust string, idle time.Duration, store Sto
 		trust:   trust,
 		idle:    idle,
 		store:   store,
-		dial:    dialStdio,
+		dial:    dialServer,
 	}
 }
 
@@ -126,6 +147,8 @@ type ServerInfo struct {
 	Name string
 	// Title is what the server calls itself, empty before it connects.
 	Title string
+	// Scope says whether this declaration came from project or global mcp.json.
+	Scope Scope
 	// Status is the lifecycle state in the contract's vocabulary.
 	Status Status
 }
@@ -142,25 +165,32 @@ func (p *Pool) Servers(dir string) []ServerInfo {
 
 	out := make([]ServerInfo, 0, len(loaded.Declarations))
 	for _, declaration := range loaded.Declarations {
+		scope := ScopeGlobal
+		if declaration.Project {
+			scope = ScopeProject
+		}
 		current := p.entries[key(dir, declaration.Name)]
 
 		if current == nil {
-			// Not touched yet: report what its row says on its own.
-			status := Status{Status: StatusPending}
-			switch {
-			case declaration.Disabled:
-				status = Status{Status: StatusDisabled}
-			case declaration.NeedsApproval:
-				status = Status{Status: StatusPending}
-			}
-			out = append(out, ServerInfo{Name: declaration.Name, Status: status})
+			// Untouched / cold servers report disabled so the UI toggle stays
+			// interactive; pending is reserved for an active Starting attempt.
+			out = append(out, ServerInfo{
+				Name:   declaration.Name,
+				Scope:  scope,
+				Status: Status{Status: StatusDisabled},
+			})
 			continue
 		}
 
+		status := StatusOf(current.phase, current.conn != nil)
+		if declaration.Disabled && current.conn == nil {
+			status = Status{Status: StatusDisabled}
+		}
 		out = append(out, ServerInfo{
 			Name:   declaration.Name,
 			Title:  current.title,
-			Status: StatusOf(current.phase, current.conn != nil),
+			Scope:  scope,
+			Status: status,
 		})
 	}
 
@@ -270,15 +300,26 @@ func (p *Pool) Flush(ctx context.Context, dir string) {
 	loaded := p.load(dir)
 
 	var waiting []chan struct{}
+	var stale []string
 	for _, declaration := range loaded.Declarations {
 		if declaration.Disabled || declaration.NeedsApproval {
 			continue
 		}
 
+		p.mu.Lock()
+		if current := p.entries[key(dir, declaration.Name)]; current != nil && current.conn != nil && current.stale {
+			stale = append(stale, declaration.Name)
+		}
+		p.mu.Unlock()
+
 		started, settle := p.ensure(ctx, dir, declaration)
 		if started && settle != nil {
 			waiting = append(waiting, settle)
 		}
+	}
+
+	for _, name := range stale {
+		p.refreshCatalog(ctx, dir, name)
 	}
 
 	if len(waiting) == 0 {
@@ -370,6 +411,15 @@ func (p *Pool) Connect(ctx context.Context, dir, server string) error {
 // Keeping them is what makes a disconnect recoverable: the tool names stay in
 // the model's list, and calling one reopens the connection.
 func (p *Pool) Disconnect(_ context.Context, dir, server string) error {
+	loaded := p.load(dir)
+	declared := false
+	for i := range loaded.Declarations {
+		if loaded.Declarations[i].Name == server {
+			declared = true
+			break
+		}
+	}
+
 	p.mu.Lock()
 	current := p.entries[key(dir, server)]
 	var release *conn
@@ -385,7 +435,7 @@ func (p *Pool) Disconnect(_ context.Context, dir, server string) error {
 	}
 	p.mu.Unlock()
 
-	if current == nil {
+	if current == nil && !declared {
 		return fmt.Errorf("mcp server %q is not declared", server)
 	}
 
@@ -406,6 +456,15 @@ func (p *Pool) Call(ctx context.Context, dir, server, tool string, args json.Raw
 	}
 	if declaration == nil {
 		return reply{}, fmt.Errorf("mcp server %q is not declared", server)
+	}
+	if declaration.Disabled {
+		return reply{}, fmt.Errorf("%s", Unavailable(server, Disabled{}))
+	}
+	if declaration.NeedsApproval {
+		return reply{}, fmt.Errorf("MCP server %q requires workspace approval before use", server)
+	}
+	if !declaration.AllowsTool(tool) {
+		return reply{}, fmt.Errorf("MCP tool %q on server %q is disabled", tool, server)
 	}
 
 	live, phase := p.connectionFor(ctx, dir, *declaration)
@@ -529,10 +588,11 @@ func (p *Pool) ensure(ctx context.Context, dir string, declaration Declaration) 
 func (p *Pool) open(ctx context.Context, dir string, declaration Declaration) (*conn, error) {
 	onToolsChanged := func() {
 		p.mu.Lock()
-		defer p.mu.Unlock()
 		if current := p.entries[key(dir, declaration.Name)]; current != nil {
 			current.stale = true
 		}
+		p.mu.Unlock()
+		p.notify(dir, declaration.Name)
 	}
 
 	live, err := p.dial(ctx, declaration, dir, onToolsChanged)
@@ -564,10 +624,9 @@ func (p *Pool) open(ctx context.Context, dir string, declaration Declaration) (*
 // finish records the outcome of one attempt.
 func (p *Pool) finish(dir string, declaration Declaration, live *conn, err error) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
-
 	current := p.entries[key(dir, declaration.Name)]
 	if current == nil {
+		p.mu.Unlock()
 		if live != nil {
 			_ = live.Close()
 		}
@@ -580,6 +639,8 @@ func (p *Pool) finish(dir string, declaration Declaration, live *conn, err error
 		// A failed dial keeps whatever tools were already known: the model was
 		// told they exist, and the next call retries the connection.
 		current.phase = Advance(current.phase, Fail{Error: err.Error()})
+		p.mu.Unlock()
+		p.notify(dir, declaration.Name)
 		return
 	}
 
@@ -595,6 +656,39 @@ func (p *Pool) finish(dir string, declaration Declaration, live *conn, err error
 	}
 	current.phase = Advance(current.phase, Settled{})
 	p.armIdleLocked(current, dir, declaration.Name)
+	p.mu.Unlock()
+
+	if live != nil && live.session != nil {
+		go p.watchSession(dir, declaration.Name, live)
+	}
+	p.notify(dir, declaration.Name)
+}
+
+// watchSession notices when an active MCP process or stream exits unexpectedly
+// so the pool transitions out of connected and notifies UI subscribers.
+func (p *Pool) watchSession(dir, server string, watched *conn) {
+	if watched == nil || watched.session == nil {
+		return
+	}
+	waitErr := watched.session.Wait()
+
+	p.mu.Lock()
+	current := p.entries[key(dir, server)]
+	if current == nil || current.conn != watched {
+		p.mu.Unlock()
+		return
+	}
+	current.conn = nil
+	current.stopIdle()
+	msg := "connection closed"
+	if waitErr != nil {
+		msg = waitErr.Error()
+	}
+	current.phase = Advance(current.phase, Fail{Error: msg})
+	p.mu.Unlock()
+
+	_ = watched.Close()
+	p.notify(dir, server)
 }
 
 // touch records that the connection was just used, and revives a stale catalog.
@@ -679,6 +773,7 @@ func (p *Pool) releaseIdle(dir, server string) {
 	if err := release.Close(); err != nil {
 		p.log.Debug("mcp: closing an idle server failed", "server", server, "error", err)
 	}
+	p.notify(dir, server)
 }
 
 // stopIdle cancels a pending idle stop.
@@ -734,8 +829,15 @@ func (p *Pool) Save(dir string, scope Scope, name string, declaration Declaratio
 	}
 
 	after, _ := p.Read(dir, scope, name)
-	if !existed || before.Fingerprint != after.Fingerprint {
+	if !existed || before.Fingerprint != after.Fingerprint || after.Disabled {
 		p.Invalidate(dir, name)
+	} else {
+		p.mu.Lock()
+		if current := p.entries[key(dir, name)]; current != nil {
+			current.declaration.Disabled = after.Disabled
+			current.declaration.DisabledTools = after.DisabledTools
+		}
+		p.mu.Unlock()
 	}
 	return nil
 }

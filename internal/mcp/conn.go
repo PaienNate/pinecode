@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -75,6 +76,77 @@ func (c *conn) Close() error {
 // connects an in-memory server, which is why this is a field on the pool and not
 // a package function.
 type dialFunc func(ctx context.Context, declaration Declaration, dir string, onToolsChanged func()) (*conn, error)
+
+// dialServer dispatches to stdio, streamable HTTP, or legacy SSE based on the
+// declaration's normalized transport.
+func dialServer(ctx context.Context, declaration Declaration, dir string, onToolsChanged func()) (*conn, error) {
+	switch declaration.Type {
+	case TransportHTTP:
+		return dialRemote(ctx, declaration, &sdk.StreamableClientTransport{
+			Endpoint:   declaration.URL,
+			HTTPClient: remoteHTTPClient(declaration.Headers),
+		}, onToolsChanged)
+	case TransportSSE:
+		return dialRemote(ctx, declaration, &sdk.SSEClientTransport{
+			Endpoint:   declaration.URL,
+			HTTPClient: remoteHTTPClient(declaration.Headers),
+		}, onToolsChanged)
+	default:
+		return dialStdio(ctx, declaration, dir, onToolsChanged)
+	}
+}
+
+type headerRoundTripper struct {
+	base    http.RoundTripper
+	headers map[string]string
+}
+
+func (h headerRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	cloned := req.Clone(req.Context())
+	for k, v := range h.headers {
+		cloned.Header.Set(k, v)
+	}
+	base := h.base
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	return base.RoundTrip(cloned)
+}
+
+func remoteHTTPClient(headers map[string]string) *http.Client {
+	if len(headers) == 0 {
+		return nil
+	}
+	copied := make(map[string]string, len(headers))
+	for k, v := range headers {
+		copied[k] = v
+	}
+	return &http.Client{
+		Transport: headerRoundTripper{headers: copied},
+	}
+}
+
+func dialRemote(ctx context.Context, declaration Declaration, transport sdk.Transport, onToolsChanged func()) (*conn, error) {
+	options := &sdk.ClientOptions{}
+	if onToolsChanged != nil {
+		options.ToolListChangedHandler = func(context.Context, *sdk.ToolListChangedRequest) {
+			onToolsChanged()
+		}
+	}
+
+	client := sdk.NewClient(&sdk.Implementation{
+		Name:    "pinecode",
+		Title:   "PineCode",
+		Version: version.Token(),
+	}, options)
+
+	session, err := client.Connect(ctx, transport, nil)
+	if err != nil {
+		return nil, fmt.Errorf("connect %s (%s): %w", declaration.Name, declaration.Type, err)
+	}
+
+	return &conn{session: session, info: session.InitializeResult()}, nil
+}
 
 // dialStdio starts the declared command and completes the handshake.
 func dialStdio(ctx context.Context, declaration Declaration, dir string, onToolsChanged func()) (*conn, error) {

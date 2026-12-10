@@ -1062,6 +1062,7 @@ type McpResourceTemplate struct {
 type McpServer struct {
 	IntegrationID *IntegrationID `json:"integrationID,omitempty"`
 	Name          string         `json:"name"`
+	Scope         *McpScope      `json:"scope,omitempty"`
 	Status        McpStatus      `json:"status"`
 	Title         *string        `json:"title,omitempty"`
 }

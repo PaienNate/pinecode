@@ -187,7 +187,10 @@ func Read(options LoadOptions, scope Scope, name string) (Detail, bool) {
 	}
 
 	declaration.Project = scope == ScopeProject
-	declaration.Disabled, declaration.DisabledTools = storedState(options, name)
+	if state, ok := storedState(options, name); ok {
+		declaration.Disabled = state.Disabled
+		declaration.DisabledTools = state.DisabledTools
+	}
 
 	return Detail{
 		Declaration: maskSecrets(declaration),
@@ -209,19 +212,16 @@ func fingerprintOfRaw(raw json.RawMessage, name string) string {
 }
 
 // storedState reads the switches this workspace keeps outside the file.
-func storedState(options LoadOptions, name string) (bool, []string) {
+func storedState(options LoadOptions, name string) (ServerState, bool) {
 	if options.Store == nil {
-		return false, nil
+		return ServerState{}, false
 	}
 	states, err := options.Store.ServerState(WorkspaceKey(options.CWD))
 	if err != nil {
-		return false, nil
+		return ServerState{}, false
 	}
 	state, ok := states[name]
-	if !ok {
-		return false, nil
-	}
-	return state.Disabled, state.DisabledTools
+	return state, ok
 }
 
 // maskSecrets replaces every value with the placeholder.

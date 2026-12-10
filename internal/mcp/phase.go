@@ -266,8 +266,9 @@ func StatusOf(phase Phase, connected bool) Status {
 		if connected {
 			return Status{Status: StatusConnected}
 		}
-		// Ready but not open: the next call opens it.
-		return Status{Status: StatusPending}
+		// Idle with no live connection reports disabled rather than pending so
+		// the UI toggle can connect it (pending is reserved for Starting).
+		return Status{Status: StatusDisabled}
 	case Starting:
 		return Status{Status: StatusPending}
 	case Disabled:
@@ -277,7 +278,7 @@ func StatusOf(phase Phase, connected bool) Status {
 	case Failed:
 		return Status{Status: StatusFailed, Error: typed.Error}
 	default:
-		return Status{Status: StatusPending}
+		return Status{Status: StatusDisabled}
 	}
 }
 
