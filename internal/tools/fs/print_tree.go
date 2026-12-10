@@ -67,6 +67,9 @@ func executePrintTree(_ context.Context, argsJSON string, env *tooling.Env) (str
 	if strings.TrimSpace(args.Path) != "" {
 		root = ResolvePath(args.Path, env.CWD)
 	}
+	if err := checkReadBoundary("list", root, env, false); err != nil {
+		return "", err
+	}
 	st, err := os.Stat(root)
 	if err != nil {
 		return "", fmt.Errorf("list: %w", err)

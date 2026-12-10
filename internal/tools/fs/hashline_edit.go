@@ -112,7 +112,15 @@ func executeHashline(args editArgs, env *tooling.Env) (string, error) {
 		}
 		switch {
 		case result.Moved != "":
-			if err := writeText(result.Moved, result.New); err != nil {
+			mode := os.FileMode(0o644)
+			if info, statErr := os.Stat(result.Path); statErr == nil {
+				mode = info.Mode().Perm()
+			}
+			newText := result.New
+			if detectLineEnding(result.Old) != defaultLineEnding {
+				newText = restoreLineEndings(result.New, result.Old)
+			}
+			if err := writeTextWithMode(result.Moved, newText, mode); err != nil {
 				return err
 			}
 			if err := os.Remove(result.Path); err != nil {
@@ -120,7 +128,7 @@ func executeHashline(args editArgs, env *tooling.Env) (string, error) {
 			}
 			diffFiles = append(diffFiles,
 				buildFileDiff(displayDiffPath(result.Path, authoredPath, env), result.Old, "", "deleted"),
-				buildFileDiff(displayDiffPath(result.Moved, moveDisplays[result.Path], env), "", result.New, "added"),
+				buildFileDiff(displayDiffPath(result.Moved, moveDisplays[result.Path], env), "", newText, "added"),
 			)
 			lines = append(lines, hashline.Header(moveDisplays[result.Path], result.NewTag))
 		case result.Deleted:
@@ -130,10 +138,14 @@ func executeHashline(args editArgs, env *tooling.Env) (string, error) {
 			diffFiles = append(diffFiles, buildFileDiff(displayDiffPath(result.Path, authoredPath, env), result.Old, "", "deleted"))
 			lines = append(lines, fmt.Sprintf("deleted %s", authoredPath))
 		default:
-			if err := writeText(result.Path, result.New); err != nil {
+			newText := result.New
+			if detectLineEnding(result.Old) != defaultLineEnding {
+				newText = restoreLineEndings(result.New, result.Old)
+			}
+			if err := writeText(result.Path, newText); err != nil {
 				return err
 			}
-			diffFiles = append(diffFiles, buildFileDiff(displayDiffPath(result.Path, authoredPath, env), result.Old, result.New, "modified"))
+			diffFiles = append(diffFiles, buildFileDiff(displayDiffPath(result.Path, authoredPath, env), result.Old, newText, "modified"))
 			lines = append(lines, hashline.Header(authoredPath, result.NewTag))
 		}
 		return nil
@@ -142,7 +154,13 @@ func executeHashline(args editArgs, env *tooling.Env) (string, error) {
 		if len(diffFiles) > 0 {
 			env.SetDetail("files", diffFiles)
 		}
-		return strings.Join(lines, "\n"), fmt.Errorf("edit: %w", err)
+		msg := err.Error()
+		for key, logical := range authored {
+			if IsLocal(logical) && key != "" {
+				msg = strings.ReplaceAll(msg, key, logical)
+			}
+		}
+		return strings.Join(lines, "\n"), fmt.Errorf("edit: %s", msg)
 	}
 	if len(diffFiles) > 0 {
 		env.SetDetail("files", diffFiles)
@@ -190,10 +208,14 @@ func canonicalPath(path string) (string, error) {
 // writeText writes through the platform layer so a replace keeps the file's
 // permissions, the way the string-replace mode already does.
 func writeText(path, text string) error {
+	return writeTextWithMode(path, text, 0o644)
+}
+
+func writeTextWithMode(path, text string, mode os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("edit: mkdir: %w", err)
 	}
-	report, err := platform.WriteFileReplacing(path, []byte(text), 0o644)
+	report, err := platform.WriteFileReplacing(path, []byte(text), mode)
 	if err != nil {
 		return fmt.Errorf("edit: write %s: %w", path, err)
 	}

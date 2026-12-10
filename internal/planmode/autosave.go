@@ -30,12 +30,14 @@ func PlanSaveFileName(title string) string {
 		}
 	}
 	stem := strings.Trim(b.String(), "_")
-	if len(stem) > planSaveStemMaxLength {
-		cut := strings.LastIndex(stem[:planSaveStemMaxLength+1], "_")
+	runes := []rune(stem)
+	if len(runes) > planSaveStemMaxLength {
+		window := string(runes[:planSaveStemMaxLength+1])
+		cut := strings.LastIndex(window, "_")
 		if cut > 0 {
-			stem = stem[:cut]
+			stem = window[:cut]
 		} else {
-			stem = stem[:planSaveStemMaxLength]
+			stem = string(runes[:planSaveStemMaxLength])
 		}
 	}
 	if stem == "" || stem == "PLAN" {

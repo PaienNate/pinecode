@@ -89,7 +89,11 @@ func validateSubconfigs(cfg *Config) error {
 	if cfg == nil {
 		return nil
 	}
-
+	if len(cfg.Providers) > 0 || len(cfg.Models) > 0 || strings.TrimSpace(cfg.Agent.Model) != "" {
+		if err := cfg.ValidateModelsProvidersAndAgent(); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

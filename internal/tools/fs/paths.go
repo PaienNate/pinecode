@@ -1,8 +1,11 @@
 package fs
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
+
+	"auth/internal/tooling"
 )
 
 // ResolvePath returns an absolute path, resolving relative to cwd.
@@ -11,6 +14,34 @@ func ResolvePath(path, cwd string) string {
 		return path
 	}
 	return filepath.Join(cwd, path)
+}
+
+// resolveRealPath resolves symlinks along path (or its existing ancestor chain
+// when the leaf does not exist yet), falling back to a cleaned absolute path.
+func resolveRealPath(path string) string {
+	abs, err := filepath.Abs(filepath.Clean(path))
+	if err != nil {
+		return filepath.Clean(path)
+	}
+	if resolved, err := resolveLocalSymlinks(abs); err == nil {
+		return resolved
+	}
+	return abs
+}
+
+// checkReadBoundary enforces session-store isolation and env.Confined workspace
+// confinement for filesystem read/search tools.
+func checkReadBoundary(toolName, path string, env *tooling.Env, isLocal bool) error {
+	if env == nil || isLocal {
+		return nil
+	}
+	if store := sessionStoreRoot(env.SessionDir); store != "" && isWithinDir(path, store) {
+		return fmt.Errorf("%s: access to session store is not allowed", toolName)
+	}
+	if env.Confined && strings.TrimSpace(env.CWD) != "" && !isWithinDir(path, env.CWD) {
+		return fmt.Errorf("%s: path %s is outside working directory", toolName, path)
+	}
+	return nil
 }
 
 // sessionStoreRoot returns the Coddy session-store root (the parent of the active
@@ -25,12 +56,15 @@ func sessionStoreRoot(sessionDir string) string {
 	return filepath.Dir(filepath.Clean(sd))
 }
 
-// isWithinDir reports whether path is dir itself or located inside dir.
+// isWithinDir reports whether path is dir itself or located inside dir,
+// resolving symlinks so links inside dir cannot escape its boundary.
 func isWithinDir(path, dir string) bool {
-	if dir == "" || strings.TrimSpace(path) == "" {
+	if strings.TrimSpace(dir) == "" || strings.TrimSpace(path) == "" {
 		return false
 	}
-	rel, err := filepath.Rel(dir, path)
+	realDir := resolveRealPath(dir)
+	realPath := resolveRealPath(path)
+	rel, err := filepath.Rel(realDir, realPath)
 	if err != nil {
 		return false
 	}

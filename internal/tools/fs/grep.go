@@ -94,12 +94,17 @@ func executeGrepWithRunner(ctx context.Context, argsJSON string, env *tooling.En
 	}
 
 	searchPath := env.CWD
+	isLocal := false
 	if strings.TrimSpace(args.Path) != "" {
+		isLocal = IsLocal(args.Path)
 		resolved, resolveErr := ResolveToolPath(args.Path, env)
 		if resolveErr != nil {
 			return "", fmt.Errorf("grep: %w", resolveErr)
 		}
 		searchPath = resolved
+	}
+	if err := checkReadBoundary("grep", searchPath, env, isLocal); err != nil {
+		return "", err
 	}
 	if _, err := os.Stat(searchPath); err != nil {
 		return "", fmt.Errorf("grep: %w", err)

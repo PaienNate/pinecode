@@ -10,11 +10,20 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 )
+
+var disabledMu sync.Mutex
 
 // ReadDisabled returns the names listed in path. A missing file is an empty set,
 // not an error: nobody has switched anything off yet.
 func ReadDisabled(path string) map[string]struct{} {
+	disabledMu.Lock()
+	defer disabledMu.Unlock()
+	return readDisabledUnlocked(path)
+}
+
+func readDisabledUnlocked(path string) map[string]struct{} {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return map[string]struct{}{}
@@ -34,6 +43,12 @@ func ReadDisabled(path string) map[string]struct{} {
 
 // WriteDisabled replaces the list at path.
 func WriteDisabled(path string, names map[string]struct{}) error {
+	disabledMu.Lock()
+	defer disabledMu.Unlock()
+	return writeDisabledUnlocked(path, names)
+}
+
+func writeDisabledUnlocked(path string, names map[string]struct{}) error {
 	list := make([]string, 0, len(names))
 	for name := range names {
 		list = append(list, name)
@@ -72,27 +87,36 @@ func WriteDisabled(path string, names map[string]struct{}) error {
 // DisableSkill adds name to the list at path. Idempotent.
 func DisableSkill(path, name string) error {
 	name = strings.TrimSpace(name)
-	if name == "" {
+	if name == "" || strings.ContainsAny(name, "\r\n") || strings.HasPrefix(name, "#") {
 		return os.ErrInvalid
 	}
 
-	disabled := ReadDisabled(path)
+	disabledMu.Lock()
+	defer disabledMu.Unlock()
+	disabled := readDisabledUnlocked(path)
 	disabled[name] = struct{}{}
 
-	return WriteDisabled(path, disabled)
+	return writeDisabledUnlocked(path, disabled)
 }
 
 // EnableSkill takes name off the list at path. Idempotent.
 func EnableSkill(path, name string) error {
-	disabled := ReadDisabled(path)
-	delete(disabled, strings.TrimSpace(name))
+	target := strings.ToLower(strings.TrimSpace(name))
+	disabledMu.Lock()
+	defer disabledMu.Unlock()
+	disabled := readDisabledUnlocked(path)
+	for existing := range disabled {
+		if strings.ToLower(existing) == target {
+			delete(disabled, existing)
+		}
+	}
 	if len(disabled) == 0 {
 		if err := os.Remove(path); err == nil || os.IsNotExist(err) {
 			return nil
 		}
 	}
 
-	return WriteDisabled(path, disabled)
+	return writeDisabledUnlocked(path, disabled)
 }
 
 // Filter drops the skills the user switched off.
@@ -101,9 +125,13 @@ func Filter(list []Skill, disabled map[string]struct{}) []Skill {
 		return list
 	}
 
+	lowered := make(map[string]struct{}, len(disabled))
+	for name := range disabled {
+		lowered[strings.ToLower(strings.TrimSpace(name))] = struct{}{}
+	}
 	out := make([]Skill, 0, len(list))
 	for _, skill := range list {
-		if _, off := disabled[skill.Name]; off {
+		if _, off := lowered[strings.ToLower(strings.TrimSpace(skill.Name))]; off {
 			continue
 		}
 		out = append(out, skill)

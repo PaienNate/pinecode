@@ -43,7 +43,8 @@ func ToolCallPaths(toolName, argsJSON, cwd string) []string {
 	}
 }
 
-// absPaths resolves non-empty paths against cwd and makes them absolute.
+// absPaths resolves non-empty paths against cwd, resolves symlinked ancestors,
+// and returns cleaned absolute paths.
 func absPaths(cwd string, paths ...string) []string {
 	var out []string
 	for _, p := range paths {
@@ -54,6 +55,9 @@ func absPaths(cwd string, paths ...string) []string {
 		abs, err := filepath.Abs(ResolvePath(p, cwd))
 		if err != nil {
 			continue
+		}
+		if resolved, resolveErr := resolveLocalSymlinks(abs); resolveErr == nil {
+			abs = resolved
 		}
 		out = append(out, abs)
 	}

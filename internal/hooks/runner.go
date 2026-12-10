@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"auth/internal/platform"
 )
 
 // Defaults for one hook run.
@@ -138,8 +140,18 @@ func (r *Runner) Run(ctx context.Context, cfg Config, input Input) Result {
 	defer cancel()
 
 	command := exec.CommandContext(runCtx, cfg.Command, cfg.Args...) //nolint:gosec // a hook is configured by the operator on purpose
+	if dir := strings.TrimSpace(input.ProjectDir); dir != "" {
+		if info, statErr := os.Stat(dir); statErr == nil && info.IsDir() {
+			command.Dir = dir
+		}
+	}
 	command.Stdin = bytes.NewReader(payload)
 	command.Env = r.environment(cfg)
+	platform.DetachProcessGroup(command)
+	command.Cancel = func() error {
+		return platform.TerminateProcessGroup(command, 2*time.Second)
+	}
+	command.WaitDelay = 2 * time.Second
 
 	var stdout, stderr cappedBuffer
 	stdout.limit = maxStdoutBytes
@@ -156,6 +168,9 @@ func (r *Runner) Run(ctx context.Context, cfg Config, input Input) Result {
 	}
 
 	if runErr == nil {
+		if stdout.Overflowed() {
+			return Result{Err: fmt.Errorf("hook %s stdout exceeded %d bytes", cfg.Command, maxStdoutBytes)}
+		}
 		output, parsed := parseOutput(stdout.Bytes())
 		return Result{Output: output, Parsed: parsed}
 	}

@@ -175,31 +175,21 @@ func (s *Service) Cancel(sessionID, formID, message string) error {
 // take removes a waiting form and returns it.
 func (s *Service) take(sessionID, formID string) (*pending, error) {
 	s.mu.Lock()
-	slot, ok := s.pending[formID]
-	if ok {
-		delete(s.pending, formID)
-	}
-	_, wasSettled := s.settled[formID]
-	s.mu.Unlock()
+	defer s.mu.Unlock()
 
+	slot, ok := s.pending[formID]
 	if !ok {
-		if wasSettled {
+		if _, wasSettled := s.settled[formID]; wasSettled {
 			return nil, ErrSettled
 		}
 		return nil, ErrNotFound
 	}
 	if sessionID != "" && slot.form.SessionID != sessionID {
-		// Put it back: it belongs to another session.
-		s.mu.Lock()
-		s.pending[formID] = slot
-		s.mu.Unlock()
 		return nil, ErrNotFound
 	}
 
-	s.mu.Lock()
+	delete(s.pending, formID)
 	s.recordSettledLocked(formID, slot.form.SessionID)
-	s.mu.Unlock()
-
 	return slot, nil
 }
 
@@ -223,17 +213,21 @@ func (s *Service) Pending(sessionID string) []Form {
 // CancelSession drops every form of a session without answering it.
 func (s *Service) CancelSession(sessionID string) {
 	s.mu.Lock()
-	var cancelled []string
+	var cancelled []*pending
 	for id, slot := range s.pending {
 		if slot.form.SessionID == sessionID {
 			delete(s.pending, id)
 			s.recordSettledLocked(id, sessionID)
-			cancelled = append(cancelled, id)
+			cancelled = append(cancelled, slot)
 		}
 	}
 	s.mu.Unlock()
-	for _, id := range cancelled {
-		publishCancelled(sessionID, id)
+	for _, slot := range cancelled {
+		select {
+		case slot.answer <- Result{Cancelled: true}:
+		default:
+		}
+		publishCancelled(sessionID, slot.form.ID)
 	}
 }
 

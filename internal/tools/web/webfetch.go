@@ -7,8 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/netip"
 	"strings"
+	"syscall"
 	"time"
 
 	"golang.org/x/net/html/charset"
@@ -108,8 +111,34 @@ func fetchPage(ctx context.Context, raw string, timeout time.Duration) ([]byte, 
 		return nil, "", "", err
 	}
 
+	dialer := &net.Dialer{
+		Timeout:   10 * time.Second,
+		KeepAlive: 30 * time.Second,
+		Control: func(_, address string, _ syscall.RawConn) error {
+			host, _, err := net.SplitHostPort(address)
+			if err != nil {
+				return fmt.Errorf("%w: invalid dial address", ErrDisallowedURL)
+			}
+			addr, err := netip.ParseAddr(strings.Trim(host, "[]"))
+			if err != nil {
+				return fmt.Errorf("%w: invalid dial ip", ErrDisallowedURL)
+			}
+			return checkAddrAllowed(addr)
+		},
+	}
+	transport := &http.Transport{
+		Proxy:                 nil, // Never bypass SSRF IP checks through HTTP_PROXY/HTTPS_PROXY.
+		DialContext:           dialer.DialContext,
+		ForceAttemptHTTP2:     true,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ResponseHeaderTimeout: timeout,
+		DisableKeepAlives:     true,
+	}
+	defer transport.CloseIdleConnections()
+
 	client := &http.Client{
-		Timeout: timeout,
+		Timeout:   timeout,
+		Transport: transport,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 10 {
 				return errors.New("stopped after 10 redirects")

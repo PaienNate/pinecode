@@ -83,6 +83,27 @@ func ToLLMTools(tools []piagent.AgentTool) []llm.ToolDefinition {
 // of blocks inside one assistant message (see the package comment).
 func ToLLMMessages(messages []piagent.Message) ([]llm.Message, error) {
 	out := make([]llm.Message, 0, len(messages))
+	var pendingCalls []string
+	var pendingImages []llm.ImagePart
+
+	flushPending := func() {
+		for _, id := range pendingCalls {
+			out = append(out, llm.Message{
+				Role:       llm.RoleTool,
+				ToolCallID: id,
+				Content:    "[tool call aborted or missing result]",
+			})
+		}
+		pendingCalls = nil
+		if len(pendingImages) > 0 {
+			out = append(out, llm.Message{
+				Role:       llm.RoleUser,
+				Content:    "Attached image(s) from tool output.",
+				ImageParts: pendingImages,
+			})
+			pendingImages = nil
+		}
+	}
 
 	for _, message := range messages {
 		switch typed := message.(type) {
@@ -94,23 +115,44 @@ func ToLLMMessages(messages []piagent.Message) ([]llm.Message, error) {
 			if strings.TrimSpace(typed.Content) == "" {
 				continue
 			}
+			flushPending()
 			out = append(out, llm.Message{Role: llm.RoleSystem, Content: typed.Content})
 
 		case piagent.UserMessage:
+			flushPending()
 			text, images := userParts(typed.Content)
 			out = append(out, llm.Message{Role: llm.RoleUser, Content: text, ImageParts: images})
 
 		case piagent.AssistantMessage:
+			flushPending()
 			converted, err := assistantMessage(typed)
 			if err != nil {
 				return nil, err
 			}
 			out = append(out, converted)
+			for _, tc := range converted.ToolCalls {
+				if tc.ID != "" {
+					pendingCalls = append(pendingCalls, tc.ID)
+				}
+			}
 
 		case piagent.ToolResultMessage:
+			if len(pendingCalls) > 0 && typed.ToolCallID != "" {
+				filtered := pendingCalls[:0]
+				for _, id := range pendingCalls {
+					if id != typed.ToolCallID {
+						filtered = append(filtered, id)
+					}
+				}
+				pendingCalls = filtered
+			}
+			text, images := contentParts(typed.Content)
+			if len(images) > 0 {
+				pendingImages = append(pendingImages, images...)
+			}
 			out = append(out, llm.Message{
 				Role:       llm.RoleTool,
-				Content:    textOf(typed.Content),
+				Content:    text,
 				ToolCallID: typed.ToolCallID,
 			})
 
@@ -118,6 +160,7 @@ func ToLLMMessages(messages []piagent.Message) ([]llm.Message, error) {
 			return nil, fmt.Errorf("piagentcoddy: unsupported message type %T", message)
 		}
 	}
+	flushPending()
 
 	return out, nil
 }
@@ -168,7 +211,7 @@ func assistantMessage(message piagent.AssistantMessage) (llm.Message, error) {
 			calls = append(calls, llm.ToolCall{
 				ID:        part.ID,
 				Name:      part.Name,
-				InputJSON: string(part.Arguments),
+				InputJSON: string(sanitizeToolCallArgs(string(part.Arguments))),
 			})
 		default:
 			return llm.Message{}, fmt.Errorf("piagentcoddy: unsupported assistant block %T", block)
@@ -184,15 +227,34 @@ func assistantMessage(message piagent.AssistantMessage) (llm.Message, error) {
 	}, nil
 }
 
-// textOf joins the text blocks of a message, which is all a tool result carries.
-func textOf(content piagent.ContentList) string {
+// contentParts extracts text and image parts from a content block list.
+func contentParts(content piagent.ContentList) (string, []llm.ImagePart) {
 	var text strings.Builder
+	var images []llm.ImagePart
 	for _, block := range content {
-		if part, ok := block.(piagent.TextContent); ok {
+		switch part := block.(type) {
+		case piagent.TextContent:
 			text.WriteString(part.Text)
+		case piagent.ImageContent:
+			if part.MIMEType != "" && part.Data != "" {
+				images = append(images, llm.ImagePart{
+					DataURL:  fmt.Sprintf("data:%s;base64,%s", part.MIMEType, part.Data),
+					MIMEType: part.MIMEType,
+				})
+			}
 		}
 	}
-	return text.String()
+	return text.String(), images
+}
+
+// sanitizeToolCallArgs ensures tool call arguments are valid JSON so marshaling
+// AssistantMessage or replaying it to providers never fails on truncated streams.
+func sanitizeToolCallArgs(raw string) json.RawMessage {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || !json.Valid([]byte(trimmed)) {
+		return json.RawMessage("{}")
+	}
+	return json.RawMessage(trimmed)
 }
 
 // item is one thing the bridge goroutine hands the iterator.
@@ -395,17 +457,18 @@ func (b *builder) chunk(chunk llm.StreamChunk) {
 			b.kind = blockTool
 			b.emit(piagent.AssistantStreamEvent{Type: "toolcall_start", ContentIndex: b.index})
 		}
+		args := sanitizeToolCallArgs(chunk.ToolCall.InputJSON)
 		call := piagent.ToolCall{
 			ID:        chunk.ToolCall.ID,
 			Name:      chunk.ToolCall.Name,
-			Arguments: json.RawMessage(chunk.ToolCall.InputJSON),
+			Arguments: args,
 		}
 		b.partial.Content[b.index] = call
 		b.emit(piagent.AssistantStreamEvent{
 			Type:         "toolcall_end",
 			ContentIndex: b.index,
 			ToolCall:     &call,
-			Content:      chunk.ToolCall.InputJSON,
+			Content:      string(args),
 		})
 		b.kind = blockNone
 		b.index = len(b.partial.Content)
@@ -435,7 +498,7 @@ func (b *builder) message(response *llm.Response) piagent.AssistantMessage {
 		API:      b.model.API,
 	}
 
-	if response.Reasoning != "" {
+	if response.Reasoning != "" || response.ReasoningSignature != "" {
 		message.Content = append(message.Content, piagent.ThinkingContent{
 			Thinking:          response.Reasoning,
 			ThinkingSignature: response.ReasoningSignature,
@@ -448,7 +511,7 @@ func (b *builder) message(response *llm.Response) piagent.AssistantMessage {
 		message.Content = append(message.Content, piagent.ToolCall{
 			ID:        call.ID,
 			Name:      call.Name,
-			Arguments: json.RawMessage(call.InputJSON),
+			Arguments: sanitizeToolCallArgs(call.InputJSON),
 		})
 	}
 

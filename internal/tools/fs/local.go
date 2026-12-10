@@ -28,7 +28,11 @@ func IsLocal(path string) bool {
 // one of them rather than only where somebody remembered.
 func ResolveToolPath(path string, env *tooling.Env) (string, error) {
 	if !IsLocal(path) {
-		return ResolvePath(path, env.CWD), nil
+		cwd := ""
+		if env != nil {
+			cwd = env.CWD
+		}
+		return ResolvePath(path, cwd), nil
 	}
 	if env == nil || strings.TrimSpace(env.LocalDir) == "" {
 		return "", fmt.Errorf("%s: this session has no local root", path)

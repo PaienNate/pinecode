@@ -157,18 +157,25 @@ func (s *Service) Pending(sessionID string) []Request {
 	return out
 }
 
-// CancelSession drops every request of a session without answering it.
-//
-// A disposed turn leaves nothing to approve; the callers waiting on those
-// requests see their context end.
+// CancelSession drops every request of a session without answering it and wakes
+// any waiters immediately.
 func (s *Service) CancelSession(sessionID string) {
 	s.mu.Lock()
+	var cancelled []*pending
 	for id, slot := range s.pending {
 		if slot.request.SessionID == sessionID {
 			delete(s.pending, id)
+			cancelled = append(cancelled, slot)
 		}
 	}
 	s.mu.Unlock()
+	for _, slot := range cancelled {
+		select {
+		case slot.decision <- Reject:
+		default:
+		}
+		publishReplied(slot.request.SessionID, slot.request.ID, Reject)
+	}
 }
 
 // NewRequestID mints the per_ id the contract's permission schema requires.

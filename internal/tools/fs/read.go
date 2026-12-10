@@ -95,6 +95,9 @@ func executeRead(_ context.Context, argsJSON string, env *tooling.Env) (string, 
 	if err != nil {
 		return "", err
 	}
+	if err := checkReadBoundary("read", path, env, IsLocal(args.Path)); err != nil {
+		return "", err
+	}
 
 	st, err := os.Stat(path)
 	if err != nil {
@@ -111,6 +114,10 @@ func executeRead(_ context.Context, argsJSON string, env *tooling.Env) (string, 
 		if kind := sniffFileHead(path); readImageFormats[kind] != "" {
 			return "", oversizedImage(args.Path, kind, st.Size(), env)
 		}
+	}
+	if st.Size() > readTextMaxBytes {
+		return "", fmt.Errorf("read: %s is too large (%d bytes, limit %d bytes); inspect it with targeted commands or offset/limit tools",
+			args.Path, st.Size(), readTextMaxBytes)
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -151,7 +158,10 @@ func executeRead(_ context.Context, argsJSON string, env *tooling.Env) (string, 
 
 // binarySniffLen is how much of a file decodeText looks for a NUL byte in,
 // the same window git uses to tell binary from text.
-const binarySniffLen = 8000
+const (
+	binarySniffLen   = 8000
+	readTextMaxBytes = 10 * 1024 * 1024
+)
 
 var (
 	errBinaryFile  = errors.New("is a binary file, not text")

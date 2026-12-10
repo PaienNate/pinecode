@@ -3,6 +3,7 @@ package prewalk
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 )
 
 // Route is where a task's expensive reasoning belongs. It is not a difficulty
@@ -119,5 +120,9 @@ func clip(text string) string {
 	if len(text) <= clipBytes {
 		return text
 	}
-	return text[:clipBytes] + "\n[truncated]"
+	end := clipBytes
+	for end > 0 && !utf8.RuneStart(text[end]) {
+		end--
+	}
+	return text[:end] + "\n[truncated]"
 }

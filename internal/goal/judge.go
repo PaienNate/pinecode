@@ -25,17 +25,23 @@ type Verdict struct {
 
 func ParseVerdict(text string) Verdict {
 	invalid := Verdict{Verdict: "not_met", Reason: "Invalid or incomplete review"}
-	start, end := strings.IndexByte(text, '{'), strings.LastIndexByte(text, '}')
-	if start < 0 || end < start {
-		return invalid
-	}
+	candidates := jsonObjectCandidates(text)
 	var v Verdict
 	var raw struct {
 		*Verdict
 		Remaining json.RawMessage `json:"remaining"`
 	}
-	raw.Verdict = &v
-	if json.Unmarshal([]byte(text[start:end+1]), &raw) != nil {
+	parsed := false
+	for _, candidate := range candidates {
+		v = Verdict{}
+		raw.Verdict = &v
+		raw.Remaining = nil
+		if json.Unmarshal([]byte(candidate), &raw) == nil && v.Verdict != "" {
+			parsed = true
+			break
+		}
+	}
+	if !parsed {
 		return invalid
 	}
 	if len(raw.Remaining) > 0 && json.Unmarshal(raw.Remaining, &v.Remaining) != nil {
@@ -132,6 +138,60 @@ func BuildDigest(id string, rows []Evidence, budget int) string {
 		b.WriteString(lines[i])
 	}
 	return b.String()
+}
+
+// jsonObjectCandidates extracts balanced {...} spans from text (preferring the
+// outermost match first, then falling back to individual balanced objects so
+// prose containing {braces} before or after the JSON verdict does not break
+// parsing).
+func jsonObjectCandidates(text string) []string {
+	var out []string
+	if start, end := strings.IndexByte(text, '{'), strings.LastIndexByte(text, '}'); start >= 0 && end > start {
+		out = append(out, text[start:end+1])
+	}
+	inString := false
+	escaped := false
+	depth := 0
+	objStart := -1
+	for i := range len(text) {
+		ch := text[i]
+		if inString {
+			if escaped {
+				escaped = false
+				continue
+			}
+			switch ch {
+			case '\\':
+				escaped = true
+			case '"':
+				inString = false
+			}
+			continue
+		}
+		switch ch {
+		case '"':
+			if depth > 0 {
+				inString = true
+			}
+		case '{':
+			if depth == 0 {
+				objStart = i
+			}
+			depth++
+		case '}':
+			if depth > 0 {
+				depth--
+				if depth == 0 && objStart >= 0 {
+					cand := text[objStart : i+1]
+					if len(out) == 0 || out[0] != cand {
+						out = append(out, cand)
+					}
+					objStart = -1
+				}
+			}
+		}
+	}
+	return out
 }
 
 func ReviewMessages(objective, digest string, verify bool) []llm.Message {

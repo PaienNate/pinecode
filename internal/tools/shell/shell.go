@@ -12,11 +12,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
+	"auth/internal/platform"
 	"auth/internal/tooling"
 )
 
@@ -26,6 +29,7 @@ const (
 	defaultTimeout        = 2 * time.Minute
 	progressFlushInterval = 150 * time.Millisecond
 	maxProgressBytes      = 64 * 1024
+	maxShellOutputBytes   = 4 * 1024 * 1024
 )
 
 type arguments struct {
@@ -62,19 +66,32 @@ func ShellTool() *tooling.Tool {
 }
 
 type streamingBuffer struct {
-	mu      sync.Mutex
-	buf     bytes.Buffer
-	command string
-	env     *tooling.Env
-	last    time.Time
+	mu        sync.Mutex
+	buf       bytes.Buffer
+	command   string
+	env       *tooling.Env
+	last      time.Time
+	truncated bool
+	closed    bool
 }
 
 func (w *streamingBuffer) Write(p []byte) (int, error) {
 	w.mu.Lock()
-	n, err := w.buf.Write(p)
+	total := len(p)
+	remaining := maxShellOutputBytes - w.buf.Len()
+	if remaining > 0 {
+		if len(p) <= remaining {
+			_, _ = w.buf.Write(p)
+		} else {
+			_, _ = w.buf.Write(p[:remaining])
+			w.truncated = true
+		}
+	} else if len(p) > 0 {
+		w.truncated = true
+	}
 	now := time.Now()
 	var snapshot string
-	if w.env != nil && w.env.OnProgress != nil && (w.last.IsZero() || now.Sub(w.last) >= progressFlushInterval) {
+	if !w.closed && w.env != nil && w.env.OnProgress != nil && (w.last.IsZero() || now.Sub(w.last) >= progressFlushInterval) {
 		w.last = now
 		raw := w.buf.Bytes()
 		if len(raw) > maxProgressBytes {
@@ -91,13 +108,70 @@ func (w *streamingBuffer) Write(p []byte) (int, error) {
 			"status":  "running",
 		})
 	}
-	return n, err
+	return total, nil
+}
+
+func (w *streamingBuffer) Close() {
+	w.mu.Lock()
+	w.closed = true
+	w.mu.Unlock()
 }
 
 func (w *streamingBuffer) String() string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.buf.String()
+	if !w.truncated {
+		return w.buf.String()
+	}
+	return w.buf.String() + "\n\n[output truncated at 4 MiB limit]"
+}
+
+var shellSecretMarkers = []string{
+	"API_KEY", "APIKEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD",
+	"CREDENTIAL", "PRIVATE_KEY", "SESSION_KEY", "ACCESS_KEY",
+}
+
+func sanitizedShellEnv() []string {
+	base := os.Environ()
+	out := make([]string, 0, len(base)+1)
+	hasGitPrompt := false
+	for _, entry := range base {
+		name, _, _ := strings.Cut(entry, "=")
+		upper := strings.ToUpper(name)
+		secret := false
+		for _, marker := range shellSecretMarkers {
+			if strings.Contains(upper, marker) {
+				secret = true
+				break
+			}
+		}
+		if secret {
+			continue
+		}
+		if upper == "GIT_TERMINAL_PROMPT" {
+			hasGitPrompt = true
+		}
+		out = append(out, entry)
+	}
+	if !hasGitPrompt {
+		out = append(out, "GIT_TERMINAL_PROMPT=0")
+	}
+	return out
+}
+
+func shellCommand(configuredShell, command string) (string, []string) {
+	if trimmed := strings.TrimSpace(configuredShell); trimmed != "" {
+		base := strings.ToLower(strings.TrimSuffix(filepath.Base(trimmed), ".exe"))
+		switch base {
+		case "cmd":
+			return trimmed, []string{"/c", command}
+		case "pwsh", "powershell":
+			return platform.Shell{Kind: platform.ShellKind(base), Path: trimmed}.Command(command)
+		default:
+			return trimmed, []string{"-c", command}
+		}
+	}
+	return platform.CurrentShell().Command(command)
 }
 
 func execute(ctx context.Context, argsJSON string, env *tooling.Env) (string, error) {
@@ -117,18 +191,24 @@ func execute(ctx context.Context, argsJSON string, env *tooling.Env) (string, er
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	// The shell comes from the agent's configuration; `sh` is the fallback when a
-	// caller did not name one.
-	interpreter := "sh"
-	if env != nil && strings.TrimSpace(env.Shell) != "" {
-		interpreter = strings.TrimSpace(env.Shell)
+	// The shell comes from the agent's configuration; otherwise use the host's
+	// detected shell so Windows cmd/PowerShell and Unix sh/bash all work.
+	configuredShell := ""
+	if env != nil {
+		configuredShell = env.Shell
 	}
-
-	cmd := exec.CommandContext(runCtx, interpreter, "-c", args.Command)
+	executable, cmdArgs := shellCommand(configuredShell, args.Command)
+	cmd := exec.CommandContext(runCtx, executable, cmdArgs...)
 	if env != nil && strings.TrimSpace(env.CWD) != "" {
 		cmd.Dir = env.CWD
 	}
-	// A command started by a turn dies with the turn rather than outliving it.
+	cmd.Env = sanitizedShellEnv()
+	// A command started by a turn dies with the turn (including its child
+	// process group) rather than outliving it.
+	platform.DetachProcessGroup(cmd)
+	cmd.Cancel = func() error {
+		return platform.TerminateProcessGroup(cmd, 2*time.Second)
+	}
 	cmd.WaitDelay = 2 * time.Second
 	tooling.AdaptCommand(cmd)
 
@@ -137,6 +217,7 @@ func execute(ctx context.Context, argsJSON string, env *tooling.Env) (string, er
 	cmd.Stderr = outBuf
 
 	err := cmd.Run()
+	outBuf.Close()
 	text := outBuf.String()
 	env.SetDetail("command", args.Command)
 

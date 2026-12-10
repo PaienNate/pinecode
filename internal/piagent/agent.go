@@ -194,7 +194,8 @@ type Agent struct {
 	pendingToolCalls map[string]struct{}
 	errorMessage     string
 
-	listeners       []func(ctx context.Context, event AgentEvent) error
+	listeners       []agentListener
+	nextListenerID  uint64
 	steeringQueue   *PendingMessageQueue
 	followUpQueue   *PendingMessageQueue
 	convertToLlm    ConvertToLlm
@@ -283,20 +284,35 @@ func NewAgent(options AgentOptions) *Agent {
 	return agent
 }
 
+// agentListener pairs a subscriber callback with a stable id for safe removal.
+type agentListener struct {
+	id uint64
+	fn func(ctx context.Context, event AgentEvent) error
+}
+
 // Subscribe registers a listener for lifecycle events.
 //
 // Listeners are awaited in subscription order, which is what lets a caller
 // persist a message before the next event is processed.
 func (a *Agent) Subscribe(listener func(ctx context.Context, event AgentEvent) error) func() {
 	a.mu.Lock()
-	defer a.mu.Unlock()
-	index := len(a.listeners)
-	a.listeners = append(a.listeners, listener)
+	a.nextListenerID++
+	id := a.nextListenerID
+	a.listeners = append(a.listeners, agentListener{id: id, fn: listener})
+	a.mu.Unlock()
 
+	var once sync.Once
 	return func() {
-		a.mu.Lock()
-		defer a.mu.Unlock()
-		a.listeners = append(a.listeners[:index], a.listeners[index+1:]...)
+		once.Do(func() {
+			a.mu.Lock()
+			defer a.mu.Unlock()
+			for i, entry := range a.listeners {
+				if entry.id == id {
+					a.listeners = append(a.listeners[:i], a.listeners[i+1:]...)
+					break
+				}
+			}
+		})
 	}
 }
 
@@ -640,7 +656,7 @@ func (a *Agent) handleRunFailure(ctx context.Context, failure error) {
 
 	var message AssistantMessage
 	if hasStreaming {
-		message = streaming
+		message = sanitizeAssistantMessage(streaming)
 		if message.API == "" {
 			message.API = model.API
 		}
@@ -696,11 +712,11 @@ func (a *Agent) processEvents(ctx context.Context, event AgentEvent) error {
 	default:
 		// Events the projection does not rewrite.
 	}
-	listeners := append([]func(context.Context, AgentEvent) error{}, a.listeners...)
+	listeners := append([]agentListener{}, a.listeners...)
 	a.mu.Unlock()
 
 	for _, listener := range listeners {
-		if err := listener(ctx, event); err != nil {
+		if err := listener.fn(ctx, event); err != nil {
 			return err
 		}
 	}

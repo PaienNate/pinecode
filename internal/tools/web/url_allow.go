@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"net/url"
 	"strings"
 )
@@ -21,6 +22,27 @@ import (
 // or a cloud metadata endpoint and the answer becomes prompt content. Every hop
 // of a redirect is judged by the same rule.
 var ErrDisallowedURL = errors.New("url is not allowed for fetch")
+
+var blockedIPPrefixes = []netip.Prefix{
+	netip.MustParsePrefix("0.0.0.0/8"),      // "This network" (routes to loopback on Linux)
+	netip.MustParsePrefix("100.64.0.0/10"),  // RFC 6598 CGNAT / Tailscale / Alibaba metadata
+	netip.MustParsePrefix("169.254.0.0/16"), // Link-local / cloud metadata
+	netip.MustParsePrefix("192.0.0.0/24"),   // IETF protocol assignments
+	netip.MustParsePrefix("192.0.2.0/24"),   // TEST-NET-1
+	netip.MustParsePrefix("198.18.0.0/15"),  // Benchmarking
+	netip.MustParsePrefix("198.51.100.0/24"),
+	netip.MustParsePrefix("203.0.113.0/24"),
+	netip.MustParsePrefix("224.0.0.0/4"),  // Multicast
+	netip.MustParsePrefix("240.0.0.0/4"),  // Reserved / broadcast
+	netip.MustParsePrefix("::/96"),        // Deprecated IPv4-compatible IPv6 (e.g., ::127.0.0.1)
+	netip.MustParsePrefix("64:ff9b::/96"), // NAT64 well-known prefix
+	netip.MustParsePrefix("64:ff9b:1::/48"),
+	netip.MustParsePrefix("100::/64"),      // Discard-only
+	netip.MustParsePrefix("2001:db8::/32"), // Documentation
+	netip.MustParsePrefix("fc00::/7"),      // Unique local
+	netip.MustParsePrefix("fe80::/10"),     // Link-local
+	netip.MustParsePrefix("ff00::/8"),      // Multicast
+}
 
 // ValidateFetchURL checks scheme, host, and that DNS resolution yields only
 // public IPs.
@@ -84,28 +106,29 @@ func verifyHostIPs(ctx context.Context, host string) error {
 	return nil
 }
 
-// checkIPAllowed refuses loopback, private, link-local and shared address space.
+// checkIPAllowed refuses loopback, private, link-local, multicast, reserved and shared address space.
 func checkIPAllowed(ip net.IP) error {
 	if ip == nil {
 		return fmt.Errorf("%w: nil ip", ErrDisallowedURL)
 	}
-	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
-		ip.IsLinkLocalMulticast() || ip.IsUnspecified() {
-		return fmt.Errorf("%w: non-public ip %s", ErrDisallowedURL, ip)
+	addr, ok := netip.AddrFromSlice(ip)
+	if !ok {
+		return fmt.Errorf("%w: invalid ip %s", ErrDisallowedURL, ip)
 	}
-	if ip4 := ip.To4(); ip4 != nil {
-		// 169.254.0.0/16: link-local, where cloud metadata lives.
-		if ip4[0] == 169 && ip4[1] == 254 {
-			return fmt.Errorf("%w: metadata range %s", ErrDisallowedURL, ip)
-		}
-		// RFC 6598 shared address space, 100.64.0.0/10: carrier-grade NAT and
-		// tailnets, never the public internet, and Alibaba Cloud answers
-		// instance metadata at 100.100.100.200 in it. Go's IsPrivate leaves it
-		// out.
-		if ip4[0] == 100 && ip4[1]&0xc0 == 64 {
-			return fmt.Errorf("%w: shared address space %s", ErrDisallowedURL, ip)
-		}
-	}
+	return checkAddrAllowed(addr)
+}
 
+func checkAddrAllowed(addr netip.Addr) error {
+	addr = addr.Unmap()
+	if !addr.IsValid() || !addr.IsGlobalUnicast() || addr.IsPrivate() || addr.IsLoopback() ||
+		addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() || addr.IsUnspecified() ||
+		addr.IsMulticast() || addr.IsInterfaceLocalMulticast() {
+		return fmt.Errorf("%w: non-public ip %s", ErrDisallowedURL, addr)
+	}
+	for _, prefix := range blockedIPPrefixes {
+		if prefix.Contains(addr) {
+			return fmt.Errorf("%w: blocked ip range %s", ErrDisallowedURL, addr)
+		}
+	}
 	return nil
 }

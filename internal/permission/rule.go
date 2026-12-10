@@ -6,7 +6,10 @@
 // on its own the first time it does something new.
 package permission
 
-import "strings"
+import (
+	"path"
+	"strings"
+)
 
 // Effect is what a rule decides about a call.
 type Effect string
@@ -74,13 +77,14 @@ func NewPolicy(base Ruleset, saved Ruleset) Policy {
 
 // Evaluate returns the effect for one call.
 func (p Policy) Evaluate(action, resource string) Effect {
-	if effect := p.Base.Evaluate(action, resource); effect != Ask {
+	normalized := normalizeResource(action, resource)
+	if effect := p.Base.Evaluate(action, normalized); effect != Ask {
 		return effect
 	}
 
 	for index := len(p.Saved) - 1; index >= 0; index-- {
 		rule := p.Saved[index]
-		if wildcard(rule.Action, action) && wildcard(rule.Resource, resource) {
+		if wildcard(rule.Action, action) && wildcard(normalizePattern(action, rule.Resource), normalized) {
 			return rule.Effect
 		}
 	}
@@ -111,14 +115,48 @@ func (p Policy) EvaluateAll(action string, resources []string) Effect {
 
 // Evaluate returns the effect for one call.
 func (set Ruleset) Evaluate(action, resource string) Effect {
+	normalized := normalizeResource(action, resource)
 	for index := len(set) - 1; index >= 0; index-- {
 		rule := set[index]
-		if wildcard(rule.Action, action) && wildcard(rule.Resource, resource) {
+		if wildcard(rule.Action, action) && wildcard(normalizePattern(action, rule.Resource), normalized) {
 			return rule.Effect
 		}
 	}
 
 	return Ask
+}
+
+func isPathAction(action string) bool {
+	switch strings.ToLower(strings.TrimSpace(action)) {
+	case "read", "edit", "write", "glob", "grep", "list", "external_directory":
+		return true
+	default:
+		return false
+	}
+}
+
+func normalizeResource(action, resource string) string {
+	if !isPathAction(action) || resource == "" || resource == "*" {
+		return resource
+	}
+	if strings.HasPrefix(resource, "local://") {
+		return resource
+	}
+	cleaned := path.Clean(strings.ReplaceAll(resource, "\\", "/"))
+	cleaned = strings.TrimPrefix(cleaned, "./")
+	return cleaned
+}
+
+func normalizePattern(action, pattern string) string {
+	if !isPathAction(action) || pattern == "" || pattern == "*" {
+		return pattern
+	}
+	if strings.HasPrefix(pattern, "local://") {
+		return pattern
+	}
+	normalized := strings.ReplaceAll(pattern, "\\", "/")
+	normalized = strings.TrimPrefix(normalized, "./")
+	return normalized
 }
 
 // EvaluateAll folds every resource of one call.

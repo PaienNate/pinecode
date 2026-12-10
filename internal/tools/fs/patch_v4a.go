@@ -3,6 +3,7 @@ package fs
 import (
 	"errors"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -152,11 +153,20 @@ func computeV4AReplacements(original []string, chunks []updateChunk) ([]replacem
 		}
 
 		if len(chunk.oldLines) == 0 {
-			insertAt := len(original)
-			if len(original) > 0 && original[len(original)-1] == "" {
-				insertAt = len(original) - 1
+			var insertAt int
+			switch {
+			case chunk.changeContext != "":
+				insertAt = min(lineIndex, len(original))
+			case !chunk.eof && lineIndex > 0:
+				insertAt = min(lineIndex, len(original))
+			default:
+				insertAt = len(original)
+				if len(original) > 0 && original[len(original)-1] == "" {
+					insertAt = len(original) - 1
+				}
 			}
 			replacements = append(replacements, replacement{insertAt, 0, append([]string(nil), chunk.newLines...)})
+			lineIndex = insertAt
 			continue
 		}
 
@@ -175,6 +185,17 @@ func computeV4AReplacements(original []string, chunks []updateChunk) ([]replacem
 		}
 		replacements = append(replacements, replacement{start, len(pattern), append([]string(nil), newLines...)})
 		lineIndex = start + len(pattern)
+	}
+
+	sort.SliceStable(replacements, func(i, j int) bool {
+		return replacements[i].start < replacements[j].start
+	})
+	for i := 1; i < len(replacements); i++ {
+		prev := replacements[i-1]
+		curr := replacements[i]
+		if prev.start+prev.oldLen > curr.start {
+			return nil, fmt.Errorf("patch hunks overlap at line %d", curr.start+1)
+		}
 	}
 
 	return replacements, nil

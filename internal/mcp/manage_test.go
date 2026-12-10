@@ -388,3 +388,44 @@ func (m *memoryStore) state(workspace, server string) ServerState {
 	}
 	return m.states[workspace][server]
 }
+
+func TestSavePreservesEnvPlaceholdersWithoutExpandingSecrets(t *testing.T) {
+	t.Setenv("TEST_MCP_SECRET_TOKEN", "plain-runtime-secret-value")
+	store := newMemoryStore()
+	options, _, cwd := manageOptions(t, store)
+
+	writeFile(t, projectPath(cwd), `{
+  "mcpServers": {
+    "mine": {
+      "command": "run",
+      "env": {
+        "API_TOKEN": "${TEST_MCP_SECRET_TOKEN}"
+      }
+    }
+  }
+}`)
+
+	detail, ok := Read(options, ScopeProject, "mine")
+	if !ok {
+		t.Fatal("Read returned !ok")
+	}
+	if detail.Env["API_TOKEN"] != Redacted {
+		t.Fatalf("Read Env = %v, want Redacted", detail.Env)
+	}
+	detail.Args = []string{"--verbose"}
+	if err := Save(options, ScopeProject, "mine", detail.Declaration, detail.Fingerprint); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	raw, err := os.ReadFile(projectPath(cwd))
+	if err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	}
+	text := string(raw)
+	if strings.Contains(text, "plain-runtime-secret-value") {
+		t.Fatalf("Save expanded secret into mcp.json:\n%s", text)
+	}
+	if !strings.Contains(text, "${TEST_MCP_SECRET_TOKEN}") {
+		t.Fatalf("Save lost ${TEST_MCP_SECRET_TOKEN} placeholder:\n%s", text)
+	}
+}

@@ -181,7 +181,7 @@ func Read(options LoadOptions, scope Scope, name string) (Detail, bool) {
 		return Detail{}, false
 	}
 
-	declaration, err := buildDeclaration(name, raw)
+	declaration, err := buildRawDeclaration(name, raw)
 	if err != nil {
 		return Detail{}, false
 	}
@@ -287,11 +287,11 @@ func Save(options LoadOptions, scope Scope, name string, incoming Declaration, f
 		return err
 	}
 
-	return recordState(options, scope, name, resolved)
+	return recordState(options, scope, name, resolved, fingerprintOfRaw(merged, name))
 }
 
 // recordState persists the switches and, for a project declaration, the approval.
-func recordState(options LoadOptions, scope Scope, name string, final Declaration) error {
+func recordState(options LoadOptions, scope Scope, name string, final Declaration, approvedFingerprint string) error {
 	if options.Store == nil {
 		return nil
 	}
@@ -306,10 +306,13 @@ func recordState(options LoadOptions, scope Scope, name string, final Declaratio
 
 	// Typing a declaration into the editor is the decision the trust gate asks
 	// for, so a project declaration is approved as it is saved. The fingerprint is
-	// the stored one, not what the editor sent: a masked secret resolves to a
-	// value only the file knows.
+	// computed from the expanded declaration so Load recognizes the approval even
+	// when the saved file keeps ${ENV} placeholders intact.
 	if scope == ScopeProject {
-		if err := options.Store.Approve(workspace, name, final.Fingerprint()); err != nil {
+		if approvedFingerprint == "" {
+			approvedFingerprint = final.Fingerprint()
+		}
+		if err := options.Store.Approve(workspace, name, approvedFingerprint); err != nil {
 			return err
 		}
 	}
@@ -345,11 +348,12 @@ func Delete(options LoadOptions, scope Scope, name string) error {
 	return nil
 }
 
-// resolveIncoming turns the editor's masked values back into the stored ones.
+// resolveIncoming turns the editor's masked values back into the stored ones
+// without expanding ${ENV_VAR} placeholders onto disk.
 func resolveIncoming(existing json.RawMessage, hasExisting bool, incoming Declaration) (Declaration, error) {
 	var stored Declaration
 	if hasExisting {
-		parsed, err := buildDeclaration(incoming.Name, existing)
+		parsed, err := buildRawDeclaration(incoming.Name, existing)
 		if err != nil {
 			return Declaration{}, err
 		}

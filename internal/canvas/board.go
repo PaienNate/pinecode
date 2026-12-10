@@ -237,8 +237,12 @@ func writeDocument(root *os.Root, file string, data []byte) error {
 		return err
 	}
 	defer parent.Close()
+	perm := os.FileMode(0644)
+	if info, statErr := parent.Stat(filepath.Base(file)); statErr == nil {
+		perm = info.Mode().Perm()
+	}
 	temp := ".pine-canvas-" + rand.Text()
-	f, err := parent.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	f, err := parent.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
 	if err != nil {
 		return err
 	}

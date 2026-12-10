@@ -178,6 +178,7 @@ func dialStdio(ctx context.Context, declaration Declaration, dir string, onTools
 		process.stop()
 		return nil, fmt.Errorf("start %s: %w%s", declaration.Name, err, stderrSuffix(process.stderrText()))
 	}
+	process.attachJob()
 
 	return &conn{session: session, process: process, info: session.InitializeResult()}, nil
 }

@@ -109,6 +109,11 @@ func ContextTokens(messages []piagent.AgentMessage) int {
 		}
 
 		total := assistant.Usage.Input
+		if assistant.Usage.Output > 0 {
+			total += assistant.Usage.Output
+		} else {
+			total += EstimateMessage(assistant)
+		}
 		for _, message := range messages[index+1:] {
 			total += EstimateMessage(message)
 		}

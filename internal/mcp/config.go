@@ -324,6 +324,16 @@ type serverFields struct {
 
 // buildDeclaration turns one row into the form the pool connects.
 func buildDeclaration(name string, raw json.RawMessage) (Declaration, error) {
+	return parseDeclaration(name, raw, true)
+}
+
+// buildRawDeclaration parses one row without expanding ${ENV} or ~ placeholders,
+// so the editor and Save preserve environment variable references on disk.
+func buildRawDeclaration(name string, raw json.RawMessage) (Declaration, error) {
+	return parseDeclaration(name, raw, false)
+}
+
+func parseDeclaration(name string, raw json.RawMessage, expandValues bool) (Declaration, error) {
 	var fields serverFields
 	if err := json.Unmarshal(raw, &fields); err != nil {
 		return Declaration{}, fmt.Errorf("is not an object: %w", err)
@@ -346,17 +356,25 @@ func buildDeclaration(name string, raw json.RawMessage) (Declaration, error) {
 	declaration := Declaration{
 		Name:          strings.TrimSpace(name),
 		Type:          kind,
-		Command:       expand(expandHome(command)),
-		Env:           expandMap(fields.Env, fields.Environment),
-		URL:           expand(fields.URL),
-		Headers:       expandMap(fields.Headers, nil),
+		Command:       command,
+		Env:           mergeMap(fields.Env, fields.Environment, expandValues),
+		URL:           fields.URL,
+		Headers:       mergeMap(fields.Headers, nil, expandValues),
 		Disabled:      fields.Disabled,
 		DisabledTools: fields.DisabledTools,
+	}
+	if expandValues {
+		declaration.Command = expand(expandHome(command))
+		declaration.URL = expand(fields.URL)
 	}
 
 	declaration.Args = make([]string, 0, len(args))
 	for _, arg := range args {
-		declaration.Args = append(declaration.Args, expand(expandHome(arg)))
+		if expandValues {
+			declaration.Args = append(declaration.Args, expand(expandHome(arg)))
+		} else {
+			declaration.Args = append(declaration.Args, arg)
+		}
 	}
 
 	return declaration, nil
@@ -421,19 +439,27 @@ func normalizeTransport(raw string, command, url string) (Transport, error) {
 	}
 }
 
-// expandMap merges the two spellings of the environment, expanding values and
-// letting the primary spelling win.
-func expandMap(primary, alternate map[string]string) map[string]string {
+// mergeMap merges the two spellings of the environment, optionally expanding
+// values, and letting the primary spelling win.
+func mergeMap(primary, alternate map[string]string, expandValues bool) map[string]string {
 	if len(primary) == 0 && len(alternate) == 0 {
 		return nil
 	}
 
 	out := make(map[string]string, len(primary)+len(alternate))
 	for name, value := range alternate {
-		out[name] = expand(value)
+		if expandValues {
+			out[name] = expand(value)
+		} else {
+			out[name] = value
+		}
 	}
 	for name, value := range primary {
-		out[name] = expand(value)
+		if expandValues {
+			out[name] = expand(value)
+		} else {
+			out[name] = value
+		}
 	}
 	return out
 }

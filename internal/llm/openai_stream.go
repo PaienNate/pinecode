@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -492,13 +493,19 @@ func (p *openAIProvider) Stream(ctx context.Context, messages []Message, tools [
 	builders := make(map[int]*tcBuilder)
 
 	finalizeOpenAIToolBuilders := func() []ToolCall {
-		var out []ToolCall
-		for i := range len(builders) {
-			b, ok := builders[i]
-			if !ok {
-				continue
+		indices := make([]int, 0, len(builders))
+		for idx := range builders {
+			indices = append(indices, idx)
+		}
+		sort.Ints(indices)
+		out := make([]ToolCall, 0, len(indices))
+		for _, idx := range indices {
+			b := builders[idx]
+			args := b.args
+			if strings.TrimSpace(args) == "" {
+				args = "{}"
 			}
-			out = append(out, ToolCall{ID: b.id, Name: b.name, InputJSON: b.args})
+			out = append(out, ToolCall{ID: b.id, Name: b.name, InputJSON: args})
 		}
 		return out
 	}
@@ -509,7 +516,9 @@ func (p *openAIProvider) Stream(ctx context.Context, messages []Message, tools [
 	var emitted bool
 	emit := func(c StreamChunk) {
 		emitted = true
-		onChunk(c)
+		if onChunk != nil {
+			onChunk(c)
+		}
 	}
 
 	scanner := newSSEScanner(raw.Body)

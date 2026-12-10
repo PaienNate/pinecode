@@ -55,17 +55,10 @@ func startStdio(declaration Declaration, dir string) (*stdioServer, error) {
 
 	platform.DetachProcessGroup(cmd)
 
-	closeJob, err := platform.KillTreeOnClose(cmd)
-	if err != nil {
-		// A missing job object only costs a less thorough teardown on Windows;
-		// the connection is still worth opening.
-		closeJob = func() {}
-	}
-
 	return &stdioServer{
 		cmd:      cmd,
 		stderr:   tail,
-		closeJob: closeJob,
+		closeJob: func() {},
 		transport: &sdk.CommandTransport{
 			Command: cmd,
 			// Shorter than the SDK's five seconds: a server that ignores a
@@ -74,6 +67,16 @@ func startStdio(declaration Declaration, dir string) (*stdioServer, error) {
 			TerminateDuration: stdioTerminateGrace,
 		},
 	}, nil
+}
+
+// attachJob binds a Windows job object after the transport has started cmd.
+func (s *stdioServer) attachJob() {
+	if s == nil || s.cmd == nil || s.cmd.Process == nil {
+		return
+	}
+	if closeJob, err := platform.KillTreeOnClose(s.cmd); err == nil && closeJob != nil {
+		s.closeJob = closeJob
+	}
 }
 
 // stop ends the process and everything it started.

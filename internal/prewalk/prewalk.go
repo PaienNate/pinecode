@@ -290,8 +290,8 @@ func WouldBeNoop(current piagent.ModelRef, currentThinking string, target piagen
 	if current.ID != target.ID || current.Provider != target.Provider {
 		return false
 	}
-	targetTrimmed := strings.TrimSpace(targetThinking)
-	if targetTrimmed == "" {
+	targetTrimmed := strings.ToLower(strings.TrimSpace(targetThinking))
+	if targetTrimmed == "" || targetTrimmed == "inherit" {
 		return true
 	}
 	return canonicalThinking(currentThinking) == canonicalThinking(targetTrimmed)
@@ -300,8 +300,10 @@ func WouldBeNoop(current piagent.ModelRef, currentThinking string, target piagen
 func canonicalThinking(level string) string {
 	trimmed := strings.ToLower(strings.TrimSpace(level))
 	switch trimmed {
-	case "", "off", "inherit":
+	case "", "off":
 		return "off"
+	case "inherit":
+		return "inherit"
 	default:
 		return trimmed
 	}

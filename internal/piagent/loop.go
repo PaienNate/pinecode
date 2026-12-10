@@ -279,11 +279,24 @@ func runLoop(
 				}
 			}
 
-			message, err := streamAssistantResponse(ctx, currentContext, config, emit, streamFunction)
+			message, started, err := streamAssistantResponse(ctx, currentContext, config, emit, streamFunction)
 			if err != nil {
 				// A provider that refused the request for its size is not a dead
 				// end: the context can be shortened once and the step retried.
 				if recovery, ok := recoverFromOverflow(ctx, config, *currentContext, *newMessages, err, &overflowRecovered); ok {
+					if started {
+						// Close the open streaming message so subscribers see a balanced
+						// MessageStart/MessageEnd before the retried step starts.
+						aborted := AssistantMessage{
+							API:          config.Model.API,
+							Provider:     config.Model.Provider,
+							Model:        config.Model.ID,
+							StopReason:   StopError,
+							ErrorMessage: err.Error(),
+							Timestamp:    time.Now().UnixMilli(),
+						}
+						_ = emit(AgentEvent{Type: EventMessageEnd, Message: aborted})
+					}
 					*currentContext = *recovery
 					lastCompletedTurn = nil
 					continue
@@ -625,26 +638,26 @@ func streamAssistantResponse(
 	config AgentLoopConfig,
 	emit AgentEventSink,
 	streamFunction StreamFn,
-) (AssistantMessage, error) {
+) (AssistantMessage, bool, error) {
 	messages := currentContext.Messages
 	if config.TransformContext != nil {
 		transformed, err := config.TransformContext(messages)
 		if err != nil {
-			return AssistantMessage{}, err
+			return AssistantMessage{}, false, err
 		}
 		messages = transformed
 	}
 
 	llmMessages, err := config.ConvertToLlm(messages)
 	if err != nil {
-		return AssistantMessage{}, err
+		return AssistantMessage{}, false, err
 	}
 
 	apiKey := config.Options.APIKey
 	if config.GetAPIKey != nil {
 		resolved, keyErr := config.GetAPIKey(config.Model.Provider)
 		if keyErr != nil {
-			return AssistantMessage{}, keyErr
+			return AssistantMessage{}, false, keyErr
 		}
 		if resolved != "" {
 			apiKey = resolved
@@ -658,7 +671,7 @@ func streamAssistantResponse(
 
 	response, err := streamFunction(ctx, config.Model, llmMessages, options)
 	if err != nil {
-		return AssistantMessage{}, err
+		return AssistantMessage{}, false, err
 	}
 	defer response.Close()
 
@@ -671,7 +684,7 @@ func streamAssistantResponse(
 			break
 		}
 		if nextErr != nil {
-			return AssistantMessage{}, nextErr
+			return AssistantMessage{}, addedPartial, nextErr
 		}
 
 		switch event.Type {
@@ -681,7 +694,7 @@ func streamAssistantResponse(
 				currentContext.Messages = append(currentContext.Messages, *partial)
 				addedPartial = true
 				if err := emit(AgentEvent{Type: EventMessageStart, Message: *partial}); err != nil {
-					return AssistantMessage{}, err
+					return AssistantMessage{}, addedPartial, err
 				}
 			}
 		case "text_start", "text_delta", "text_end",
@@ -706,35 +719,35 @@ func streamAssistantResponse(
 				AssistantMessageEvent: &event,
 				Message:               *partial,
 			}); err != nil {
-				return AssistantMessage{}, err
+				return AssistantMessage{}, addedPartial, err
 			}
 		case "done", "error":
 			final, err := finalMessage(event, partial, config)
 			if err != nil {
-				return AssistantMessage{}, err
+				return AssistantMessage{}, addedPartial, err
 			}
 			if addedPartial {
 				currentContext.Messages[len(currentContext.Messages)-1] = final
 			} else {
 				currentContext.Messages = append(currentContext.Messages, final)
 				if err := emit(AgentEvent{Type: EventMessageStart, Message: final}); err != nil {
-					return AssistantMessage{}, err
+					return AssistantMessage{}, true, err
 				}
 			}
 			if err := emit(AgentEvent{Type: EventMessageEnd, Message: final}); err != nil {
-				return AssistantMessage{}, err
+				return AssistantMessage{}, true, err
 			}
-			return final, nil
+			return final, true, nil
 		}
 	}
 
 	if cause := context.Cause(ctx); cause != nil {
-		return AssistantMessage{}, cause
+		return AssistantMessage{}, addedPartial, cause
 	}
 	if partial != nil {
-		return AssistantMessage{}, fmt.Errorf("model stream ended before the final message: %w", io.ErrUnexpectedEOF)
+		return AssistantMessage{}, addedPartial, fmt.Errorf("model stream ended before the final message: %w", io.ErrUnexpectedEOF)
 	}
-	return AssistantMessage{}, fmt.Errorf("stream ended without a message: %w", io.ErrUnexpectedEOF)
+	return AssistantMessage{}, addedPartial, fmt.Errorf("stream ended without a message: %w", io.ErrUnexpectedEOF)
 }
 
 // applyPartialDelta folds a stream delta into partial when the adapter did not
@@ -811,12 +824,40 @@ func applyPartialDelta(partial *AssistantMessage, event AssistantStreamEvent) {
 func finalMessage(event AssistantStreamEvent, partial *AssistantMessage, config AgentLoopConfig) (AssistantMessage, error) {
 	switch {
 	case event.Message != nil:
-		return *event.Message, nil
+		return sanitizeAssistantMessage(*event.Message), nil
 	case partial != nil:
-		return *partial, nil
+		return sanitizeAssistantMessage(*partial), nil
 	default:
 		return AssistantMessage{}, errors.New("stream ended without a message")
 	}
+}
+
+// sanitizeAssistantMessage replaces any malformed ToolCall.Arguments JSON
+// (for instance from an interrupted delta stream) with "{}" so persisting or
+// marshaling the message never fails.
+func sanitizeAssistantMessage(message AssistantMessage) AssistantMessage {
+	if len(message.Content) == 0 {
+		return message
+	}
+	copied := false
+	for i, block := range message.Content {
+		tc, ok := block.(ToolCall)
+		if !ok {
+			continue
+		}
+		if len(tc.Arguments) > 0 && json.Valid(tc.Arguments) {
+			continue
+		}
+		if !copied {
+			next := make(ContentList, len(message.Content))
+			copy(next, message.Content)
+			message.Content = next
+			copied = true
+		}
+		tc.Arguments = json.RawMessage("{}")
+		message.Content[i] = tc
+	}
+	return message
 }
 
 // failToolCallsFromTruncatedMessage fails every call of a message that hit the
@@ -945,6 +986,7 @@ func executeToolCallsParallel(
 	errs := make([]error, len(toolCalls))
 
 	var wg sync.WaitGroup
+	defer wg.Wait()
 	for index, toolCall := range toolCalls {
 		if err := emit(AgentEvent{
 			Type:       EventToolExecutionStart,
@@ -973,6 +1015,11 @@ func executeToolCallsParallel(
 		wg.Add(1)
 		go func(index int, toolCall ToolCall, prepared *preparedToolCall) {
 			defer wg.Done()
+			defer func() {
+				if r := recover(); r != nil {
+					errs[index] = fmt.Errorf("tool %s panicked: %v", toolCall.Name, r)
+				}
+			}()
 			if ctx.Err() != nil {
 				outcome := AgentToolCallOutcome{
 					ToolCall: toolCall,
@@ -1181,6 +1228,13 @@ func executePreparedToolCall(
 		updates.Add(1)
 		go func() {
 			defer updates.Done()
+			defer func() {
+				if r := recover(); r != nil {
+					lock.Lock()
+					updateErrs = append(updateErrs, fmt.Errorf("tool %s update panicked: %v", prepared.toolCall.Name, r))
+					lock.Unlock()
+				}
+			}()
 			if err := emit(AgentEvent{
 				Type:          EventToolExecutionUpdate,
 				ToolCallID:    prepared.toolCall.ID,

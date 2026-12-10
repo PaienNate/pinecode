@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"auth/internal/canvas"
@@ -43,6 +44,9 @@ func show(_ context.Context, raw string, env *tooling.Env) (string, error) {
 	}
 	if env == nil || env.CanvasSession == "" {
 		return "", errors.New("canvas is unavailable outside the session workspace")
+	}
+	if env.PlanMode && !strings.HasSuffix(strings.ToLower(strings.TrimSpace(args.Path)), ".canvas") {
+		return "", errors.New("canvas_show: plan mode forbids writing workspace .canvas files")
 	}
 	ref, err := canvas.Show(env.CWD, args)
 	if err != nil {

@@ -287,6 +287,11 @@ func runAPIKeyCommandContext(parent context.Context, command string) (string, er
 	executable, args := commandShell.Command(command)
 	cmd := exec.CommandContext(ctx, executable, args...)
 	platform.AdaptCommand(cmd)
+	platform.DetachProcessGroup(cmd)
+	cmd.Cancel = func() error {
+		return platform.TerminateProcessGroup(cmd, 2*time.Second)
+	}
+	cmd.WaitDelay = 2 * time.Second
 	out, err := cmd.Output()
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {

@@ -258,9 +258,11 @@ func contextMenuCommand(home, arg string) (string, error) {
 
 func quoteWindowsArg(s string) string {
 	if s == "%1" || s == "%V" {
-		// Explorer substitutes a path that may contain spaces; the placeholder
-		// itself has none, so it is quoted explicitly.
-		return `"` + s + `"`
+		// Explorer substitutes a directory path that may contain spaces or end
+		// in a trailing backslash (e.g. drive root "C:\"). Appending "\." keeps
+		// the closing quote from being escaped by "\" while filepath.Clean
+		// resolves both "C:\\." -> "C:\" and "C:\foo\." -> "C:\foo".
+		return `"` + s + `\."`
 	}
 	return windows.EscapeArg(s)
 }

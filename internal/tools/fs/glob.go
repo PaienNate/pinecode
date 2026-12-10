@@ -65,6 +65,9 @@ func executeGlob(ctx context.Context, argsJSON string, env *tooling.Env) (string
 	if args.Path != "" {
 		searchPath = ResolvePath(args.Path, env.CWD)
 	}
+	if err := checkReadBoundary("glob", searchPath, env, false); err != nil {
+		return "", err
+	}
 	st, err := os.Stat(searchPath)
 	if err != nil {
 		return "", fmt.Errorf("glob: %w", err)
@@ -78,7 +81,7 @@ func executeGlob(ctx context.Context, argsJSON string, env *tooling.Env) (string
 	if !env.Confined {
 		rgArgs = append(rgArgs, "--follow")
 	}
-	rgArgs = append(rgArgs, searchPath)
+	rgArgs = append(rgArgs, "--", searchPath)
 
 	var paths []string
 	if rgPath, lookupErr := exec.LookPath("rg"); lookupErr == nil {
@@ -122,23 +125,25 @@ func executeGlob(ctx context.Context, argsJSON string, env *tooling.Env) (string
 		return "(no files matched)", nil
 	}
 
-	truncated := false
-	if len(paths) > globMaxFiles {
-		truncated = true
-		paths = paths[:globMaxFiles]
-	}
-
 	files := make([]fileWithMtime, 0, len(paths))
 	for _, p := range paths {
 		fi, statErr := os.Stat(p)
 		if statErr != nil {
 			continue
 		}
-		files = append(files, fileWithMtime{path: p, mtime: fi.ModTime().Unix()})
+		files = append(files, fileWithMtime{path: p, mtime: fi.ModTime().UnixNano()})
 	}
 	sort.Slice(files, func(i, j int) bool {
-		return files[i].mtime > files[j].mtime
+		if files[i].mtime != files[j].mtime {
+			return files[i].mtime > files[j].mtime
+		}
+		return files[i].path < files[j].path
 	})
+	truncated := false
+	if len(files) > globMaxFiles {
+		truncated = true
+		files = files[:globMaxFiles]
+	}
 	env.SetDetail("count", len(files))
 	if truncated {
 		env.SetDetail("truncated", true)

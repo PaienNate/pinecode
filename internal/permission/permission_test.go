@@ -74,6 +74,15 @@ func TestSavedApprovalsSettleAsksButNotDenies(t *testing.T) {
 	if got := withDeny.Evaluate("edit", "secret/key"); got != Deny {
 		t.Fatalf("an explicit deny must survive a blanket approval, got %s", got)
 	}
+	envDeny := NewPolicy(Ruleset{
+		{Action: "read", Resource: "*", Effect: Allow},
+		{Action: "read", Resource: ".env*", Effect: Deny},
+	}, nil)
+	for _, candidate := range []string{".env", "./.env", "a/../.env", "./a/../.env.local"} {
+		if got := envDeny.Evaluate("read", candidate); got != Deny {
+			t.Fatalf("Evaluate(read, %q) = %s, want deny", candidate, got)
+		}
+	}
 }
 
 func TestUnattendedRefusesInsteadOfWaiting(t *testing.T) {

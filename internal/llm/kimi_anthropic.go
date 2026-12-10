@@ -117,17 +117,41 @@ func (p *kimiAnthropicProvider) request(ctx context.Context, messages []Message,
 	body := map[string]any{"model": p.input.Model, "max_tokens": limit, "stream": stream}
 	var msgs []map[string]any
 	var system []any
+	appendKimiUserBlocks := func(blocks []anthropic.ContentBlockParamUnion, prependToolResults bool) {
+		if len(blocks) == 0 {
+			return
+		}
+		if n := len(msgs); n > 0 && msgs[n-1]["role"] == "user" {
+			if existing, ok := msgs[n-1]["content"].([]anthropic.ContentBlockParamUnion); ok {
+				if prependToolResults {
+					insertAt := 0
+					for insertAt < len(existing) && existing[insertAt].OfToolResult != nil {
+						insertAt++
+					}
+					merged := make([]anthropic.ContentBlockParamUnion, 0, len(existing)+len(blocks))
+					merged = append(merged, existing[:insertAt]...)
+					merged = append(merged, blocks...)
+					merged = append(merged, existing[insertAt:]...)
+					msgs[n-1]["content"] = merged
+				} else {
+					msgs[n-1]["content"] = append(existing, blocks...)
+				}
+				return
+			}
+		}
+		msgs = append(msgs, map[string]any{"role": "user", "content": blocks})
+	}
 	for _, m := range messages {
 		switch m.Role {
 		case RoleSystem:
 			system = append(system, map[string]any{"type": "text", "text": m.Content})
 		case RoleUser:
-			msgs = append(msgs, map[string]any{"role": "user", "content": anthropicUserBlocks(m)})
+			appendKimiUserBlocks(anthropicUserBlocks(m), false)
 		case RoleAssistant:
 			blocks := kimiAnthropicAssistant(m, p.input.ReasoningEffort != "off")
 			msgs = append(msgs, map[string]any{"role": "assistant", "content": blocks})
 		case RoleTool:
-			msgs = append(msgs, map[string]any{"role": "user", "content": []anthropic.ContentBlockParamUnion{anthropic.NewToolResultBlock(m.ToolCallID, m.Content, false)}})
+			appendKimiUserBlocks([]anthropic.ContentBlockParamUnion{anthropic.NewToolResultBlock(m.ToolCallID, m.Content, false)}, true)
 		}
 	}
 	if len(system) > 0 {
@@ -403,13 +427,23 @@ func (p *kimiAnthropicProvider) Stream(ctx context.Context, m []Message, t []Too
 			terminal = true
 		case "error":
 			code := 0
-			switch e.Get("error.type").String() {
+			errType := strings.TrimSpace(e.Get("error.type").String())
+			errDetail := strings.TrimSpace(e.Get("error.message").String())
+			switch errType {
 			case "overloaded_error", "engine_overloaded_error":
 				code = 529
 			case "rate_limit_error", "rate_limit_reached_error", "rate_limit_exceeded":
 				code = 429
 			}
-			err = &streamServerError{code: code, msg: "kimi anthropic: server stream error", emitted: emitted}
+			msg := "kimi anthropic: server stream error"
+			if errType != "" && errDetail != "" {
+				msg = fmt.Sprintf("kimi anthropic: %s: %s", errType, errDetail)
+			} else if errDetail != "" {
+				msg = "kimi anthropic: " + errDetail
+			} else if errType != "" {
+				msg = "kimi anthropic: " + errType
+			}
+			err = &streamServerError{code: code, msg: msg, emitted: emitted}
 		}
 		if err != nil || terminal {
 			break

@@ -199,6 +199,9 @@ func anthropicThinkingParam(b anthropicReplayBlock) (anthropic.ContentBlockParam
 func anthropicToolUseParam(tc ToolCall) anthropic.ContentBlockParamUnion {
 	var inputMap map[string]interface{}
 	_ = json.Unmarshal([]byte(tc.InputJSON), &inputMap)
+	if inputMap == nil {
+		inputMap = map[string]interface{}{}
+	}
 	return anthropic.NewToolUseBlock(tc.ID, inputMap, tc.Name)
 }
 

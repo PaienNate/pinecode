@@ -93,6 +93,8 @@ type entry struct {
 	dialing bool
 	// stale marks a catalog a list_changed notification invalidated.
 	stale bool
+	// inFlight counts active Call invocations so idleTimer never closes a busy server.
+	inFlight int
 	// idleTimer stops the connection when nobody has used it for a while.
 	idleTimer *time.Timer
 }
@@ -472,6 +474,8 @@ func (p *Pool) Call(ctx context.Context, dir, server, tool string, args json.Raw
 		return reply{}, fmt.Errorf("%s", Unavailable(server, phase))
 	}
 
+	p.beginCall(dir, server)
+	defer p.endCall(dir, server)
 	p.touch(dir, server)
 	return live.call(ctx, tool, args)
 }
@@ -512,6 +516,13 @@ func (p *Pool) connectionFor(ctx context.Context, dir string, declaration Declar
 	dialing := current.dialing
 	settled := settleChannel(current.phase)
 	phase := current.phase
+	if !dialing {
+		// Claim single-flight ownership before dropping p.mu so concurrent calls
+		// join this dial instead of spawning duplicate MCP servers.
+		settled = make(chan struct{})
+		current.dialing = true
+		current.phase = Advance(current.phase, Connecting{Started: time.Now().UnixMilli(), Settled: settled})
+	}
 	p.mu.Unlock()
 
 	// An attempt is already running: join it rather than starting a second.
@@ -526,7 +537,8 @@ func (p *Pool) connectionFor(ctx context.Context, dir string, declaration Declar
 		return current.conn, current.phase
 	}
 
-	// Nobody is dialing, so this call owns the wait.
+	// Nobody was dialing, so this call owns the dial and must close settled.
+	defer close(settled)
 	dialCtx, cancel := context.WithTimeout(ctx, dialTimeout)
 	defer cancel()
 
@@ -644,6 +656,10 @@ func (p *Pool) finish(dir string, declaration Declaration, live *conn, err error
 		return
 	}
 
+	var superseded *conn
+	if current.conn != nil && current.conn != live {
+		superseded = current.conn
+	}
 	current.conn = live
 	if live != nil && live.info != nil && live.info.ServerInfo != nil {
 		// Title is what a screen shows, but a server need not send one: GoLand's
@@ -657,6 +673,10 @@ func (p *Pool) finish(dir string, declaration Declaration, live *conn, err error
 	current.phase = Advance(current.phase, Settled{})
 	p.armIdleLocked(current, dir, declaration.Name)
 	p.mu.Unlock()
+
+	if superseded != nil {
+		_ = superseded.Close()
+	}
 
 	if live != nil && live.session != nil {
 		go p.watchSession(dir, declaration.Name, live)
@@ -741,12 +761,37 @@ func (p *Pool) refreshCatalog(ctx context.Context, dir, server string) {
 	}
 }
 
+func (p *Pool) beginCall(dir, server string) {
+	p.mu.Lock()
+	if current := p.entries[key(dir, server)]; current != nil {
+		current.inFlight++
+		current.stopIdle()
+	}
+	p.mu.Unlock()
+}
+
+func (p *Pool) endCall(dir, server string) {
+	p.mu.Lock()
+	if current := p.entries[key(dir, server)]; current != nil {
+		if current.inFlight > 0 {
+			current.inFlight--
+		}
+		if current.inFlight == 0 && current.conn != nil {
+			p.armIdleLocked(current, dir, server)
+		}
+	}
+	p.mu.Unlock()
+}
+
 // armIdleLocked arms the timer that stops a connection nobody uses.
 //
 // The caller holds p.mu. An idle stop is what keeps a workspace's editor from
 // being held open forever by a session that ran one turn an hour ago.
 func (p *Pool) armIdleLocked(current *entry, dir, server string) {
 	current.stopIdle()
+	if p.idle <= 0 || current.inFlight > 0 {
+		return
+	}
 	current.idleTimer = time.AfterFunc(p.idle, func() {
 		p.releaseIdle(dir, server)
 	})
@@ -759,7 +804,7 @@ func (p *Pool) armIdleLocked(current *entry, dir, server string) {
 func (p *Pool) releaseIdle(dir, server string) {
 	p.mu.Lock()
 	current := p.entries[key(dir, server)]
-	if current == nil || current.conn == nil {
+	if current == nil || current.conn == nil || current.inFlight > 0 {
 		p.mu.Unlock()
 		return
 	}

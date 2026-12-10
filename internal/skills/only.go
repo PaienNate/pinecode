@@ -16,7 +16,7 @@ func Only(list []Skill, names []string) []Skill {
 
 	wanted := make(map[string]struct{}, len(names))
 	for _, name := range names {
-		if trimmed := strings.TrimSpace(name); trimmed != "" {
+		if trimmed := strings.ToLower(strings.TrimSpace(name)); trimmed != "" {
 			wanted[trimmed] = struct{}{}
 		}
 	}
@@ -26,9 +26,10 @@ func Only(list []Skill, names []string) []Skill {
 
 	out := make([]Skill, 0, len(wanted))
 	for _, skill := range list {
-		if _, ok := wanted[skill.Name]; ok {
+		key := strings.ToLower(strings.TrimSpace(skill.Name))
+		if _, ok := wanted[key]; ok {
 			out = append(out, skill)
-			delete(wanted, skill.Name)
+			delete(wanted, key)
 		}
 	}
 	return out

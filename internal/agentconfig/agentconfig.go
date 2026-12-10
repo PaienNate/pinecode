@@ -7,6 +7,7 @@
 package agentconfig
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -203,10 +204,26 @@ func Default() Config {
 	}
 }
 
+// ValidatePermissions rejects rules with empty actions or unrecognized effects
+// so configuration typos fail loudly instead of weakening deny rules.
+func (c Config) ValidatePermissions() error {
+	for i, rule := range c.Permissions {
+		if strings.TrimSpace(rule.Action) == "" {
+			return fmt.Errorf("agent.permissions[%d]: action is required", i)
+		}
+		switch strings.ToLower(strings.TrimSpace(rule.Effect)) {
+		case "allow", "deny", "ask":
+		default:
+			return fmt.Errorf("agent.permissions[%d]: invalid effect %q (want allow, deny, or ask)", i, rule.Effect)
+		}
+	}
+	return nil
+}
+
 // Ruleset converts the file's rules into the engine's vocabulary.
 //
-// An unknown effect is dropped rather than guessed: a typo must not silently
-// allow an action the operator meant to deny.
+// An unknown effect fails closed to Deny rather than being dropped: a typo
+// such as "denied" must never silently fall through to a broader Allow rule.
 func (c Config) Ruleset() permission.Ruleset {
 	if len(c.Permissions) == 0 {
 		return nil
@@ -214,6 +231,9 @@ func (c Config) Ruleset() permission.Ruleset {
 
 	out := make(permission.Ruleset, 0, len(c.Permissions))
 	for _, rule := range c.Permissions {
+		if strings.TrimSpace(rule.Action) == "" {
+			continue
+		}
 		var effect permission.Effect
 		switch strings.ToLower(strings.TrimSpace(rule.Effect)) {
 		case "allow":
@@ -223,10 +243,7 @@ func (c Config) Ruleset() permission.Ruleset {
 		case "ask":
 			effect = permission.Ask
 		default:
-			continue
-		}
-		if strings.TrimSpace(rule.Action) == "" {
-			continue
+			effect = permission.Deny
 		}
 
 		resource := strings.TrimSpace(rule.Resource)

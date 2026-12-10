@@ -427,9 +427,34 @@ func (p *anthropicProvider) splitMessages(messages []Message) (string, []anthrop
 			continue
 		}
 
+		appendUserBlocks := func(blocks []anthropic.ContentBlockParamUnion, prependToolResults bool) {
+			if len(blocks) == 0 {
+				return
+			}
+			if n := len(result); n > 0 && result[n-1].Role == anthropic.MessageParamRoleUser {
+				if prependToolResults {
+					existing := result[n-1].Content
+					// Keep tool_result blocks ahead of text blocks in a merged user turn.
+					insertAt := 0
+					for insertAt < len(existing) && existing[insertAt].OfToolResult != nil {
+						insertAt++
+					}
+					merged := make([]anthropic.ContentBlockParamUnion, 0, len(existing)+len(blocks))
+					merged = append(merged, existing[:insertAt]...)
+					merged = append(merged, blocks...)
+					merged = append(merged, existing[insertAt:]...)
+					result[n-1].Content = merged
+				} else {
+					result[n-1].Content = append(result[n-1].Content, blocks...)
+				}
+				return
+			}
+			result = append(result, anthropic.NewUserMessage(blocks...))
+		}
+
 		switch m.Role {
 		case RoleUser:
-			result = append(result, anthropic.NewUserMessage(anthropicUserBlocks(m)...))
+			appendUserBlocks(anthropicUserBlocks(m), false)
 			skippedTrailingAssistant = false
 
 		case RoleAssistant:
@@ -450,9 +475,9 @@ func (p *anthropicProvider) splitMessages(messages []Message) (string, []anthrop
 			if skippedTrailingAssistant {
 				return "", nil, errors.New("anthropic: tool result follows an assistant turn with no replayable content")
 			}
-			result = append(result, anthropic.NewUserMessage(
+			appendUserBlocks([]anthropic.ContentBlockParamUnion{
 				anthropic.NewToolResultBlock(m.ToolCallID, m.Content, false),
-			))
+			}, true)
 			skippedTrailingAssistant = false
 		default:
 			// RoleSystem is handled above; no other role carries content here.

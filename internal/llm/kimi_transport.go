@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 )
 
@@ -167,7 +169,11 @@ func (t *KimiInferenceTransport) send(ctx context.Context, data []byte, token st
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return nil, errors.New("kimi: inference request failed")
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) && urlErr.Err != nil {
+			return nil, fmt.Errorf("kimi: inference request failed: %w", urlErr.Err)
+		}
+		return nil, fmt.Errorf("kimi: inference request failed: %w", err)
 	}
 	return resp, nil
 }
