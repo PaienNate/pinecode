@@ -2,8 +2,9 @@
 node_modules/
 .pnpm-store/
 
-# 构建产物（由 pnpm build 重建）
-dist/
+# 构建产物（由 pnpm build 重建，保留 .gitkeep 供 go:embed 占位）
+dist/*
+!dist/.gitkeep
 packages/*/dist/
 *.tsbuildinfo
 .vite/

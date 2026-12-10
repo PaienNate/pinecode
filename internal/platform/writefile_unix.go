@@ -21,7 +21,7 @@ func linkCount(path string) uint64 {
 	if !ok {
 		return 0
 	}
-	return st.Nlink
+	return uint64(st.Nlink) //nolint:unconvert // st.Nlink is uint32 on linux/arm64 and uint16 on darwin
 }
 
 // syncDir flushes the folder entry a rename just wrote.

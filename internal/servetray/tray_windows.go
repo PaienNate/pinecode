@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 
@@ -18,7 +19,6 @@ import (
 	"github.com/lxn/win"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
-	"runtime"
 )
 
 // The mark of the serve tray: blue ground, white 派恩.
@@ -30,7 +30,43 @@ const (
 	bifReturnOnlyFSDirs = 0x00000001
 	bifEditBox          = 0x00000010
 	bifNewDialogStyle   = 0x00000040
+	maxRecentFolders    = 6
 )
+
+func recentFolders(folders []string) []string {
+	out := make([]string, 0, maxRecentFolders)
+	seen := make(map[string]bool, len(folders))
+	for _, raw := range folders {
+		folder := strings.TrimSpace(raw)
+		if folder == "" || !filepath.IsAbs(folder) {
+			continue
+		}
+		folder = filepath.Clean(folder)
+		key := strings.ToLower(folder)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, folder)
+		if len(out) == maxRecentFolders {
+			break
+		}
+	}
+	return out
+}
+
+func folderLabel(folder string) string {
+	folder = filepath.Clean(folder)
+	parent, name := filepath.Split(folder)
+	if name == "" {
+		name = folder
+	}
+	above := filepath.Base(filepath.Clean(parent))
+	if above != "" && above != "." && above != string(filepath.Separator) {
+		name = above + "/" + name
+	}
+	return strings.ReplaceAll(strings.ReplaceAll(name, "\n", " "), "\r", " ")
+}
 
 func platformAvailable() bool {
 	var session uint32
