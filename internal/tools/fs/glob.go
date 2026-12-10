@@ -118,6 +118,7 @@ func executeGlob(ctx context.Context, argsJSON string, env *tooling.Env) (string
 	// neither leak into results nor crowd out real workspace files.
 	paths = dropStorePaths(paths, sessionStoreRoot(env.SessionDir))
 	if len(paths) == 0 {
+		env.SetDetail("count", 0)
 		return "(no files matched)", nil
 	}
 
@@ -138,6 +139,10 @@ func executeGlob(ctx context.Context, argsJSON string, env *tooling.Env) (string
 	sort.Slice(files, func(i, j int) bool {
 		return files[i].mtime > files[j].mtime
 	})
+	env.SetDetail("count", len(files))
+	if truncated {
+		env.SetDetail("truncated", true)
+	}
 
 	var b strings.Builder
 	for i, f := range files {

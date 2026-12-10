@@ -149,6 +149,7 @@ func (ThinkingContent) ContentType() string { return "thinking" }
 type ImageContent struct {
 	Data     string `json:"data"`
 	MIMEType string `json:"mimeType"`
+	Name     string `json:"name,omitempty"`
 }
 
 // ContentType implements Content.

@@ -1,6 +1,7 @@
 package fs
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -51,13 +52,14 @@ func executeHashline(args editArgs, env *tooling.Env) (string, error) {
 		for j := range section.Ops {
 			op := &section.Ops[j]
 			switch op.Kind {
+			case hashline.OpPut, hashline.OpCut:
 			case hashline.OpRem:
 				if env.PlanMode {
-					return "", fmt.Errorf("edit: plan mode forbids deleting files")
+					return "", errors.New("edit: plan mode forbids deleting files")
 				}
 			case hashline.OpMove:
 				if env.PlanMode {
-					return "", fmt.Errorf("edit: plan mode forbids moving files")
+					return "", errors.New("edit: plan mode forbids moving files")
 				}
 				if err := CheckWritable(op.Dest, env); err != nil {
 					return "", err
@@ -94,6 +96,7 @@ func executeHashline(args editArgs, env *tooling.Env) (string, error) {
 	}
 
 	lines := make([]string, 0, len(patch.Sections))
+	diffFiles := make([]fileDiffEntry, 0, len(patch.Sections))
 	warnings := append([]string(nil), patch.Warnings...)
 	seenWarnings := make(map[string]struct{}, len(warnings))
 	for _, w := range warnings {
@@ -115,22 +118,34 @@ func executeHashline(args editArgs, env *tooling.Env) (string, error) {
 			if err := os.Remove(result.Path); err != nil {
 				return fmt.Errorf("remove %s: %w", authoredPath, err)
 			}
+			diffFiles = append(diffFiles,
+				buildFileDiff(displayDiffPath(result.Path, authoredPath, env), result.Old, "", "deleted"),
+				buildFileDiff(displayDiffPath(result.Moved, moveDisplays[result.Path], env), "", result.New, "added"),
+			)
 			lines = append(lines, hashline.Header(moveDisplays[result.Path], result.NewTag))
 		case result.Deleted:
 			if err := os.Remove(result.Path); err != nil {
 				return fmt.Errorf("remove %s: %w", authoredPath, err)
 			}
+			diffFiles = append(diffFiles, buildFileDiff(displayDiffPath(result.Path, authoredPath, env), result.Old, "", "deleted"))
 			lines = append(lines, fmt.Sprintf("deleted %s", authoredPath))
 		default:
 			if err := writeText(result.Path, result.New); err != nil {
 				return err
 			}
+			diffFiles = append(diffFiles, buildFileDiff(displayDiffPath(result.Path, authoredPath, env), result.Old, result.New, "modified"))
 			lines = append(lines, hashline.Header(authoredPath, result.NewTag))
 		}
 		return nil
 	})
 	if err != nil {
+		if len(diffFiles) > 0 {
+			env.SetDetail("files", diffFiles)
+		}
 		return strings.Join(lines, "\n"), fmt.Errorf("edit: %w", err)
+	}
+	if len(diffFiles) > 0 {
+		env.SetDetail("files", diffFiles)
 	}
 
 	sort.Strings(lines)

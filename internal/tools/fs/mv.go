@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"auth/internal/hashline"
 	"auth/internal/platform"
 	"auth/internal/tooling"
 )
@@ -47,12 +48,32 @@ func executeMove(_ context.Context, argsJSON string, env *tooling.Env) (string, 
 		return "", err
 	}
 
-	src := ResolvePath(args.Src, env.CWD)
-	dst := ResolvePath(args.Dst, env.CWD)
+	src, err := ResolveToolPath(args.Src, env)
+	if err != nil {
+		return "", fmt.Errorf("mv: %w", err)
+	}
+	dst, err := ResolveToolPath(args.Dst, env)
+	if err != nil {
+		return "", fmt.Errorf("mv: %w", err)
+	}
+	if err := CheckWritable(args.Src, env); err != nil {
+		return "", err
+	}
+	if err := CheckWritable(args.Dst, env); err != nil {
+		return "", err
+	}
 
 	report, err := movePath(src, dst)
 	if err != nil {
 		return "", fmt.Errorf("mv: %w", err)
+	}
+	if key, keyErr := canonicalPath(src); keyErr == nil {
+		hashline.ForSession(sessionID(env)).Record(key, "", nil)
+	}
+	if text, readErr := readTextFile(dst); readErr == nil {
+		if key, keyErr := canonicalPath(dst); keyErr == nil {
+			hashline.ForSession(sessionID(env)).Record(key, text, nil)
+		}
 	}
 	return withNote(fmt.Sprintf("moved %s -> %s", src, dst), report), nil
 }

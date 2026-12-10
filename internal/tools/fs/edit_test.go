@@ -108,7 +108,6 @@ func TestHashlineRejectsSectionsThatResolveToSameFile(t *testing.T) {
 	if err != nil || string(got) != original {
 		t.Fatalf("file = %q, err = %v", got, err)
 	}
-
 }
 
 func TestEditToolHashlineRespectsPlanModeForFileOperations(t *testing.T) {
@@ -187,5 +186,53 @@ func TestEditToolHashlineSurfacesParserWarnings(t *testing.T) {
 	}
 	if !strings.Contains(out, "Warning: Auto-prefixed bare body") {
 		t.Fatalf("expected warning in tool output, got %q", out)
+	}
+}
+
+func TestWriteAndLegacyEditSyncHashlineStore(t *testing.T) {
+	root := t.TempDir()
+	sessionID := "hashline-write-legacy-sync"
+	t.Cleanup(func() { hashline.Forget(sessionID) })
+	env := &tooling.Env{CWD: root, SessionID: sessionID}
+
+	writeArgs, _ := json.Marshal(map[string]string{"path": "demo.txt", "content": "one\ntwo\n"})
+	writeOut, err := WriteTool().Execute(context.Background(), string(writeArgs), env)
+	if err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	tagAfterWrite := hashline.Tag("one\ntwo\n")
+	if !strings.Contains(writeOut, "[demo.txt#"+tagAfterWrite+"]") {
+		t.Fatalf("write output missing hashline header: %q", writeOut)
+	}
+
+	// Legacy string-replace edit updates the hashline store to the new tag.
+	legacyArgs, _ := json.Marshal(map[string]string{"path": "demo.txt", "oldString": "two", "newString": "TWO"})
+	legacyOut, err := EditTool().Execute(context.Background(), string(legacyArgs), env)
+	if err != nil {
+		t.Fatalf("legacy edit: %v", err)
+	}
+	tagAfterLegacy := hashline.Tag("one\nTWO\n")
+	if !strings.Contains(legacyOut, "[demo.txt#"+tagAfterLegacy+"]") {
+		t.Fatalf("legacy edit output missing hashline header: %q", legacyOut)
+	}
+
+	// Follow-up hashline edit against tagAfterLegacy succeeds immediately without re-read.
+	patchArgs, _ := json.Marshal(map[string]string{"input": "[demo.txt#" + tagAfterLegacy + "]\nPUT 1.=1:\n+ONE"})
+	if _, err := EditTool().Execute(context.Background(), string(patchArgs), env); err != nil {
+		t.Fatalf("follow-up hashline edit failed: %v", err)
+	}
+}
+
+func TestSystemRGArgsAlwaysIncludesWithFilename(t *testing.T) {
+	args := systemRGArgs(grepArgs{Pattern: "foo"}, "/tmp/single.go", 10)
+	found := false
+	for _, arg := range args {
+		if arg == "--with-filename" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("systemRGArgs missing --with-filename: %v", args)
 	}
 }

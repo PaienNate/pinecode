@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"auth/internal/hashline"
 	"auth/internal/platform"
 	"auth/internal/tooling"
 )
@@ -55,6 +56,14 @@ func executeWrite(_ context.Context, argsJSON string, env *tooling.Env) (string,
 		return "", err
 	}
 
+	prevBytes, prevErr := os.ReadFile(path)
+	status := "added"
+	prevText := ""
+	if prevErr == nil {
+		status = "modified"
+		prevText = string(prevBytes)
+	}
+
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return "", fmt.Errorf("write mkdir: %w", err)
 	}
@@ -63,6 +72,14 @@ func executeWrite(_ context.Context, argsJSON string, env *tooling.Env) (string,
 	if err != nil {
 		return "", fmt.Errorf("write: %w", err)
 	}
+	header := ""
+	if key, keyErr := canonicalPath(path); keyErr == nil {
+		tag := hashline.ForSession(sessionID(env)).Record(key, args.Content, nil)
+		header = " " + hashline.Header(args.Path, tag)
+	}
+	env.SetDetail("files", []fileDiffEntry{
+		buildFileDiff(displayDiffPath(path, args.Path, env), prevText, args.Content, status),
+	})
 
-	return withNote(fmt.Sprintf("wrote %d bytes to %s", len(args.Content), path), report), nil
+	return withNote(fmt.Sprintf("wrote %d bytes to %s%s", len(args.Content), path, header), report), nil
 }

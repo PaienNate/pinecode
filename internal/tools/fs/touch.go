@@ -46,7 +46,13 @@ func executeTouch(_ context.Context, argsJSON string, env *tooling.Env) (string,
 		return "", err
 	}
 
-	path := ResolvePath(args.Path, env.CWD)
+	path, err := ResolveToolPath(args.Path, env)
+	if err != nil {
+		return "", fmt.Errorf("touch: %w", err)
+	}
+	if err := CheckWritable(args.Path, env); err != nil {
+		return "", err
+	}
 
 	createParents := true
 	if args.CreateParents != nil {

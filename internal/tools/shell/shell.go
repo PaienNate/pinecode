@@ -7,12 +7,14 @@
 package shell
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os/exec"
 	"strings"
+	"sync"
 	"time"
 
 	"auth/internal/tooling"
@@ -20,7 +22,11 @@ import (
 
 // defaultTimeout bounds a command that named none, so a hung process cannot hold
 // a turn open forever.
-const defaultTimeout = 2 * time.Minute
+const (
+	defaultTimeout        = 2 * time.Minute
+	progressFlushInterval = 150 * time.Millisecond
+	maxProgressBytes      = 64 * 1024
+)
 
 type arguments struct {
 	Command string `json:"command"`
@@ -55,6 +61,45 @@ func ShellTool() *tooling.Tool {
 	}
 }
 
+type streamingBuffer struct {
+	mu      sync.Mutex
+	buf     bytes.Buffer
+	command string
+	env     *tooling.Env
+	last    time.Time
+}
+
+func (w *streamingBuffer) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	n, err := w.buf.Write(p)
+	now := time.Now()
+	var snapshot string
+	if w.env != nil && w.env.OnProgress != nil && (w.last.IsZero() || now.Sub(w.last) >= progressFlushInterval) {
+		w.last = now
+		raw := w.buf.Bytes()
+		if len(raw) > maxProgressBytes {
+			raw = raw[len(raw)-maxProgressBytes:]
+		}
+		snapshot = string(raw)
+	}
+	w.mu.Unlock()
+
+	if snapshot != "" {
+		w.env.EmitProgress(map[string]any{
+			"command": w.command,
+			"output":  snapshot,
+			"status":  "running",
+		})
+	}
+	return n, err
+}
+
+func (w *streamingBuffer) String() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.buf.String()
+}
+
 func execute(ctx context.Context, argsJSON string, env *tooling.Env) (string, error) {
 	var args arguments
 	if err := json.Unmarshal([]byte(argsJSON), &args); err != nil {
@@ -85,20 +130,58 @@ func execute(ctx context.Context, argsJSON string, env *tooling.Env) (string, er
 	}
 	// A command started by a turn dies with the turn rather than outliving it.
 	cmd.WaitDelay = 2 * time.Second
+	tooling.AdaptCommand(cmd)
 
-	output, err := cmd.CombinedOutput()
-	text := string(output)
-	if runCtx.Err() == context.DeadlineExceeded {
-		return text, fmt.Errorf("command timed out after %s", timeout)
+	outBuf := &streamingBuffer{command: args.Command, env: env}
+	cmd.Stdout = outBuf
+	cmd.Stderr = outBuf
+
+	err := cmd.Run()
+	text := outBuf.String()
+	env.SetDetail("command", args.Command)
+
+	// User-cancelled run: report interrupted + notice so the UI splits output
+	// from the cancellation notice cleanly instead of showing a generic failure.
+	if ctx.Err() != nil {
+		env.SetDetail("interrupted", true)
+		env.SetDetail("notice", "command cancelled")
+		env.SetDetail("status", "killed")
+		return text, errors.New("command cancelled")
 	}
+
+	// Timeout: keep completed shell card with terminal output and timeout flag.
+	if runCtx.Err() == context.DeadlineExceeded {
+		env.SetDetail("status", "timeout")
+		env.SetDetail("timeout", true)
+		msg := fmt.Sprintf("[command timed out after %s]", timeout)
+		if strings.TrimSpace(text) == "" {
+			return msg, nil
+		}
+		return strings.TrimRight(text, "\n") + "\n\n" + msg, nil
+	}
+
+	// Non-zero exit: keep completed shell card with exit status metadata so the
+	// UI renders full terminal output + exit code instead of replacing it with an ErrorCard.
 	if err != nil {
-		// The exit status is part of the answer: the model needs to know the
-		// command failed, and it can read the output to see why.
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			code := exitErr.ExitCode()
+			env.SetDetail("status", "completed")
+			env.SetDetail("exit", code)
+			if strings.TrimSpace(text) == "" {
+				return fmt.Sprintf("(no output; exited with code %d)", code), nil
+			}
+			return strings.TrimRight(text, "\n") + fmt.Sprintf("\n\n[exited with code %d]", code), nil
+		}
+		env.SetDetail("status", "failed")
 		if text == "" {
 			return "", fmt.Errorf("%s", err.Error())
 		}
 		return text, fmt.Errorf("command failed: %w", err)
 	}
+
+	env.SetDetail("status", "completed")
+	env.SetDetail("exit", 0)
 	if strings.TrimSpace(text) == "" {
 		return "(no output)", nil
 	}

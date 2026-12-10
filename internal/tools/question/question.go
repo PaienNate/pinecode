@@ -156,9 +156,10 @@ func executeAsk(ctx context.Context, argsJSON string, env *tooling.Env) (string,
 		if message := strings.TrimSpace(result.Message); message != "" {
 			return "", fmt.Errorf("%s", message)
 		}
-		return "", errors.New("the reader dismissed the question without answering")
+		return "", errors.New("the user dismissed this question without answering")
 	}
 
+	env.SetDetail("answers", result.Answers)
 	return Format(ask, result), nil
 }
 

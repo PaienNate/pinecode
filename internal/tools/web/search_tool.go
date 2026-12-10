@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"strings"
 
 	"auth/internal/tooling"
 )
@@ -19,7 +20,7 @@ func WebSearchTool(settings Settings) *tooling.Tool {
 				"site":        map[string]any{"type": "string", "description": "Optional domain restriction"},
 			}},
 		},
-		Execute: func(ctx context.Context, args string, _ *tooling.Env) (string, error) {
+		Execute: func(ctx context.Context, args string, env *tooling.Env) (string, error) {
 			var input struct {
 				Query      string `json:"query"`
 				Page       int    `json:"page"`
@@ -33,6 +34,23 @@ func WebSearchTool(settings Settings) *tooling.Tool {
 			if err != nil {
 				return "", err
 			}
+			providers := make([]string, 0, len(result.Engines))
+			for _, eng := range result.Engines {
+				if eng.Engine != "" && (eng.Status == OutcomeOK || eng.Status == OutcomeEmpty) {
+					providers = append(providers, eng.Engine)
+				}
+			}
+			if len(providers) == 0 {
+				for _, eng := range result.Engines {
+					if eng.Engine != "" {
+						providers = append(providers, eng.Engine)
+					}
+				}
+			}
+			if len(providers) > 0 {
+				env.SetDetail("provider", strings.Join(providers, ", "))
+			}
+			env.SetDetail("count", len(result.Results))
 			data, err := json.Marshal(result)
 			return string(data), err
 		},

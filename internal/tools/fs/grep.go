@@ -95,7 +95,11 @@ func executeGrepWithRunner(ctx context.Context, argsJSON string, env *tooling.En
 
 	searchPath := env.CWD
 	if strings.TrimSpace(args.Path) != "" {
-		searchPath = ResolvePath(args.Path, env.CWD)
+		resolved, resolveErr := ResolveToolPath(args.Path, env)
+		if resolveErr != nil {
+			return "", fmt.Errorf("grep: %w", resolveErr)
+		}
+		searchPath = resolved
 	}
 	if _, err := os.Stat(searchPath); err != nil {
 		return "", fmt.Errorf("grep: %w", err)
@@ -122,8 +126,11 @@ func executeGrepWithRunner(ctx context.Context, argsJSON string, env *tooling.En
 			case exitCode == 0:
 				// --max-count caps per file; enforce the documented total here.
 				output = dropStoreLines(output, storeRoot)
-				return grepResultOrEmpty(anchorGrepOutput(limitSearchLines(output, maxResults), sessionID(env))), nil
+				limited := limitSearchLines(output, maxResults)
+				recordGrepDetails(env, limited, output)
+				return grepResultOrEmpty(anchorGrepOutput(limited, sessionID(env))), nil
 			case exitCode == 1:
+				env.SetDetail("matches", 0)
 				return "no matches found", nil
 			default:
 				return "", fmt.Errorf("grep: system ripgrep exited with code %d: %s", exitCode, strings.TrimSpace(output))
@@ -139,7 +146,26 @@ func executeGrepWithRunner(ctx context.Context, argsJSON string, env *tooling.En
 	if err != nil {
 		return "", fmt.Errorf("grep: %w", err)
 	}
+	recordGrepDetails(env, output, output)
 	return grepResultOrEmpty(anchorGrepOutput(output, sessionID(env))), nil
+}
+
+func recordGrepDetails(env *tooling.Env, limited, raw string) {
+	trimmed := strings.TrimSpace(limited)
+	if trimmed == "" || trimmed == "no matches found" {
+		env.SetDetail("matches", 0)
+		return
+	}
+	count := 0
+	for _, line := range strings.Split(trimmed, "\n") {
+		if strings.TrimSpace(line) != "" && !strings.HasPrefix(line, "(truncated") {
+			count++
+		}
+	}
+	env.SetDetail("matches", count)
+	if len(strings.TrimSpace(raw)) > len(trimmed) || strings.Contains(limited, "(truncated") {
+		env.SetDetail("truncated", true)
+	}
 }
 
 // compileGrepMatcher compiles the pattern for the built-in engine. Go RE2
@@ -155,6 +181,7 @@ func compileGrepMatcher(pattern string, caseSensitive bool) (*regexp.Regexp, err
 
 func systemRGArgs(args grepArgs, searchPath string, maxResults int) []string {
 	rgArgs := []string{
+		"--with-filename",
 		"--line-number",
 		"--no-heading",
 		"--color=never",

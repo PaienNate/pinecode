@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 
+	"auth/internal/hashline"
 	"auth/internal/tooling"
 )
 
@@ -44,7 +45,13 @@ func executeRemove(_ context.Context, argsJSON string, env *tooling.Env) (string
 		return "", err
 	}
 
-	path := ResolvePath(args.Path, env.CWD)
+	path, err := ResolveToolPath(args.Path, env)
+	if err != nil {
+		return "", fmt.Errorf("rm: %w", err)
+	}
+	if err := CheckWritable(args.Path, env); err != nil {
+		return "", err
+	}
 
 	recursive := false
 	if args.Recursive != nil {
@@ -65,6 +72,9 @@ func executeRemove(_ context.Context, argsJSON string, env *tooling.Env) (string
 
 	if err := os.Remove(path); err != nil {
 		return "", fmt.Errorf("rm: %w", err)
+	}
+	if key, keyErr := canonicalPath(path); keyErr == nil {
+		hashline.ForSession(sessionID(env)).Record(key, "", nil)
 	}
 	return fmt.Sprintf("removed %s", path), nil
 }

@@ -44,7 +44,13 @@ func executeMkdir(_ context.Context, argsJSON string, env *tooling.Env) (string,
 		return "", err
 	}
 
-	path := ResolvePath(args.Path, env.CWD)
+	path, err := ResolveToolPath(args.Path, env)
+	if err != nil {
+		return "", fmt.Errorf("mkdir: %w", err)
+	}
+	if err := CheckWritable(args.Path, env); err != nil {
+		return "", err
+	}
 
 	parents := true
 	if args.Parents != nil {

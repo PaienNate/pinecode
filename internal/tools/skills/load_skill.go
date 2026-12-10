@@ -63,5 +63,13 @@ func execute(_ context.Context, argsJSON string, env *tooling.Env) (string, erro
 		return "", fmt.Errorf("unknown skill %q; available: %s", args.Name, strings.Join(available, ", "))
 	}
 
+	canonical := strings.TrimPrefix(strings.TrimSpace(args.Name), "/")
+	for _, candidate := range available {
+		if strings.EqualFold(candidate, canonical) {
+			canonical = candidate
+			break
+		}
+	}
+	env.SetDetail("name", canonical)
 	return body, nil
 }

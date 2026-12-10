@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"auth/internal/hashline"
 	"auth/internal/platform"
 	"auth/internal/tooling"
 )
@@ -56,7 +57,13 @@ func executeApplyPatch(_ context.Context, argsJSON string, env *tooling.Env) (st
 		return "", errors.New("apply_patch: patch is required")
 	}
 
-	path := ResolvePath(args.Path, env.CWD)
+	path, err := ResolveToolPath(args.Path, env)
+	if err != nil {
+		return "", fmt.Errorf("apply_patch: %w", err)
+	}
+	if err := CheckWritable(args.Path, env); err != nil {
+		return "", err
+	}
 
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -72,6 +79,12 @@ func executeApplyPatch(_ context.Context, argsJSON string, env *tooling.Env) (st
 	if err != nil {
 		return "", fmt.Errorf("apply_patch write: %w", err)
 	}
+	if key, keyErr := canonicalPath(path); keyErr == nil {
+		hashline.ForSession(sessionID(env)).Record(key, patched, nil)
+	}
+	env.SetDetail("files", []fileDiffEntry{
+		buildFileDiff(displayDiffPath(path, args.Path, env), string(data), patched, "modified"),
+	})
 
 	return withNote(fmt.Sprintf("patch applied successfully to %s", path), report), nil
 }

@@ -89,7 +89,7 @@ func anchorGrepOutput(records, sessionID string) string {
 // splitRecord reads `path:line:content`, taking the first `:<digits>:` as the
 // separator so a path that itself holds a colon still works.
 func splitRecord(row string) (string, int, string, bool) {
-	for i := 0; i < len(row); i++ {
+	for i := range len(row) {
 		if row[i] != ':' {
 			continue
 		}
@@ -138,7 +138,7 @@ func readTextFile(path string) (string, error) {
 	}
 	text, err := decodeText(data)
 	if err != nil {
-		return string(data), nil
+		return string(data), nil //nolint:nilerr // fall back to raw bytes when text encoding detection fails
 	}
 	return text, nil
 }

@@ -39,7 +39,13 @@ func executeRmdir(_ context.Context, argsJSON string, env *tooling.Env) (string,
 		return "", err
 	}
 
-	path := ResolvePath(args.Path, env.CWD)
+	path, err := ResolveToolPath(args.Path, env)
+	if err != nil {
+		return "", fmt.Errorf("rmdir: %w", err)
+	}
+	if err := CheckWritable(args.Path, env); err != nil {
+		return "", err
+	}
 
 	fi, statErr := os.Stat(path)
 	if statErr != nil {

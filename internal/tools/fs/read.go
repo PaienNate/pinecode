@@ -132,7 +132,7 @@ func executeRead(_ context.Context, argsJSON string, env *tooling.Env) (string, 
 	lines := hashline.SplitLines(full)
 	window := hashline.Window(len(lines), args.Offset, args.Limit)
 	if args.Offset > max(1, len(lines)) {
-		return "", fmt.Errorf("read: offset %d is beyond end of file (%d lines)", window.Start, len(lines))
+		return "", fmt.Errorf("read: offset %d is beyond end of file (%d lines)", args.Offset, len(lines))
 	}
 
 	store := hashline.ForSession(env.SessionID)

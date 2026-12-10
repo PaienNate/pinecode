@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"auth/internal/hashline"
 	"auth/internal/platform"
 	"auth/internal/tooling"
 )
@@ -16,8 +17,14 @@ import (
 func EditTool() *tooling.Tool {
 	return &tooling.Tool{
 		Definition: tooling.Definition{
-			Name:        "edit",
-			Description: "Edit a file by replacing an exact contiguous range of text (oldString) with newString. LF, CRLF, and CR are treated as equivalent while preserving the file's line endings. If oldString is empty, new content replaces the entire file when creating from empty.",
+			Name: "edit",
+			Description: "Edit files using either a line-anchored hashline patch (`input`, preferred after `read`/`grep`) or exact string replacement (`path`, `oldString`, `newString`). " +
+				"Hashline format uses the `[path#TAG]` header from `read`/`grep` followed by operations: " +
+				"`PUT N.=M:` (replace inclusive lines N..M), `PUT N*:` (replace syntax block opening at line N), " +
+				"`PUT <N:` / `PUT >N:` / `PUT >$:` (insert before/after line N or at EOF), `CUT N.=M [@reg]` / `CUT N* [@reg]` (delete and capture), " +
+				"`PUT >N [@reg]` (paste register), `REM` (delete file), `MV dest` (move file). " +
+				"Literal body rows must be prefixed with `+` (`+code line`). " +
+				"Legacy string-replace mode treats LF, CRLF, and CR as equivalent while preserving the file's line endings; empty `oldString` replaces the entire file.",
 			InputSchema: map[string]interface{}{
 				"type": "object",
 				"properties": map[string]interface{}{
@@ -38,8 +45,9 @@ func EditTool() *tooling.Tool {
 						"description": "Replace every occurrence of oldString (default: false)",
 					},
 					"input": map[string]interface{}{
-						"type":        "string",
-						"description": "A hashline patch payload. When supplied, it takes precedence over oldString/newString.",
+						"type": "string",
+						"description": "Hashline patch payload (takes precedence over oldString/newString). Example:\n" +
+							"[src/a.go#1A2B]\nPUT 4.=5:\n+new line 4\n+new line 5\nCUT 9.=9",
 					},
 				},
 				"anyOf": []map[string]interface{}{
@@ -126,6 +134,14 @@ func executeEdit(_ context.Context, argsJSON string, env *tooling.Env) (string, 
 	if err != nil {
 		return "", fmt.Errorf("edit: write: %w", err)
 	}
+	header := ""
+	if key, keyErr := canonicalPath(path); keyErr == nil {
+		tag := hashline.ForSession(sessionID(env)).Record(key, out, nil)
+		header = " " + hashline.Header(args.Path, tag)
+	}
+	env.SetDetail("files", []fileDiffEntry{
+		buildFileDiff(displayDiffPath(path, args.Path, env), content, out, "modified"),
+	})
 
-	return withNote(fmt.Sprintf("edited %s (%d bytes written)", path, len(out)), report), nil
+	return withNote(fmt.Sprintf("edited %s (%d bytes written)%s", path, len(out), header), report), nil
 }

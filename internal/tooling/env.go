@@ -75,6 +75,34 @@ type Env struct {
 	// carries the default applied to unlisted tools. A positive value also
 	// activates the hard byte ceiling. Nil or 0 disables both.
 	OutputLineLimits map[string]int
+
+	// Details collects structured metadata emitted alongside a tool result
+	// (such as question answers, diff files, or match counts) so UI renderers
+	// can display rich cards live and after reload.
+	Details map[string]any
+
+	// OnProgress pushes incremental metadata updates (such as streaming shell
+	// output or a spawned subagent sessionID) while the tool is still running.
+	OnProgress func(details map[string]any)
+}
+
+// SetDetail records one structured metadata field for the current tool call.
+func (e *Env) SetDetail(key string, value any) {
+	if e == nil || key == "" {
+		return
+	}
+	if e.Details == nil {
+		e.Details = map[string]any{}
+	}
+	e.Details[key] = value
+}
+
+// EmitProgress publishes a partial metadata snapshot for the running tool call.
+func (e *Env) EmitProgress(details map[string]any) {
+	if e == nil || e.OnProgress == nil || len(details) == 0 {
+		return
+	}
+	e.OnProgress(details)
 }
 
 // OutputLineLimit returns the effective line ceiling for a tool: its own entry

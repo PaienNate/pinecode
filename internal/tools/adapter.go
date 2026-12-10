@@ -2,7 +2,9 @@ package tools
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"strings"
 
 	"auth/internal/piagent"
 	"auth/internal/tooling"
@@ -36,9 +38,17 @@ func (t *Tool) Parameters() json.RawMessage {
 	return encoded
 }
 
-// ExecutionMode implements piagent.AgentTool. Every ported read tool is
-// read-only, so a batch of them may run together.
-func (t *Tool) ExecutionMode() piagent.ToolExecutionMode { return piagent.ToolExecutionParallel }
+// ExecutionMode implements piagent.AgentTool. Read-only tools may run in
+// parallel; mutating, shell, and interactive tools run sequentially to prevent
+// workspace races and overlapping user prompts.
+func (t *Tool) ExecutionMode() piagent.ToolExecutionMode {
+	switch t.Tool.Definition.Name {
+	case "read", "grep", "glob", "ls", "list", "websearch", "webfetch", "canvas_inspect", "todoread", "skill":
+		return piagent.ToolExecutionParallel
+	default:
+		return piagent.ToolExecutionSequential
+	}
+}
 
 // PrepareArguments implements piagent.AgentTool: arguments are validated
 // against the schema after this, and none of the ported tools rewrites them.
@@ -50,22 +60,67 @@ func (t *Tool) PrepareArguments(raw json.RawMessage) json.RawMessage { return ra
 // the model is told what went wrong and may retry, and the turn survives.
 func (t *Tool) Execute(
 	ctx context.Context,
-	_ piagent.ToolCall,
+	call piagent.ToolCall,
 	args json.RawMessage,
-	_ piagent.ToolUpdateFunc,
+	onUpdate piagent.ToolUpdateFunc,
 ) (piagent.AgentToolResult, error) {
-	out, err := t.Tool.Execute(ctx, string(args), t.Env)
+	var callEnv *tooling.Env
+	var attached []piagent.Content
+	if t.Env != nil {
+		copied := *t.Env
+		copied.ToolCallID = call.ID
+		copied.Details = map[string]any{}
+		if onUpdate != nil {
+			copied.OnProgress = func(progress map[string]any) {
+				if encoded, err := json.Marshal(progress); err == nil {
+					onUpdate(piagent.AgentToolResult{Details: encoded})
+				}
+			}
+		}
+		parentAttach := t.Env.AttachImage
+		copied.AttachImage = func(name, mimeType string, data []byte) error {
+			if parentAttach != nil {
+				if err := parentAttach(name, mimeType, data); err != nil {
+					return err
+				}
+			}
+			attached = append(attached, piagent.ImageContent{
+				Data:     base64.StdEncoding.EncodeToString(data),
+				MIMEType: mimeType,
+				Name:     name,
+			})
+			return nil
+		}
+		callEnv = &copied
+	}
+
+	out, err := t.Tool.Execute(ctx, string(args), callEnv)
+	var details json.RawMessage
+	if callEnv != nil && len(callEnv.Details) > 0 {
+		if encoded, mErr := json.Marshal(callEnv.Details); mErr == nil {
+			details = encoded
+		}
+	}
 	if err != nil {
+		errText := tooling.ApplyOutputLimitError(err, t.Tool.Definition.Name, callEnv).Error()
+		if trimmed := strings.TrimRight(out, "\n"); strings.TrimSpace(trimmed) != "" {
+			limited := strings.TrimRight(tooling.ApplyOutputLimit(trimmed, t.Tool.Definition.Name, callEnv), "\n")
+			errText = limited + "\n\n" + errText
+		}
 		return piagent.AgentToolResult{
-			Content: piagent.ContentList{piagent.TextContent{Text: tooling.ApplyOutputLimitError(err, t.Tool.Definition.Name, t.Env).Error()}},
+			Content: piagent.ContentList{piagent.TextContent{Text: errText}},
+			Details: details,
 			IsError: true,
 		}, nil
 	}
 
+	content := piagent.ContentList{piagent.TextContent{
+		Text: tooling.ApplyOutputLimit(out, t.Tool.Definition.Name, callEnv),
+	}}
+	content = append(content, attached...)
 	return piagent.AgentToolResult{
-		Content: piagent.ContentList{piagent.TextContent{
-			Text: tooling.ApplyOutputLimit(out, t.Tool.Definition.Name, t.Env),
-		}},
+		Content: content,
+		Details: details,
 	}, nil
 }
 
