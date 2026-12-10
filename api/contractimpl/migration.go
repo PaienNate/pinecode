@@ -172,6 +172,9 @@ func (d Deps) migrationCoddyRun(req *contract.MigrationCoddyRunRequest) (*contra
 			ProjectsResolved: res.ProjectsResolved,
 			Errors:           errs,
 		}
+		if d.Search != nil && (res.Imported > 0 || res.Updated > 0 || res.EntriesWritten > 0) {
+			d.Search.NotifyEntryAppended()
+		}
 	}()
 
 	return &contract.MigrationCoddyJobResponse{Body: snap}, nil

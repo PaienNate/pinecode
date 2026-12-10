@@ -21,8 +21,12 @@ import (
 	"gorm.io/gorm"
 
 	"auth/api/contract"
+	"auth/internal/doctor"
+	"auth/internal/llm"
+	"auth/internal/lsp"
 	"auth/internal/mcp"
 	"auth/internal/prewalk"
+	"auth/internal/search"
 	"auth/internal/statistics"
 	"auth/internal/tools/web"
 	"auth/model"
@@ -33,6 +37,7 @@ import (
 // Deps is what the implemented operations need to answer.
 type Deps struct {
 	Statistics *statistics.Store
+	Doctor     *doctor.Store
 	Lifetime   context.Context
 	Balances   *balance.Manager
 	// Directory is the absolute path this server works in. It backs the default
@@ -49,12 +54,22 @@ type Deps struct {
 	// and uses the process-wide one; a caller that owns a pool of its own — a test
 	// with a temporary home — supplies it here.
 	MCP *mcp.Pool
+	// LSP overrides the process-wide LSP pool (used by tests).
+	LSP *lsp.Pool
 	// Runs owns each session's live turn. It is a pointer because the dispatcher
 	// has a value receiver: the registry has to outlive any one copy of Deps, or
 	// Stop would look in a map no turn ever wrote to.
 	Runs           *runRegistry
+	ProviderAuth   *providerAuthRegistry
 	WebSearch      *web.SearchStore
+	Search         *search.Manager
 	PrewalkStartup prewalk.StartupOptions
+}
+
+func init() {
+	llm.SetACPCommandsChangedHook(func() {
+		contract.PublishTypedEvent("command.updated", map[string]any{})
+	})
 }
 
 // New returns the dispatcher for the implemented operations. An operation it
@@ -72,6 +87,12 @@ func New(d Deps) contract.Handler {
 	if d.Runs == nil {
 		d.Runs = newRunRegistry()
 	}
+	if d.ProviderAuth == nil {
+		d.ProviderAuth = newProviderAuthRegistry()
+	}
+	if d.Search != nil {
+		setActiveSearchManager(d.Search)
+	}
 	if d.Directory == "" {
 		if wd, err := os.Getwd(); err == nil {
 			d.Directory = wd
@@ -80,7 +101,7 @@ func New(d Deps) contract.Handler {
 
 	return func(ctx context.Context, opID string, in any) (any, error) {
 		switch opID {
-		case "location.reload", "experimental.config.update", "model.config.update", "prewalk.settings.update", "team.save", "team.delete":
+		case "location.reload", "experimental.config.update", "model.config.update", "model.catalog.config.update", "prewalk.settings.update", "team.save", "team.delete", "lsp.enable", "lsp.disable":
 			runtimeSettingsMu.Lock()
 			defer runtimeSettingsMu.Unlock()
 		}
@@ -89,6 +110,16 @@ func New(d Deps) contract.Handler {
 			return d.locationReload()
 		case "statistics.report":
 			return d.statisticsReport(in.(*contract.StatisticsReportRequest))
+		case "statistics.page":
+			return d.statisticsPage(in.(*contract.StatisticsReportRequest))
+		case "statistics.today":
+			return d.statisticsToday(in.(*contract.StatisticsTodayRequest))
+		case "statistics.logs":
+			return d.statisticsLogs(in.(*contract.StatisticsLogsRequest))
+		case "statistics.settings.update":
+			return d.statisticsSettingsUpdate(in.(*contract.StatisticsSettingsUpdateRequest))
+		case "statistics.clear":
+			return d.statisticsClear(in.(*contract.StatisticsClearRequest))
 		case "provider.balance.list":
 			return d.providerBalanceList()
 		case "provider.balance.refresh":
@@ -144,6 +175,16 @@ func New(d Deps) contract.Handler {
 			return d.migrationCoddyRun(in.(*contract.MigrationCoddyRunRequest))
 		case "migration.coddy.status":
 			return d.migrationCoddyStatus()
+		case "search.status":
+			return d.searchStatus()
+		case "search.settings.update":
+			return d.searchSettingsUpdate(in.(*contract.SearchSettingsUpdateRequest))
+		case "search.rebuild":
+			return d.searchRebuild()
+		case "search.index.clear":
+			return d.searchIndexClear()
+		case "search.messages":
+			return d.searchMessages(ctx, in.(*contract.SearchMessagesRequest))
 		case "websearch.settings.update":
 			return d.webSearchUpdate(in.(*contract.WebSearchUpdateRequest))
 		case "websearch.test":
@@ -246,6 +287,10 @@ func New(d Deps) contract.Handler {
 			return d.sessionGenerate(ctx, in.(*contract.SessionGenerateRequest))
 		case "session.compact":
 			return d.sessionCompact(ctx, in)
+		case "session.acpMode.set":
+			return d.sessionSetACPMode(in)
+		case "session.acpConfig.set":
+			return d.sessionSetACPConfig(ctx, in)
 		case "session.switchModel":
 			return d.sessionSwitchModel(in)
 		case "session.switchAgent":
@@ -276,12 +321,30 @@ func New(d Deps) contract.Handler {
 			return d.configShells(in)
 		case "experimental.config.update":
 			return d.experimentalConfigUpdate(in)
+		case "lsp.list":
+			return d.lspList(in.(*contract.LspListRequest))
+		case "lsp.enable":
+			return d.lspEnable(in.(*contract.LspToggleRequest))
+		case "lsp.disable":
+			return d.lspDisable(in.(*contract.LspToggleRequest))
 		case "model.list":
 			return d.modelList(in)
 		case "model.config.list":
 			return d.modelConfigList(in)
 		case "model.config.update":
 			return d.modelConfigUpdate(in)
+		case "model.catalog.get":
+			return d.modelCatalogGet()
+		case "model.catalog.config.update":
+			return d.modelCatalogConfigUpdate(in.(*contract.ModelCatalogConfigUpdateRequest))
+		case "model.catalog.sync":
+			return d.modelCatalogSync(ctx)
+		case "model.catalog.export":
+			return d.modelCatalogExport()
+		case "model.catalog.import":
+			return d.modelCatalogImport(in.(*contract.ModelCatalogImportRequest))
+		case "model.catalog.reset":
+			return d.modelCatalogReset()
 		case "provider.list":
 			return d.providerList(in)
 		case "provider.create":
@@ -294,6 +357,38 @@ func New(d Deps) contract.Handler {
 			return d.providerProbe(ctx, in)
 		case "provider.models":
 			return d.providerModels(ctx, in)
+		case "provider.auth.status":
+			return d.providerAuthStatus(in.(*contract.ProviderAuthStatusRequest))
+		case "provider.auth.logout":
+			return d.providerAuthLogout(ctx, in.(*contract.ProviderAuthLogoutRequest))
+		case "provider.auth.device.start":
+			return d.providerAuthDeviceStart(ctx, in.(*contract.ProviderAuthDeviceStartRequest))
+		case "provider.auth.device.poll":
+			return d.providerAuthDevicePoll(in.(*contract.ProviderAuthDevicePollRequest))
+		case "provider.auth.device.cancel":
+			return d.providerAuthDeviceCancel(in.(*contract.ProviderAuthDeviceCancelRequest))
+		case "provider.auth.device.paste":
+			return d.providerAuthDevicePaste(in.(*contract.ProviderAuthDevicePasteRequest))
+		case "provider.acp.inspect":
+			return d.providerACPInspect(ctx, in)
+		case "provider.acp.status":
+			return d.providerACPStatus(in)
+		case "provider.acp.restart":
+			return d.providerACPRestart(in)
+		case "provider.acp.detect":
+			return d.providerACPDetect()
+		case "provider.acp.sessions.list":
+			return d.providerACPSessionsList(ctx, in)
+		case "provider.acp.sessions.attach":
+			return d.providerACPSessionsAttach(in)
+		case "provider.acp.sessions.delete":
+			return d.providerACPSessionsDelete(ctx, in)
+		case "provider.local.detect":
+			return d.providerLocalDetect(ctx)
+		case "model.doctor.list":
+			return d.modelDoctorList()
+		case "model.doctor.run":
+			return d.modelDoctorRun(ctx, in)
 		case "agent.list":
 			return d.agentList(in)
 		case "team.list":

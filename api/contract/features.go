@@ -45,6 +45,7 @@ var Features = []Feature{
 	{Name: "worktree", Enabled: true, Register: RegisterWorktree},           // 4 ops
 	{Name: "shell", Enabled: true, Register: RegisterShell},                 // 4 ops
 	{Name: "mcp", Enabled: true, Register: RegisterMcp},                     // 7 ops
+	{Name: "lsp", Enabled: true, Register: RegisterLsp},                     // 3 ops
 	{Name: "event", Enabled: true, Register: RegisterEvent},                 // 1 ops
 	{Name: "websearch", Enabled: true, Register: RegisterWebsearch},         // 1 ops
 	{Name: "usage", Enabled: true, Register: RegisterUsage},                 // 1 ops
@@ -52,6 +53,7 @@ var Features = []Feature{
 	{Name: "experimental", Enabled: true, Register: RegisterExperimental},   // 4 ops
 	{Name: "prewalk", Enabled: true, Register: RegisterPrewalk},             // 2 ops
 	{Name: "migration", Enabled: true, Register: RegisterMigration},         // 2 ops
+	{Name: "search", Enabled: true, Register: RegisterSearch},               // 5 ops
 }
 
 // RegisterAll mounts every enabled domain.

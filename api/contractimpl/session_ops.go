@@ -11,6 +11,7 @@ import (
 
 	"auth/api/contract"
 	"auth/internal/hashline"
+	"auth/internal/llm"
 	"auth/model"
 	"auth/service/session"
 )
@@ -70,6 +71,9 @@ func (d Deps) sessionUpdate(ctx context.Context, in any) (any, error) {
 	}
 
 	if req.Body.Title != nil && !regenerate {
+		if d.Search != nil {
+			d.Search.NotifySessionTitleChanged(sessionID)
+		}
 		contract.PublishTypedEvent("session.renamed", map[string]any{"sessionID": sessionID, "title": updates["title"]})
 	}
 	if req.Body.Archived != nil {
@@ -211,6 +215,12 @@ func (d Deps) sessionRevertCommit(in any) (any, error) {
 		return nil, err
 	}
 	hashline.Forget(sessionID)
+	llm.ForgetACPConversation(sessionID)
+	if updated, rerr := d.sessionAt(db, sessionID); rerr == nil && updated.LeafID != nil {
+		switchACPBranchBinding(db, sessionID, *updated.LeafID)
+	} else {
+		switchACPBranchBinding(db, sessionID, "")
+	}
 	if d.Runs != nil {
 		d.Runs.forgetPrewalk(sessionID)
 	}
@@ -269,6 +279,41 @@ func (d Deps) sessionCompact(ctx context.Context, in any) (any, error) {
 		return nil, err
 	}
 
+	// When the session runs on an ACP agent that advertises a native `/compact`
+	// command (e.g. agy acp), forward compaction directly to the agent instead of
+	// rejecting it. Minimal ACP agents that do not advertise `compact` get a clear
+	// capability error without sending an unsupported command.
+	if acpProv, isACP := sessionACPProvider(db, row.Model); isACP {
+		if !llm.HasACPCommandFor(acpProv.Name, "compact") {
+			return nil, humaBadRequest("当前 ACP 代理未提供原生 /compact 命令，上下文由代理自行管理")
+		}
+		delivery := contract.SessionInboxDeliverySteer
+		if req.Body.Delivery != nil && *req.Body.Delivery != "" {
+			delivery = *req.Body.Delivery
+		}
+		admitted, admitErr := d.admitUserPrompt(ctx, db, row, contract.SessionPromptRequestBody{
+			ID:       req.Body.ID,
+			Text:     "/compact",
+			Delivery: &delivery,
+		})
+		if admitErr != nil {
+			return nil, admitErr
+		}
+		out := &contract.SessionCompactResponse{}
+		out.Body = contract.SessionCompactResponseBody{Data: contract.SessionInboxCompaction{
+			ID:        admitted.Body.Data.ID,
+			SessionID: req.SessionID,
+			Type:      "compaction",
+			Delivery:  delivery,
+			Payload: map[string]any{
+				"acpNative": true,
+				"command":   "/compact",
+			},
+			Time: contract.SessionInboxCompactionTime{Created: float64(time.Now().UnixMilli())},
+		}}
+		return out, nil
+	}
+
 	if err := d.tryExecution(sessionID); err != nil {
 		return nil, err
 	}
@@ -278,7 +323,12 @@ func (d Deps) sessionCompact(ctx context.Context, in any) (any, error) {
 		return nil, err
 	}
 
-	settings := compactionSettings{force: true, model: modelID, providerID: providerID}
+	settings := compactionSettings{
+		force:         true,
+		contextWindow: sessionContextWindow(db, *row),
+		model:         modelID,
+		providerID:    providerID,
+	}
 
 	if req.Body.ID != nil {
 		settings.inputID = string(*req.Body.ID)

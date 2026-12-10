@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 
 	"auth/api/attachment"
 	"auth/api/audit"
@@ -26,15 +27,19 @@ import (
 	"auth/api/oauth"
 	oauthServerAPI "auth/api/oauth_server"
 	"auth/api/user"
+	"auth/internal/llm/models"
 	"auth/internal/prewalk"
+	"auth/internal/search"
 	"auth/internal/statistics"
 	"auth/internal/tools/web"
 	"auth/internal/version"
 	"auth/internal/webfs"
+	"auth/model"
 	captchaService "auth/service/captcha"
 	emailService "auth/service/email"
 	oauthService "auth/service/oauth"
 	oauthServer "auth/service/oauth_server"
+	sessionService "auth/service/session"
 	userService "auth/service/user"
 	"auth/ui"
 	"auth/utils"
@@ -193,11 +198,25 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 	if root := strings.TrimSpace(config.WorkspaceRoot); root != "" {
 		workingDir = root
 	}
+	searchMgr := search.NewManager("./data", func() (*gorm.DB, error) {
+		rdb := model.GetReadDB()
+		if rdb == nil {
+			return nil, errors.New("database is not initialized")
+		}
+		return rdb, nil
+	})
+	searchMgr.Start(ctx)
+	defer func() { _ = searchMgr.Close() }()
+	sessionService.SetOnAppendHook(func(string) {
+		searchMgr.NotifyEntryAppended()
+	})
+
 	h.ProtectWorkbench(api, noAuth)
 	contract.RegisterAll(api, contractimpl.New(contractimpl.Deps{
 		Lifetime:       ctx,
 		Statistics:     statistics.New("./data"),
 		WebSearch:      web.NewSearchStore("./data/websearch.json"),
+		Search:         searchMgr,
 		Directory:      workingDir,
 		PrewalkStartup: startup,
 		// The build's own version, not the OpenAPI document version (config.APIVersion).
@@ -245,8 +264,28 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 		})
 	})
 
+	// 性能诊断端点（/debug/pprof/*）：开启鉴权时仅允许管理员或 adminToken 访问，
+	// --no-auth 模式仅允许本机回环同源访问。
+	mountPprof(router, config.AdminTokens, noAuth)
+	if pprofAddr := resolvePprofAddr(config.PprofAddr); pprofAddr != "" {
+		if err := startPprofListener(ctx, pprofAddr); err != nil {
+			return err
+		}
+	}
+
 	// 静态文件服务 (前端页面)
 	mountStatic(router, config)
+
+	// 初始化模型目录缓存（离线降级到内嵌快照）并按配置启动后台 models.dev 异步同步
+	if err := models.ConfigureStore("./data/models-catalog.json"); err != nil {
+		log.Printf("model catalog cache load failed (using embedded baseline): %v", err)
+	}
+	models.StartBackgroundSync(ctx, func() (bool, string) {
+		cur := utils.Current().Agent.ModelCatalog
+		return cur.AutoSyncEnabled(), cur.SourceURL
+	}, func() {
+		contract.PublishTypedEvent("model.updated", map[string]any{})
+	})
 
 	go cleanupExpiredTokens(ctx)
 	return serveHTTP(ctx, addr, router)
@@ -299,7 +338,7 @@ func mountStatic(router *gin.Engine, cfg *utils.AppConfig) {
 	// 让前端路由自己决定显示什么。
 	router.NoRoute(func(c *gin.Context) {
 		path := c.Request.URL.Path
-		if strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/oauth/") || strings.HasPrefix(path, "/coddy/") {
+		if strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/oauth/") || strings.HasPrefix(path, "/coddy/") || strings.HasPrefix(path, "/debug/") {
 			c.Status(http.StatusNotFound)
 			return
 		}

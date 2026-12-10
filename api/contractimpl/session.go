@@ -150,6 +150,9 @@ func (d Deps) sessionCreate(in any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if row.ParentID != "" {
+		seedChildACPForkSource(db, row.ParentID, row.ID, row.Directory)
+	}
 	contract.PublishTypedEvent("session.created", map[string]any{"sessionID": row.ID})
 
 	out := &contract.SessionCreateResponse{}
@@ -260,6 +263,9 @@ func (d Deps) sessionRemove(req *contract.SessionRemoveRequest) (any, error) {
 		forms.CancelSession(rid)
 		permissions.CancelSession(rid)
 		_ = os.RemoveAll(localRoot(rid))
+		if d.Search != nil {
+			d.Search.NotifySessionDeleted(rid)
+		}
 		contract.PublishTypedEvent("session.deleted", map[string]any{"sessionID": rid})
 	}
 

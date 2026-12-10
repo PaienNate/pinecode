@@ -82,6 +82,16 @@ func generateSessionTitle(parent context.Context, db *gorm.DB, row model.Session
 	if !selected.Enabled {
 		return errors.New("标题模型的供应商未启用")
 	}
+	// ACP agents only answer inside a session and cannot serve one-shot title
+	// calls. Prefer any enabled non-ACP provider when no dedicated title model
+	// was configured; otherwise derive a concise title from the first prompt.
+	if selected.Type == "acp" {
+		if fallbackRow, fallbackID, ok := pickNonACPProviderModel(rows); ok {
+			selected, id, variant = fallbackRow, fallbackID, ""
+		} else {
+			return saveFallbackSessionTitle(ctx, db, row, text)
+		}
+	}
 	settings, _ := cfg.ModelSettingsFor(modelReference(selected, id))
 	if variant != "" && variant != "inherit" {
 		settings.ReasoningDefault = variant
@@ -118,6 +128,49 @@ func generateSessionTitle(parent context.Context, db *gorm.DB, row model.Session
 		return q.Error
 	}
 	if q.RowsAffected > 0 {
+		notifyGlobalSearchTitleChanged(row.ID)
+		contract.PublishTypedEvent("session.renamed", map[string]any{"sessionID": row.ID, "title": string(title)})
+	}
+	return nil
+}
+
+func pickNonACPProviderModel(rows []model.ProviderModel) (model.ProviderModel, string, bool) {
+	nonACP := make([]model.ProviderModel, 0, len(rows))
+	for _, r := range rows {
+		if r.Enabled && r.Type != "acp" {
+			nonACP = append(nonACP, r)
+		}
+	}
+	if len(nonACP) == 0 {
+		return model.ProviderModel{}, "", false
+	}
+	r, id, err := pickProviderModel(nonACP, "")
+	if err != nil {
+		return model.ProviderModel{}, "", false
+	}
+	return r, id, true
+}
+
+func fallbackTitleFromText(text string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	title := []rune(strings.TrimSpace(line))
+	if len(title) > 48 {
+		title = append(title[:48], '…')
+	}
+	return string(title)
+}
+
+func saveFallbackSessionTitle(ctx context.Context, db *gorm.DB, row model.SessionModel, text string) error {
+	title := fallbackTitleFromText(text)
+	if title == "" {
+		return nil
+	}
+	q := db.WithContext(ctx).Model(&model.SessionModel{}).Where("id = ? AND title = ?", row.ID, row.Title).Updates(map[string]any{"title": title, "time_updated": time.Now().UnixMilli()})
+	if q.Error != nil {
+		return q.Error
+	}
+	if q.RowsAffected > 0 {
+		notifyGlobalSearchTitleChanged(row.ID)
 		contract.PublishTypedEvent("session.renamed", map[string]any{"sessionID": row.ID, "title": string(title)})
 	}
 	return nil
