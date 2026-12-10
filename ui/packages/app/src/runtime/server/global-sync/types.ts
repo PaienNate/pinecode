@@ -7,7 +7,6 @@ import type {
   ProviderListResponse,
   VcsInfo,
 } from "@/runtime/server/types"
-import type { ReferenceInfo } from "@opencode/client/promise"
 import type { CommandInfo, McpResource } from "@opencode/client/promise"
 import { type ProjectState } from "../persistence"
 
@@ -23,7 +22,7 @@ export type GlobalStore = {
 export type State = {
   agent: Agent[]
   command: CommandInfo[]
-  reference: ReferenceInfo[]
+  reference: never[]
   project: string
   projectMeta: ProjectMeta | undefined
   provider_ready: boolean

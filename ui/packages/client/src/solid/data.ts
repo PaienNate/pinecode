@@ -23,7 +23,6 @@ import type {
   PermissionReplyInput,
   Project,
   ProviderInfo,
-  ReferenceInfo,
   SessionMessageInfo,
   SessionMessageAssistant,
   SessionMessageAssistantReasoning,
@@ -119,7 +118,6 @@ type LocationData = {
   mcpResource?: McpResource[]
   model?: ModelInfo[]
   provider?: ProviderInfo[]
-  reference?: ReferenceInfo[]
   websearch?: WebSearchProvider[]
   // The Go allowance and Console budgets of the OpenCode Console workspace the location is signed in to; null when it
   // isn't signed in.
@@ -1609,9 +1607,6 @@ function handleEvent(event: OpenCodeEvent) {
           shell: Object.fromEntries(Object.entries(data?.shell ?? {}).filter(([id]) => id !== event.data.id)),
         }))
         break
-      case "reference.updated":
-        refreshLocation("reference", result.location.reference, location)
-        break
       case "integration.updated": {
         refreshUsageLimits(location)
         const active =
@@ -2542,7 +2537,6 @@ function handleEvent(event: OpenCodeEvent) {
           result.location.mcp.resource.sync(location),
           result.location.model.sync(location),
           result.location.provider.sync(location),
-          result.location.reference.sync(location),
           result.location.skill.sync(location),
           result.shell.sync(location),
           result.session.form.sync("global", location),
@@ -2560,7 +2554,6 @@ function handleEvent(event: OpenCodeEvent) {
         result.location.mcp.resource.invalidate(location)
         result.location.model.invalidate(location)
         result.location.provider.invalidate(location)
-        result.location.reference.invalidate(location)
         result.location.skill.invalidate(location)
         flags.invalidate(location)
         result.shell.invalidate(location)
@@ -2588,7 +2581,6 @@ function handleEvent(event: OpenCodeEvent) {
       },
       model: locationResource("model", (location) => api().model.list({ location }), { alias: true }),
       provider: locationResource("provider", (location) => api().provider.list({ location }), { alias: true }),
-      reference: locationResource("reference", (location) => api().reference.list({ location }), { optional: true }),
       websearch: {
         list(location?: LocationRef) {
           return store.location[locationKey(location ?? defaultLocation())]?.websearch

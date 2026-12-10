@@ -133,7 +133,7 @@ export function createChildStoreManager(input: {
         return input.data.location.command.list({ directory }) ?? []
       },
       get reference() {
-        return input.data.location.reference.list({ directory }) ?? []
+        return []
       },
       get mcp_ready() {
         return input.data.location.mcp.server.list({ directory }) !== undefined

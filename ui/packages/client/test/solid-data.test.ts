@@ -958,10 +958,10 @@ test("refreshes global credential events across every loaded location", async ()
         setup.data.location.integration.sync(location),
         setup.data.location.model.sync(location),
         setup.data.location.provider.sync(location),
-        setup.data.location.reference.sync(location),
+        setup.data.location.skill.sync(location),
       ]),
     )
-    const references = locations.map((location) => setup.data.location.reference.list(location))
+    const skills = locations.map((location) => setup.data.location.skill.list(location))
     requests.length = 0
 
     const updated: OpenCodeEvent = {
@@ -996,7 +996,7 @@ test("refreshes global credential events across every loaded location", async ()
         ]),
       )
       locations.forEach((location, index) =>
-        expect(setup.data.location.reference.list(location)).toBe(references[index]),
+        expect(setup.data.location.skill.list(location)).toBe(skills[index]),
       )
       requests.length = 0
     }
@@ -1339,20 +1339,20 @@ test("refreshes references for the location an update names", async () => {
   const other = { directory: "/other" }
 
   try {
-    await Promise.all([setup.data.location.reference.sync(), setup.data.location.reference.sync(other)])
+    await Promise.all([setup.data.location.skill.sync(), setup.data.location.skill.sync(other)])
     requests.length = 0
 
     const updated: OpenCodeEvent = {
-      id: "evt_reference.updated",
+      id: "evt_skill.updated",
       created: 1,
-      type: "reference.updated",
+      type: "skill.updated",
       location: other,
       data: {},
     }
     listeners.forEach((listener) => listener({ name: updated.type, details: updated }))
     await wait(() => requests.length === 1)
     expect([requests[0]!.pathname, requests[0]!.searchParams.get("location[directory]")]).toEqual([
-      "/api/reference",
+      "/api/skill",
       "/other",
     ])
   } finally {
@@ -1419,10 +1419,10 @@ test("preserves sibling catalogs through location preload, branch, shell, and we
       if (pathname === "/api/location") return Response.json(location)
       if (pathname === "/api/vcs")
         return Response.json({ location, data: { branch: { current: branch, default: "main" } } })
-      if (pathname === "/api/reference")
+      if (pathname === "/api/skill")
         return Response.json({
           location,
-          data: [{ name: "docs", path: "/docs", source: { type: "local", path: "/docs" } }],
+          data: [{ id: "docs", name: "docs", path: "/docs/SKILL.md", enabled: true, scope: "project" }],
         })
       if (pathname === "/api/websearch/provider")
         return Response.json({ location, data: [{ id: "search", name: "Search" }] })
@@ -1460,38 +1460,37 @@ test("preserves sibling catalogs through location preload, branch, shell, and we
     emit({ type: "shell.created", location, data: { info: shell } })
     expect(setup.data.shell.get(shell.id)).toMatchObject(shell)
     const first = setup.data.shell.get(shell.id)
-    await Promise.all([setup.data.location.reference.sync(), setup.data.location.vcs.sync()])
-    const references = setup.data.location.reference.list()
-    expect(references?.map((reference) => [reference.name, reference.path])).toEqual([["docs", "/docs"]])
+    await Promise.all([setup.data.location.skill.sync(), setup.data.location.vcs.sync()])
+    const skills = setup.data.location.skill.list()
     expect(setup.data.shell.get(shell.id)).toBe(first)
 
     branch = "feature"
     emit({ type: "vcs.branch.updated", location, data: { branch: "feature" } })
     await wait(() => setup.data.location.vcs.info()?.branch.current === "feature")
     expect(setup.data.location.vcs.info()?.branch).toEqual({ current: "feature", default: "main" })
-    expect(setup.data.location.reference.list()).toBe(references)
+    expect(setup.data.location.skill.list()).toBe(skills)
     emit({ type: "shell.created", location, data: { info: { ...shell, id: "sh_second" } } })
     expect(setup.data.shell.list().map((shell) => shell.id)).toEqual(["sh_first", "sh_second"])
-    expect(setup.data.location.reference.list()).toBe(references)
+    expect(setup.data.location.skill.list()).toBe(skills)
     emit({ type: "shell.deleted", location, data: { id: "sh_second" } })
     expect(setup.data.shell.list().map((shell) => shell.id)).toEqual(["sh_first"])
     expect(setup.data.shell.get(shell.id)).toBe(first)
-    expect(setup.data.location.reference.list()).toBe(references)
+    expect(setup.data.location.skill.list()).toBe(skills)
 
     await setup.data.location.websearch.refresh()
     expect(setup.data.location.websearch.list()).toEqual([{ id: "search", name: "Search" }])
-    expect(setup.data.location.reference.list()).toBe(references)
+    expect(setup.data.location.skill.list()).toBe(skills)
     emit({ type: "server.connected", data: {} })
     await wait(() => setup.data.location.info() !== undefined)
     expect(setup.data.location.info()).toMatchObject(location)
-    expect(setup.data.location.reference.list()).toBe(references)
+    expect(setup.data.location.skill.list()).toBe(skills)
     expect(setup.data.shell.get(shell.id)).toBe(first)
     expect(setup.data.location.vcs.info()?.branch).toEqual({ current: "feature", default: "main" })
     expect(requests.toSorted()).toEqual([
       "/api/location",
       "/api/project",
-      "/api/reference",
       "/api/session/active",
+      "/api/skill",
       // The branch update reloads VCS info.
       "/api/vcs",
       "/api/vcs",
