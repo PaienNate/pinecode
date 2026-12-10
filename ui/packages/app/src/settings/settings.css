@@ -2543,11 +2543,6 @@
   padding-inline: 8px;
 }
 
-.settings-workflow-header .settings-tab-title {
-  font-size: 19px;
-  line-height: 26px;
-}
-
 .settings-workflow-header .settings-tab-header-actions {
   height: auto;
   flex-wrap: wrap;

@@ -173,6 +173,7 @@ export const SettingsModels: Component<{
                   </Button>
                   <div data-model-paint-key={modelPaintKey(key)}>
                     <Switch
+                      hideLabel
                       checked={models.visible(key)}
                       onChange={(checked) => models.setVisibility(key, checked)}
                       aria-label={`${item.name} · ${language.t("settings.models.visibleInPicker")}`}
@@ -274,11 +275,11 @@ export const SettingsModels: Component<{
 
   return (
     <>
-      <div class="settings-tab-header settings-workflow-header settings-tab-header--stacked">
+      <div class="settings-tab-header settings-tab-header--stacked">
         <div class="settings-tab-header-row">
           <div class="flex min-w-0 flex-col gap-1">
             <h2 class="settings-tab-title">{language.t("settings.models.title")}</h2>
-            <span class="settings-workflow-description">{language.t("settings.models.description")}</span>
+            <p class="m-0 text-12-regular text-v2-text-text-muted">{language.t("settings.models.description")}</p>
           </div>
           <div class="settings-tab-header-actions">{props.headerAction}</div>
         </div>

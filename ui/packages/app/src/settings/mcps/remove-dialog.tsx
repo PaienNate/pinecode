@@ -45,7 +45,7 @@ export function DialogMcpRemove(props: {
             <div class="flex flex-col gap-2">
               <div>{language.t("settings.mcp.remove.confirmation")}</div>
               <Show when={failed()}>
-                <div class="text-11-regular text-v2-text-text-danger">{failed()}</div>
+                <div class="text-11-regular text-v2-state-fg-danger">{failed()}</div>
               </Show>
             </div>
           }

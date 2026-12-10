@@ -7,7 +7,7 @@ import { Switch } from "@opencode/ui/switch"
 import { TextInput } from "@opencode/ui/text-input"
 import { Textarea } from "@opencode/ui/textarea"
 import { useDialog } from "@opencode/ui/context/dialog"
-import { type Component, For, onCleanup, onMount, Show, createSignal, untrack } from "solid-js"
+import { type Component, For, onCleanup, onMount, Show, createMemo, createSignal, untrack } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
 import { formatServerError } from "@/runtime/server/errors"
@@ -50,21 +50,48 @@ const issueLabel = {
   "transport.required": "settings.mcp.editor.error.transport.required",
 } as const
 
-/**
- * The server refuses a write whose basis is no longer on disk with 409, which is the one failure the
- * editor cannot fix by saving again: the declaration has to be read back first.
- */
+const TRANSPORTS = ["stdio", "http", "sse"] as const
+type TransportChoice = (typeof TRANSPORTS)[number]
+
 function isConflict(cause: unknown) {
   return typeof cause === "object" && cause !== null && (cause as { status?: unknown }).status === 409
 }
 
-/**
- * Add or edit one MCP server declaration. The dialog owns no list: it writes the declaration and
- * reports through `onSaved`, so whoever opened it can read the list again.
- */
+function tryParseEntryObject(raw: string): Record<string, unknown> | undefined {
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>
+    }
+  } catch {
+    return undefined
+  }
+  return undefined
+}
+
+function formatKeyValues(record: unknown, sep: string): string {
+  if (!record || typeof record !== "object" || Array.isArray(record)) return ""
+  return Object.entries(record as Record<string, unknown>)
+    .map(([k, v]) => `${k}${sep}${typeof v === "string" ? v : String(v ?? "")}`)
+    .join("\n")
+}
+
+function parseKeyValues(text: string, sep: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const line of text.split("\n")) {
+    const trimmed = line.trim()
+    if (!trimmed || trimmed.startsWith("#")) continue
+    const idx = trimmed.indexOf(sep)
+    if (idx <= 0) continue
+    const key = trimmed.slice(0, idx).trim()
+    const value = trimmed.slice(idx + sep.length).trim()
+    if (key) out[key] = value
+  }
+  return out
+}
+
 export const DialogMcpEditor: Component<{
   target: McpEditorTarget
-  /** The directory the declaration belongs to; a project declaration is written in its config. */
   directory: string
   onSaved?: (target: McpEditorTarget) => void
 }> = (props) => {
@@ -73,6 +100,8 @@ export const DialogMcpEditor: Component<{
   const dialog = useDialog()
 
   const [state, setState] = createSignal<McpEditorState>(INITIAL_MCP_EDITOR_STATE)
+  const [mode, setMode] = createSignal<"form" | "json">("form")
+  const [modeHint, setModeHint] = createSignal("")
   const runs = new Map<number, AbortController>()
 
   const dispatch = (event: McpEditorEvent) => {
@@ -86,13 +115,10 @@ export const DialogMcpEditor: Component<{
   const run = (effect: McpEditorEffect) => {
     if (effect.type === "close") {
       dialog.close()
-
       return
     }
-
     if (effect.type === "refresh") {
       props.onSaved?.(props.target)
-
       return
     }
 
@@ -100,7 +126,6 @@ export const DialogMcpEditor: Component<{
     const controller = new AbortController()
     runs.set(attempt, controller)
     const location = { directory: props.directory }
-    // An aborted request answers with an error too, and the machine must not hear about it.
     const lost = () => controller.signal.aborted
     const failure = (cause: unknown) => formatServerError(cause, language.t)
 
@@ -118,7 +143,6 @@ export const DialogMcpEditor: Component<{
           },
         )
         .finally(() => runs.delete(attempt))
-
       return
     }
 
@@ -164,21 +188,49 @@ export const DialogMcpEditor: Component<{
   const canClose = () => selectMcpEditorCanClose(state())
   const editing = () => props.target.kind === "edit"
 
-  /** The draft after one edit, sent back through the machine so the phase decides what it means. */
   const change = (patch: Partial<McpEditorDraft>) => {
     const current = draft()
-
     if (!current) return
     dispatch({ type: "draft.changed", draft: { ...current, ...patch } })
   }
 
+  const parsedEntry = createMemo(() => tryParseEntryObject(draft()?.json ?? ""))
+
+  const currentTransport = createMemo<TransportChoice>(() => {
+    const obj = parsedEntry()
+    if (!obj) return "stdio"
+    const raw = typeof obj.type === "string" ? obj.type : typeof obj.url === "string" ? "http" : "stdio"
+    if (raw === "sse" || raw === "http" || raw === "stdio") return raw
+    if (raw === "streamable-http" || raw === "remote") return "http"
+    return "stdio"
+  })
+
+  const mutateEntry = (updater: (entry: Record<string, unknown>) => void) => {
+    const base = { ...(parsedEntry() ?? { type: "stdio" }) }
+    updater(base)
+    change({ json: JSON.stringify(base, null, 2) })
+  }
+
+  const switchMode = (next: "form" | "json") => {
+    if (next === "form" && !parsedEntry()) {
+      setModeHint(language.t("settings.mcp.editor.form.invalidJson"))
+      return
+    }
+    setModeHint("")
+    setMode(next)
+  }
+
   const issueOf = (issue: McpEditorIssue) => (issues().includes(issue) ? language.t(issueLabel[issue]) : undefined)
-
-  // The entry has one field, so its three possible complaints share one line under it.
   const serverName = () => (props.target.kind === "edit" ? props.target.name : "")
-
   const entryIssue = () =>
     issueOf("json.invalid") ?? issueOf("json.object") ?? issueOf("transport.required")
+
+  const modeBtnClass = (active: boolean) =>
+    `rounded-md px-2.5 py-1 text-12-medium transition-colors ${
+      active
+        ? "bg-v2-background-bg-base text-v2-text-text-strong shadow-xs"
+        : "text-v2-text-text-muted hover:text-v2-text-text-base"
+    }`
 
   return (
     <Dialog size="x-large" preventBackdropDismiss={!canClose()}>
@@ -216,70 +268,228 @@ export const DialogMcpEditor: Component<{
           <Show when={draft()}>
             {(current) => (
               <div class="flex flex-col gap-5">
-                <Field>
-                  <Field.Label>{language.t("settings.mcp.editor.field.name")}</Field.Label>
-                  <TextInput
-                    appearance="base"
-                    value={current().name}
-                    readOnly={editing()}
-                    disabled={saving()}
-                    spellcheck={false}
-                    autocomplete="off"
-                    onInput={(event) => change({ name: event.currentTarget.value })}
-                  />
-                  <Show when={editing()}>
-                    <Field.Prefix>{language.t("settings.mcp.editor.field.name.fixed")}</Field.Prefix>
-                  </Show>
-                  <Show when={issueOf("name.blank") ?? issueOf("name.invalid")}>
-                    {(text) => <Field.Suffix class="!text-v2-state-fg-danger">{text()}</Field.Suffix>}
-                  </Show>
-                </Field>
-
-                <div class="flex flex-col gap-2">
-                  <span class="text-13-regular font-medium text-v2-text-text-base">
-                    {language.t("settings.mcp.editor.field.scope")}
-                  </span>
-                  <Select
-                    appearance="base"
-                    options={[...MCP_SCOPES]}
-                    current={current().scope}
-                    value={(scope) => scope}
-                    label={(scope) => language.t(scopeLabel[scope])}
-                    disabled={editing() || saving()}
-                    onSelect={(scope) => scope && change({ scope })}
-                  />
-                </div>
-
-                <div class="flex flex-col gap-2">
-                  <span class="text-13-regular font-medium text-v2-text-text-base">
-                    {language.t("settings.mcp.editor.field.entry")}
-                  </span>
-                  {/* The code font and the full width are what make an entry readable: the
-                      component's own width is its `cols`, which is a third of the dialog. */}
-                  <Textarea
-                    class="!w-full [&_[data-slot=textarea-v2-textarea]]:font-mono [&_[data-slot=textarea-v2-textarea]]:text-12-regular [&_[data-slot=textarea-v2-textarea]]:leading-5"
-                    value={current().json}
-                    rows={18}
-                    disabled={saving()}
-                    spellcheck={false}
-                    autocomplete="off"
-                    invalid={!!entryIssue()}
-                    aria-label={language.t("settings.mcp.editor.field.entry")}
-                    onInput={(event) => change({ json: event.currentTarget.value })}
-                  />
-                  <div class="flex items-baseline justify-between gap-3">
-                    <span class="text-11-regular text-v2-text-text-muted">
-                      {language.t("settings.mcp.editor.field.entry.hint")}
-                    </span>
-                    <Show when={entryIssue()}>
-                      {(text) => <span class="text-11-regular text-v2-state-fg-danger">{text()}</span>}
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Field class="min-w-0">
+                    <Field.Label>{language.t("settings.mcp.editor.field.name")}</Field.Label>
+                    <TextInput
+                      class="!w-full min-w-0"
+                      appearance="base"
+                      value={current().name}
+                      readOnly={editing()}
+                      disabled={saving()}
+                      spellcheck={false}
+                      autocomplete="off"
+                      onInput={(event) => change({ name: event.currentTarget.value })}
+                    />
+                    <Show when={editing()}>
+                      <Field.Prefix>{language.t("settings.mcp.editor.field.name.fixed")}</Field.Prefix>
                     </Show>
-                  </div>
+                    <Show when={issueOf("name.blank") ?? issueOf("name.invalid")}>
+                      {(text) => <Field.Suffix class="!text-v2-state-fg-danger">{text()}</Field.Suffix>}
+                    </Show>
+                  </Field>
+
+                  <Field class="min-w-0">
+                    <Field.Label>{language.t("settings.mcp.editor.field.scope")}</Field.Label>
+                    <Select
+                      class="!w-full min-w-0"
+                      appearance="base"
+                      options={[...MCP_SCOPES]}
+                      current={current().scope}
+                      value={(scope) => scope}
+                      label={(scope) => language.t(scopeLabel[scope])}
+                      disabled={editing() || saving()}
+                      onSelect={(scope) => scope && change({ scope })}
+                    />
+                  </Field>
                 </div>
 
-                {/* What this server offers, as it last reported. The switches edit the
-                    "disabledTools" of the entry above, so the text stays the one source of truth
-                    and a reader can still write the list by hand. */}
+                <div class="flex flex-col gap-3">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-13-medium text-v2-text-text-strong">
+                      {language.t("settings.mcp.editor.field.entry")}
+                    </span>
+                    <div class="inline-flex items-center gap-0.5 rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 p-0.5">
+                      <button
+                        type="button"
+                        class={modeBtnClass(mode() === "form")}
+                        onClick={() => switchMode("form")}
+                      >
+                        {language.t("settings.mcp.editor.mode.form")}
+                      </button>
+                      <button
+                        type="button"
+                        class={modeBtnClass(mode() === "json")}
+                        onClick={() => switchMode("json")}
+                      >
+                        {language.t("settings.mcp.editor.mode.json")}
+                      </button>
+                    </div>
+                  </div>
+
+                  <Show when={modeHint()}>
+                    {(hint) => <p class="m-0 text-12-regular text-v2-state-fg-warning">{hint()}</p>}
+                  </Show>
+
+                  <Show
+                    when={mode() === "form" && parsedEntry()}
+                    fallback={
+                      <div class="flex flex-col gap-2">
+                        <Textarea
+                          class="!w-full [&_[data-slot=textarea-v2-textarea]]:font-mono [&_[data-slot=textarea-v2-textarea]]:text-12-regular [&_[data-slot=textarea-v2-textarea]]:leading-5"
+                          value={current().json}
+                          rows={16}
+                          disabled={saving()}
+                          spellcheck={false}
+                          autocomplete="off"
+                          invalid={!!entryIssue()}
+                          aria-label={language.t("settings.mcp.editor.field.entry")}
+                          onInput={(event) => change({ json: event.currentTarget.value })}
+                        />
+                        <div class="flex items-baseline justify-between gap-3">
+                          <span class="text-11-regular text-v2-text-text-muted">
+                            {language.t("settings.mcp.editor.field.entry.hint")}
+                          </span>
+                          <Show when={entryIssue()}>
+                            {(text) => <span class="text-11-regular text-v2-state-fg-danger">{text()}</span>}
+                          </Show>
+                        </div>
+                      </div>
+                    }
+                  >
+                    {(entry) => (
+                      <div class="flex flex-col gap-3 rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 p-3.5">
+                        <Field>
+                          <Field.Label>{language.t("settings.mcp.editor.form.transport")}</Field.Label>
+                          <Select
+                            appearance="base"
+                            options={[...TRANSPORTS]}
+                            current={currentTransport()}
+                            value={(x) => x}
+                            label={(x) => x}
+                            disabled={saving()}
+                            onSelect={(next) => {
+                              if (!next) return
+                              mutateEntry((obj) => {
+                                obj.type = next
+                                if (next === "stdio") {
+                                  delete obj.url
+                                  delete obj.headers
+                                  if (typeof obj.command !== "string") obj.command = ""
+                                } else {
+                                  delete obj.command
+                                  delete obj.args
+                                  delete obj.env
+                                  if (typeof obj.url !== "string") obj.url = ""
+                                }
+                              })
+                            }}
+                          />
+                        </Field>
+
+                        <Show
+                          when={currentTransport() === "stdio"}
+                          fallback={
+                            <>
+                              <Field>
+                                <Field.Label>{language.t("settings.mcp.editor.form.url")}</Field.Label>
+                                <TextInput
+                                  type="url"
+                                  spellcheck={false}
+                                  disabled={saving()}
+                                  placeholder="https://mcp.example.com/sse"
+                                  value={typeof entry().url === "string" ? (entry().url as string) : ""}
+                                  onInput={(e) =>
+                                    mutateEntry((obj) => {
+                                      obj.url = e.currentTarget.value
+                                    })
+                                  }
+                                />
+                              </Field>
+                              <Field>
+                                <Field.Label>{language.t("settings.mcp.editor.form.headers")}</Field.Label>
+                                <Textarea
+                                  class="font-mono text-12-regular"
+                                  rows={3}
+                                  spellcheck={false}
+                                  disabled={saving()}
+                                  placeholder="Authorization: Bearer ..."
+                                  value={formatKeyValues(entry().headers, ": ")}
+                                  onInput={(e) =>
+                                    mutateEntry((obj) => {
+                                      const parsed = parseKeyValues(e.currentTarget.value, ":")
+                                      if (Object.keys(parsed).length > 0) obj.headers = parsed
+                                      else delete obj.headers
+                                    })
+                                  }
+                                />
+                              </Field>
+                            </>
+                          }
+                        >
+                          <Field>
+                            <Field.Label>{language.t("settings.mcp.editor.form.command")}</Field.Label>
+                            <TextInput
+                              spellcheck={false}
+                              disabled={saving()}
+                              placeholder="npx"
+                              value={typeof entry().command === "string" ? (entry().command as string) : ""}
+                              onInput={(e) =>
+                                mutateEntry((obj) => {
+                                  obj.command = e.currentTarget.value
+                                })
+                              }
+                            />
+                          </Field>
+                          <Field>
+                            <Field.Label>{language.t("settings.mcp.editor.form.args")}</Field.Label>
+                            <Textarea
+                              class="font-mono text-12-regular"
+                              rows={3}
+                              spellcheck={false}
+                              disabled={saving()}
+                              placeholder={"-y\n@modelcontextprotocol/server-example"}
+                              value={Array.isArray(entry().args) ? (entry().args as unknown[]).map(String).join("\n") : ""}
+                              onInput={(e) =>
+                                mutateEntry((obj) => {
+                                  const args = e.currentTarget.value
+                                    .split("\n")
+                                    .map((line) => line.trim())
+                                    .filter(Boolean)
+                                  if (args.length > 0) obj.args = args
+                                  else delete obj.args
+                                })
+                              }
+                            />
+                          </Field>
+                          <Field>
+                            <Field.Label>{language.t("settings.mcp.editor.form.env")}</Field.Label>
+                            <Textarea
+                              class="font-mono text-12-regular"
+                              rows={3}
+                              spellcheck={false}
+                              disabled={saving()}
+                              placeholder="API_KEY=..."
+                              value={formatKeyValues(entry().env, "=")}
+                              onInput={(e) =>
+                                mutateEntry((obj) => {
+                                  const env = parseKeyValues(e.currentTarget.value, "=")
+                                  if (Object.keys(env).length > 0) obj.env = env
+                                  else delete obj.env
+                                })
+                              }
+                            />
+                          </Field>
+                        </Show>
+
+                        <Show when={entryIssue()}>
+                          {(text) => <span class="text-11-regular text-v2-state-fg-danger">{text()}</span>}
+                        </Show>
+                      </div>
+                    )}
+                  </Show>
+                </div>
+
                 <div class="flex flex-col gap-2">
                   <div class="flex items-baseline gap-2">
                     <span class="text-13-regular font-medium text-v2-text-text-base">
@@ -315,15 +525,10 @@ export const DialogMcpEditor: Component<{
                             >
                               {tool.name}
                             </Switch>
-                            {/* The row carries the title and one line of the description; a real
-                                server's descriptions run to hundreds of words, so the rest lives
-                                behind the click, as a skill's body does. */}
                             <button
                               type="button"
                               class="flex min-w-0 flex-1 flex-col items-start gap-0.5 text-left"
                               aria-label={language.t("settings.mcp.editor.tool.open", { name: tool.name })}
-                              // push, not show: the editor stays underneath, so closing the preview
-                              // returns to the switches instead of losing them.
                               onClick={() => void dialog.push(() => <DialogMcpTool server={serverName()} tool={tool} />)}
                             >
                               <span class="w-full truncate text-12-medium text-v2-text-text-base">{tool.name}</span>
@@ -352,7 +557,6 @@ export const DialogMcpEditor: Component<{
           {language.t("common.cancel")}
         </Button>
 
-        {/* A stale basis cannot be saved over, so the only way forward is to read it again. */}
         <Show when={conflict() || (phase() === "failed" && !draft())}>
           <Button variant="contrast" onClick={() => dispatch({ type: "retry.requested" })}>
             {language.t(conflict() ? "settings.mcp.editor.reopen" : "common.retry")}

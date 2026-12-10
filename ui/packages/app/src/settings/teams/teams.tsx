@@ -5,6 +5,7 @@ import { Icon } from "@opencode/ui/icon"
 import { For, Show, onMount, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
+import { SettingsList } from "@/settings/list"
 import { createTeamCollection, TeamCollectionStatus } from "./collection-view"
 import { collectionValues } from "./collection"
 import { DialogTeam } from "./team-dialog"
@@ -15,14 +16,6 @@ const emptyTeam = (): TeamInfo => ({
   staff: { members: [], scope: { skills: [], mcp: [] } },
 })
 
-/**
- * SettingsTeams is the cadre-team page.
- *
- * The page is the list and nothing else: a reader lands on their teams, opens one
- * to edit, and creates one from the header button. The editor is a dialog, the
- * same shape the Provider page uses for "add a provider" — a form that replaces
- * the whole page makes a small edit feel like a different screen.
- */
 export function SettingsTeams(props: { directory?: string; headerAction?: JSX.Element }) {
   const language = useLanguage()
   const sdk = useServerSDK()
@@ -58,16 +51,15 @@ export function SettingsTeams(props: { directory?: string; headerAction?: JSX.El
 
   return (
     <>
-      <div class="settings-tab-header settings-workflow-header">
+      <div class="settings-tab-header">
         <div class="settings-tab-header-row">
-          <div class="min-w-0">
+          <div class="flex min-w-0 flex-col gap-1">
             <h2 class="settings-tab-title">{language.t("settings.teams.title")}</h2>
-            <p class="settings-workflow-description">{language.t("settings.teams.workflowDescription")}</p>
+            <p class="m-0 text-12-regular text-v2-text-text-muted">{language.t("settings.teams.workflowDescription")}</p>
           </div>
           <div class="settings-tab-header-actions">
             {props.headerAction}
-            <Button size="small" onClick={create}>
-              <Icon name="grid-plus" size="small" />
+            <Button size="small" variant="submit" icon="plus" onClick={create}>
               {language.t("settings.teams.new")}
             </Button>
           </div>
@@ -78,13 +70,15 @@ export function SettingsTeams(props: { directory?: string; headerAction?: JSX.El
         <section class="settings-section">
           <TeamCollectionStatus type={list.state().type} retry={() => void load()} />
           <Show when={list.state().type === "ready"}>
-            <div data-component="settings-list">
+            <SettingsList>
               <Show
                 when={teams().length > 0}
                 fallback={
-                  <div class="flex flex-col items-start gap-2 py-3">
-                    <p class="text-13-regular text-v2-text-text-muted">{language.t("settings.teams.empty.title")}</p>
-                    <Button size="small" onClick={create}>{language.t("settings.teams.new")}</Button>
+                  <div class="flex flex-col items-start gap-2.5 px-4 py-5">
+                    <p class="m-0 text-13-regular text-v2-text-text-muted">{language.t("settings.teams.empty.title")}</p>
+                    <Button size="small" variant="outline" icon="plus" onClick={create}>
+                      {language.t("settings.teams.new")}
+                    </Button>
                   </div>
                 }
               >
@@ -93,23 +87,32 @@ export function SettingsTeams(props: { directory?: string; headerAction?: JSX.El
                     <button
                       type="button"
                       data-component="settings-row"
-                      class="flex w-full items-center gap-2 text-left"
+                      class="flex w-full cursor-pointer items-center gap-2.5 text-left transition-colors hover:bg-v2-overlay-simple-overlay-hover"
                       onClick={() => edit(team)}
                     >
-                      <Icon name="branch-out" size="small" />
-                      <span class="flex min-w-0 flex-1 flex-col gap-1">
-                        <span class="truncate text-13-medium" title={team.name}>{team.name}</span>
-                        <span class="truncate text-12-regular text-v2-text-text-muted" title={modelLabel(team.leadership.members[0]?.model ?? "")}>
-                          {language.t("settings.teams.leaderModel", { model: modelLabel(team.leadership.members[0]?.model ?? "") })}
+                      <Icon name="branch-out" size="small" class="shrink-0 text-v2-icon-icon-muted" />
+                      <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span class="truncate text-13-medium text-v2-text-text-strong" title={team.name}>
+                          {team.name}
+                        </span>
+                        <span
+                          class="truncate text-12-regular text-v2-text-text-muted"
+                          title={modelLabel(team.leadership.members[0]?.model ?? "")}
+                        >
+                          {language.t("settings.teams.leaderModel", {
+                            model: modelLabel(team.leadership.members[0]?.model ?? ""),
+                          })}
                         </span>
                       </span>
-                      <span class="shrink-0 text-12-regular text-v2-text-text-muted">{language.t("settings.teams.staffCount", { count: team.staff.members.length })}</span>
-                      <Icon name="chevron-right" size="small" class="text-v2-icon-icon-muted" />
+                      <span class="shrink-0 text-12-regular text-v2-text-text-muted">
+                        {language.t("settings.teams.staffCount", { count: team.staff.members.length })}
+                      </span>
+                      <Icon name="chevron-right" size="small" class="shrink-0 text-v2-icon-icon-muted" />
                     </button>
                   )}
                 </For>
               </Show>
-            </div>
+            </SettingsList>
           </Show>
         </section>
       </div>
