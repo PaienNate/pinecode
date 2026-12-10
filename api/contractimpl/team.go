@@ -118,6 +118,7 @@ func (d Deps) teamSave(in any) (any, error) {
 	if err := utils.WriteConfig(&staged); err != nil {
 		return nil, err
 	}
+	contract.PublishTypedEvent("config.updated", map[string]any{})
 	// The process reads the file it just wrote, so the next turn in any session
 	// sees the team without a restart — the same contract the other settings
 	// handlers keep.
@@ -171,6 +172,7 @@ func (d Deps) teamDelete(in any) (any, error) {
 	if err := utils.WriteConfig(&staged); err != nil {
 		return nil, err
 	}
+	contract.PublishTypedEvent("config.updated", map[string]any{})
 
 	return &contract.TeamDeleteResponse{}, nil
 }
@@ -214,7 +216,10 @@ func (d Deps) sessionTeamSet(in any) (any, error) {
 		updates["model"] = string(encoded)
 	}
 
-	if err := db.Model(&model.SessionModel{}).Where("id = ?", sessionID).Updates(updates).Error; err != nil {
+	persist := func() error {
+		return db.Model(&model.SessionModel{}).Where("id = ?", sessionID).Updates(updates).Error
+	}
+	if err := d.Runs.selectModel(sessionID, persist); err != nil {
 		return nil, fmt.Errorf("store team: %w", err)
 	}
 
@@ -239,6 +244,7 @@ func teamLeadModel(db *gorm.DB, name string) (contract.ModelRef, error) {
 	if err != nil {
 		return contract.ModelRef{}, err
 	}
+	_, _, variant := splitModelRefWithVariant(team.Leadership.Lead.Model)
 	row, id, err := resolveTeamModel(rows, team.Leadership.Lead.Model)
 	if err != nil {
 		return contract.ModelRef{}, humaBadRequest(err.Error())
@@ -248,7 +254,11 @@ func teamLeadModel(db *gorm.DB, name string) (contract.ModelRef, error) {
 	}
 	for _, entry := range provider.KeptModels(row) {
 		if entry.ID == id {
-			return contract.ModelRef{ID: id, ProviderID: contract.ProviderID(row.ID)}, nil
+			return contract.ModelRef{
+				ID:         row.ID + "/" + id,
+				ProviderID: contract.ProviderID(row.ID),
+				Variant:    variantPtr(variant),
+			}, nil
 		}
 	}
 	return contract.ModelRef{}, humaBadRequest("team lead model is no longer configured: " + team.Leadership.Lead.Model)
@@ -285,9 +295,13 @@ func teamInfo(providers []model.ProviderModel, team agentconfig.Team) contract.T
 func memberInfo(providers []model.ProviderModel, member agentconfig.Member, face []string) contract.TeamMemberInfo {
 	out := contract.TeamMemberInfo{TimeoutSeconds: member.TimeoutSeconds, Model: member.Model, ContextWindowOverride: member.ContextWindowOverride}
 	row, apiModel, err := resolveTeamModel(providers, member.Model)
+	_, _, variant := splitModelRefWithVariant(member.Model)
 	window := member.ContextWindowOverride
 	if err == nil {
 		out.Model = modelReference(row, apiModel)
+		if variant != "" {
+			out.Model += "#" + variant
+		}
 		if window == 0 {
 			window, out.WindowEstimated = modelWindow(row, apiModel)
 		}
@@ -327,13 +341,23 @@ func netTokens(window int, face []string) int {
 	return window - overhead
 }
 
-// splitModelRef splits "provider/model" the way the config spells it.
+// splitModelRef splits "provider/model[#variant]" into provider and bare model id.
 func splitModelRef(ref string) (string, string) {
+	p, m, _ := splitModelRefWithVariant(ref)
+	return p, m
+}
+
+// splitModelRefWithVariant splits "provider/model#variant" into provider, bare
+// model id, and optional variant suffix.
+func splitModelRefWithVariant(ref string) (string, string, string) {
 	trimmed := strings.TrimSpace(ref)
-	if name, model, ok := strings.Cut(trimmed, "/"); ok {
-		return name, model
+	base, variant, _ := strings.Cut(trimmed, "#")
+	base = strings.TrimSpace(base)
+	variant = strings.TrimSpace(variant)
+	if name, model, ok := strings.Cut(base, "/"); ok {
+		return name, model, variant
 	}
-	return "", trimmed
+	return "", base, variant
 }
 
 func nonNilStrings(values []string) []string {

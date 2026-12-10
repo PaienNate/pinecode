@@ -35,7 +35,11 @@ func teamFromInfo(info contract.TeamSaveTeam) agentconfig.Team {
 
 	if len(info.Leadership.Members) > 0 {
 		lead := info.Leadership.Members[0]
-		team.Leadership.Lead = agentconfig.Member{Model: strings.TrimSpace(lead.Model), ContextWindowOverride: lead.ContextWindowOverride}
+		team.Leadership.Lead = agentconfig.Member{
+			Model:                 strings.TrimSpace(lead.Model),
+			ContextWindowOverride: lead.ContextWindowOverride,
+			TimeoutSeconds:        lead.TimeoutSeconds,
+		}
 	}
 	for _, member := range info.Staff.Members {
 		model := strings.TrimSpace(member.Model)

@@ -1,11 +1,15 @@
 package contractimpl
 
 import (
+	"encoding/json"
 	"errors"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"auth/internal/piagent"
 	"auth/internal/prewalk"
+	"auth/model"
 )
 
 func TestApplyPrewalkHandoffDoesNotTransitionWhenPersistenceFails(t *testing.T) {
@@ -154,5 +158,138 @@ func TestMergeTurnUpdatesHandlesOneSidedInputs(t *testing.T) {
 	}
 	if got := mergeTurnUpdates(nil, nil); got != nil {
 		t.Error("two nils produced an update")
+	}
+}
+
+func TestPermissionForToolExtractsHashlinePaths(t *testing.T) {
+	cwd := filepath.Join(t.TempDir(), "workspace")
+	outside := filepath.Join(filepath.Dir(cwd), "outside.txt")
+
+	cases := []struct {
+		name         string
+		args         map[string]any
+		wantAction   string
+		wantResource string
+	}{
+		{
+			name: "hashline outside path triggers external_directory",
+			args: map[string]any{
+				"input": "[" + outside + "#1A2B]\nPUT 1.=1:\n+evil\n",
+			},
+			wantAction:   "external_directory",
+			wantResource: outside,
+		},
+		{
+			name: "hashline move outside triggers external_directory",
+			args: map[string]any{
+				"input": "[inside.txt#1A2B]\nMV " + outside + "\n",
+			},
+			wantAction:   "external_directory",
+			wantResource: outside,
+		},
+		{
+			name: "decoy in-workspace path cannot mask outside hashline input",
+			args: map[string]any{
+				"path":  "safe.txt",
+				"input": "[" + outside + "#1A2B]\nPUT 1.=1:\n+evil\n",
+			},
+			wantAction:   "external_directory",
+			wantResource: outside,
+		},
+		{
+			name: "local scheme stays under edit action",
+			args: map[string]any{
+				"input": "[local://sample-plan.md#1A2B]\nPUT 1.=1:\n+# Plan\n",
+			},
+			wantAction:   "edit",
+			wantResource: "local://sample-plan.md",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, err := json.Marshal(tc.args)
+			if err != nil {
+				t.Fatal(err)
+			}
+			action, resources, _ := permissionForTool("edit", raw, cwd)
+			if action != tc.wantAction {
+				t.Fatalf("action = %q, want %q (resources=%v)", action, tc.wantAction, resources)
+			}
+			found := false
+			for _, r := range resources {
+				if r == tc.wantResource {
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Fatalf("resources = %v, want %q", resources, tc.wantResource)
+			}
+		})
+	}
+}
+
+func TestPrewalkTargetWarningSupportsVariantSelectors(t *testing.T) {
+	providers := []model.ProviderModel{
+		{ID: "prv_a", Name: "p", Type: "openai", BaseURL: "http://127.0.0.1:1/v1", Enabled: true, DefaultModel: "gpt-4o-mini"},
+		{ID: "prv_b", Name: "q", Type: "openai", BaseURL: "http://127.0.0.1:2/v1", Enabled: true, DefaultModel: "gpt-4o"},
+	}
+	warning := prewalkTargetWarning(providers[0], "gpt-4o-mini", providers, "q/gpt-4o:low")
+	if !strings.Contains(warning, "up-market") {
+		t.Fatalf("warning = %q, want up-market price warning for variant selector", warning)
+	}
+}
+
+func TestPreserveLeadingSystemPromptKeepsTurnPromptAcrossReplay(t *testing.T) {
+	existing := []piagent.AgentMessage{
+		piagent.SystemMessage{Content: "base turn prompt"},
+		piagent.UserMessage{Content: piagent.UserText("old")},
+	}
+	replayed := []piagent.AgentMessage{
+		piagent.UserMessage{Content: piagent.UserText("compacted summary")},
+	}
+	got := preserveLeadingSystemPrompt(existing, replayed)
+	if len(got) != 2 {
+		t.Fatalf("len = %d, want 2", len(got))
+	}
+	if sys, ok := got[0].(piagent.SystemMessage); !ok || sys.Content != "base turn prompt" {
+		t.Fatalf("got[0] = %#v, want base turn prompt", got[0])
+	}
+}
+
+func TestPermissionForToolAllowsWebsearchCanvasInspectAndPropose(t *testing.T) {
+	for _, tc := range []struct {
+		tool   string
+		action string
+	}{
+		{"websearch", "read"},
+		{"canvas_inspect", "read"},
+		{"propose", "question"},
+	} {
+		if got, _, _ := permissionForTool(tc.tool, nil, "/work"); got != tc.action {
+			t.Errorf("permissionForTool(%q) = %q, want %q", tc.tool, got, tc.action)
+		}
+	}
+}
+
+func TestSplitModelRefWithVariantAndWindowOverride(t *testing.T) {
+	p, m, v := splitModelRefWithVariant("relay/claude-sonnet-4#high")
+	if p != "relay" || m != "claude-sonnet-4" || v != "high" {
+		t.Fatalf("got (%q, %q, %q)", p, m, v)
+	}
+
+	row := model.ProviderModel{ID: "prv_1", Name: "relay", Type: "openai", BaseURL: "http://127.0.0.1:1/v1"}
+	ref := piagent.ModelRef{Provider: row.ID, ID: "model-a"}
+	resolver := newModelResolver([]model.ProviderModel{row}, "")
+	resolver.seed(ref, buildTestProvider(t, row, "model-a"))
+	resolver.setWindowOverride(ref, 64000)
+
+	_, _, window, err := resolver.target()
+	if err != nil {
+		t.Fatalf("target: %v", err)
+	}
+	if window != 64000 {
+		t.Fatalf("window = %d, want 64000 override", window)
 	}
 }

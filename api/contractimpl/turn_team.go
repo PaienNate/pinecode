@@ -96,14 +96,46 @@ func delegationTool(run subagent.Runner, env *tooling.Env) *memberTool {
 	return &memberTool{Tool: &tools.Tool{Tool: subagent.Tool(run), Env: env}, run: run}
 }
 
-func (t *memberTool) Execute(ctx context.Context, _ piagent.ToolCall, args json.RawMessage, _ piagent.ToolUpdateFunc) (piagent.AgentToolResult, error) {
+type subagentProgressKey struct{}
+
+func withSubagentProgress(ctx context.Context, fn func(sessionID, status string)) context.Context {
+	if fn == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, subagentProgressKey{}, fn)
+}
+
+func emitSubagentProgress(ctx context.Context, sessionID, status string) {
+	if fn, ok := ctx.Value(subagentProgressKey{}).(func(string, string)); ok && fn != nil {
+		fn(sessionID, status)
+	}
+}
+
+func (t *memberTool) Execute(ctx context.Context, _ piagent.ToolCall, args json.RawMessage, onUpdate piagent.ToolUpdateFunc) (piagent.AgentToolResult, error) {
+	if onUpdate != nil {
+		ctx = withSubagentProgress(ctx, func(sessionID, status string) {
+			if encoded, err := json.Marshal(map[string]string{
+				"sessionID": sessionID,
+				"status":    status,
+			}); err == nil {
+				onUpdate(piagent.AgentToolResult{Details: encoded})
+			}
+		})
+	}
 	report, err := t.run.Run(ctx, args)
 	if err != nil {
 		return piagent.AgentToolResult{}, err
 	}
 	result := piagent.AgentToolResult{Content: piagent.ContentList{piagent.TextContent{Text: subagent.Envelope(report)}}}
 	if report.TranscriptID != "" {
-		result.Details, err = json.Marshal(map[string]string{"sessionID": report.TranscriptID})
+		status := "completed"
+		if report.Status == "failed" {
+			status = "failed"
+		}
+		result.Details, err = json.Marshal(map[string]string{
+			"sessionID": report.TranscriptID,
+			"status":    status,
+		})
 	}
 	return result, err
 }

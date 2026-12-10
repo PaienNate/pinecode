@@ -11,14 +11,18 @@ import (
 
 	"gorm.io/gorm"
 
+	"auth/api/contract"
 	"auth/internal/agent"
 	"auth/internal/agentconfig"
+	"auth/internal/hashline"
 	"auth/internal/llm"
+	"auth/internal/mcp"
 	"auth/internal/permission"
 	"auth/internal/piagent"
 	"auth/internal/piagentcoddy"
 	"auth/internal/prompts"
 	"auth/internal/skills"
+	"auth/internal/statistics"
 	"auth/internal/tooling"
 	"auth/internal/tools"
 	"auth/internal/tools/subagent"
@@ -149,12 +153,16 @@ func (d Deps) subagentTool(db *gorm.DB, row *model.SessionModel, team agentconfi
 		if err != nil {
 			return subagent.Result{}, err
 		}
+		_, _, memberVariant := splitModelRefWithVariant(member.Model)
 		providerRow, apiModel, err := resolveTeamModel(providers, member.Model)
 		if err != nil {
 			return subagent.Result{Status: "blocked", Blocked: err.Error()}, nil
 		}
+		if !providerRow.Enabled {
+			return subagent.Result{Status: "blocked", Blocked: "member provider is disabled: " + providerRow.Name}, nil
+		}
 
-		encodedModel, err := json.Marshal(map[string]string{"providerID": providerRow.ID, "modelID": apiModel})
+		encodedModel, err := json.Marshal(map[string]string{"providerID": providerRow.ID, "modelID": apiModel, "variant": memberVariant})
 		if err != nil {
 			return subagent.Result{}, fmt.Errorf("encode member model: %w", err)
 		}
@@ -168,6 +176,8 @@ func (d Deps) subagentTool(db *gorm.DB, row *model.SessionModel, team agentconfi
 		if err != nil {
 			return subagent.Result{}, err
 		}
+		contract.PublishTypedEvent("session.created", map[string]any{"sessionID": child.ID})
+		emitSubagentProgress(ctx, child.ID, "running")
 
 		canvasSession := ""
 		if directory == row.Directory {
@@ -181,9 +191,14 @@ func (d Deps) subagentTool(db *gorm.DB, row *model.SessionModel, team agentconfi
 		result := runMember(memberCtx, memberRun{
 			canvasSession: canvasSession,
 			db:            db,
+			statistics:    d.Statistics,
+			mcpPool:       d.mcpPool(),
+			runs:          d.Runs,
+			parentID:      parentID,
 			child:         child,
 			providerRow:   providerRow,
 			apiModel:      apiModel,
+			variant:       memberVariant,
 
 			directory: directory,
 			projectID: projectID,
@@ -227,9 +242,14 @@ func teamMember(team agentconfig.Team, requested string) (agentconfig.Member, er
 type memberRun struct {
 	canvasSession string
 	db            *gorm.DB
+	statistics    *statistics.Store
+	mcpPool       *mcp.Pool
+	runs          *runRegistry
+	parentID      string
 	child         *model.SessionModel
 	providerRow   model.ProviderModel
 	apiModel      string
+	variant       string
 	directory     string
 	projectID     string
 	req           subagent.Request
@@ -238,7 +258,20 @@ type memberRun struct {
 
 // runMember runs one member turn and folds the outcome into a report.
 func runMember(ctx context.Context, in memberRun) subagent.Result {
+	defer hashline.Forget(in.child.ID)
+
+	ctx, stats := statistics.Begin(ctx, in.statistics, statistics.Event{
+		Session:  in.child.ID,
+		Project:  in.projectID,
+		Provider: in.providerRow.Name,
+		Model:    in.apiModel,
+		Source:   "subagent",
+		Requests: 1,
+	}, nil)
+	defer stats.Finish()
+
 	settings, _ := utils.Current().Agent.ModelSettingsFor(modelReference(in.providerRow, in.apiModel))
+	settings = applyThinkingOverride(settings, in.variant)
 	streamProvider, err := llm.NewProvider(providerInputFromRow(in.providerRow, in.apiModel, settings))
 	if err != nil {
 		return subagent.Result{Status: "blocked", Blocked: err.Error(), TranscriptID: in.child.ID}
@@ -253,13 +286,22 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 		BaseURL:  in.providerRow.BaseURL,
 	}
 	resolver := newModelResolver([]model.ProviderModel{in.providerRow}, "")
+	resolver.setCurrentTarget(currentModel, in.variant)
 	resolver.seed(currentModel, streamProvider)
 
 	picks, err := tooling.ParsePicks(in.team.Staff.Scope.MCP)
 	if err != nil {
 		return subagent.Result{Status: "blocked", Blocked: err.Error(), TranscriptID: in.child.ID}
 	}
-	toolEnv := &tooling.Env{SessionID: in.child.ID, CWD: in.directory, CanvasSession: in.canvasSession, Shell: agentConfig().Shell.Command}
+	toolEnv := &tooling.Env{
+		SessionID:     in.child.ID,
+		CWD:           in.directory,
+		SessionDir:    localRoot(in.child.ID),
+		LocalDir:      localRoot(in.parentID),
+		CanvasSession: in.canvasSession,
+		Shell:         agentConfig().Shell.Command,
+		AttachImage:   func(_, _ string, _ []byte) error { return nil },
+	}
 
 	// The member's clearance: its own tool face, its own skills, its own MCP
 	// tools. A skill the group did not name is not offered at all.
@@ -299,8 +341,22 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 		return subagent.Result{Status: "blocked", Blocked: err.Error(), TranscriptID: in.child.ID}
 	}
 
+	if len(picks) > 0 {
+		pool := in.mcpPool
+		if pool == nil {
+			pool = mcp.Shared()
+		}
+		pool.Flush(ctx, in.directory)
+	}
 	loadout := tools.Loadout(toolEnv, face)
 	systemPrompt = promptWithCatalog(systemPrompt, loadout, skills.Catalog(available))
+	if len(picks) > 0 {
+		pool := in.mcpPool
+		if pool == nil {
+			pool = mcp.Shared()
+		}
+		systemPrompt = appendMCPInstructions(systemPrompt, pool.Instructions(in.directory))
+	}
 	policy := permissionSet(in.db, in.projectID)
 	child := piagent.NewAgent(piagent.AgentOptions{
 		SessionID: in.child.ID,
@@ -329,41 +385,193 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 		InitialState: &piagent.AgentInitialState{
 			SystemPrompt: systemPrompt,
 			Model:        currentModel,
+			Tools:        loadout,
 		},
 	})
-	child.SetTools(loadout)
 
 	var finalText strings.Builder
 	var runErr error
 
+	turn := &streamTurn{
+		sessionID: in.child.ID,
+		agent:     defaultAgent().ID,
+		model: contract.ModelRef{
+			ID:         catalogModelID(in.providerRow.ID, in.apiModel),
+			ProviderID: contract.ProviderID(in.providerRow.ID),
+			Variant:    variantPtr(in.variant),
+		},
+	}
+
+	runCtx, cancelRun := context.WithCancel(ctx)
+	defer cancelRun()
+
+	var childRun *sessionRun
+	if in.runs != nil {
+		childRun = in.runs.begin(in.child.ID, child, cancelRun, nil, 0)
+		defer in.runs.end(in.child.ID)
+	}
+	busyAt := time.Now().UnixMilli()
+	_ = in.db.Model(&model.SessionModel{}).Where("id = ?", in.child.ID).Update("time_busy", busyAt).Error
+	contract.PublishTypedEvent("session.execution.started", map[string]any{"sessionID": in.child.ID})
+
 	child.Subscribe(func(_ context.Context, event piagent.AgentEvent) error {
-		if event.Type != piagent.EventMessageEnd || event.Message == nil {
+		switch event.Type {
+		case piagent.EventTurnEnd:
+			turn.end(event.Message)
 			return nil
-		}
-		if msg, ok := event.Message.(piagent.AssistantMessage); ok {
-			finalText.Reset()
-			finalText.WriteString(messageText(msg))
-			if msg.StopReason == piagent.StopError || msg.StopReason == piagent.StopAborted {
-				runErr = fmt.Errorf("member %s: %s", msg.StopReason, msg.ErrorMessage)
+		case piagent.EventMessageStart:
+			if event.Message == nil || event.Message.Role() != "assistant" {
+				return nil
 			}
+			turn.start()
+			return nil
+		case piagent.EventMessageUpdate:
+			if event.AssistantMessageEvent != nil {
+				turn.stream(*event.AssistantMessageEvent)
+			}
+			return nil
+		case piagent.EventToolExecutionUpdate:
+			contract.PublishTypedEvent("session.tool.progress", map[string]any{
+				"sessionID":          in.child.ID,
+				"assistantMessageID": turn.id,
+				"id":                 event.ToolCallID,
+				"metadata":           toolResultDetails(event.PartialResult),
+			})
+			return nil
+		case piagent.EventToolExecutionEnd:
+			details := toolResultDetails(event.Result)
+			if event.IsError {
+				errMsg := toolErrorMessage(event.Result)
+				errType := "tool.execution"
+				if (childRun != nil && childRun.wasAborted()) || isAbortedToolError(errMsg, jsonValues(details)) {
+					errType = "aborted"
+				}
+				contract.PublishTypedEvent("session.tool.failed", map[string]any{
+					"sessionID":          in.child.ID,
+					"assistantMessageID": turn.id,
+					"id":                 event.ToolCallID,
+					"error":              map[string]any{"type": errType, "message": errMsg},
+					"metadata":           details,
+					"executed":           true,
+				})
+				return nil
+			}
+			contract.PublishTypedEvent("session.tool.success", map[string]any{
+				"sessionID":          in.child.ID,
+				"assistantMessageID": turn.id,
+				"id":                 event.ToolCallID,
+				"metadata":           details,
+				"content":            toolContentOf(event.Result),
+				"executed":           true,
+			})
+			return nil
+		case piagent.EventMessageEnd:
+			if event.Message == nil {
+				return nil
+			}
+			if emptyPending(event.Message) {
+				return nil
+			}
+			stopped := childRun != nil && childRun.wasAborted()
+			encoded, err := piagent.EncodeAgentMessage(event.Message)
+			if err != nil {
+				return err
+			}
+			entryID := newMessageID()
+			payload := encoded
+			if msg, ok := assistantOf(event.Message); ok {
+				turn.finishStream()
+				if turn.id != "" {
+					entryID = turn.id
+				}
+				finalText.Reset()
+				finalText.WriteString(messageText(msg))
+				if msg.StopReason == piagent.StopError || msg.StopReason == piagent.StopAborted {
+					runErr = fmt.Errorf("member %s: %s", msg.StopReason, msg.ErrorMessage)
+				}
+				cost := stepCostUSD(msg.Model, msg.Usage)
+				payload = turn.stamped(finishedPayload(encoded, stopped), cost)
+				if err := session.Append(in.db, in.child.ID, session.Entry{
+					ID:      entryID,
+					Type:    "message",
+					Data:    payload,
+					Created: time.Now().UnixMilli(),
+				}); err != nil {
+					return err
+				}
+				turn.appended = true
+				recordSessionUsage(in.db, in.child.ID, msg.Model, msg.Usage)
+				contract.PublishTypedEvent("message.updated", map[string]any{
+					"sessionID": in.child.ID,
+					"role":      "assistant",
+				})
+				return nil
+			}
+			if err := session.Append(in.db, in.child.ID, session.Entry{
+				ID:      entryID,
+				Type:    "message",
+				Data:    payload,
+				Created: time.Now().UnixMilli(),
+			}); err != nil {
+				return err
+			}
+			contract.PublishTypedEvent("message.updated", map[string]any{
+				"sessionID": in.child.ID,
+				"role":      event.Message.Role(),
+			})
+			return nil
+		default:
+			// Events the member stream does not track.
 		}
-		encoded, err := piagent.EncodeAgentMessage(event.Message)
-		if err != nil {
-			return err
-		}
-		return session.Append(in.db, in.child.ID, session.Entry{ID: newMessageID(), Type: "message", Data: encoded})
+		return nil
 	})
 
-	if err := child.Prompt(ctx, piagent.UserMessage{Content: piagent.UserText(in.req.Prompt)}); err != nil {
+	if err := child.Prompt(runCtx, piagent.UserMessage{Content: piagent.UserText(in.req.Prompt)}); err != nil {
 		runErr = err
 	}
 
+	aborted := childRun != nil && childRun.wasAborted()
 	result := parseReport(finalText.String())
 	result.TranscriptID = in.child.ID
 	if runErr != nil {
 		result.Status = "failed"
 		result.Blocked = runErr.Error()
 	}
+
+	idleOutcome := "succeeded"
+	idleFailure := ""
+	switch {
+	case aborted:
+		idleOutcome = "interrupted"
+	case runErr != nil:
+		idleOutcome = "failed"
+		idleFailure = runErr.Error()
+	}
+	idleID := newMessageID()
+	finishedAt := time.Now().UnixMilli()
+	_ = session.Append(in.db, in.child.ID, session.Entry{
+		ID:      idleID,
+		Type:    "idle",
+		Data:    idleMarkerData(idleOutcome, idleFailure),
+		Created: finishedAt,
+	})
+	_ = in.db.Model(&model.SessionModel{}).Where("id = ?", in.child.ID).Updates(map[string]any{
+		"time_idle": finishedAt,
+		"outcome":   idleOutcome,
+	}).Error
+	execData := map[string]any{"sessionID": in.child.ID}
+	if aborted {
+		execData["reason"] = "user"
+	}
+	if idleFailure != "" {
+		execData = failureEvent(in.child.ID, idleFailure)
+	}
+	contract.PublishEvent(map[string]any{
+		"type":    "session.execution." + idleOutcome,
+		"id":      "evt_" + strings.TrimPrefix(idleID, "msg_"),
+		"created": finishedAt,
+		"data":    execData,
+	})
 
 	return result
 }
