@@ -169,14 +169,14 @@ func acpEditDiffStrings(m map[string]any) (string, string) {
 }
 
 // acpCanonicalPermissionAction maps an ACP tool kind onto PineCode's canonical
-// permission action so project/operator rules for edit/bash/webfetch apply
+// permission action so project/operator rules for edit/shell/webfetch apply
 // consistently to ACP agents as well.
 func acpCanonicalPermissionAction(kind string) string {
 	switch strings.ToLower(strings.TrimSpace(kind)) {
 	case "edit", "delete", "move":
 		return "edit"
 	case "execute":
-		return "bash"
+		return "shell"
 	case "fetch":
 		return "webfetch"
 	default:

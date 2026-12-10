@@ -1502,8 +1502,14 @@ func permissionForTool(name string, args json.RawMessage, cwd string) (string, [
 			return "shell", []string{"*"}, []string{"*"}
 		}
 		saves := make([]string, 0, len(commands))
+		seen := make(map[string]bool, len(commands))
 		for _, command := range commands {
-			saves = append(saves, commandPrefix(command))
+			prefix := commandPrefix(command)
+			if seen[prefix] {
+				continue
+			}
+			seen[prefix] = true
+			saves = append(saves, prefix)
 		}
 		return "shell", commands, saves
 	}
@@ -1717,19 +1723,169 @@ func splitCommands(command string) []string {
 	return segments
 }
 
-// commandPrefix is the pattern an approval would record. The second word is kept
-// when it names a subcommand, so approving `go test` does not approve `go run`.
+// shellSubcommandArity lists CLI tools whose arguments begin with a subcommand
+// (arity 2) or two-level subcommand (arity 3), matching OpenCode's prefix
+// convention so approving `git status` never approves `git push`, while tools
+// like `echo`, `ls`, `grep`, `cat` or `journalctl` approve by command name alone.
+var shellSubcommandArity = map[string]int{
+	"git":            2,
+	"git remote":     3,
+	"git worktree":   3,
+	"git submodule":  3,
+	"git stash":      3,
+	"go":             2,
+	"go mod":         3,
+	"go tool":        3,
+	"docker":         2,
+	"docker compose": 3,
+	"podman":         2,
+	"podman compose": 3,
+	"kubectl":        2,
+	"helm":           2,
+	"npm":            2,
+	"npm run":        3,
+	"pnpm":           2,
+	"pnpm run":       3,
+	"yarn":           2,
+	"yarn run":       3,
+	"bun":            2,
+	"bun run":        3,
+	"cargo":          2,
+	"rustup":         2,
+	"uv":             2,
+	"pip":            2,
+	"pip3":           2,
+	"poetry":         2,
+	"conda":          2,
+	"systemctl":      2,
+	"resolvectl":     2,
+	"service":        2,
+	"apt":            2,
+	"apt-get":        2,
+	"brew":           2,
+	"dnf":            2,
+	"yum":            2,
+	"pacman":         2,
+	"gh":             2,
+	"glab":           2,
+	"aws":            3,
+	"gcloud":         3,
+	"az":             3,
+	"terraform":      2,
+	"make":           2,
+	"just":           2,
+	"nix":            2,
+	"jj":             2,
+	"tmux":           2,
+	"ip":             2,
+	"nmcli":          2,
+	"ufw":            2,
+	"tailscale":      2,
+	"dotnet":         2,
+	"composer":       2,
+	"bundle":         2,
+	"rails":          2,
+	"mix":            2,
+	"zig":            2,
+	"mise":           2,
+	"prisma":         2,
+	"fly":            2,
+	"vercel":         2,
+	"wrangler":       2,
+	"supabase":       2,
+}
+
+// commandPrefix returns the wildcard pattern an "always" approval records for a
+// shell command, e.g. `go test *`, `git status *`, or `ls *`.
+//
+// The returned pattern always ends with " *" so permission.Policy matches both
+// the bare command and any invocation with arguments while rejecting unrelated
+// command names that merely share a string prefix (e.g. `ls *` never matches
+// `lsof`).
 func commandPrefix(command string) string {
-	fields := strings.Fields(command)
-	if len(fields) == 0 {
+	spans := fieldSpans(command)
+	if len(spans) == 0 {
 		return "*"
 	}
-	if len(fields) >= 2 {
-		second := fields[1]
-		if !strings.HasPrefix(second, "-") && !strings.ContainsAny(second, "/.=$<>") {
-			return fields[0] + " " + second
+
+	idx := 0
+	// Skip leading environment variable assignments (e.g. CGO_ENABLED=0 go test ./...)
+	// while keeping them inside the recorded prefix so the pattern still matches.
+	for idx < len(spans)-1 && isEnvAssignment(command[spans[idx][0]:spans[idx][1]]) {
+		idx++
+	}
+
+	// Step through privilege wrappers (sudo/doas) so `sudo ls /root` approves
+	// `sudo ls *` rather than blanket `sudo *`.
+	if base := filepath.Base(command[spans[idx][0]:spans[idx][1]]); (base == "sudo" || base == "doas") && idx+1 < len(spans) {
+		idx++
+		for idx < len(spans)-1 && strings.HasPrefix(command[spans[idx][0]:spans[idx][1]], "-") {
+			idx++
 		}
 	}
 
-	return fields[0]
+	end := idx + 1
+	base := filepath.Base(command[spans[idx][0]:spans[idx][1]])
+	if arity := shellSubcommandArity[base]; arity >= 2 && idx+1 < len(spans) {
+		second := command[spans[idx+1][0]:spans[idx+1][1]]
+		if isSubcommandWord(second) {
+			end = idx + 2
+			subArity := arity
+			if specific, ok := shellSubcommandArity[base+" "+second]; ok {
+				subArity = specific
+			}
+			if subArity >= 3 && idx+2 < len(spans) && isSubcommandWord(command[spans[idx+2][0]:spans[idx+2][1]]) {
+				end = idx + 3
+			}
+		}
+	}
+
+	return command[spans[0][0]:spans[end-1][1]] + " *"
+}
+
+func fieldSpans(s string) [][2]int {
+	var spans [][2]int
+	inField := false
+	start := 0
+	for i := 0; i < len(s); i++ {
+		ws := s[i] == ' ' || s[i] == '\t' || s[i] == '\r' || s[i] == '\n'
+		if !ws && !inField {
+			start = i
+			inField = true
+		} else if ws && inField {
+			spans = append(spans, [2]int{start, i})
+			inField = false
+		}
+	}
+	if inField {
+		spans = append(spans, [2]int{start, len(s)})
+	}
+	return spans
+}
+
+func isEnvAssignment(token string) bool {
+	eq := strings.IndexByte(token, '=')
+	if eq <= 0 {
+		return false
+	}
+	for i := 0; i < eq; i++ {
+		c := token[i]
+		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || (i > 0 && c >= '0' && c <= '9')) {
+			return false
+		}
+	}
+	return true
+}
+
+func isSubcommandWord(token string) bool {
+	if token == "" || strings.HasPrefix(token, "-") {
+		return false
+	}
+	for i := 0; i < len(token); i++ {
+		c := token[i]
+		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == ':') {
+			return false
+		}
+	}
+	return true
 }

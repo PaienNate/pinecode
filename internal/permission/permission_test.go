@@ -7,13 +7,15 @@ import (
 	"time"
 )
 
-func TestDefaultPolicyAllowsReadingAndAsksForEverythingElse(t *testing.T) {
+func TestDefaultPolicyAllowsWorkspaceActionsAndAsksForBoundaries(t *testing.T) {
 	set := Default()
 
-	if got := set.Evaluate("read", "/any/path"); got != Allow {
-		t.Fatalf("read should be allowed, got %s", got)
+	for _, action := range []string{"read", "edit", "shell", "todowrite", "question"} {
+		if got := set.Evaluate(action, "/any/path"); got != Allow {
+			t.Fatalf("%s should be allowed by default, got %s", action, got)
+		}
 	}
-	for _, action := range []string{"edit", "shell", "external_directory", "mcp_tool"} {
+	for _, action := range []string{"external_directory", "mcp_tool"} {
 		if got := set.Evaluate(action, "*"); got != Ask {
 			t.Fatalf("%s should ask, got %s", action, got)
 		}
@@ -45,6 +47,24 @@ func TestWildcardMatchesClassOfResources(t *testing.T) {
 	}
 }
 
+func TestTrailingSpaceWildcardMatchesBareCommandAndArgs(t *testing.T) {
+	set := Ruleset{
+		{Action: "shell", Resource: "ls *", Effect: Allow},
+		{Action: "shell", Resource: "git status *", Effect: Allow},
+	}
+
+	for _, cmd := range []string{"ls", "ls -la /tmp", "ls\t-a", "git status", "git status -s"} {
+		if got := set.Evaluate("shell", cmd); got != Allow {
+			t.Fatalf("Evaluate(shell, %q) = %s, want allow", cmd, got)
+		}
+	}
+	for _, cmd := range []string{"lsof -i", "lsblk", "git status2", "git push"} {
+		if got := set.Evaluate("shell", cmd); got != Ask {
+			t.Fatalf("Evaluate(shell, %q) = %s, want ask", cmd, got)
+		}
+	}
+}
+
 func TestEvaluateAllKeepsTheStrictestVerdict(t *testing.T) {
 	set := Ruleset{
 		{Action: "edit", Resource: "*", Effect: Allow},
@@ -60,12 +80,16 @@ func TestEvaluateAllKeepsTheStrictestVerdict(t *testing.T) {
 }
 
 func TestSavedApprovalsSettleAsksButNotDenies(t *testing.T) {
-	policy := NewPolicy(Default(), Ruleset{
-		{Action: "edit", Resource: "*", Effect: Allow},
+	askShell := Ruleset{{Action: "shell", Resource: "*", Effect: Ask}}
+	policy := NewPolicy(askShell, Ruleset{
+		{Action: "shell", Resource: "git status *", Effect: Allow},
 	})
 
-	if got := policy.Evaluate("edit", "/tmp/a"); got != Allow {
+	if got := policy.Evaluate("shell", "git status -s"); got != Allow {
 		t.Fatalf("a saved approval should settle the ask, got %s", got)
+	}
+	if got := policy.Evaluate("shell", "git push"); got != Ask {
+		t.Fatalf("unmatched command should keep asking, got %s", got)
 	}
 
 	withDeny := NewPolicy(Ruleset{{Action: "edit", Resource: "secret/*", Effect: Deny}}, Ruleset{
@@ -92,8 +116,8 @@ func TestUnattendedRefusesInsteadOfWaiting(t *testing.T) {
 	go func() {
 		done <- service.Ask(context.Background(), Request{
 			SessionID: "ses_1",
-			Action:    "shell",
-			Resources: []string{"ls"},
+			Action:    "external_directory",
+			Resources: []string{"/etc/hosts"},
 		}, NewPolicy(Default(), nil), true)
 	}()
 
@@ -115,8 +139,8 @@ func TestAskWaitsForTheReply(t *testing.T) {
 		done <- service.Ask(context.Background(), Request{
 			ID:        "per_1",
 			SessionID: "ses_1",
-			Action:    "shell",
-			Resources: []string{"ls"},
+			Action:    "external_directory",
+			Resources: []string{"/etc/hosts"},
 		}, NewPolicy(Default(), nil), false)
 	}()
 

@@ -38,9 +38,11 @@ type Ruleset []Rule
 
 // Default is the policy every turn starts from.
 //
-// Reading is not worth a prompt: it changes nothing, and asking for it trains
-// the reader to approve without looking. Anything that writes, runs a command or
-// reaches outside the working directory asks first.
+// In-workspace reads, edits and shell commands run without prompting (matching
+// OpenCode's default agent experience). Paths reaching outside the working
+// directory (`external_directory`) and unlisted actions (such as MCP tools)
+// still ask, and operator-configured rules or an explicit permissionMode can
+// tighten any action back to ask or deny.
 //
 // There is deliberately no catch-all rule: Evaluate already answers Ask when
 // nothing matches, and a catch-all written last would win over every rule
@@ -48,8 +50,8 @@ type Ruleset []Rule
 func Default() Ruleset {
 	return Ruleset{
 		{Action: "read", Resource: "*", Effect: Allow},
-		{Action: "edit", Resource: "*", Effect: Ask},
-		{Action: "shell", Resource: "*", Effect: Ask},
+		{Action: "edit", Resource: "*", Effect: Allow},
+		{Action: "shell", Resource: "*", Effect: Allow},
 		{Action: "external_directory", Resource: "*", Effect: Ask},
 		// The session's own bookkeeping: a todo list and a question reach no
 		// file, no command and no network, so a reader approving them would be
@@ -185,10 +187,25 @@ func (set Ruleset) EvaluateAll(action string, resources []string) Effect {
 
 // wildcard reports whether value matches pattern, where `*` stands for any run
 // of characters and `?` for exactly one.
+//
+// A trailing " *" matches both arguments after whitespace and the bare prefix
+// itself, so "git status *" matches both "git status -s" and "git status"
+// without matching "git status2".
 func wildcard(pattern, value string) bool {
 	// Collapse the common case: an exact or wholesale pattern.
 	if pattern == "*" {
 		return true
+	}
+	if strings.HasSuffix(pattern, " *") {
+		prefix := strings.TrimSuffix(pattern, " *")
+		if prefix != "" {
+			if !strings.ContainsAny(prefix, "*?") {
+				return value == prefix || strings.HasPrefix(value, prefix+" ") || strings.HasPrefix(value, prefix+"\t")
+			}
+			if matchWildcard(prefix, value) {
+				return true
+			}
+		}
 	}
 	if !strings.ContainsAny(pattern, "*?") {
 		return pattern == value

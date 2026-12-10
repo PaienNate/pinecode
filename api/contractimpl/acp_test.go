@@ -473,6 +473,22 @@ func TestAskACPPermissionHonorsUnifiedPineCodePolicy(t *testing.T) {
 	if err != nil || ansDeny.OptionID != "reject" {
 		t.Fatalf("expected canonical edit deny rule to reject ACP edit, got ans=%+v err=%v", ansDeny, err)
 	}
+
+	// Session-level deny rule for canonical `shell` action must reject ACP `execute` immediately.
+	ansShellDeny, err := askACPPermission(context.Background(), "ses_test", nil, func() permission.Policy {
+		return acpEffectivePolicy(db, "prj_other", `[{"action":"shell","resource":"*","effect":"deny"}]`)
+	}, true, llm.PermissionRequest{
+		ToolCallID: "call_exec_deny",
+		Title:      "Run rm -rf",
+		Kind:       "execute",
+		Options: []llm.PermissionOption{
+			{ID: "allow", Name: "Allow", Kind: "allow_once"},
+			{ID: "reject", Name: "Reject", Kind: "reject_once"},
+		},
+	})
+	if err != nil || ansShellDeny.OptionID != "reject" {
+		t.Fatalf("expected canonical shell deny rule to reject ACP execute, got ans=%+v err=%v", ansShellDeny, err)
+	}
 }
 
 func TestACPBranchBindingsAndForkSeeding(t *testing.T) {

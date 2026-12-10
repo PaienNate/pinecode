@@ -132,20 +132,49 @@ func (d Deps) sessionPermissionReply(in any) (any, error) {
 		return nil, permissionNotFound(requestID)
 	}
 
-	if err := permissions.Reply(string(req.SessionID), requestID, decision); err != nil {
-		return nil, permissionNotFound(requestID)
-	}
-
 	if decision == permission.Always {
 		if err := d.savePermission(target); err != nil {
 			return nil, err
 		}
 	}
 
+	if err := permissions.Reply(string(req.SessionID), requestID, decision); err != nil {
+		return nil, permissionNotFound(requestID)
+	}
+
+	if decision == permission.Always {
+		d.resolveMatchingPending(string(req.SessionID))
+	}
+
 	return &contract.SessionPermissionReplyResponse{}, nil
 }
 
-// savePermission records the patterns an "always" answer approves.
+// resolveMatchingPending auto-approves any sibling pending requests in the same
+// session that are now allowed by the updated policy (for instance after an
+// "always" approval was persisted).
+func (d Deps) resolveMatchingPending(sessionID string) {
+	remaining := permissions.Pending(sessionID)
+	if len(remaining) == 0 {
+		return
+	}
+	db, err := d.db()
+	if err != nil {
+		return
+	}
+	var session model.SessionModel
+	if err := db.Where("id = ?", sessionID).First(&session).Error; err != nil {
+		return
+	}
+	policy := permissionSet(db, session.ProjectID, session.Permissions)
+	for _, item := range remaining {
+		if policy.EvaluateAll(item.Action, item.Resources) == permission.Allow {
+			_ = permissions.Reply(sessionID, item.ID, permission.Once)
+		}
+	}
+}
+
+// savePermission records the patterns an "always" answer approves, skipping
+// patterns already saved for the same project and action.
 func (d Deps) savePermission(target *permission.Request) error {
 	db, err := d.db()
 	if err != nil {
@@ -162,7 +191,22 @@ func (d Deps) savePermission(target *permission.Request) error {
 		saved = []string{"*"}
 	}
 
+	seen := make(map[string]bool, len(saved))
 	for _, resource := range saved {
+		resource = strings.TrimSpace(resource)
+		if resource == "" || seen[resource] {
+			continue
+		}
+		seen[resource] = true
+		var existing int64
+		if err := db.Model(&model.PermissionSavedModel{}).
+			Where("project_id = ? AND action = ? AND resource = ?", session.ProjectID, target.Action, resource).
+			Count(&existing).Error; err != nil {
+			return err
+		}
+		if existing > 0 {
+			continue
+		}
 		row := model.PermissionSavedModel{
 			ID:          permission.NewRequestID(),
 			ProjectID:   session.ProjectID,
@@ -217,13 +261,21 @@ func permissionRequests(waiting []permission.Request) []contract.PermissionReque
 func permissionSet(db *gorm.DB, projectID string, sessionPermissions ...string) permission.Policy {
 	set := permission.Default()
 
-	switch readPermissionMode() {
+	switch readExplicitPermissionMode() {
 	case config.PermModeBypass:
 		return permission.NewPolicy(permission.Ruleset{
 			{Action: "*", Resource: "*", Effect: permission.Allow},
 		}, nil)
 	case config.PermModeAcceptEdits:
-		set = append(set, permission.Rule{Action: "edit", Resource: "*", Effect: permission.Allow})
+		set = append(set,
+			permission.Rule{Action: "edit", Resource: "*", Effect: permission.Allow},
+			permission.Rule{Action: "shell", Resource: "*", Effect: permission.Ask},
+		)
+	case config.PermModeAsk:
+		set = append(set,
+			permission.Rule{Action: "edit", Resource: "*", Effect: permission.Ask},
+			permission.Rule{Action: "shell", Resource: "*", Effect: permission.Ask},
+		)
 	}
 
 	if operatorRules := agentConfig().Ruleset(); len(operatorRules) > 0 {
@@ -287,8 +339,9 @@ func parseSessionPermissionRules(raw string) permission.Ruleset {
 	return out
 }
 
-// readPermissionMode returns the mode the operator chose last, or ask.
-func readPermissionMode() string {
+// readExplicitPermissionMode returns an explicitly configured permission mode
+// (via env, config.yaml, or permission-mode.json), or "" when none is set.
+func readExplicitPermissionMode() string {
 	// A deployment may pin the mode; PINECODE_PERMISSION_MODE wins over the
 	// operator's saved choice because it is set where the process starts.
 	if mode := strings.ToLower(strings.TrimSpace(os.Getenv("PINECODE_PERMISSION_MODE"))); config.IsPermissionMode(mode) {
@@ -305,6 +358,14 @@ func readPermissionMode() string {
 		return mode
 	}
 
+	return ""
+}
+
+// readPermissionMode returns the mode the operator chose last, or ask.
+func readPermissionMode() string {
+	if mode := readExplicitPermissionMode(); mode != "" {
+		return mode
+	}
 	return config.PermModeAsk
 }
 
