@@ -2,9 +2,9 @@ import { createEffect, For, on, onCleanup } from "solid-js"
 import { createStore } from "solid-js/store"
 import { prefersReducedMotion } from "@opencode/ui/motion"
 
-const target = ["o", "p", "e", "n", "c", "o", "d", "e"] as const
+const target = ["p", "i", "n", "e", "c", "o", "d", "e"] as const
 
-const choices = ["o", "p", "e", "n", "c", "d"] as const
+const choices = ["p", "i", "n", "e", "c", "o", "d"] as const
 
 export function AnimatedWordmark(props: { active: boolean }) {
   const [state, setState] = createStore({ letters: [...target] })
@@ -57,6 +57,10 @@ export function AnimatedWordmark(props: { active: boolean }) {
         <symbol id="settings-about-letter-p" viewBox="0 0 24 42">
           <path class="settings-about-letter-shadow" d="M18 30H6V18H18V30Z" />
           <path d="M6 30H18V12H6V30ZM24 36H6V42H0V6H24V36Z" />
+        </symbol>
+        <symbol id="settings-about-letter-i" viewBox="0 0 24 42">
+          <path class="settings-about-letter-shadow" d="M21 30H15V18H21V30Z" />
+          <path d="M15 6H9V0H15V6ZM15 12V30H21V36H3V30H9V18H3V12H15Z" />
         </symbol>
         <symbol id="settings-about-letter-e" viewBox="0 0 24 42">
           <path class="settings-about-letter-shadow" d="M24 24V30H6V24H24Z" />
