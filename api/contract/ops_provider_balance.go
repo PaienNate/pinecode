@@ -9,7 +9,7 @@ import (
 )
 
 type ProviderBalanceConfig struct {
-	Adapter      string  `json:"adapter" enum:"off,deepseek,newapi,glm-coding"`
+	Adapter      string  `json:"adapter" enum:"off,deepseek,newapi,glm-coding,agy"`
 	Endpoint     string  `json:"endpoint,omitempty"`
 	UserID       string  `json:"userID,omitempty"`
 	Unit         string  `json:"unit,omitempty"`

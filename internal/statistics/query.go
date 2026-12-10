@@ -20,34 +20,43 @@ type Filter struct {
 }
 
 type Totals struct {
-	Input          *int64   `json:"inputTokens"`
-	Output         *int64   `json:"outputTokens"`
-	Cached         *int64   `json:"cachedTokens"`
-	Total          *int64   `json:"totalTokens"`
-	CostUSD        *float64 `json:"costUsd"`
-	ActiveMS       *int64   `json:"activeMs"`
-	LongestMS      *int64   `json:"longestMs"`
-	Requests       int64    `json:"requests"`
-	Calls          int64    `json:"calls"`
-	Chats          int      `json:"chats"`
-	SkillCalls     int64    `json:"skillCalls"`
-	UniqueSkills   int      `json:"uniqueSkills"`
-	CurrentStreak  int      `json:"currentStreak"`
-	LongestStreak  int      `json:"longestStreak"`
-	MaxDailyTokens *int64   `json:"maxDailyTokens"`
-	UnpricedCalls  int      `json:"unpricedCalls"`
-	UnknownUsage   int      `json:"unknownUsage"`
-	ImportedTurns  int      `json:"importedTurns"`
+	Input              *int64   `json:"inputTokens"`
+	FreshInput         *int64   `json:"freshInputTokens,omitempty"`
+	Output             *int64   `json:"outputTokens"`
+	Cached             *int64   `json:"cachedTokens"`
+	CacheCreation      *int64   `json:"cacheCreationTokens,omitempty"`
+	Total              *int64   `json:"totalTokens"`
+	CostUSD            *float64 `json:"costUsd"`
+	ActiveMS           *int64   `json:"activeMs"`
+	LongestMS          *int64   `json:"longestMs"`
+	Requests           int64    `json:"requests"`
+	Calls              int64    `json:"calls"`
+	SuccessCalls       int64    `json:"successCalls"`
+	FailedCalls        int64    `json:"failedCalls"`
+	SuccessRate        float64  `json:"successRate"`
+	CacheHitRate       float64  `json:"cacheHitRate"`
+	AvgSpeedTPS        *float64 `json:"avgSpeedTps,omitempty"`
+	MedianFirstTokenMS *int64   `json:"medianFirstTokenMs,omitempty"`
+	Chats              int      `json:"chats"`
+	SkillCalls         int64    `json:"skillCalls"`
+	UniqueSkills       int      `json:"uniqueSkills"`
+	CurrentStreak      int      `json:"currentStreak"`
+	LongestStreak      int      `json:"longestStreak"`
+	MaxDailyTokens     *int64   `json:"maxDailyTokens"`
+	UnpricedCalls      int      `json:"unpricedCalls"`
+	UnknownUsage       int      `json:"unknownUsage"`
+	ImportedTurns      int      `json:"importedTurns"`
 }
 
 type Day struct {
-	Date     string `json:"date"`
-	Input    *int64 `json:"inputTokens"`
-	Output   *int64 `json:"outputTokens"`
-	Cached   *int64 `json:"cachedTokens"`
-	Total    *int64 `json:"totalTokens"`
-	Requests int64  `json:"requests"`
-	Manual   bool   `json:"manual"`
+	Date     string   `json:"date"`
+	Input    *int64   `json:"inputTokens"`
+	Output   *int64   `json:"outputTokens"`
+	Cached   *int64   `json:"cachedTokens"`
+	Total    *int64   `json:"totalTokens"`
+	CostUSD  *float64 `json:"costUsd"`
+	Requests int64    `json:"requests"`
+	Manual   bool     `json:"manual"`
 }
 
 type Breakdown struct {
@@ -57,16 +66,18 @@ type Breakdown struct {
 }
 
 type Report struct {
-	Dataset   string      `json:"dataset"`
-	Timezone  string      `json:"timezone"`
-	Totals    Totals      `json:"totals"`
-	Days      []Day       `json:"days"`
-	Models    []Breakdown `json:"models"`
-	Providers []Breakdown `json:"providers"`
-	Projects  []Breakdown `json:"projects"`
-	Sources   []Breakdown `json:"sources"`
-	Reasoning []Breakdown `json:"reasoning"`
-	Skills    []Breakdown `json:"skills"`
+	Dataset       string         `json:"dataset"`
+	Timezone      string         `json:"timezone"`
+	Totals        Totals         `json:"totals"`
+	Days          []Day          `json:"days"`
+	Models        []Breakdown    `json:"models"`
+	Providers     []Breakdown    `json:"providers"`
+	ProviderStats []ProviderStat `json:"providerStats"`
+	ModelStats    []ModelStat    `json:"modelStats"`
+	Projects      []Breakdown    `json:"projects"`
+	Sources       []Breakdown    `json:"sources"`
+	Reasoning     []Breakdown    `json:"reasoning"`
+	Skills        []Breakdown    `json:"skills"`
 }
 
 func sum(dst **int64, v *int64) {
@@ -261,7 +272,17 @@ func (s *Store) Page(f Filter) (Report, Report, error) {
 // Summarize is also used by a relay, which merges leaf datasets before
 // computing streaks, distinct chats and daily records (never sums summaries).
 func Summarize(events []Event, f Filter, prices map[string]Price, now time.Time) (Report, error) {
-	r := Report{Days: []Day{}, Models: []Breakdown{}, Providers: []Breakdown{}, Projects: []Breakdown{}, Sources: []Breakdown{}, Reasoning: []Breakdown{}, Skills: []Breakdown{}}
+	r := Report{
+		Days:          []Day{},
+		Models:        []Breakdown{},
+		Providers:     []Breakdown{},
+		ProviderStats: []ProviderStat{},
+		ModelStats:    []ModelStat{},
+		Projects:      []Breakdown{},
+		Sources:       []Breakdown{},
+		Reasoning:     []Breakdown{},
+		Skills:        []Breakdown{},
+	}
 	if err := f.Validate(); err != nil {
 		return r, err
 	}
@@ -277,6 +298,9 @@ func Summarize(events []Event, f Filter, prices map[string]Price, now time.Time)
 		}
 	}
 	models, providers, projects, sources, reasoning, skills := map[string]*Breakdown{}, map[string]*Breakdown{}, map[string]*Breakdown{}, map[string]*Breakdown{}, map[string]*Breakdown{}, map[string]*Breakdown{}
+	provAcc := map[string]*richStatAcc{}
+	modelAcc := map[string]*richStatAcc{}
+	totalAcc := &richStatAcc{}
 	add := func(m map[string]*Breakdown, name string, n int64, tokens *int64) {
 		if name == "" {
 			return
@@ -318,8 +342,10 @@ func Summarize(events []Event, f Filter, prices map[string]Price, now time.Time)
 			sum(&tokens, e.Input)
 			sum(&tokens, e.Output)
 			sum(&r.Totals.Input, e.Input)
+			sum(&r.Totals.FreshInput, eventFreshInput(e))
 			sum(&r.Totals.Output, e.Output)
 			sum(&r.Totals.Cached, e.Cached)
+			sum(&r.Totals.CacheCreation, e.CacheCreation)
 			sum(&r.Totals.Total, tokens)
 			sum(&d.Input, e.Input)
 			sum(&d.Output, e.Output)
@@ -340,6 +366,27 @@ func Summarize(events []Event, f Filter, prices map[string]Price, now time.Time)
 					r.Totals.CostUSD = new(float64)
 				}
 				*r.Totals.CostUSD += *cost
+				if d.CostUSD == nil {
+					d.CostUSD = new(float64)
+				}
+				*d.CostUSD += *cost
+			}
+			totalAcc.observe(e, cost)
+			if e.Provider != "" {
+				pa := provAcc[e.Provider]
+				if pa == nil {
+					pa = &richStatAcc{name: e.Provider}
+					provAcc[e.Provider] = pa
+				}
+				pa.observe(e, cost)
+			}
+			if e.Model != "" {
+				ma := modelAcc[e.Model]
+				if ma == nil {
+					ma = &richStatAcc{name: e.Model}
+					modelAcc[e.Model] = ma
+				}
+				ma.observe(e, cost)
 			}
 		}
 		n := int64(0)
@@ -363,10 +410,41 @@ func Summarize(events []Event, f Filter, prices map[string]Price, now time.Time)
 			r.Totals.SkillCalls++
 		}
 	}
+	r.Totals.SuccessCalls = totalAcc.successCalls
+	r.Totals.FailedCalls = totalAcc.failedCalls
+	sr, chr, _, _, medTTFT, avgTPS := totalAcc.metrics()
+	r.Totals.SuccessRate = sr
+	r.Totals.CacheHitRate = chr
+	r.Totals.MedianFirstTokenMS = medTTFT
+	r.Totals.AvgSpeedTPS = avgTPS
 	r.Totals.Chats = len(chats)
 	r.Totals.UniqueSkills = len(skills)
 	finishDays(&r, days, loc, now)
 	r.Models, r.Providers, r.Projects, r.Sources, r.Reasoning, r.Skills = breakdownRows(models), breakdownRows(providers), breakdownRows(projects), breakdownRows(sources), breakdownRows(reasoning), breakdownRows(skills)
+	for _, pa := range provAcc {
+		r.ProviderStats = append(r.ProviderStats, pa.toProviderStat())
+	}
+	sort.Slice(r.ProviderStats, func(i, j int) bool {
+		if r.ProviderStats[i].CostUSD != r.ProviderStats[j].CostUSD {
+			return r.ProviderStats[i].CostUSD > r.ProviderStats[j].CostUSD
+		}
+		if r.ProviderStats[i].Calls != r.ProviderStats[j].Calls {
+			return r.ProviderStats[i].Calls > r.ProviderStats[j].Calls
+		}
+		return r.ProviderStats[i].Name < r.ProviderStats[j].Name
+	})
+	for _, ma := range modelAcc {
+		r.ModelStats = append(r.ModelStats, ma.toModelStat())
+	}
+	sort.Slice(r.ModelStats, func(i, j int) bool {
+		if r.ModelStats[i].CostUSD != r.ModelStats[j].CostUSD {
+			return r.ModelStats[i].CostUSD > r.ModelStats[j].CostUSD
+		}
+		if r.ModelStats[i].Calls != r.ModelStats[j].Calls {
+			return r.ModelStats[i].Calls > r.ModelStats[j].Calls
+		}
+		return r.ModelStats[i].Name < r.ModelStats[j].Name
+	})
 	return r, nil
 }
 

@@ -1,0 +1,134 @@
+.pine-stats-calendar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pine-stats-calendar-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--v2-border-border-strong, rgba(128, 128, 128, 0.3)) transparent;
+}
+
+.pine-stats-calendar-scroll::-webkit-scrollbar {
+  height: 6px;
+}
+
+.pine-stats-calendar-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.pine-stats-calendar-scroll::-webkit-scrollbar-thumb {
+  background: var(--v2-border-border-strong, rgba(128, 128, 128, 0.3));
+  border-radius: 999px;
+}
+
+.pine-stats-calendar-grid {
+  display: flex;
+  justify-content: space-between;
+  gap: 3px;
+  min-width: 740px;
+}
+
+.pine-stats-week {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.pine-stats-month {
+  height: 14px;
+  font-size: 10px;
+  line-height: 14px;
+  color: var(--v2-text-text-muted);
+  white-space: nowrap;
+}
+
+.pine-stats-cell {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  background: var(--v2-background-bg-layer-02, var(--v2-overlay-simple-overlay-hover));
+  border: 0.5px solid var(--v2-border-border-muted);
+  transition: transform 0.1s ease;
+}
+
+.pine-stats-cell:hover {
+  transform: scale(1.2);
+}
+
+.pine-stats-cell.level-0 {
+  opacity: 0.55;
+}
+
+.pine-stats-cell.level-1 {
+  background: color-mix(in srgb, var(--v2-text-text-accent) 28%, transparent);
+  border-color: transparent;
+}
+
+.pine-stats-cell.level-2 {
+  background: color-mix(in srgb, var(--v2-text-text-accent) 52%, transparent);
+  border-color: transparent;
+}
+
+.pine-stats-cell.level-3 {
+  background: color-mix(in srgb, var(--v2-text-text-accent) 76%, transparent);
+  border-color: transparent;
+}
+
+.pine-stats-cell.level-4 {
+  background: var(--v2-text-text-accent);
+  border-color: transparent;
+}
+
+.pine-stats-cell.level-unknown {
+  background: color-mix(in srgb, var(--v2-text-text-muted) 35%, transparent);
+  border-color: transparent;
+}
+
+.pine-stats-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 110px;
+  padding-top: 8px;
+}
+
+.pine-stats-bar-slot {
+  flex: 1;
+  min-width: 4px;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+}
+
+.pine-stats-bar-slot > span {
+  width: 100%;
+  border-radius: 2px 2px 0 0;
+  background: var(--v2-text-text-accent);
+  opacity: 0.85;
+  transition: opacity 0.15s ease;
+}
+
+.pine-stats-bar-slot:hover > span {
+  opacity: 1;
+}
+
+.pine-stats-calendar-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--v2-text-text-muted);
+}
+
+.pine-stats-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}

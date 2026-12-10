@@ -31,6 +31,8 @@ func (c *client) query(ctx context.Context, row model.ProviderModel, cfg provide
 		return c.newapi(ctx, row.BalanceToken, cfg)
 	case "glm-coding":
 		return c.glm(ctx, row.BalanceToken)
+	case "agy":
+		return c.agy(ctx, row)
 	default:
 		return Reading{}, failure("invalid_config")
 	}

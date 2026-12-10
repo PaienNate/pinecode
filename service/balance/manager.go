@@ -38,7 +38,7 @@ func NewManager() *Manager {
 	return &Manager{entries: map[string]*cached{}, slots: make(chan struct{}, 4), now: time.Now, query: c.query}
 }
 func identity(row model.ProviderModel) [32]byte {
-	data, _ := json.Marshal([]string{row.BalanceConfig, row.APIKey, row.BalanceToken})
+	data, _ := json.Marshal([]string{row.BalanceConfig, row.APIKey, row.BalanceToken, row.ACPConfig, row.Proxy})
 	return sha256.Sum256(data)
 }
 func initial(row model.ProviderModel) (Snapshot, provider.BalanceConfig) {
@@ -108,7 +108,7 @@ func (m *Manager) Refresh(ctx context.Context, row model.ProviderModel) Snapshot
 	}
 }
 func (m *Manager) fetch(row model.ProviderModel, cfg provider.BalanceConfig, e *cached) {
-	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	var reading Reading
 	var err error

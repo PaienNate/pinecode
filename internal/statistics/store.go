@@ -25,26 +25,32 @@ import (
 // Event contains counters and identities only, never prompts or responses.
 // Input includes Cached; reasoning output is already part of Output.
 type Event struct {
-	ID         string    `json:"id"`
-	Dataset    string    `json:"dataset"`
-	Session    string    `json:"session"`
-	Project    string    `json:"project,omitempty"`
-	Source     string    `json:"source,omitempty"`
-	Provider   string    `json:"provider,omitempty"`
-	Model      string    `json:"model,omitempty"`
-	Reasoning  string    `json:"reasoning,omitempty"`
-	Kind       string    `json:"kind"`
-	At         time.Time `json:"at"`
-	RecordedAt time.Time `json:"recordedAt"`
-	StartedAt  time.Time `json:"startedAt,omitempty"`
-	Input      *int64    `json:"inputTokens"`
-	Output     *int64    `json:"outputTokens"`
-	Cached     *int64    `json:"cachedTokens"`
-	ActiveMS   *int64    `json:"activeMs"`
-	CostUSD    *float64  `json:"costUsd"`
-	Requests   int64     `json:"requests"`
-	Skills     []string  `json:"skills,omitempty"`
-	Imported   bool      `json:"imported,omitempty"`
+	ID            string    `json:"id"`
+	Dataset       string    `json:"dataset"`
+	Session       string    `json:"session"`
+	Project       string    `json:"project,omitempty"`
+	Source        string    `json:"source,omitempty"`
+	Provider      string    `json:"provider,omitempty"`
+	Model         string    `json:"model,omitempty"`
+	Reasoning     string    `json:"reasoning,omitempty"`
+	Kind          string    `json:"kind"`
+	At            time.Time `json:"at"`
+	RecordedAt    time.Time `json:"recordedAt"`
+	StartedAt     time.Time `json:"startedAt,omitempty"`
+	Input         *int64    `json:"inputTokens"`
+	Output        *int64    `json:"outputTokens"`
+	Cached        *int64    `json:"cachedTokens"`
+	CacheCreation *int64    `json:"cacheCreationTokens,omitempty"`
+	ActiveMS      *int64    `json:"activeMs"`
+	FirstTokenMS  *int64    `json:"firstTokenMs,omitempty"`
+	DurationMS    *int64    `json:"durationMs,omitempty"`
+	StatusCode    int       `json:"statusCode,omitempty"`
+	ErrorMessage  string    `json:"errorMessage,omitempty"`
+	IsStreaming   bool      `json:"isStreaming,omitempty"`
+	CostUSD       *float64  `json:"costUsd"`
+	Requests      int64     `json:"requests"`
+	Skills        []string  `json:"skills,omitempty"`
+	Imported      bool      `json:"imported,omitempty"`
 }
 
 // Price is a tariff in USD per million tokens. A tariff that names no cache

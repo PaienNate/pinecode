@@ -48,7 +48,8 @@ func (d Deps) providerBalanceList() (any, error) {
 	out := &contract.ProviderBalanceListResponse{}
 	out.Body.Data = []contract.ProviderBalance{}
 	for _, row := range rows {
-		if row.BalanceConfig != "" {
+		cfg, err := provider.Balance(row)
+		if err != nil || cfg.Adapter != "off" {
 			out.Body.Data = append(out.Body.Data, balanceDTO(row, d.Balances.Snapshot(row)))
 		}
 	}

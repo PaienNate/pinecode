@@ -1,4 +1,5 @@
-import { For, Show } from "solid-js"
+import { createMemo, createResource, createSignal, For, onCleanup, Show } from "solid-js"
+import { Badge } from "@opencode/ui/badge"
 import { Button } from "@opencode/ui/button"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { Loader } from "@opencode/ui/loader"
@@ -7,8 +8,12 @@ import { usePlatform } from "@/runtime/platform/platform"
 import { useSettingsDialog } from "@/settings/command"
 import type { ServerSDK } from "@/runtime/server/client"
 import type { ProviderBalance, ProviderBalanceAmount, ProviderBalanceWindow } from "@opencode/client/heyapi"
+import { useNavigate } from "@solidjs/router"
+import type { ServerConnection } from "@/runtime/server/registry"
+import { sessionHref } from "@/shell/routes/session"
 import { UsageOverview } from "./overview"
 import { createBalanceController } from "./controller"
+import "./dialog.css"
 
 const amountLabel = (entry: ProviderBalanceAmount, locale: string) => {
   const number = Number(entry.remaining)
@@ -18,12 +23,52 @@ const amountLabel = (entry: ProviderBalanceAmount, locale: string) => {
   return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 8 }).format(number)} ${entry.unit}`
 }
 
-export function BalanceDialog(props: { sdk: () => ServerSDK | undefined; name: string; overview?: boolean }) {
+export function BalanceDialog(props: {
+  sdk: () => ServerSDK | undefined
+  name: string
+  serverKey?: ServerConnection.Key
+  overview?: boolean
+}) {
   const language = useLanguage()
   const platform = usePlatform()
+  const navigate = useNavigate()
   const openSettings = useSettingsDialog("providers")
   const controller = createBalanceController(props.sdk, platform.fetch)
   const state = controller.state
+  const openSession = (sessionID: string) => {
+    if (!props.serverKey) return
+    navigate(sessionHref(props.serverKey, sessionID))
+  }
+
+  const [tab, setTab] = createSignal<"balances" | "statistics">(props.overview ? "statistics" : "balances")
+
+  const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
+  const todayAbort = new AbortController()
+  onCleanup(() => todayAbort.abort())
+  const [todaySpend] = createResource(
+    () => props.sdk(),
+    (sdk) =>
+      sdk.api.statistics
+        .today({ timezone: browserTz }, { signal: AbortSignal.any([todayAbort.signal, AbortSignal.timeout(10_000)]) })
+        .catch(() => undefined),
+  )
+
+  const todayByProvider = createMemo(() => {
+    const map = new Map<string, { costUsd: number; calls: number; tokens: number }>()
+    for (const item of todaySpend.latest?.byProvider ?? []) {
+      map.set(item.provider.trim().toLowerCase(), item)
+    }
+    return map
+  })
+
+  const usdFmt = createMemo(
+    () => new Intl.NumberFormat(language.intl(), { style: "currency", currency: "USD", maximumFractionDigits: 4 }),
+  )
+  const compactFmt = createMemo(
+    () => new Intl.NumberFormat(language.intl(), { notation: "compact", maximumFractionDigits: 1 }),
+  )
+  const formatUsd = (v: number) => usdFmt().format(v)
+
   const time = (value?: string) =>
     value && !Number.isNaN(Date.parse(value))
       ? new Intl.DateTimeFormat(language.intl(), { dateStyle: "medium", timeStyle: "short" }).format(new Date(value))
@@ -32,144 +77,259 @@ export function BalanceDialog(props: { sdk: () => ServerSDK | undefined; name: s
     row.error
       ? language.t(`balance.error.${row.error}` as "balance.error.unavailable")
       : language.t(`balance.state.${row.state}` as "balance.state.ready")
-  const windowTitle = (entry: ProviderBalanceWindow) => language.t(`balance.window.${entry.window}`)
+  const windowTitle = (entry: ProviderBalanceWindow) => {
+    const win = language.t(`balance.window.${entry.window}`)
+    const label = entry.label?.trim()
+    if (!label || label === "TOKENS_LIMIT" || label === "CREDIT_LIMIT") return win
+    return `${label} · ${win}`
+  }
 
   return (
-    <Dialog size="large" fit>
+    <Dialog size="x-large" containerClass="pine-balance-dialog-container">
       <DialogHeader>
-        <DialogTitleGroup
-          title={language.t(props.overview ? "usage.recorded.title" : "balance.title")}
-          description={`${props.name} · ${language.t("balance.description")}`}
-        />
-      </DialogHeader>
-      <DialogBody class="max-h-[70vh] min-h-[180px] overflow-y-auto px-4 pb-4" data-scrollable>
-        <Show when={props.overview && props.sdk()} keyed>
-          {(sdk) => <UsageOverview sdk={sdk} />}
-        </Show>
-        <Show when={state().phase === "loading"}>
-          <div class="flex justify-center py-5">
-            <Loader />
-          </div>
-        </Show>
-        <Show when={state().phase === "failed"}>
+        <div class="flex w-full flex-wrap items-center justify-between gap-3 pr-6">
+          <DialogTitleGroup
+            title={language.t(tab() === "statistics" ? "balance.tab.statistics" : "balance.tab.balances")}
+            description={`${props.name} · ${language.t("balance.dialogDescription")}`}
+          />
           <div
-            role="alert"
-            class="mb-3 flex items-center justify-between gap-2 rounded-lg border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger-subtle px-3 py-2 text-12-regular text-v2-state-fg-danger"
+            class="inline-flex shrink-0 items-center rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 p-0.5"
+            role="tablist"
+            data-testid="balance-dialog-tabs"
           >
-            <span>{language.t("balance.failed")}</span>
-            <Button size="small" variant="outline" onClick={controller.retry}>
-              {language.t("usage.retry")}
-            </Button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab() === "balances"}
+              data-testid="balance-tab-balances"
+              class="rounded-md px-3 py-1 text-12-medium transition-colors"
+              classList={{
+                "bg-v2-background-bg-base text-v2-text-text-strong shadow-xs": tab() === "balances",
+                "text-v2-text-text-muted hover:text-v2-text-text-base": tab() !== "balances",
+              }}
+              onClick={() => setTab("balances")}
+            >
+              {language.t("balance.tab.balances")}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab() === "statistics"}
+              data-testid="balance-tab-statistics"
+              class="rounded-md px-3 py-1 text-12-medium transition-colors"
+              classList={{
+                "bg-v2-background-bg-base text-v2-text-text-strong shadow-xs": tab() === "statistics",
+                "text-v2-text-text-muted hover:text-v2-text-text-base": tab() !== "statistics",
+              }}
+              onClick={() => setTab("statistics")}
+            >
+              {language.t("balance.tab.statistics")}
+            </button>
           </div>
-        </Show>
-        <Show when={state().phase === "ready" && state().rows.length === 0}>
-          <p class="m-0 py-3 text-12-regular text-v2-text-text-muted">{language.t("balance.empty")}</p>
-        </Show>
-        <div class="flex flex-col gap-3">
-          <For each={state().rows}>
-            {(row) => (
+        </div>
+      </DialogHeader>
+
+      <DialogBody>
+        <div class="pine-balance-scroll" data-scrollable>
+          <Show
+            when={tab() === "balances"}
+            fallback={
+              <Show when={props.sdk()} keyed>
+                {(sdk) => <UsageOverview sdk={sdk} onOpenSession={props.serverKey ? openSession : undefined} />}
+              </Show>
+            }
+          >
+          <Show when={todaySpend.latest}>
+            {(today) => (
               <section
-                class="rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base p-3.5"
-                aria-label={row.name}
+                class="mb-3.5 rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 p-3.5"
+                data-testid="balance-today-spend"
               >
-                <div class="flex items-center justify-between gap-3">
-                  <div class="min-w-0">
-                    <h3 class="m-0 truncate text-14-medium text-v2-text-text-strong">{row.name}</h3>
-                    <span class="text-12-regular text-v2-text-text-muted">{row.plan || row.adapter}</span>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex flex-col gap-0.5">
+                    <span class="text-11-regular text-v2-text-text-muted">
+                      {language.t("balance.todaySpend.title")} · {today().date}
+                    </span>
+                    <div class="flex flex-wrap items-baseline gap-2.5">
+                      <span class="text-20-medium tabular-nums text-v2-text-text-strong">
+                        {formatUsd(today().costUsd)}
+                      </span>
+                      <span class="text-12-regular tabular-nums text-v2-text-text-muted">
+                        {language.t("balance.todaySpend.summary", {
+                          calls: today().calls,
+                          tokens: compactFmt().format(today().totalTokens),
+                        })}
+                        <Show when={today().cacheHitRate > 0}>
+                          {" · "}
+                          {language.t("usage.recorded.cacheHit", { percent: Math.round(today().cacheHitRate) })}
+                        </Show>
+                      </span>
+                    </div>
                   </div>
-                  <Button
-                    size="small"
-                    variant="outline"
-                    disabled={
-                      state().pending.includes(row.providerID) ||
-                      row.state === "disabled" ||
-                      (!!row.nextRefreshAt && Date.parse(row.nextRefreshAt) > Date.now())
-                    }
-                    onClick={() => controller.refresh([row.providerID])}
-                  >
-                    {language.t("balance.refresh")}
+                  <Button size="small" variant="outline" onClick={() => setTab("statistics")}>
+                    {language.t("balance.todaySpend.viewDetails")}
                   </Button>
                 </div>
-                <p
-                  class="my-1.5 text-12-regular"
-                  classList={{
-                    "text-v2-state-fg-danger": Boolean(row.error),
-                    "text-v2-text-text-muted": !row.error,
-                  }}
-                  role={row.error ? "alert" : undefined}
-                >
-                  {status(row)}
-                  <Show when={row.state === "stale" && row.lastSuccessAt}>
-                    {" "}
-                    · {language.t("balance.lastSuccess", { time: time(row.lastSuccessAt) })}
-                  </Show>
-                </p>
-                <Show when={row.available === false}>
-                  <p class="m-0 text-12-regular text-v2-state-fg-warning">{language.t("balance.unavailableAccount")}</p>
-                </Show>
-                <For each={row.entries}>
-                  {(entry) => (
-                    <div class="mt-2 rounded-md border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 px-3 py-2 text-13-regular tabular-nums">
-                      <Show
-                        when={entry.kind === "balance"}
-                        fallback={
-                          <>
-                            <div class="flex justify-between gap-2">
-                              <span>{windowTitle(entry as ProviderBalanceWindow)}</span>
-                              <span>
-                                {language.t("balance.percent", {
-                                  used: (entry as ProviderBalanceWindow).usedPercent.toFixed(1),
-                                  left: (entry as ProviderBalanceWindow).remainingPercent.toFixed(1),
-                                })}
-                              </span>
-                            </div>
-                            <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-v2-background-bg-base">
-                              <div
-                                class="h-full rounded-full bg-v2-text-text-accent"
-                                style={{ width: `${Math.min(100, (entry as ProviderBalanceWindow).usedPercent)}%` }}
-                              />
-                            </div>
-                            <p class="m-0 mt-1 text-11-regular text-v2-text-text-muted">
-                              {language.t("balance.resets", { time: time((entry as ProviderBalanceWindow).resetsAt) })}
-                            </p>
-                          </>
-                        }
-                      >
-                        <div class="flex justify-between gap-2">
-                          <span class="text-v2-text-text-muted">{language.t("balance.remaining")}</span>
-                          <strong class="font-medium text-v2-text-text-strong">
-                            {amountLabel(entry as ProviderBalanceAmount, language.intl())}
-                          </strong>
+                <Show when={today().byProvider.length > 0}>
+                  <div class="mt-2.5 flex flex-wrap gap-1.5 border-t-[0.5px] border-v2-border-border-muted pt-2.5">
+                    <For each={today().byProvider}>
+                      {(item) => (
+                        <div class="inline-flex items-center gap-1.5 rounded-md border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base px-2 py-1 text-11-regular tabular-nums">
+                          <span class="font-medium text-v2-text-text-base">{item.provider}</span>
+                          <span class="text-v2-text-text-strong">{formatUsd(item.costUsd)}</span>
+                          <span class="text-v2-text-text-faint">({item.calls})</span>
                         </div>
-                      </Show>
-                    </div>
-                  )}
-                </For>
-                <Show when={row.warnings.length}>
-                  <p class="m-0 mt-1.5 text-12-regular text-v2-state-fg-warning">{language.t("balance.warning")}</p>
-                </Show>
-                <Show when={row.nextRefreshAt && Date.parse(row.nextRefreshAt) > Date.now()}>
-                  <p class="m-0 mt-1 text-11-regular text-v2-text-text-muted">
-                    {language.t("balance.wait", { time: time(row.nextRefreshAt) })}
-                  </p>
+                      )}
+                    </For>
+                  </div>
                 </Show>
               </section>
             )}
-          </For>
+          </Show>
+
+          <Show when={state().phase === "loading"}>
+            <div class="flex justify-center py-5">
+              <Loader />
+            </div>
+          </Show>
+          <Show when={state().phase === "failed"}>
+            <div
+              role="alert"
+              class="mb-3 flex items-center justify-between gap-2 rounded-lg border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger-subtle px-3 py-2 text-12-regular text-v2-state-fg-danger"
+            >
+              <span>{language.t("balance.failed")}</span>
+              <Button size="small" variant="outline" onClick={controller.retry}>
+                {language.t("usage.retry")}
+              </Button>
+            </div>
+          </Show>
+          <Show when={state().phase === "ready" && state().rows.length === 0}>
+            <p class="m-0 py-3 text-12-regular text-v2-text-text-muted">{language.t("balance.empty")}</p>
+          </Show>
+          <div class="flex flex-col gap-3">
+            <For each={state().rows}>
+              {(row) => (
+                <section
+                  class="rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base p-3.5"
+                  aria-label={row.name}
+                >
+                  <div class="flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <h3 class="m-0 truncate text-14-medium text-v2-text-text-strong">{row.name}</h3>
+                        <Show when={todayByProvider().get(row.name.trim().toLowerCase())}>
+                          {(spend) => (
+                            <Badge variant="subtle">
+                              {language.t("balance.todaySpend.providerBadge", {
+                                cost: formatUsd(spend().costUsd),
+                                calls: spend().calls,
+                              })}
+                            </Badge>
+                          )}
+                        </Show>
+                      </div>
+                      <span class="text-12-regular text-v2-text-text-muted">{row.plan || row.adapter}</span>
+                    </div>
+                    <Button
+                      size="small"
+                      variant="outline"
+                      disabled={
+                        state().pending.includes(row.providerID) ||
+                        row.state === "disabled" ||
+                        (!!row.nextRefreshAt && Date.parse(row.nextRefreshAt) > Date.now())
+                      }
+                      onClick={() => controller.refresh([row.providerID])}
+                    >
+                      {language.t("balance.refresh")}
+                    </Button>
+                  </div>
+                  <p
+                    class="my-1.5 text-12-regular"
+                    classList={{
+                      "text-v2-state-fg-danger": Boolean(row.error),
+                      "text-v2-text-text-muted": !row.error,
+                    }}
+                    role={row.error ? "alert" : undefined}
+                  >
+                    {status(row)}
+                    <Show when={row.state === "stale" && row.lastSuccessAt}>
+                      {" "}
+                      · {language.t("balance.lastSuccess", { time: time(row.lastSuccessAt) })}
+                    </Show>
+                  </p>
+                  <Show when={row.available === false}>
+                    <p class="m-0 text-12-regular text-v2-state-fg-warning">{language.t("balance.unavailableAccount")}</p>
+                  </Show>
+                  <For each={row.entries}>
+                    {(entry) => (
+                      <div class="mt-2 rounded-md border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 px-3 py-2 text-13-regular tabular-nums">
+                        <Show
+                          when={entry.kind === "balance"}
+                          fallback={
+                            <>
+                              <div class="flex justify-between gap-2">
+                                <span>{windowTitle(entry as ProviderBalanceWindow)}</span>
+                                <span>
+                                  {language.t("balance.percent", {
+                                    used: (entry as ProviderBalanceWindow).usedPercent.toFixed(1),
+                                    left: (entry as ProviderBalanceWindow).remainingPercent.toFixed(1),
+                                  })}
+                                </span>
+                              </div>
+                              <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-v2-background-bg-base">
+                                <div
+                                  class="h-full rounded-full bg-v2-text-text-accent"
+                                  style={{ width: `${Math.min(100, (entry as ProviderBalanceWindow).usedPercent)}%` }}
+                                />
+                              </div>
+                              <Show when={(entry as ProviderBalanceWindow).resetsAt}>
+                                <p class="m-0 mt-1 text-11-regular text-v2-text-text-muted">
+                                  {language.t("balance.resets", { time: time((entry as ProviderBalanceWindow).resetsAt) })}
+                                </p>
+                              </Show>
+                            </>
+                          }
+                        >
+                          <div class="flex justify-between gap-2">
+                            <span class="text-v2-text-text-muted">{language.t("balance.remaining")}</span>
+                            <strong class="font-medium text-v2-text-text-strong">
+                              {amountLabel(entry as ProviderBalanceAmount, language.intl())}
+                            </strong>
+                          </div>
+                        </Show>
+                      </div>
+                    )}
+                  </For>
+                  <Show when={row.warnings.length}>
+                    <p class="m-0 mt-1.5 text-12-regular text-v2-state-fg-warning">{language.t("balance.warning")}</p>
+                  </Show>
+                  <Show when={row.nextRefreshAt && Date.parse(row.nextRefreshAt) > Date.now()}>
+                    <p class="m-0 mt-1 text-11-regular text-v2-text-text-muted">
+                      {language.t("balance.wait", { time: time(row.nextRefreshAt) })}
+                    </p>
+                  </Show>
+                </section>
+              )}
+            </For>
+          </div>
+        </Show>
         </div>
       </DialogBody>
-      <DialogFooter>
-        <Button variant="outline" onClick={() => openSettings()}>
-          {language.t("balance.configure")}
-        </Button>
-        <Button
-          variant="neutral"
-          disabled={state().phase !== "ready" || !state().rows.length}
-          onClick={() => controller.refresh(state().rows.map((row) => row.providerID))}
-        >
-          {language.t("balance.refreshAll")}
-        </Button>
-      </DialogFooter>
+
+      <Show when={tab() === "balances"}>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => openSettings()}>
+            {language.t("balance.configure")}
+          </Button>
+          <Button
+            variant="neutral"
+            disabled={state().phase !== "ready" || !state().rows.length}
+            onClick={() => controller.refresh(state().rows.map((row) => row.providerID))}
+          >
+            {language.t("balance.refreshAll")}
+          </Button>
+        </DialogFooter>
+      </Show>
     </Dialog>
   )
 }

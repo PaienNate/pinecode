@@ -5,9 +5,13 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
+
+const maxErrorMessageRunes = 4096
 
 type recorderKey struct{}
 type sourceKey struct{}
@@ -116,7 +120,47 @@ func Pause(ctx context.Context) func() {
 	}
 }
 
-func RecordCall(ctx context.Context, provider, model, reasoning string, input, output, cached *int64) {
+// HasRecorder reports whether ctx carries an active statistics recorder.
+func HasRecorder(ctx context.Context) bool {
+	if ctx == nil {
+		return false
+	}
+	r, _ := ctx.Value(recorderKey{}).(*Recorder)
+	return r != nil
+}
+
+// CallMetrics describes one completed or failed LLM provider call.
+type CallMetrics struct {
+	Provider      string
+	Model         string
+	Reasoning     string
+	Input         *int64
+	Output        *int64
+	Cached        *int64
+	CacheCreation *int64
+	FirstTokenMS  *int64
+	DurationMS    *int64
+	StatusCode    int
+	ErrorMessage  string
+	IsStreaming   bool
+}
+
+func truncateErrorRunes(s string, maxRunes int) string {
+	s = strings.TrimSpace(s)
+	if s == "" || maxRunes <= 0 || utf8.RuneCountInString(s) <= maxRunes {
+		return s
+	}
+	n := 0
+	for i := range s {
+		if n == maxRunes {
+			return s[:i]
+		}
+		n++
+	}
+	return s
+}
+
+func RecordCallWithMetrics(ctx context.Context, m CallMetrics) {
 	r, _ := ctx.Value(recorderKey{}).(*Recorder)
 	if r == nil {
 		return
@@ -128,18 +172,39 @@ func RecordCall(ctx context.Context, provider, model, reasoning string, input, o
 	e.ID += ":call:" + strconv.Itoa(r.seq)
 	e.Kind = "call"
 	e.At = time.Now().UTC()
-	e.Provider = provider
-	e.Model = model
+	e.Provider = m.Provider
+	e.Model = m.Model
 	e.Requests = 0
 	e.Skills = nil
-	if v, ok := ctx.Value(reasoningKey{}).(string); ok {
+	reasoning := m.Reasoning
+	if v, ok := ctx.Value(reasoningKey{}).(string); ok && v != "" {
 		reasoning = v
 	}
 	if reasoning != "" {
 		e.Reasoning = reasoning
 	}
-	e.Input, e.Output, e.Cached = input, output, cached
+	e.Input = m.Input
+	e.Output = m.Output
+	e.Cached = m.Cached
+	e.CacheCreation = m.CacheCreation
+	e.FirstTokenMS = m.FirstTokenMS
+	e.DurationMS = m.DurationMS
+	e.StatusCode = m.StatusCode
+	e.ErrorMessage = truncateErrorRunes(m.ErrorMessage, maxErrorMessageRunes)
+	e.IsStreaming = m.IsStreaming
 	r.save(e)
+}
+
+func RecordCall(ctx context.Context, provider, model, reasoning string, input, output, cached *int64) {
+	RecordCallWithMetrics(ctx, CallMetrics{
+		Provider:   provider,
+		Model:      model,
+		Reasoning:  reasoning,
+		Input:      input,
+		Output:     output,
+		Cached:     cached,
+		StatusCode: 200,
+	})
 }
 
 func RecordSkill(ctx context.Context, name string) {
