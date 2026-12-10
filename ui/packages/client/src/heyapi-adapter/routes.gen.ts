@@ -46,6 +46,9 @@ export type RouteKey =
 	| "fs.upload"
 	| "location.get"
 	| "location.reload"
+	| "lsp.disable"
+	| "lsp.enable"
+	| "lsp.list"
 	| "mcp.list"
 	| "mcp.resource.catalog"
 	| "mcp.server.get"
@@ -54,8 +57,16 @@ export type RouteKey =
 	| "migration.coddy.run"
 	| "migration.coddy.scan"
 	| "migration.coddy.status"
+	| "model.catalog.config.update"
+	| "model.catalog.export"
+	| "model.catalog.get"
+	| "model.catalog.import"
+	| "model.catalog.reset"
+	| "model.catalog.sync"
 	| "model.config.list"
 	| "model.config.update"
+	| "model.doctor.list"
+	| "model.doctor.run"
 	| "model.list"
 	| "permission.request.list"
 	| "permission.saved.list"
@@ -67,15 +78,36 @@ export type RouteKey =
 	| "prewalk.settings.update"
 	| "project.list"
 	| "project.update"
+	| "provider.acp.detect"
+	| "provider.acp.inspect"
+	| "provider.acp.restart"
+	| "provider.acp.sessions.attach"
+	| "provider.acp.sessions.delete"
+	| "provider.acp.sessions.list"
+	| "provider.acp.status"
+	| "provider.auth.device.cancel"
+	| "provider.auth.device.paste"
+	| "provider.auth.device.poll"
+	| "provider.auth.device.start"
+	| "provider.auth.logout"
+	| "provider.auth.status"
 	| "provider.balance.list"
 	| "provider.balance.refresh"
 	| "provider.create"
 	| "provider.list"
+	| "provider.local.detect"
 	| "provider.models"
 	| "provider.probe"
 	| "provider.remove"
 	| "provider.update"
+	| "search.index.clear"
+	| "search.messages"
+	| "search.rebuild"
+	| "search.settings.update"
+	| "search.status"
 	| "server.info"
+	| "session.acp.config.set"
+	| "session.acp.mode.set"
 	| "session.active"
 	| "session.background"
 	| "session.canvas.frame"
@@ -124,7 +156,12 @@ export type RouteKey =
 	| "skill.enable"
 	| "skill.get"
 	| "skill.list"
+	| "statistics.clear"
+	| "statistics.logs"
+	| "statistics.page"
 	| "statistics.report"
+	| "statistics.settings.update"
+	| "statistics.today"
 	| "team.delete"
 	| "team.list"
 	| "team.save"
@@ -182,6 +219,9 @@ export const routes: Record<RouteKey, Route> = {
 	"fs.upload": { op: "fsUpload", path: [], query: ["location[directory]", "path"], body: true, unwrap: false, binaryInput: true },
 	"location.get": { op: "locationGet", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"location.reload": { op: "locationReload", path: [], query: [], body: false, unwrap: false },
+	"lsp.disable": { op: "lspDisable", path: ["id"], query: [], body: false, unwrap: false },
+	"lsp.enable": { op: "lspEnable", path: ["id"], query: [], body: false, unwrap: false },
+	"lsp.list": { op: "lspList", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"mcp.list": { op: "mcpList", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"mcp.resource.catalog": { op: "mcpResourceCatalog", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"mcp.server.get": { op: "mcpServerGet", path: ["server"], query: ["location[directory]"], body: false, unwrap: false },
@@ -190,8 +230,16 @@ export const routes: Record<RouteKey, Route> = {
 	"migration.coddy.run": { op: "migrationCoddyRun", path: [], query: [], body: true, unwrap: false },
 	"migration.coddy.scan": { op: "migrationCoddyScan", path: [], query: [], body: true, unwrap: false },
 	"migration.coddy.status": { op: "migrationCoddyStatus", path: [], query: [], body: false, unwrap: false },
+	"model.catalog.config.update": { op: "modelCatalogConfigUpdate", path: [], query: [], body: true, unwrap: false },
+	"model.catalog.export": { op: "modelCatalogExport", path: [], query: [], body: false, unwrap: false },
+	"model.catalog.get": { op: "modelCatalogGet", path: [], query: [], body: false, unwrap: false },
+	"model.catalog.import": { op: "modelCatalogImport", path: [], query: [], body: true, unwrap: false },
+	"model.catalog.reset": { op: "modelCatalogReset", path: [], query: [], body: false, unwrap: false },
+	"model.catalog.sync": { op: "modelCatalogSync", path: [], query: [], body: false, unwrap: false },
 	"model.config.list": { op: "modelConfigList", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"model.config.update": { op: "modelConfigUpdate", path: [], query: [], body: true, unwrap: false },
+	"model.doctor.list": { op: "modelDoctorList", path: [], query: [], body: false, unwrap: false },
+	"model.doctor.run": { op: "modelDoctorRun", path: [], query: [], body: true, unwrap: true },
 	"model.list": { op: "modelList", path: [], query: ["location[directory]", "types"], body: false, unwrap: false },
 	"permission.request.list": { op: "permissionRequestList", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"permission.saved.list": { op: "permissionSavedList", path: [], query: ["projectID"], body: false, unwrap: false },
@@ -203,15 +251,36 @@ export const routes: Record<RouteKey, Route> = {
 	"prewalk.settings.update": { op: "prewalkSettingsUpdate", path: [], query: [], body: true, unwrap: false },
 	"project.list": { op: "projectList", path: [], query: ["archived"], body: false, unwrap: false },
 	"project.update": { op: "projectUpdate", path: ["projectID"], query: [], body: true, unwrap: false },
+	"provider.acp.detect": { op: "providerAcpDetect", path: [], query: [], body: false, unwrap: false },
+	"provider.acp.inspect": { op: "providerAcpInspect", path: [], query: [], body: true, unwrap: false },
+	"provider.acp.restart": { op: "providerAcpRestart", path: ["providerID"], query: [], body: false, unwrap: false },
+	"provider.acp.sessions.attach": { op: "providerAcpSessionsAttach", path: ["providerID"], query: [], body: true, unwrap: false },
+	"provider.acp.sessions.delete": { op: "providerAcpSessionsDelete", path: ["acpSessionID", "providerID"], query: [], body: false, unwrap: false },
+	"provider.acp.sessions.list": { op: "providerAcpSessionsList", path: ["providerID"], query: ["cursor", "directory"], body: false, unwrap: false },
+	"provider.acp.status": { op: "providerAcpStatus", path: [], query: ["directory"], body: false, unwrap: false },
+	"provider.auth.device.cancel": { op: "providerAuthDeviceCancel", path: ["loginID", "providerName", "providerType"], query: ["kimiIdentity", "mode", "region"], body: false, unwrap: false },
+	"provider.auth.device.paste": { op: "providerAuthDevicePaste", path: ["loginID", "providerName", "providerType"], query: [], body: true, unwrap: false },
+	"provider.auth.device.poll": { op: "providerAuthDevicePoll", path: ["loginID", "providerName", "providerType"], query: ["kimiIdentity", "mode", "region"], body: false, unwrap: false },
+	"provider.auth.device.start": { op: "providerAuthDeviceStart", path: ["providerName", "providerType"], query: [], body: true, unwrap: false },
+	"provider.auth.logout": { op: "providerAuthLogout", path: ["providerName", "providerType"], query: ["kimiIdentity", "mode", "proxy", "region"], body: false, unwrap: false },
+	"provider.auth.status": { op: "providerAuthStatus", path: ["providerName", "providerType"], query: ["apiBase", "kimiIdentity", "mode", "region"], body: false, unwrap: false },
 	"provider.balance.list": { op: "providerBalanceList", path: [], query: [], body: false, unwrap: false },
 	"provider.balance.refresh": { op: "providerBalanceRefresh", path: ["providerID"], query: [], body: false, unwrap: true },
 	"provider.create": { op: "providerCreate", path: [], query: [], body: true, unwrap: true },
 	"provider.list": { op: "providerList", path: [], query: ["location[directory]"], body: false, unwrap: false },
+	"provider.local.detect": { op: "providerLocalDetect", path: [], query: [], body: false, unwrap: false },
 	"provider.models": { op: "providerModels", path: ["providerID"], query: [], body: false, unwrap: false },
 	"provider.probe": { op: "providerProbe", path: [], query: [], body: true, unwrap: false },
 	"provider.remove": { op: "providerRemove", path: ["providerID"], query: [], body: false, unwrap: false },
 	"provider.update": { op: "providerUpdate", path: ["providerID"], query: [], body: true, unwrap: true },
+	"search.index.clear": { op: "searchIndexClear", path: [], query: [], body: false, unwrap: false },
+	"search.messages": { op: "searchMessages", path: [], query: ["from", "groupBy", "limit", "offset", "projectID", "q", "role", "sort", "to"], body: false, unwrap: false },
+	"search.rebuild": { op: "searchRebuild", path: [], query: [], body: false, unwrap: false },
+	"search.settings.update": { op: "searchSettingsUpdate", path: [], query: [], body: true, unwrap: false },
+	"search.status": { op: "searchStatus", path: [], query: [], body: false, unwrap: false },
 	"server.info": { op: "serverInfo", path: [], query: [], body: false, unwrap: false },
+	"session.acp.config.set": { op: "sessionAcpConfigSet", path: ["sessionID"], query: [], body: true, unwrap: false },
+	"session.acp.mode.set": { op: "sessionAcpModeSet", path: ["sessionID"], query: [], body: true, unwrap: false },
 	"session.active": { op: "sessionActive", path: [], query: [], body: false, unwrap: true },
 	"session.background": { op: "sessionBackground", path: ["sessionID"], query: [], body: false, unwrap: false },
 	"session.canvas.frame": { op: "sessionCanvasFrame", path: ["sessionID"], query: [], body: true, unwrap: false },
@@ -260,7 +329,12 @@ export const routes: Record<RouteKey, Route> = {
 	"skill.enable": { op: "skillEnable", path: ["name"], query: ["location[directory]"], body: false, unwrap: false },
 	"skill.get": { op: "skillGet", path: ["name"], query: ["location[directory]"], body: false, unwrap: true },
 	"skill.list": { op: "skillList", path: [], query: ["location[directory]"], body: false, unwrap: false },
-	"statistics.report": { op: "statisticsReport", path: [], query: ["from", "model", "project", "provider", "timezone", "to"], body: false, unwrap: false },
+	"statistics.clear": { op: "statisticsClear", path: [], query: ["keep"], body: false, unwrap: false },
+	"statistics.logs": { op: "statisticsLogs", path: [], query: ["from", "model", "page", "pageSize", "project", "provider", "source", "status", "timezone", "to"], body: false, unwrap: false },
+	"statistics.page": { op: "statisticsPage", path: [], query: ["from", "model", "project", "provider", "source", "timezone", "to"], body: false, unwrap: false },
+	"statistics.report": { op: "statisticsReport", path: [], query: ["from", "model", "project", "provider", "source", "timezone", "to"], body: false, unwrap: false },
+	"statistics.settings.update": { op: "statisticsSettingsUpdate", path: [], query: [], body: true, unwrap: false },
+	"statistics.today": { op: "statisticsToday", path: [], query: ["timezone"], body: false, unwrap: false },
 	"team.delete": { op: "teamDelete", path: ["name"], query: [], body: false, unwrap: false },
 	"team.list": { op: "teamList", path: [], query: [], body: false, unwrap: false },
 	"team.save": { op: "teamSave", path: [], query: ["location[directory]"], body: true, unwrap: false },
@@ -341,6 +415,11 @@ export type ContractApi = {
 		get: Operation<HeyApi.LocationGetData, HeyApi.LocationGetResponse>;
 		reload: Operation<HeyApi.LocationReloadData, HeyApi.LocationReloadResponse>;
 	};
+	lsp: {
+		disable: Operation<HeyApi.LspDisableData, HeyApi.LspDisableResponse>;
+		enable: Operation<HeyApi.LspEnableData, HeyApi.LspEnableResponse>;
+		list: Operation<HeyApi.LspListData, HeyApi.LspListResponse>;
+	};
 	mcp: {
 		list: Operation<HeyApi.McpListData, HeyApi.McpListResponse>;
 		resource: {
@@ -360,9 +439,23 @@ export type ContractApi = {
 		};
 	};
 	model: {
+		catalog: {
+			config: {
+				update: Operation<HeyApi.ModelCatalogConfigUpdateData, HeyApi.ModelCatalogConfigUpdateResponse>;
+			};
+			export: Operation<HeyApi.ModelCatalogExportData, HeyApi.ModelCatalogExportResponse>;
+			get: Operation<HeyApi.ModelCatalogGetData, HeyApi.ModelCatalogGetResponse>;
+			import: Operation<HeyApi.ModelCatalogImportData, HeyApi.ModelCatalogImportResponse>;
+			reset: Operation<HeyApi.ModelCatalogResetData, HeyApi.ModelCatalogResetResponse>;
+			sync: Operation<HeyApi.ModelCatalogSyncData, HeyApi.ModelCatalogSyncResponse>;
+		};
 		config: {
 			list: Operation<HeyApi.ModelConfigListData, HeyApi.ModelConfigListResponse>;
 			update: Operation<HeyApi.ModelConfigUpdateData, HeyApi.ModelConfigUpdateResponse>;
+		};
+		doctor: {
+			list: Operation<HeyApi.ModelDoctorListData, HeyApi.ModelDoctorListResponse>;
+			run: Operation<HeyApi.ModelDoctorRunData, HeyApi.ModelDoctorRunResponseBody["data"]>;
 		};
 		list: Operation<HeyApi.ModelListData, HeyApi.ModelListResponse>;
 	};
@@ -393,21 +486,64 @@ export type ContractApi = {
 		update: Operation<HeyApi.ProjectUpdateData, HeyApi.ProjectUpdateResponse>;
 	};
 	provider: {
+		acp: {
+			detect: Operation<HeyApi.ProviderAcpDetectData, HeyApi.ProviderAcpDetectResponse>;
+			inspect: Operation<HeyApi.ProviderAcpInspectData, HeyApi.ProviderAcpInspectResponse>;
+			restart: Operation<HeyApi.ProviderAcpRestartData, HeyApi.ProviderAcpRestartResponse>;
+			sessions: {
+				attach: Operation<HeyApi.ProviderAcpSessionsAttachData, HeyApi.ProviderAcpSessionsAttachResponse>;
+				delete: Operation<HeyApi.ProviderAcpSessionsDeleteData, HeyApi.ProviderAcpSessionsDeleteResponse>;
+				list: Operation<HeyApi.ProviderAcpSessionsListData, HeyApi.ProviderAcpSessionsListResponse>;
+			};
+			status: Operation<HeyApi.ProviderAcpStatusData, HeyApi.ProviderAcpStatusResponse>;
+		};
+		auth: {
+			device: {
+				cancel: Operation<HeyApi.ProviderAuthDeviceCancelData, HeyApi.ProviderAuthDeviceCancelResponse>;
+				paste: Operation<HeyApi.ProviderAuthDevicePasteData, HeyApi.ProviderAuthDevicePasteResponse>;
+				poll: Operation<HeyApi.ProviderAuthDevicePollData, HeyApi.ProviderAuthDevicePollResponse>;
+				start: Operation<HeyApi.ProviderAuthDeviceStartData, HeyApi.ProviderAuthDeviceStartResponse>;
+			};
+			logout: Operation<HeyApi.ProviderAuthLogoutData, HeyApi.ProviderAuthLogoutResponse>;
+			status: Operation<HeyApi.ProviderAuthStatusData, HeyApi.ProviderAuthStatusResponse>;
+		};
 		balance: {
 			list: Operation<HeyApi.ProviderBalanceListData, HeyApi.ProviderBalanceListResponse>;
 			refresh: Operation<HeyApi.ProviderBalanceRefreshData, HeyApi.ProviderBalanceRefreshResponseBody["data"]>;
 		};
 		create: Operation<HeyApi.ProviderCreateData, HeyApi.ProviderCreateResponseBody["data"]>;
 		list: Operation<HeyApi.ProviderListData, HeyApi.ProviderListResponse>;
+		local: {
+			detect: Operation<HeyApi.ProviderLocalDetectData, HeyApi.ProviderLocalDetectResponse>;
+		};
 		models: Operation<HeyApi.ProviderModelsData, HeyApi.ProviderModelsResponse>;
 		probe: Operation<HeyApi.ProviderProbeData, HeyApi.ProviderProbeResponse>;
 		remove: Operation<HeyApi.ProviderRemoveData, HeyApi.ProviderRemoveResponse>;
 		update: Operation<HeyApi.ProviderUpdateData, HeyApi.ProviderUpdateResponseBody["data"]>;
 	};
+	search: {
+		index: {
+			clear: Operation<HeyApi.SearchIndexClearData, HeyApi.SearchIndexClearResponse>;
+		};
+		messages: Operation<HeyApi.SearchMessagesData, HeyApi.SearchMessagesResponse>;
+		rebuild: Operation<HeyApi.SearchRebuildData, HeyApi.SearchRebuildResponse>;
+		settings: {
+			update: Operation<HeyApi.SearchSettingsUpdateData, HeyApi.SearchSettingsUpdateResponse>;
+		};
+		status: Operation<HeyApi.SearchStatusData, HeyApi.SearchStatusResponse>;
+	};
 	server: {
 		info: Operation<HeyApi.ServerInfoData, HeyApi.ServerInfoResponse>;
 	};
 	session: {
+		acp: {
+			config: {
+				set: Operation<HeyApi.SessionAcpConfigSetData, HeyApi.SessionAcpConfigSetResponse>;
+			};
+			mode: {
+				set: Operation<HeyApi.SessionAcpModeSetData, HeyApi.SessionAcpModeSetResponse>;
+			};
+		};
 		active: Operation<HeyApi.SessionActiveData, HeyApi.SessionActiveResponseBody["data"]>;
 		background: Operation<HeyApi.SessionBackgroundData, HeyApi.SessionBackgroundResponse>;
 		canvas: {
@@ -482,7 +618,14 @@ export type ContractApi = {
 		list: Operation<HeyApi.SkillListData, HeyApi.SkillListResponse>;
 	};
 	statistics: {
+		clear: Operation<HeyApi.StatisticsClearData, HeyApi.StatisticsClearResponse>;
+		logs: Operation<HeyApi.StatisticsLogsData, HeyApi.StatisticsLogsResponse>;
+		page: Operation<HeyApi.StatisticsPageData, HeyApi.StatisticsPageResponse>;
 		report: Operation<HeyApi.StatisticsReportData, HeyApi.StatisticsReportResponse>;
+		settings: {
+			update: Operation<HeyApi.StatisticsSettingsUpdateData, HeyApi.StatisticsSettingsUpdateResponse>;
+		};
+		today: Operation<HeyApi.StatisticsTodayData, HeyApi.StatisticsTodayResponse>;
 	};
 	team: {
 		delete: Operation<HeyApi.TeamDeleteData, HeyApi.TeamDeleteResponse>;

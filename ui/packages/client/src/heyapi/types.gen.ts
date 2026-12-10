@@ -65,6 +65,7 @@ export type CanvasShowBody = {
 export type CommandInfo = {
     description?: string;
     name: string;
+    providerID?: string;
 };
 
 export type CommandListResponseBody = {
@@ -187,6 +188,7 @@ export type ConfigInfoEncodedExperimental = {
     image_generate?: unknown;
     location_idle_timeout?: unknown;
     machines?: boolean;
+    max_cost_usd?: number;
     mcp_skills?: boolean;
     media_blob?: boolean;
     model_speeds?: boolean;
@@ -296,6 +298,7 @@ export type ConfigModelEncodedVariantsItem = {
 
 export type ConfigPatch = {
     agents?: ConfigPatchAgents;
+    max_cost_usd?: number;
     shell?: string;
 };
 
@@ -346,6 +349,7 @@ export type ConfigWorktree = {
 
 export type Day = {
     cachedTokens: number | null;
+    costUsd: number | null;
     date: string;
     inputTokens: number | null;
     manual: boolean;
@@ -563,6 +567,39 @@ export type FsUploadResult = {
     path: string;
 };
 
+export type HighlightSegment = {
+    match: boolean;
+    text: string;
+};
+
+export type ImportStatus = {
+    done: number;
+    error?: string;
+    failed: number;
+    state: string;
+    total: number;
+};
+
+export type IndexStats = {
+    assistantDocs: number;
+    diskBytes: number;
+    indexExists: boolean;
+    indexFiles: number;
+    indexedDocs: number;
+    indexedSessions: number;
+    lastBuildMs: number;
+    lastIndexedRowID: number;
+    lastSyncAt: number;
+    lastSyncMs: number;
+    maxDBRowID: number;
+    sessionTitleDocs: number;
+    skippedDocs: number;
+    syncBatches: number;
+    totalDBMessages: number;
+    totalDBSessions: number;
+    userDocs: number;
+};
+
 export type JobCodeMode = {
     id: string;
     kind: 'codemode';
@@ -636,6 +673,29 @@ export type LocationPublicInfoProject = {
 
 export type LocationPublicRef = {
     directory: string;
+};
+
+export type LogsPage = {
+    data: Array<RequestLog>;
+    page: number;
+    pageSize: number;
+    total: number;
+};
+
+export type LspListResponseBody = {
+    data: Array<LspServerInfo>;
+};
+
+export type LspServerInfo = {
+    activeCount: number;
+    available: boolean;
+    command: string;
+    enabled: boolean;
+    extensions: Array<string>;
+    id: string;
+    resolvedPath?: string;
+    running: boolean;
+    status: 'running' | 'ready' | 'missing' | 'disabled';
 };
 
 export type McpListResponseBody = {
@@ -749,6 +809,20 @@ export type McpToolInfo = {
     schema?: null | string | number | boolean | Array<unknown> | {};
 };
 
+export type MessageMatch = {
+    created: number;
+    directory: string;
+    messageID: string;
+    projectID: string;
+    projectName: string;
+    role: string;
+    score: number;
+    sessionID: string;
+    sessionTitle: string;
+    snippet: Array<HighlightSegment>;
+    turnMessageID: string;
+};
+
 export type MigrationCoddyCandidate = {
     path: string;
     sessionCount: number;
@@ -832,6 +906,51 @@ export type ModelCapabilities = {
     tools: boolean;
 };
 
+export type ModelCatalogConfigUpdateRequestBody = {
+    auto_sync?: boolean;
+    source_url?: string;
+};
+
+export type ModelCatalogExportBody = {
+    models: {
+        [key: string]: ModelCatalogExportEntry;
+    };
+    source: string;
+    updated_at?: number;
+    version: number;
+};
+
+export type ModelCatalogExportEntry = {
+    context_window: number;
+    max_tokens?: number;
+    multimodal?: boolean;
+    price?: ModelCatalogExportPrice;
+};
+
+export type ModelCatalogExportPrice = {
+    cached?: number;
+    input: number;
+    output: number;
+};
+
+export type ModelCatalogImportRequestBody = {
+    mode?: 'merge' | 'replace';
+    raw: string;
+};
+
+export type ModelCatalogStatus = {
+    auto_sync: boolean;
+    default_context_window: number;
+    embedded_count: number;
+    last_error?: string;
+    model_count: number;
+    override_count: number;
+    source: 'embedded' | 'models.dev' | 'imported';
+    source_url: string;
+    syncing: boolean;
+    updated_at?: number;
+};
+
 export type ModelCompatibility = {
     cacheFormat?: string;
     maxTokensField?: string;
@@ -872,6 +991,40 @@ export type ModelCostCache = {
 export type ModelCostTier = {
     size: number;
     type: string;
+};
+
+export type ModelDoctorCheck = {
+    detail?: string;
+    firstTokenMS?: number;
+    latencyMS: number;
+    name: string;
+    ok: boolean;
+    skipped?: boolean;
+};
+
+export type ModelDoctorListResponseBody = {
+    data: Array<ModelDoctorReport>;
+};
+
+export type ModelDoctorReport = {
+    allOK: boolean;
+    checks: Array<ModelDoctorCheck>;
+    model: string;
+    probedAt: string;
+    usage: ModelDoctorUsage;
+};
+
+export type ModelDoctorRunRequestBody = {
+    model: string;
+};
+
+export type ModelDoctorRunResponseBody = {
+    data: ModelDoctorReport;
+};
+
+export type ModelDoctorUsage = {
+    inputTokens: number;
+    outputTokens: number;
 };
 
 export type ModelInfo = {
@@ -924,6 +1077,7 @@ export type ModelListResponseBody = {
 
 export type ModelParams = {
     allow_reasoning_off?: boolean;
+    fallback_models?: Array<string>;
     max_context_tokens?: number;
     max_tokens?: number;
     model: string;
@@ -945,6 +1099,26 @@ export type ModelSpeed = {
     base: string;
     faster: boolean;
     id: string;
+};
+
+export type ModelStat = {
+    avgCostPerCall: number;
+    avgDurationMs?: number;
+    avgSpeedTps?: number;
+    cacheCreationTokens: number;
+    cacheHitRate: number;
+    cachedTokens: number;
+    calls: number;
+    costUsd: number;
+    failedCalls: number;
+    freshInputTokens: number;
+    inputTokens: number;
+    medianFirstTokenMs?: number;
+    name: string;
+    outputTokens: number;
+    successCalls: number;
+    successRate: number;
+    totalTokens: number;
 };
 
 export type ModelVariant = {
@@ -1028,9 +1202,11 @@ export type PrewalkSettings = {
 export type PrewalkTarget = {
     estimated?: boolean;
     model: string;
+    modelName?: string;
     netTokens: number;
     price?: string;
     priceInput?: number;
+    providerName?: string;
 };
 
 export type PrewalkUpdateRequestBody = {
@@ -1045,6 +1221,20 @@ export type PrewalkUpdateRequestBody = {
     judgeTimeout?: number;
     judgeURL?: string;
     threshold?: number;
+};
+
+export type Price = {
+    cached?: number;
+    input: number;
+    output: number;
+};
+
+export type Progress = {
+    docsPerSecond: number;
+    percent: number;
+    processedRows: number;
+    targetRowID: number;
+    totalRows: number;
 };
 
 export type Project = {
@@ -1129,6 +1319,201 @@ export type PromptTemplateInfo = {
     source: string;
 };
 
+export type ProviderAcpCapabilities = {
+    acpMCP: boolean;
+    additionalDirs: boolean;
+    audio: boolean;
+    close: boolean;
+    compact: boolean;
+    delete: boolean;
+    embeddedContext: boolean;
+    fork: boolean;
+    httpMCP: boolean;
+    image: boolean;
+    list: boolean;
+    load: boolean;
+    resume: boolean;
+    sseMCP: boolean;
+    stdioMCP: boolean;
+};
+
+export type ProviderAcpConfig = {
+    args?: Array<string>;
+    authMethod?: string;
+    clientFSRead?: boolean;
+    clientFSWrite?: boolean;
+    clientTerminal?: boolean;
+    command: string;
+    cwd?: string;
+    env?: {
+        [key: string]: string;
+    };
+    idleTimeoutMS?: number;
+    modes?: ProviderAcpModes;
+    permissions?: '' | 'ask' | 'allow' | 'deny';
+    process?: '' | 'shared' | 'per_session';
+};
+
+export type ProviderAcpConfigOption = {
+    category?: string;
+    currentBool?: boolean;
+    currentValue?: string;
+    description?: string;
+    id: string;
+    name?: string;
+    options?: Array<ProviderAcpConfigOptionChoice>;
+    type: 'select' | 'boolean';
+};
+
+export type ProviderAcpConfigOptionChoice = {
+    description?: string;
+    name?: string;
+    value: string;
+};
+
+export type ProviderAcpDetectResponseBody = {
+    agents: Array<ProviderAcpDetectedAgent>;
+};
+
+export type ProviderAcpDetectedAgent = {
+    args: Array<string>;
+    authMethod?: string;
+    command: string;
+    description?: string;
+    id: string;
+    name: string;
+    planMode?: string;
+    resolvedPath: string;
+    supportsSteer?: boolean;
+};
+
+export type ProviderAcpInspectRequestBody = {
+    acp?: ProviderAcpConfig;
+    name?: string;
+    providerID?: string;
+    proxy?: string;
+    timeoutMS?: number;
+    type: string;
+};
+
+export type ProviderAcpInspectResponseBody = {
+    authMethods?: Array<string>;
+    configOptions?: Array<ProviderAcpConfigOption>;
+    currentMode?: string;
+    currentModel?: string;
+    modes: Array<ProviderAcpModeOption>;
+};
+
+export type ProviderAcpModeOption = {
+    description?: string;
+    id: string;
+    name?: string;
+};
+
+export type ProviderAcpModes = {
+    agent?: string;
+    ask?: string;
+    plan?: string;
+};
+
+export type ProviderAcpRestartResponseBody = {
+    restarted: number;
+};
+
+export type ProviderAcpRuntimeStatus = {
+    activeSessions: number;
+    agentName?: string;
+    agentVersion?: string;
+    capabilities: ProviderAcpCapabilities;
+    commands: Array<string>;
+    configOptions: Array<ProviderAcpConfigOption>;
+    currentMode?: string;
+    displayName?: string;
+    mcpServers: Array<string>;
+    modes: Array<ProviderAcpModeOption>;
+    name: string;
+    pid?: number;
+    protocolVersion?: number;
+    providerID: string;
+    running: boolean;
+    supportsSteering?: boolean;
+    tier?: string;
+};
+
+export type ProviderAcpSessionItem = {
+    acpSessionID: string;
+    additionalDirs?: Array<string>;
+    cwd: string;
+    pinecodeSessionID?: string;
+    title?: string;
+    updatedAt?: string;
+};
+
+export type ProviderAcpSessionsAttachRequestBody = {
+    acpSessionID: string;
+    directory?: string;
+    modelID?: string;
+    title?: string;
+};
+
+export type ProviderAcpSessionsAttachResponseBody = {
+    created: boolean;
+    data: SessionInfo;
+};
+
+export type ProviderAcpSessionsDeleteResponseBody = {
+    deleted: boolean;
+};
+
+export type ProviderAcpSessionsListResponseBody = {
+    nextCursor?: string;
+    sessions: Array<ProviderAcpSessionItem>;
+    supportsDelete: boolean;
+};
+
+export type ProviderAcpStatusResponseBody = {
+    data: Array<ProviderAcpRuntimeStatus>;
+};
+
+export type ProviderAuthDeviceCancelResponseBody = {
+    cancelled: boolean;
+};
+
+export type ProviderAuthDevicePasteRequestBody = {
+    url: string;
+};
+
+export type ProviderAuthDeviceResponse = {
+    connected: boolean;
+    error?: string;
+    kimiIdentity?: string;
+    loginID?: string;
+    mode?: string;
+    region?: string;
+    saveRequired?: boolean;
+    status?: '' | 'pending' | 'completed' | 'failed';
+    userCode?: string;
+    verificationURL?: string;
+};
+
+export type ProviderAuthDeviceStartRequestBody = {
+    apiBase?: string;
+    kimiIdentity?: string;
+    mode?: string;
+    proxy?: string;
+    region?: string;
+};
+
+export type ProviderAuthStatus = {
+    account?: string;
+    cliLoginRow?: string;
+    connected: boolean;
+    endpointHub?: string;
+    hub?: string;
+    masked?: string;
+    source: string;
+};
+
 export type ProviderBalance = {
     adapter: string;
     available?: boolean;
@@ -1155,7 +1540,7 @@ export type ProviderBalanceAmount = {
 };
 
 export type ProviderBalanceConfig = {
-    adapter: 'off' | 'deepseek' | 'newapi' | 'glm-coding';
+    adapter: 'off' | 'deepseek' | 'newapi' | 'glm-coding' | 'agy';
     endpoint?: string;
     quotaPerUnit?: number;
     unit?: string;
@@ -1197,7 +1582,9 @@ export type ProviderCompatibility = {
 };
 
 export type ProviderCreateRequestBody = {
+    acp?: ProviderAcpConfig;
     apiKey?: string;
+    apiKeyCommand?: string;
     balance?: ProviderBalanceConfig;
     balanceToken?: string;
     baseURL?: string;
@@ -1207,9 +1594,15 @@ export type ProviderCreateRequestBody = {
     headers?: {
         [key: string]: string;
     };
+    kimiIdentity?: string;
+    mode?: string;
     models?: Array<ProviderModel>;
-    name: string;
+    name?: string;
+    proxy?: string;
+    region?: string;
+    timeoutMS?: number;
     type: string;
+    userAgent?: string;
     wireAPI?: string;
 };
 
@@ -1218,8 +1611,10 @@ export type ProviderCreateResponseBody = {
 };
 
 export type ProviderInfo = {
+    acp?: ProviderAcpConfig;
     activation: string;
     apiKey?: string;
+    apiKeyCommand?: string;
     balance?: ProviderBalanceConfig;
     baseURL?: string;
     body?: {
@@ -1235,12 +1630,18 @@ export type ProviderInfo = {
     };
     id: string;
     integrationID?: string;
+    kimiIdentity?: string;
+    mode?: string;
     models?: Array<ProviderModel>;
     name: string;
     package: string;
+    proxy?: string;
+    region?: string;
     settings?: unknown;
     slug?: string;
+    timeoutMS?: number;
     type?: string;
+    userAgent?: string;
     wireAPI?: string;
 };
 
@@ -1249,22 +1650,43 @@ export type ProviderListResponseBody = {
     location: LocationPublicRef;
 };
 
+export type ProviderLocalDetectResponseBody = {
+    servers: Array<ProviderLocalServer>;
+};
+
+export type ProviderLocalServer = {
+    baseURL: string;
+    models: Array<string>;
+    name: string;
+    suggestedModel?: string;
+};
+
 export type ProviderModel = {
     context_window?: number;
+    default_reasoning?: string;
     id: string;
     name?: string;
+    reasoning_levels?: Array<string>;
 };
 
 export type ProviderProbeRequestBody = {
+    acp?: ProviderAcpConfig;
     apiKey?: string;
+    apiKeyCommand?: string;
     baseURL?: string;
     defaultModel?: string;
     headers?: {
         [key: string]: string;
     };
-    name: string;
+    kimiIdentity?: string;
+    mode?: string;
+    name?: string;
     providerID?: string;
+    proxy?: string;
+    region?: string;
+    timeoutMS?: number;
     type: string;
+    userAgent?: string;
     wireAPI?: string;
 };
 
@@ -1278,8 +1700,30 @@ export type ProviderRequest = {
     settings: unknown;
 };
 
+export type ProviderStat = {
+    avgCostPerCall: number;
+    avgDurationMs?: number;
+    avgSpeedTps?: number;
+    cacheCreationTokens: number;
+    cacheHitRate: number;
+    cachedTokens: number;
+    calls: number;
+    costUsd: number;
+    failedCalls: number;
+    freshInputTokens: number;
+    inputTokens: number;
+    medianFirstTokenMs?: number;
+    name: string;
+    outputTokens: number;
+    successCalls: number;
+    successRate: number;
+    totalTokens: number;
+};
+
 export type ProviderUpdateRequestBody = {
+    acp?: ProviderAcpConfig;
     apiKey?: string;
+    apiKeyCommand?: string;
     balance?: ProviderBalanceConfig;
     balanceToken?: string;
     baseURL?: string;
@@ -1289,9 +1733,15 @@ export type ProviderUpdateRequestBody = {
     headers?: {
         [key: string]: string;
     };
+    kimiIdentity?: string;
+    mode?: string;
     models?: Array<ProviderModel>;
     name?: string;
+    proxy?: string;
+    region?: string;
+    timeoutMS?: number;
     type?: string;
+    userAgent?: string;
     wireAPI?: string;
 };
 
@@ -1299,17 +1749,75 @@ export type ProviderUpdateResponseBody = {
     data: ProviderInfo;
 };
 
+export type QueryResponse = {
+    enabled: boolean;
+    groupBy: string;
+    messages: Array<MessageMatch>;
+    partial: boolean;
+    progressPercent: number;
+    query: string;
+    sessions: Array<SessionGroup>;
+    sort: string;
+    state: string;
+    tookMs: number;
+    totalHits: number;
+    totalSessions: number;
+};
+
+export type QueryStats = {
+    avgLatencyMs: number;
+    hitQueries: number;
+    hitRate: number;
+    lastLatencyMs: number;
+    p95LatencyMs: number;
+    totalQueries: number;
+    zeroHitQueries: number;
+};
+
 export type Report = {
     dataset: string;
     days: Array<Day>;
+    modelStats: Array<ModelStat>;
     models: Array<Breakdown>;
     projects: Array<Breakdown>;
+    providerStats: Array<ProviderStat>;
     providers: Array<Breakdown>;
     reasoning: Array<Breakdown>;
     skills: Array<Breakdown>;
     sources: Array<Breakdown>;
     timezone: string;
     totals: Totals;
+};
+
+export type RequestLog = {
+    at: string;
+    cacheCreationTokens?: number;
+    cacheHitRate?: number;
+    cacheReadCostUsd?: number;
+    cachedTokens: number | null;
+    costUsd: number | null;
+    durationMs?: number;
+    errorMessage?: string;
+    firstTokenMs?: number;
+    freshInputTokens: number | null;
+    id: string;
+    inputCostUsd?: number;
+    inputTokens: number | null;
+    isStreaming?: boolean;
+    model?: string;
+    outputCostUsd?: number;
+    outputTokens: number | null;
+    projectId?: string;
+    provider?: string;
+    reasoning?: string;
+    sessionId?: string;
+    source?: string;
+    speedTps?: number;
+    statusCode: number;
+};
+
+export type SearchSettingsUpdateRequestBody = {
+    enabled?: boolean;
 };
 
 export type ServerInfo = {
@@ -1327,6 +1835,26 @@ export type ServerInfoCapabilities = {
 
 export type ServerInfoPaths = {
     tmp: string;
+};
+
+export type SessionAcpConfigSetRequestBody = {
+    boolValue?: boolean;
+    configID: string;
+    value?: string;
+};
+
+export type SessionAcpConfigSetResponseBody = {
+    applied: boolean;
+    config: {};
+    configID: string;
+};
+
+export type SessionAcpModeSetRequestBody = {
+    mode: string;
+};
+
+export type SessionAcpModeSetResponseBody = {
+    mode: string;
 };
 
 export type SessionActiveResponseBody = {
@@ -1412,6 +1940,20 @@ export type SessionGoal = {
 
 export type SessionGoalUpdateBody = {
     action: 'pause' | 'resume' | 'clear';
+};
+
+export type SessionGroup = {
+    directory: string;
+    hitCount: number;
+    matches: Array<MessageMatch>;
+    projectID: string;
+    projectName: string;
+    score: number;
+    sessionID: string;
+    sessionTitle: string;
+    titleHighlights: Array<HighlightSegment>;
+    titleMatched: boolean;
+    updatedAt: number;
 };
 
 export type SessionInboxCompaction = {
@@ -1996,6 +2538,17 @@ export type SessionsResponseCursor = {
     previous?: string;
 };
 
+export type Settings = {
+    cutoff: string;
+    dataset: string;
+    disabled?: boolean;
+    import: ImportStatus;
+    prices: {
+        [key: string]: Price;
+    };
+    timezone: string;
+};
+
 export type ShellGetResponseBody = {
     data: ShellInfo;
     location: LocationPublicRef;
@@ -2057,6 +2610,37 @@ export type SkillInfo = {
 export type SkillListResponseBody = {
     data: Array<SkillInfo>;
     location: LocationPublicRef;
+};
+
+export type StatisticsClearBody = {
+    cleared: boolean;
+};
+
+export type StatisticsPageBody = {
+    allTime: Report;
+    projectNames: {
+        [key: string]: string;
+    };
+    report: Report;
+    settings: Settings;
+    today: TodaySpend;
+};
+
+export type StatisticsSettingsUpdateRequestBody = {
+    enabled?: boolean;
+    prices?: {
+        [key: string]: Price;
+    };
+    timezone?: string;
+};
+
+export type Status = {
+    enabled: boolean;
+    index: IndexStats;
+    lastError?: string;
+    progress: Progress;
+    query: QueryStats;
+    state: string;
 };
 
 export type TeamGroupInfo = {
@@ -2125,6 +2709,24 @@ export type TeamWarningInfo = {
     team: string;
 };
 
+export type TodayProviderSpend = {
+    calls: number;
+    costUsd: number;
+    provider: string;
+    tokens: number;
+};
+
+export type TodaySpend = {
+    byProvider: Array<TodayProviderSpend>;
+    cacheHitRate: number;
+    calls: number;
+    costUsd: number;
+    date: string;
+    requests: number;
+    timezone: string;
+    totalTokens: number;
+};
+
 export type TokenUsageInfo = {
     cache: TokenUsageInfoCache;
     input: number;
@@ -2153,19 +2755,27 @@ export type ToolTextContent = {
 
 export type Totals = {
     activeMs: number | null;
+    avgSpeedTps?: number;
+    cacheCreationTokens?: number;
+    cacheHitRate: number;
     cachedTokens: number | null;
     calls: number;
     chats: number;
     costUsd: number | null;
     currentStreak: number;
+    failedCalls: number;
+    freshInputTokens?: number;
     importedTurns: number;
     inputTokens: number | null;
     longestMs: number | null;
     longestStreak: number;
     maxDailyTokens: number | null;
+    medianFirstTokenMs?: number;
     outputTokens: number | null;
     requests: number;
     skillCalls: number;
+    successCalls: number;
+    successRate: number;
     totalTokens: number | null;
     uniqueSkills: number;
     unknownUsage: number;
@@ -3027,6 +3637,87 @@ export type LocationReloadResponses = {
 
 export type LocationReloadResponse = LocationReloadResponses[keyof LocationReloadResponses];
 
+export type LspListData = {
+    body?: never;
+    path?: never;
+    query?: {
+        'location[directory]'?: string;
+    };
+    url: '/api/lsp';
+};
+
+export type LspListErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type LspListError = LspListErrors[keyof LspListErrors];
+
+export type LspListResponses = {
+    /**
+     * OK
+     */
+    200: LspListResponseBody;
+};
+
+export type LspListResponse = LspListResponses[keyof LspListResponses];
+
+export type LspDisableData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/lsp/{id}/disable';
+};
+
+export type LspDisableErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type LspDisableError = LspDisableErrors[keyof LspDisableErrors];
+
+export type LspDisableResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type LspDisableResponse = LspDisableResponses[keyof LspDisableResponses];
+
+export type LspEnableData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/lsp/{id}/enable';
+};
+
+export type LspEnableErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type LspEnableError = LspEnableErrors[keyof LspEnableErrors];
+
+export type LspEnableResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type LspEnableResponse = LspEnableResponses[keyof LspEnableResponses];
+
 export type McpListData = {
     body?: never;
     path?: never;
@@ -3274,6 +3965,156 @@ export type ModelListResponses = {
 
 export type ModelListResponse = ModelListResponses[keyof ModelListResponses];
 
+export type ModelCatalogGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/model/catalog';
+};
+
+export type ModelCatalogGetErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ModelCatalogGetError = ModelCatalogGetErrors[keyof ModelCatalogGetErrors];
+
+export type ModelCatalogGetResponses = {
+    /**
+     * OK
+     */
+    200: ModelCatalogStatus;
+};
+
+export type ModelCatalogGetResponse = ModelCatalogGetResponses[keyof ModelCatalogGetResponses];
+
+export type ModelCatalogResetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/model/catalog/cache';
+};
+
+export type ModelCatalogResetErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ModelCatalogResetError = ModelCatalogResetErrors[keyof ModelCatalogResetErrors];
+
+export type ModelCatalogResetResponses = {
+    /**
+     * OK
+     */
+    200: ModelCatalogStatus;
+};
+
+export type ModelCatalogResetResponse = ModelCatalogResetResponses[keyof ModelCatalogResetResponses];
+
+export type ModelCatalogConfigUpdateData = {
+    body: ModelCatalogConfigUpdateRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/model/catalog/config';
+};
+
+export type ModelCatalogConfigUpdateErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ModelCatalogConfigUpdateError = ModelCatalogConfigUpdateErrors[keyof ModelCatalogConfigUpdateErrors];
+
+export type ModelCatalogConfigUpdateResponses = {
+    /**
+     * OK
+     */
+    200: ModelCatalogStatus;
+};
+
+export type ModelCatalogConfigUpdateResponse = ModelCatalogConfigUpdateResponses[keyof ModelCatalogConfigUpdateResponses];
+
+export type ModelCatalogExportData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/model/catalog/export';
+};
+
+export type ModelCatalogExportErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ModelCatalogExportError = ModelCatalogExportErrors[keyof ModelCatalogExportErrors];
+
+export type ModelCatalogExportResponses = {
+    /**
+     * OK
+     */
+    200: ModelCatalogExportBody;
+};
+
+export type ModelCatalogExportResponse = ModelCatalogExportResponses[keyof ModelCatalogExportResponses];
+
+export type ModelCatalogImportData = {
+    body: ModelCatalogImportRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/model/catalog/import';
+};
+
+export type ModelCatalogImportErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ModelCatalogImportError = ModelCatalogImportErrors[keyof ModelCatalogImportErrors];
+
+export type ModelCatalogImportResponses = {
+    /**
+     * OK
+     */
+    200: ModelCatalogStatus;
+};
+
+export type ModelCatalogImportResponse = ModelCatalogImportResponses[keyof ModelCatalogImportResponses];
+
+export type ModelCatalogSyncData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/model/catalog/sync';
+};
+
+export type ModelCatalogSyncErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ModelCatalogSyncError = ModelCatalogSyncErrors[keyof ModelCatalogSyncErrors];
+
+export type ModelCatalogSyncResponses = {
+    /**
+     * OK
+     */
+    200: ModelCatalogStatus;
+};
+
+export type ModelCatalogSyncResponse = ModelCatalogSyncResponses[keyof ModelCatalogSyncResponses];
+
 export type ModelConfigListData = {
     body?: never;
     path?: never;
@@ -3325,6 +4166,56 @@ export type ModelConfigUpdateResponses = {
 };
 
 export type ModelConfigUpdateResponse = ModelConfigUpdateResponses[keyof ModelConfigUpdateResponses];
+
+export type ModelDoctorListData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/model/doctor';
+};
+
+export type ModelDoctorListErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ModelDoctorListError = ModelDoctorListErrors[keyof ModelDoctorListErrors];
+
+export type ModelDoctorListResponses = {
+    /**
+     * OK
+     */
+    200: ModelDoctorListResponseBody;
+};
+
+export type ModelDoctorListResponse = ModelDoctorListResponses[keyof ModelDoctorListResponses];
+
+export type ModelDoctorRunData = {
+    body: ModelDoctorRunRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/model/doctor';
+};
+
+export type ModelDoctorRunErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ModelDoctorRunError = ModelDoctorRunErrors[keyof ModelDoctorRunErrors];
+
+export type ModelDoctorRunResponses = {
+    /**
+     * OK
+     */
+    200: ModelDoctorRunResponseBody;
+};
+
+export type ModelDoctorRunResponse = ModelDoctorRunResponses[keyof ModelDoctorRunResponses];
 
 export type PermissionRequestListData = {
     body?: never;
@@ -3656,6 +4547,272 @@ export type ProviderCreateResponses = {
 
 export type ProviderCreateResponse = ProviderCreateResponses[keyof ProviderCreateResponses];
 
+export type ProviderAcpDetectData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/provider/acp/detect';
+};
+
+export type ProviderAcpDetectErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ProviderAcpDetectError = ProviderAcpDetectErrors[keyof ProviderAcpDetectErrors];
+
+export type ProviderAcpDetectResponses = {
+    /**
+     * OK
+     */
+    200: ProviderAcpDetectResponseBody;
+};
+
+export type ProviderAcpDetectResponse = ProviderAcpDetectResponses[keyof ProviderAcpDetectResponses];
+
+export type ProviderAcpInspectData = {
+    body: ProviderAcpInspectRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/provider/acp/inspect';
+};
+
+export type ProviderAcpInspectErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ProviderAcpInspectError = ProviderAcpInspectErrors[keyof ProviderAcpInspectErrors];
+
+export type ProviderAcpInspectResponses = {
+    /**
+     * OK
+     */
+    200: ProviderAcpInspectResponseBody;
+};
+
+export type ProviderAcpInspectResponse = ProviderAcpInspectResponses[keyof ProviderAcpInspectResponses];
+
+export type ProviderAcpStatusData = {
+    body?: never;
+    path?: never;
+    query?: {
+        directory?: string;
+    };
+    url: '/api/provider/acp/status';
+};
+
+export type ProviderAcpStatusErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ProviderAcpStatusError = ProviderAcpStatusErrors[keyof ProviderAcpStatusErrors];
+
+export type ProviderAcpStatusResponses = {
+    /**
+     * OK
+     */
+    200: ProviderAcpStatusResponseBody;
+};
+
+export type ProviderAcpStatusResponse = ProviderAcpStatusResponses[keyof ProviderAcpStatusResponses];
+
+export type ProviderAuthLogoutData = {
+    body?: never;
+    path: {
+        providerType: 'codex' | 'neuraldeep' | 'opencode' | 'devin' | 'kimi';
+        providerName: string;
+    };
+    query?: {
+        proxy?: string;
+        mode?: string;
+        region?: string;
+        kimiIdentity?: string;
+    };
+    url: '/api/provider/auth/{providerType}/{providerName}';
+};
+
+export type ProviderAuthLogoutErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ProviderAuthLogoutError = ProviderAuthLogoutErrors[keyof ProviderAuthLogoutErrors];
+
+export type ProviderAuthLogoutResponses = {
+    /**
+     * OK
+     */
+    200: ProviderAuthStatus;
+};
+
+export type ProviderAuthLogoutResponse = ProviderAuthLogoutResponses[keyof ProviderAuthLogoutResponses];
+
+export type ProviderAuthStatusData = {
+    body?: never;
+    path: {
+        providerType: 'codex' | 'neuraldeep' | 'opencode' | 'devin' | 'kimi';
+        providerName: string;
+    };
+    query?: {
+        apiBase?: string;
+        mode?: string;
+        region?: string;
+        kimiIdentity?: string;
+    };
+    url: '/api/provider/auth/{providerType}/{providerName}';
+};
+
+export type ProviderAuthStatusErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ProviderAuthStatusError = ProviderAuthStatusErrors[keyof ProviderAuthStatusErrors];
+
+export type ProviderAuthStatusResponses = {
+    /**
+     * OK
+     */
+    200: ProviderAuthStatus;
+};
+
+export type ProviderAuthStatusResponse = ProviderAuthStatusResponses[keyof ProviderAuthStatusResponses];
+
+export type ProviderAuthDeviceStartData = {
+    body: ProviderAuthDeviceStartRequestBody;
+    path: {
+        providerType: 'codex' | 'neuraldeep' | 'opencode' | 'devin' | 'kimi';
+        providerName: string;
+    };
+    query?: never;
+    url: '/api/provider/auth/{providerType}/{providerName}/device';
+};
+
+export type ProviderAuthDeviceStartErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ProviderAuthDeviceStartError = ProviderAuthDeviceStartErrors[keyof ProviderAuthDeviceStartErrors];
+
+export type ProviderAuthDeviceStartResponses = {
+    /**
+     * OK
+     */
+    200: ProviderAuthDeviceResponse;
+};
+
+export type ProviderAuthDeviceStartResponse = ProviderAuthDeviceStartResponses[keyof ProviderAuthDeviceStartResponses];
+
+export type ProviderAuthDeviceCancelData = {
+    body?: never;
+    path: {
+        providerType: 'codex' | 'neuraldeep' | 'opencode' | 'devin' | 'kimi';
+        providerName: string;
+        loginID: string;
+    };
+    query?: {
+        mode?: string;
+        region?: string;
+        kimiIdentity?: string;
+    };
+    url: '/api/provider/auth/{providerType}/{providerName}/device/{loginID}';
+};
+
+export type ProviderAuthDeviceCancelErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ProviderAuthDeviceCancelError = ProviderAuthDeviceCancelErrors[keyof ProviderAuthDeviceCancelErrors];
+
+export type ProviderAuthDeviceCancelResponses = {
+    /**
+     * OK
+     */
+    200: ProviderAuthDeviceCancelResponseBody;
+};
+
+export type ProviderAuthDeviceCancelResponse = ProviderAuthDeviceCancelResponses[keyof ProviderAuthDeviceCancelResponses];
+
+export type ProviderAuthDevicePollData = {
+    body?: never;
+    path: {
+        providerType: 'codex' | 'neuraldeep' | 'opencode' | 'devin' | 'kimi';
+        providerName: string;
+        loginID: string;
+    };
+    query?: {
+        mode?: string;
+        region?: string;
+        kimiIdentity?: string;
+    };
+    url: '/api/provider/auth/{providerType}/{providerName}/device/{loginID}';
+};
+
+export type ProviderAuthDevicePollErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ProviderAuthDevicePollError = ProviderAuthDevicePollErrors[keyof ProviderAuthDevicePollErrors];
+
+export type ProviderAuthDevicePollResponses = {
+    /**
+     * OK
+     */
+    200: ProviderAuthDeviceResponse;
+};
+
+export type ProviderAuthDevicePollResponse = ProviderAuthDevicePollResponses[keyof ProviderAuthDevicePollResponses];
+
+export type ProviderAuthDevicePasteData = {
+    body: ProviderAuthDevicePasteRequestBody;
+    path: {
+        providerType: 'codex' | 'neuraldeep' | 'opencode' | 'devin' | 'kimi';
+        providerName: string;
+        loginID: string;
+    };
+    query?: never;
+    url: '/api/provider/auth/{providerType}/{providerName}/device/{loginID}/paste';
+};
+
+export type ProviderAuthDevicePasteErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ProviderAuthDevicePasteError = ProviderAuthDevicePasteErrors[keyof ProviderAuthDevicePasteErrors];
+
+export type ProviderAuthDevicePasteResponses = {
+    /**
+     * OK
+     */
+    200: ProviderAuthDeviceResponse;
+};
+
+export type ProviderAuthDevicePasteResponse = ProviderAuthDevicePasteResponses[keyof ProviderAuthDevicePasteResponses];
+
 export type ProviderBalanceListData = {
     body?: never;
     path?: never;
@@ -3680,6 +4837,31 @@ export type ProviderBalanceListResponses = {
 };
 
 export type ProviderBalanceListResponse = ProviderBalanceListResponses[keyof ProviderBalanceListResponses];
+
+export type ProviderLocalDetectData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/provider/local/detect';
+};
+
+export type ProviderLocalDetectErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ProviderLocalDetectError = ProviderLocalDetectErrors[keyof ProviderLocalDetectErrors];
+
+export type ProviderLocalDetectResponses = {
+    /**
+     * OK
+     */
+    200: ProviderLocalDetectResponseBody;
+};
+
+export type ProviderLocalDetectResponse = ProviderLocalDetectResponses[keyof ProviderLocalDetectResponses];
 
 export type ProviderProbeData = {
     body: ProviderProbeRequestBody;
@@ -3760,6 +4942,118 @@ export type ProviderUpdateResponses = {
 
 export type ProviderUpdateResponse = ProviderUpdateResponses[keyof ProviderUpdateResponses];
 
+export type ProviderAcpRestartData = {
+    body?: never;
+    path: {
+        providerID: string;
+    };
+    query?: never;
+    url: '/api/provider/{providerID}/acp/restart';
+};
+
+export type ProviderAcpRestartErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ProviderAcpRestartError = ProviderAcpRestartErrors[keyof ProviderAcpRestartErrors];
+
+export type ProviderAcpRestartResponses = {
+    /**
+     * OK
+     */
+    200: ProviderAcpRestartResponseBody;
+};
+
+export type ProviderAcpRestartResponse = ProviderAcpRestartResponses[keyof ProviderAcpRestartResponses];
+
+export type ProviderAcpSessionsListData = {
+    body?: never;
+    path: {
+        providerID: string;
+    };
+    query?: {
+        directory?: string;
+        cursor?: string;
+    };
+    url: '/api/provider/{providerID}/acp/sessions';
+};
+
+export type ProviderAcpSessionsListErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ProviderAcpSessionsListError = ProviderAcpSessionsListErrors[keyof ProviderAcpSessionsListErrors];
+
+export type ProviderAcpSessionsListResponses = {
+    /**
+     * OK
+     */
+    200: ProviderAcpSessionsListResponseBody;
+};
+
+export type ProviderAcpSessionsListResponse = ProviderAcpSessionsListResponses[keyof ProviderAcpSessionsListResponses];
+
+export type ProviderAcpSessionsAttachData = {
+    body: ProviderAcpSessionsAttachRequestBody;
+    path: {
+        providerID: string;
+    };
+    query?: never;
+    url: '/api/provider/{providerID}/acp/sessions/attach';
+};
+
+export type ProviderAcpSessionsAttachErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ProviderAcpSessionsAttachError = ProviderAcpSessionsAttachErrors[keyof ProviderAcpSessionsAttachErrors];
+
+export type ProviderAcpSessionsAttachResponses = {
+    /**
+     * OK
+     */
+    200: ProviderAcpSessionsAttachResponseBody;
+};
+
+export type ProviderAcpSessionsAttachResponse = ProviderAcpSessionsAttachResponses[keyof ProviderAcpSessionsAttachResponses];
+
+export type ProviderAcpSessionsDeleteData = {
+    body?: never;
+    path: {
+        providerID: string;
+        acpSessionID: string;
+    };
+    query?: never;
+    url: '/api/provider/{providerID}/acp/sessions/{acpSessionID}';
+};
+
+export type ProviderAcpSessionsDeleteErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ProviderAcpSessionsDeleteError = ProviderAcpSessionsDeleteErrors[keyof ProviderAcpSessionsDeleteErrors];
+
+export type ProviderAcpSessionsDeleteResponses = {
+    /**
+     * OK
+     */
+    200: ProviderAcpSessionsDeleteResponseBody;
+};
+
+export type ProviderAcpSessionsDeleteResponse = ProviderAcpSessionsDeleteResponses[keyof ProviderAcpSessionsDeleteResponses];
+
 export type ProviderBalanceRefreshData = {
     body?: never;
     path: {
@@ -3813,6 +5107,141 @@ export type ProviderModelsResponses = {
 };
 
 export type ProviderModelsResponse = ProviderModelsResponses[keyof ProviderModelsResponses];
+
+export type SearchIndexClearData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/search/index';
+};
+
+export type SearchIndexClearErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SearchIndexClearError = SearchIndexClearErrors[keyof SearchIndexClearErrors];
+
+export type SearchIndexClearResponses = {
+    /**
+     * OK
+     */
+    200: Status;
+};
+
+export type SearchIndexClearResponse = SearchIndexClearResponses[keyof SearchIndexClearResponses];
+
+export type SearchMessagesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        q?: string;
+        role?: 'all' | 'user' | 'assistant';
+        projectID?: string;
+        from?: string;
+        to?: string;
+        sort?: 'relevance' | 'newest';
+        groupBy?: 'session' | 'message';
+        limit?: number;
+        offset?: number;
+    };
+    url: '/api/search/messages';
+};
+
+export type SearchMessagesErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SearchMessagesError = SearchMessagesErrors[keyof SearchMessagesErrors];
+
+export type SearchMessagesResponses = {
+    /**
+     * OK
+     */
+    200: QueryResponse;
+};
+
+export type SearchMessagesResponse = SearchMessagesResponses[keyof SearchMessagesResponses];
+
+export type SearchRebuildData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/search/rebuild';
+};
+
+export type SearchRebuildErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SearchRebuildError = SearchRebuildErrors[keyof SearchRebuildErrors];
+
+export type SearchRebuildResponses = {
+    /**
+     * OK
+     */
+    200: Status;
+};
+
+export type SearchRebuildResponse = SearchRebuildResponses[keyof SearchRebuildResponses];
+
+export type SearchSettingsUpdateData = {
+    body: SearchSettingsUpdateRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/search/settings';
+};
+
+export type SearchSettingsUpdateErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SearchSettingsUpdateError = SearchSettingsUpdateErrors[keyof SearchSettingsUpdateErrors];
+
+export type SearchSettingsUpdateResponses = {
+    /**
+     * OK
+     */
+    200: Status;
+};
+
+export type SearchSettingsUpdateResponse = SearchSettingsUpdateResponses[keyof SearchSettingsUpdateResponses];
+
+export type SearchStatusData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/search/status';
+};
+
+export type SearchStatusErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SearchStatusError = SearchStatusErrors[keyof SearchStatusErrors];
+
+export type SearchStatusResponses = {
+    /**
+     * OK
+     */
+    200: Status;
+};
+
+export type SearchStatusResponse = SearchStatusResponses[keyof SearchStatusResponses];
 
 export type SessionListData = {
     body?: never;
@@ -3979,6 +5408,60 @@ export type SessionUpdateResponses = {
 };
 
 export type SessionUpdateResponse = SessionUpdateResponses[keyof SessionUpdateResponses];
+
+export type SessionAcpConfigSetData = {
+    body: SessionAcpConfigSetRequestBody;
+    path: {
+        sessionID: string;
+    };
+    query?: never;
+    url: '/api/session/{sessionID}/acp-config';
+};
+
+export type SessionAcpConfigSetErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SessionAcpConfigSetError = SessionAcpConfigSetErrors[keyof SessionAcpConfigSetErrors];
+
+export type SessionAcpConfigSetResponses = {
+    /**
+     * OK
+     */
+    200: SessionAcpConfigSetResponseBody;
+};
+
+export type SessionAcpConfigSetResponse = SessionAcpConfigSetResponses[keyof SessionAcpConfigSetResponses];
+
+export type SessionAcpModeSetData = {
+    body: SessionAcpModeSetRequestBody;
+    path: {
+        sessionID: string;
+    };
+    query?: never;
+    url: '/api/session/{sessionID}/acp-mode';
+};
+
+export type SessionAcpModeSetErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SessionAcpModeSetError = SessionAcpModeSetErrors[keyof SessionAcpModeSetErrors];
+
+export type SessionAcpModeSetResponses = {
+    /**
+     * OK
+     */
+    200: SessionAcpModeSetResponseBody;
+};
+
+export type SessionAcpModeSetResponse = SessionAcpModeSetResponses[keyof SessionAcpModeSetResponses];
 
 export type SessionSwitchAgentData = {
     body: SessionSwitchAgentRequestBody;
@@ -5153,6 +6636,33 @@ export type SkillEnableResponses = {
 
 export type SkillEnableResponse = SkillEnableResponses[keyof SkillEnableResponses];
 
+export type StatisticsClearData = {
+    body?: never;
+    path?: never;
+    query?: {
+        keep?: 'none' | '30d' | '90d' | '365d';
+    };
+    url: '/api/statistics';
+};
+
+export type StatisticsClearErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type StatisticsClearError = StatisticsClearErrors[keyof StatisticsClearErrors];
+
+export type StatisticsClearResponses = {
+    /**
+     * OK
+     */
+    200: StatisticsClearBody;
+};
+
+export type StatisticsClearResponse = StatisticsClearResponses[keyof StatisticsClearResponses];
+
 export type StatisticsReportData = {
     body?: never;
     path?: never;
@@ -5163,6 +6673,7 @@ export type StatisticsReportData = {
         provider?: string;
         model?: string;
         project?: string;
+        source?: string;
     };
     url: '/api/statistics';
 };
@@ -5184,6 +6695,127 @@ export type StatisticsReportResponses = {
 };
 
 export type StatisticsReportResponse = StatisticsReportResponses[keyof StatisticsReportResponses];
+
+export type StatisticsLogsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        from?: string;
+        to?: string;
+        timezone?: string;
+        provider?: string;
+        model?: string;
+        project?: string;
+        source?: string;
+        status?: string;
+        page?: number;
+        pageSize?: number;
+    };
+    url: '/api/statistics/logs';
+};
+
+export type StatisticsLogsErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type StatisticsLogsError = StatisticsLogsErrors[keyof StatisticsLogsErrors];
+
+export type StatisticsLogsResponses = {
+    /**
+     * OK
+     */
+    200: LogsPage;
+};
+
+export type StatisticsLogsResponse = StatisticsLogsResponses[keyof StatisticsLogsResponses];
+
+export type StatisticsPageData = {
+    body?: never;
+    path?: never;
+    query?: {
+        from?: string;
+        to?: string;
+        timezone?: string;
+        provider?: string;
+        model?: string;
+        project?: string;
+        source?: string;
+    };
+    url: '/api/statistics/page';
+};
+
+export type StatisticsPageErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type StatisticsPageError = StatisticsPageErrors[keyof StatisticsPageErrors];
+
+export type StatisticsPageResponses = {
+    /**
+     * OK
+     */
+    200: StatisticsPageBody;
+};
+
+export type StatisticsPageResponse = StatisticsPageResponses[keyof StatisticsPageResponses];
+
+export type StatisticsSettingsUpdateData = {
+    body: StatisticsSettingsUpdateRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/statistics/settings';
+};
+
+export type StatisticsSettingsUpdateErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type StatisticsSettingsUpdateError = StatisticsSettingsUpdateErrors[keyof StatisticsSettingsUpdateErrors];
+
+export type StatisticsSettingsUpdateResponses = {
+    /**
+     * OK
+     */
+    200: Settings;
+};
+
+export type StatisticsSettingsUpdateResponse = StatisticsSettingsUpdateResponses[keyof StatisticsSettingsUpdateResponses];
+
+export type StatisticsTodayData = {
+    body?: never;
+    path?: never;
+    query?: {
+        timezone?: string;
+    };
+    url: '/api/statistics/today';
+};
+
+export type StatisticsTodayErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type StatisticsTodayError = StatisticsTodayErrors[keyof StatisticsTodayErrors];
+
+export type StatisticsTodayResponses = {
+    /**
+     * OK
+     */
+    200: TodaySpend;
+};
+
+export type StatisticsTodayResponse = StatisticsTodayResponses[keyof StatisticsTodayResponses];
 
 export type TeamListData = {
     body?: never;
