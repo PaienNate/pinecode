@@ -1,6 +1,8 @@
 package hashline
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -142,7 +144,8 @@ var (
 const parseCacheMax = 64
 
 func parseCached(lang *gotreesitter.Language, path, text string) (*gotreesitter.Tree, error) {
-	key := path + "\x00" + Tag(text)
+	sum := sha256.Sum256([]byte(text))
+	key := path + "\x00" + hex.EncodeToString(sum[:])
 
 	parseMu.Lock()
 	if tree, ok := parseCache[key]; ok {

@@ -268,15 +268,15 @@ func applyOne(t *testing.T, store *Store, files map[string]string, input string)
 	return store.Apply(patch, func(path string) (string, error) {
 		text, ok := files[path]
 		if !ok {
-			return "", &notFound{path}
+			return "", &notFoundError{path}
 		}
 		return text, nil
 	})
 }
 
-type notFound struct{ path string }
+type notFoundError struct{ path string }
 
-func (e *notFound) Error() string { return e.path + ": no such file" }
+func (e *notFoundError) Error() string { return e.path + ": no such file" }
 
 // record is what a read does before an edit can name a revision.
 func record(store *Store, path, text string, seen []Span) string {
@@ -719,10 +719,7 @@ func TestParseAbortAndHarmlessCutColonAndBareRange(t *testing.T) {
 
 func kindOf(err error) ErrorKind {
 	var refusal *Error
-	if e, ok := err.(*Error); ok {
-		refusal = e
-	}
-	if refusal == nil {
+	if !errors.As(err, &refusal) || refusal == nil {
 		return ""
 	}
 	return refusal.Kind

@@ -3,6 +3,7 @@ package hashline
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -199,7 +200,7 @@ func formatLineRuns(lines []int) string {
 			j++
 		}
 		if lines[i] == lines[j-1] {
-			parts = append(parts, fmt.Sprintf("%d", lines[i]))
+			parts = append(parts, strconv.Itoa(lines[i]))
 		} else {
 			parts = append(parts, fmt.Sprintf("%d-%d", lines[i], lines[j-1]))
 		}
@@ -246,7 +247,7 @@ func noChangeLoopDiagnostic(path string, count int) string {
 	)
 }
 
-func unseenLinesRevealMessage(path string, unseen []int, fileLines []string, wide bool) (string, []int) {
+func unseenLinesRevealMessage(path, currentTag string, unseen []int, fileLines []string, wide bool) (string, []int) {
 	if wide {
 		return fmt.Sprintf(
 			"Edit rejected for %s: unseen line(s) %s exceed %d columns and cannot be safely revealed inline. Re-read those lines with `:raw` before editing.",
@@ -264,6 +265,8 @@ func unseenLinesRevealMessage(path string, unseen []int, fileLines []string, wid
 	fmt.Fprintf(&b, "Edit rejected for %s: lines %s were not in what the last read displayed.", path, formatLineRuns(unseen))
 	if truncated {
 		fmt.Fprintf(&b, " Showing the first %d of %d unseen lines; re-read that range with `read` before retrying.\n\n", limit, len(unseen))
+	} else if currentTag != "" {
+		fmt.Fprintf(&b, " Here are those lines; verify them and resend your edit under [%s#%s]:\n\n", path, currentTag)
 	} else {
 		fmt.Fprintf(&b, " Here are those lines; verify them and resend your edit:\n\n")
 	}

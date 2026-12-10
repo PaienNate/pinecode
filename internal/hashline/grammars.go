@@ -16,29 +16,9 @@ import (
 	"github.com/odvcencio/gotreesitter/grammars/yaml"
 )
 
-// The grammar table.
-//
-// Each grammar is its own package, so only the imported languages cost binary
-// size. Twelve cover what this repository and its neighbours are written in;
-// an extension outside the table simply keeps line anchors.
-var grammarTable = map[string]func() *gotreesitter.Language{
-	"go":   func() *gotreesitter.Language { return golang.Language() },
-	"ts":   func() *gotreesitter.Language { return typescript.Language() },
-	"tsx":  func() *gotreesitter.Language { return tsx.Language() },
-	"js":   func() *gotreesitter.Language { return javascript.Language() },
-	"py":   func() *gotreesitter.Language { return python.Language() },
-	"rs":   func() *gotreesitter.Language { return rust.Language() },
-	"json": func() *gotreesitter.Language { return json.Language() },
-	"yaml": func() *gotreesitter.Language { return yaml.Language() },
-	"md":   func() *gotreesitter.Language { return markdown.Language() },
-	"bash": func() *gotreesitter.Language { return bash.Language() },
-	"c":    func() *gotreesitter.Language { return c.Language() },
-	"java": func() *gotreesitter.Language { return java.Language() },
-}
-
-// The accessors block.go names. They are thin on purpose: the table above is
-// what decides which extensions a grammar covers, and these keep the switch in
-// one place rather than two.
+// The grammar accessors block.go names. Each grammar is its own package, so
+// only the imported languages cost binary size; extensions outside these twelve
+// keep line anchors.
 func goGrammar() *gotreesitter.Language   { return golang.Language() }
 func tsGrammar() *gotreesitter.Language   { return typescript.Language() }
 func tsxGrammar() *gotreesitter.Language  { return tsx.Language() }

@@ -46,7 +46,7 @@ func buildLineMap(previous, current string) map[int]int {
 	runs, _ := unchangedRuns(previous, current)
 	out := make(map[int]int)
 	for _, run := range runs {
-		for offset := 0; offset < run.count; offset++ {
+		for offset := range run.count {
 			out[run.old+offset] = run.new + offset
 		}
 	}
@@ -172,6 +172,7 @@ func sectionAnchors(ops []Op) []int {
 			for line := op.Start; line <= end; line++ {
 				add(line)
 			}
+		case OpRem, OpMove:
 		}
 	}
 	sort.Ints(out)

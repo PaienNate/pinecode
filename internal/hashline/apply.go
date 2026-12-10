@@ -79,13 +79,24 @@ func (s *Store) ApplyWithCommit(patch Patch, read func(path string) (string, err
 	working := s.clone()
 	results := make([]FileResult, 0, len(patch.Sections))
 	clipboards := make([]map[string][]string, 0, len(patch.Sections))
+	var firstNoop *noopPending
 	for _, section := range patch.Sections {
-		result, err := working.applySection(section, read, s)
+		result, noop, err := working.applySection(section, read, s)
 		if err != nil {
 			return nil, err
 		}
+		if noop != nil && firstNoop == nil {
+			firstNoop = noop
+		}
 		results = append(results, result)
 		clipboards = append(clipboards, working.copyRegisters())
+	}
+	if firstNoop != nil {
+		count := s.recordNoop(firstNoop.path, firstNoop.sig)
+		if count >= 3 {
+			return nil, fail(KindNoChange, "%s", noChangeLoopDiagnostic(firstNoop.path, count))
+		}
+		return nil, fail(KindNoChange, "%s", noChangeDiagnostic(firstNoop.path))
 	}
 	for i, result := range results {
 		if err := commit(result); err != nil {
@@ -157,27 +168,32 @@ func (s *Store) recordCommitted(result FileResult, registers map[string][]string
 	s.registers = registers
 }
 
+type noopPending struct {
+	path string
+	sig  string
+}
+
 // applySection resolves one file's operations.
-func (s *Store) applySection(section Section, read func(string) (string, error), parent *Store) (FileResult, error) {
+func (s *Store) applySection(section Section, read func(string) (string, error), parent *Store) (FileResult, *noopPending, error) {
 	text, err := read(section.Path)
 	if err != nil {
-		return FileResult{}, fail(KindNotFound, "%s: %v", section.Path, err)
+		return FileResult{}, nil, fail(KindNotFound, "%s: %v", section.Path, err)
 	}
 	actualTag := Tag(text)
 	fileLines := splitLines(text)
 
 	if section.Tag == "" {
-		return FileResult{}, s.buildMismatchError(parent, section, text, actualTag, fileLines, "", false)
+		return FileResult{}, nil, s.buildMismatchError(parent, section, text, actualTag, fileLines, "", false)
 	}
 
 	snapshot, recorded, ok := s.Lookup(section.Path, section.Tag)
 	if !ok {
 		origins := parent.TagOriginPaths(section.Path, section.Tag)
 		if len(origins) > 0 && actualTag == section.Tag {
-			return FileResult{}, tagFromOtherFileError(section.Path, section.Tag, origins)
+			return FileResult{}, nil, tagFromOtherFileError(section.Path, section.Tag, origins)
 		}
 		hashRecognized := len(origins) == 0 && parent.IssuedTag(section.Path, section.Tag)
-		return FileResult{}, s.buildMismatchError(parent, section, text, actualTag, fileLines, "", hashRecognized)
+		return FileResult{}, nil, s.buildMismatchError(parent, section, text, actualTag, fileLines, "", hashRecognized)
 	}
 
 	var warnings []string
@@ -191,7 +207,7 @@ func (s *Store) applySection(section Section, read func(string) (string, error),
 		} else {
 			remapped, mappedSnapshot, offset, recovered := remapSection(section, recorded, text, snapshot)
 			if !recovered {
-				return FileResult{}, s.buildMismatchError(parent, section, text, actualTag, fileLines, recorded, true)
+				return FileResult{}, nil, s.buildMismatchError(parent, section, text, actualTag, fileLines, recorded, true)
 			}
 			section = remapped
 			snapshot = mappedSnapshot
@@ -202,7 +218,7 @@ func (s *Store) applySection(section Section, read func(string) (string, error),
 
 	spans, err := s.resolve(section, fileLines, snapshot, text, parent)
 	if err != nil {
-		return FileResult{}, err
+		return FileResult{}, nil, err
 	}
 
 	out := text
@@ -212,7 +228,7 @@ func (s *Store) applySection(section Section, read func(string) (string, error),
 
 	// Refuse a shifted recovery that breaks syntax in a file that parsed cleanly.
 	if remappedOffset != 0 && parsesCleanly(section.Path, text) && !parsesCleanly(section.Path, out) {
-		return FileResult{}, s.buildMismatchError(parent, section, text, actualTag, fileLines, recorded, true)
+		return FileResult{}, nil, s.buildMismatchError(parent, section, text, actualTag, fileLines, recorded, true)
 	}
 
 	result := FileResult{
@@ -234,21 +250,18 @@ func (s *Store) applySection(section Section, read func(string) (string, error),
 		case OpMove:
 			result.Deleted = true
 			result.Moved = op.Dest
+		case OpPut, OpCut:
 		}
 	}
 
 	if !result.Deleted && out == text && len(section.Ops) > 0 {
-		// A byte-identical edit is reported rather than written, and escalates
-		// to a hard loop warning on the 3rd consecutive identical attempt.
-		count := parent.recordNoop(section.Path, sectionSignature(section))
-		if count >= 3 {
-			return result, fail(KindNoChange, "%s", noChangeLoopDiagnostic(section.Path, count))
-		}
-		return result, fail(KindNoChange, "%s", noChangeDiagnostic(section.Path))
+		// Defer recording the no-op until the whole batch validates so an error
+		// in another section never increments the no-op counter.
+		return result, &noopPending{path: section.Path, sig: sectionSignature(section)}, nil
 	}
 
 	result.NewTag = Tag(result.New)
-	return result, nil
+	return result, nil, nil
 }
 
 func (s *Store) buildMismatchError(
@@ -560,11 +573,22 @@ func (s *Store) checkSeen(path string, snapshot Snapshot, first, last int, fileL
 			wide = true
 		}
 	}
-	msg, revealed := unseenLinesRevealMessage(path, unseen, fileLines, wide)
-	if len(revealed) > 0 && parent != nil {
-		parent.RecordReplyProvenance(path, snapshot.Tag, fullText, revealed)
+	actualTag := Tag(fullText)
+	reportTag := ""
+	if actualTag != snapshot.Tag {
+		reportTag = actualTag
 	}
-	return fail(KindUnseenLines, "%s", msg)
+	msg, revealed := unseenLinesRevealMessage(path, reportTag, unseen, fileLines, wide)
+	if len(revealed) > 0 && parent != nil {
+		// Always bind revealed current-text line numbers to the current text's tag,
+		// never to a stale snapshot tag whose stored text has different line numbers.
+		parent.RecordReplyProvenance(path, actualTag, fullText, revealed)
+	}
+	refused := fail(KindUnseenLines, "%s", msg)
+	if reportTag != "" {
+		refused.Current = actualTag
+	}
+	return refused
 }
 
 // orderSpans sorts spans and refuses overlapping ones.
@@ -577,8 +601,10 @@ func orderSpans(spans []span, path string) ([]span, error) {
 		return spans, nil
 	}
 	// Insertion sort: a section holds a handful of operations at most.
+	// Tie-break on end ascending so a gap insertion (end == start-1) precedes a
+	// replacement starting on the same line regardless of op order in the patch.
 	for i := 1; i < len(spans); i++ {
-		for j := i; j > 0 && spans[j].start < spans[j-1].start; j-- {
+		for j := i; j > 0 && (spans[j].start < spans[j-1].start || (spans[j].start == spans[j-1].start && spans[j].end < spans[j-1].end)); j-- {
 			spans[j], spans[j-1] = spans[j-1], spans[j]
 		}
 	}
@@ -630,11 +656,4 @@ func joinLines(lines []string, trailingNewline bool) string {
 		out += "\n"
 	}
 	return out
-}
-
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
 }

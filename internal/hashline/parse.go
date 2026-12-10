@@ -1,6 +1,7 @@
 package hashline
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -526,7 +527,7 @@ func stripOneLeadingHashlinePrefix(text string) (string, bool) {
 	if num[0] < '1' || num[0] > '9' {
 		return text, false
 	}
-	for i := 0; i < len(num); i++ {
+	for i := range len(num) {
 		if num[i] < '0' || num[i] > '9' {
 			return text, false
 		}
@@ -576,7 +577,8 @@ func malformedHeaderRowMessage(text string, inHunk bool, cause error) string {
 		literal = " If it is file content, prefix the row with `+`."
 	}
 	if cause != nil {
-		if pe, ok := cause.(*ParseError); ok {
+		var pe *ParseError
+		if errors.As(cause, &pe) {
 			return fmt.Sprintf("malformed header row %s (%s).%s", strconv.Quote(text), pe.Msg, literal)
 		}
 	}
@@ -613,7 +615,7 @@ func isPositiveDigits(s string) bool {
 	if len(s) == 0 || s[0] < '1' || s[0] > '9' {
 		return false
 	}
-	for i := 0; i < len(s); i++ {
+	for i := range len(s) {
 		if s[i] < '0' || s[i] > '9' {
 			return false
 		}
@@ -710,7 +712,7 @@ func isAllASCII(s string, pred func(byte) bool) bool {
 	if s == "" {
 		return false
 	}
-	for i := 0; i < len(s); i++ {
+	for i := range len(s) {
 		if !pred(s[i]) {
 			return false
 		}
@@ -863,7 +865,7 @@ func parseOp(row string, lineNo int) (Op, bool, error) {
 		op.Register = strings.TrimSpace(rest[at+1:])
 		rest = strings.TrimSpace(rest[:at])
 		if len(op.Register) == 0 || len(op.Register) > 64 || strings.ContainsFunc(op.Register, func(r rune) bool {
-			return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-')
+			return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '_' && r != '-'
 		}) {
 			return Op{}, false, &ParseError{Line: lineNo, Msg: "invalid register name"}
 		}

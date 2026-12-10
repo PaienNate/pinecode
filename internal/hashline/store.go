@@ -293,16 +293,6 @@ func (s *Store) recordNoop(path, key string) int {
 	return s.noopCounts[fullKey]
 }
 
-func (s *Store) clearNoop(path string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for existing := range s.noopCounts {
-		if strings.HasPrefix(existing, path+"\x00") {
-			delete(s.noopCounts, existing)
-		}
-	}
-}
-
 func linesToSpans(lines []int) []Span {
 	if len(lines) == 0 {
 		return nil
@@ -333,7 +323,9 @@ func (s *Store) NoteSeen(path, tag string, seen []Span) {
 	versions := s.paths[path]
 	for i := range versions {
 		if versions[i].tag == tag {
-			versions[i].seen = mergeSpans(versions[i].seen, seen)
+			if versions[i].restricted {
+				versions[i].seen = mergeSpans(versions[i].seen, seen)
+			}
 			return
 		}
 	}
