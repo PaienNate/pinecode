@@ -1385,7 +1385,18 @@ func publishACPNotice(sessionID string, notice llm.ACPNotice) {
 	})
 }
 
-var acpDetachedFlushDelay = 600 * time.Millisecond
+var (
+	// acpDetachedFlushDelay is how long a detached ACP turn waits after final
+	// assistant text with no open tools before settling.
+	acpDetachedFlushDelay = 3 * time.Second
+	// acpDetachedMidTurnFlushDelay is used when only thinking or completed tool
+	// updates have arrived (no final assistant text yet) so normal LLM inference
+	// pauses between steps never split one turn into multiple "succeeded" flashes.
+	acpDetachedMidTurnFlushDelay = 20 * time.Second
+	// acpDetachedBusyFlushDelay is a safety cap while an ACP tool is still in
+	// progress or the agent explicitly reported a busy state.
+	acpDetachedBusyFlushDelay = 90 * time.Second
+)
 
 type acpDetachedCollector struct {
 	mu     sync.Mutex
@@ -1401,6 +1412,26 @@ type acpDetachedTurn struct {
 	timer     *time.Timer
 	textOpen  bool
 	thinkOpen bool
+	agentBusy bool
+}
+
+func (dt *acpDetachedTurn) flushDelay() time.Duration {
+	if dt.agentBusy || (dt.turn != nil && dt.turn.hasOpenAgentTools()) {
+		return acpDetachedBusyFlushDelay
+	}
+	if dt.text.Len() == 0 {
+		return acpDetachedMidTurnFlushDelay
+	}
+	return acpDetachedFlushDelay
+}
+
+func isACPBusyState(state string) bool {
+	switch strings.ToLower(strings.TrimSpace(state)) {
+	case "running", "busy", "working", "requires_action":
+		return true
+	default:
+		return false
+	}
 }
 
 var acpDetached = &acpDetachedCollector{
@@ -1433,10 +1464,28 @@ func (d Deps) handleACPDetachedEvent(
 	if ev.Subagent != nil {
 		publishACPSubagent(sessionID, *ev.Subagent)
 	}
+	stateIdle := false
 	if ev.StateChange != nil {
 		publishACPState(sessionID, *ev.StateChange)
-		if ev.StateChange.State == "idle" && ev.Text == "" && ev.Reasoning == "" && ev.AgentTool == nil {
-			flushACPDetachedTurn(sessionID)
+		state := strings.ToLower(strings.TrimSpace(ev.StateChange.State))
+		stateIdle = state == "idle"
+		if ev.Text == "" && ev.Reasoning == "" && ev.AgentTool == nil {
+			if stateIdle {
+				flushACPDetachedTurn(sessionID)
+				return
+			}
+			acpDetached.mu.Lock()
+			if dt := acpDetached.active[sessionID]; dt != nil {
+				dt.agentBusy = isACPBusyState(state)
+				if dt.timer != nil {
+					dt.timer.Stop()
+				}
+				target := dt
+				dt.timer = time.AfterFunc(dt.flushDelay(), func() {
+					flushACPDetachedTurnWith(sessionID, target, false)
+				})
+			}
+			acpDetached.mu.Unlock()
 			return
 		}
 	}
@@ -1464,6 +1513,9 @@ func (d Deps) handleACPDetachedEvent(
 		acpDetached.active[sessionID] = dt
 		contract.PublishTypedEvent("session.execution.started", map[string]any{"sessionID": sessionID})
 		dt.turn.start()
+	}
+	if ev.StateChange != nil {
+		dt.agentBusy = isACPBusyState(ev.StateChange.State)
 	}
 	if ev.Reasoning != "" {
 		if !dt.thinkOpen {
@@ -1504,18 +1556,32 @@ func (d Deps) handleACPDetachedEvent(
 	if dt.timer != nil {
 		dt.timer.Stop()
 	}
-	dt.timer = time.AfterFunc(acpDetachedFlushDelay, func() {
-		flushACPDetachedTurn(sessionID)
+	if stateIdle {
+		acpDetached.mu.Unlock()
+		flushACPDetachedTurnWith(sessionID, dt, false)
+		return
+	}
+	target := dt
+	dt.timer = time.AfterFunc(dt.flushDelay(), func() {
+		flushACPDetachedTurnWith(sessionID, target, false)
 	})
 	acpDetached.mu.Unlock()
 }
 
 func flushACPDetachedTurn(sessionID string) {
+	flushACPDetachedTurnWith(sessionID, nil, false)
+}
+
+func abortACPDetachedTurn(sessionID string) bool {
+	return flushACPDetachedTurnWith(sessionID, nil, true)
+}
+
+func flushACPDetachedTurnWith(sessionID string, expected *acpDetachedTurn, aborted bool) bool {
 	acpDetached.mu.Lock()
 	dt := acpDetached.active[sessionID]
-	if dt == nil {
+	if dt == nil || (expected != nil && dt != expected) {
 		acpDetached.mu.Unlock()
-		return
+		return false
 	}
 	delete(acpDetached.active, sessionID)
 	if dt.timer != nil {
@@ -1529,7 +1595,7 @@ func flushACPDetachedTurn(sessionID string) {
 	if dt.textOpen {
 		dt.turn.stream(piagent.AssistantStreamEvent{Type: "text_end", ContentIndex: 1, Content: dt.text.String()})
 	}
-	dt.turn.closeOpenAgentTools(false)
+	dt.turn.closeOpenAgentTools(aborted)
 	dt.turn.finishStream()
 
 	var content piagent.ContentList
@@ -1539,16 +1605,24 @@ func flushACPDetachedTurn(sessionID string) {
 	if txt := dt.text.String(); txt != "" {
 		content = append(content, piagent.TextContent{Text: txt})
 	}
+	stopReason := piagent.StopStop
+	outcome := "succeeded"
+	eventType := "session.execution.succeeded"
+	if aborted {
+		stopReason = piagent.StopAborted
+		outcome = "interrupted"
+		eventType = "session.execution.interrupted"
+	}
 	msg := piagent.AssistantMessage{
 		Content:    content,
 		Model:      dt.turn.model.ID,
 		Provider:   string(dt.turn.model.ProviderID),
-		StopReason: piagent.StopStop,
+		StopReason: stopReason,
 		Timestamp:  time.Now().UnixMilli(),
 	}
 	if encoded, err := piagent.EncodeAgentMessage(msg); err == nil && dt.db != nil {
 		now := time.Now().UnixMilli()
-		payload := dt.turn.stamped(finishedPayload(encoded, false), 0)
+		payload := dt.turn.stamped(finishedPayload(encoded, aborted), 0)
 		_ = session.Append(dt.db, sessionID, session.Entry{
 			ID:      dt.turn.id,
 			Type:    "message",
@@ -1563,20 +1637,21 @@ func flushACPDetachedTurn(sessionID string) {
 		_ = session.Append(dt.db, sessionID, session.Entry{
 			ID:      idleID,
 			Type:    "idle",
-			Data:    idleMarkerData("succeeded", ""),
+			Data:    idleMarkerData(outcome, ""),
 			Created: now,
 		})
 		_ = dt.db.Model(&model.SessionModel{}).Where("id = ?", sessionID).Updates(map[string]any{
 			"time_idle": now,
-			"outcome":   "succeeded",
+			"outcome":   outcome,
 		}).Error
 		contract.PublishEvent(map[string]any{
-			"type":    "session.execution.succeeded",
+			"type":    eventType,
 			"id":      "evt_" + strings.TrimPrefix(idleID, "msg_"),
 			"created": now,
 			"data":    map[string]any{"sessionID": sessionID},
 		})
 	}
+	return true
 }
 
 // Keep unused import check satisfied when session package is referenced for

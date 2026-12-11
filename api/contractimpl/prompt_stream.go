@@ -371,6 +371,17 @@ func (t *streamTurn) streamAgentTool(ev piagent.AgentToolEvent) {
 	}
 }
 
+// hasOpenAgentTools reports whether any ACP agent tool in this turn is still
+// running (not yet settled as completed/failed/cancelled).
+func (t *streamTurn) hasOpenAgentTools() bool {
+	for _, row := range t.agentTools {
+		if !row.ended {
+			return true
+		}
+	}
+	return false
+}
+
 // closeOpenAgentTools settles any ACP agent tools that were still running when
 // the step finished or was aborted so their cards never spin indefinitely.
 func (t *streamTurn) closeOpenAgentTools(aborted bool) {

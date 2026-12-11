@@ -49,6 +49,9 @@ func (d Deps) sessionInterrupt(_ context.Context, in any) (any, error) {
 	// A Stop never consumes pending rows. An explicit resume may deliver steers,
 	// but queued next-turn work waits for a new admission.
 	interrupted := d.Runs.interrupt(sessionID, strings.TrimSpace(req.Resume) == "true")
+	if !interrupted {
+		interrupted = abortACPDetachedTurn(sessionID)
+	}
 
 	db, err := d.db()
 	if err != nil {

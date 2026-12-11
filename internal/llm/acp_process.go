@@ -129,10 +129,10 @@ type acpProcess struct {
 	// sinks route session/update notifications and permission requests to the
 	// prompt running on that ACP session.
 	sinks map[string]*acpSink
-	// detached holds persistent session-level handlers invoked when events
+	// detached holds persistent session-level ordered queues invoked when events
 	// arrive on a bound ACP session while no prompt is actively attached
 	// (e.g. post-settle wakes from background commands or scheduled timers).
-	detached map[string]func(acpEvent)
+	detached map[string]*acpDetachedQueue
 	// loading tracks sessions currently inside session/load so replay
 	// notifications are suppressed and replay_idle readiness can fire.
 	loading map[string]*acpLoadGate
@@ -227,7 +227,7 @@ func startACPProcess(ctx context.Context, spec acpSpec, log *slog.Logger) (*acpP
 		closeJob:        closeJob,
 		stderr:          tail,
 		sinks:           map[string]*acpSink{},
-		detached:        map[string]func(acpEvent){},
+		detached:        map[string]*acpDetachedQueue{},
 		loading:         map[string]*acpLoadGate{},
 		states:          map[string]*acpSessionState{},
 		defaults:        map[string]acpSessionDefaults{},
@@ -498,12 +498,10 @@ func (p *acpProcess) routeUpdate(params json.RawMessage) {
 	detached := p.detached[n.SessionID]
 	if sink != nil {
 		sink.push(acpEvent{update: &u})
+	} else if detached != nil {
+		detached.push(acpEvent{update: &u})
 	}
 	p.mu.Unlock()
-	if sink == nil && detached != nil {
-		ev := acpEvent{update: &u}
-		go detached(ev)
-	}
 }
 
 // acpPermissionRoute is a permission request as the router bound it: the
@@ -528,12 +526,11 @@ func (p *acpProcess) routePermission(params json.RawMessage) {
 	routed := sink != nil || detached != nil
 	if sink != nil {
 		sink.push(acpEvent{permission: &req, reply: reply})
+	} else if detached != nil {
+		detached.push(acpEvent{permission: &req, reply: reply})
 	}
 	p.permReplies[key] = append(p.permReplies[key], acpPermissionRoute{reply: reply, routed: routed})
 	p.mu.Unlock()
-	if sink == nil && detached != nil {
-		go detached(acpEvent{permission: &req, reply: reply})
-	}
 }
 
 // acpElicitationRoute is an elicitation/create request as the router bound it.
@@ -562,12 +559,11 @@ func (p *acpProcess) routeElicitation(params json.RawMessage) {
 	routed := sink != nil || detached != nil
 	if sink != nil {
 		sink.push(acpEvent{elicitation: &req, elicitReply: reply})
+	} else if detached != nil {
+		detached.push(acpEvent{elicitation: &req, elicitReply: reply})
 	}
 	p.elicitReplies[key] = append(p.elicitReplies[key], acpElicitationRoute{reply: reply, routed: routed})
 	p.mu.Unlock()
-	if sink == nil && detached != nil {
-		go detached(acpEvent{elicitation: &req, elicitReply: reply})
-	}
 }
 
 // noteAnswer keeps the answer of a prompt in flight: the SDK gives up an
@@ -1463,6 +1459,50 @@ func (p *acpProcess) exitError() error {
 	return p.exitErr
 }
 
+// acpDetachedQueue serializes detached events for a single ACP session in exact
+// wire arrival order on one worker goroutine so chunks and tool updates never
+// overtake each other.
+type acpDetachedQueue struct {
+	sink     *acpSink
+	stop     chan struct{}
+	stopOnce sync.Once
+}
+
+func newACPDetachedQueue(done <-chan struct{}, fn func(acpEvent)) *acpDetachedQueue {
+	q := &acpDetachedQueue{
+		sink: newACPSink(),
+		stop: make(chan struct{}),
+	}
+	go func() {
+		for {
+			select {
+			case <-q.sink.signal:
+				for _, ev := range q.sink.drain() {
+					fn(ev)
+				}
+			case <-q.stop:
+				return
+			case <-done:
+				for _, ev := range q.sink.drain() {
+					fn(ev)
+				}
+				return
+			}
+		}
+	}()
+	return q
+}
+
+func (q *acpDetachedQueue) push(ev acpEvent) {
+	q.sink.push(ev)
+}
+
+func (q *acpDetachedQueue) close() {
+	q.stopOnce.Do(func() {
+		close(q.stop)
+	})
+}
+
 // setDetachedHandler registers a persistent session-level handler that
 // receives events emitted after session/prompt returns (e.g. background command
 // completions or scheduled wakes). Passing nil removes the handler.
@@ -1471,12 +1511,16 @@ func (p *acpProcess) setDetachedHandler(sessionID string, fn func(acpEvent)) {
 		return
 	}
 	p.mu.Lock()
+	prev := p.detached[sessionID]
 	if fn == nil {
 		delete(p.detached, sessionID)
 	} else {
-		p.detached[sessionID] = fn
+		p.detached[sessionID] = newACPDetachedQueue(p.done, fn)
 	}
 	p.mu.Unlock()
+	if prev != nil {
+		prev.close()
+	}
 }
 
 func (p *acpProcess) supportsPromptSteering() bool {

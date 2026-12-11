@@ -152,7 +152,9 @@ func (p *acpProvider) Stream(ctx context.Context, messages []Message, _ []ToolDe
 		acpAgents.clearUncertain(lostKey)
 		if conv.OnSessionBound != nil && sessionID != "" {
 			lastDigest := ""
-			if len(history) > 0 {
+			if len(out.steered) > 0 {
+				lastDigest = acpMessageDigest(out.steered[len(out.steered)-1])
+			} else if len(history) > 0 {
 				lastDigest = acpMessageDigest(history[len(history)-1])
 			}
 			conv.OnSessionBound(sessionID, lastDigest)
@@ -451,9 +453,17 @@ func (p *acpProvider) runPrompt(ctx context.Context, proc *acpProcess, sessionID
 			}
 		}
 	}
+	type acpSteerResult struct {
+		msg acpMessage
+		ok  bool
+	}
 	var steered []Message
 	var steerPending int
-	steerDone := make(chan acpMessage, 4)
+	steerDone := make(chan acpSteerResult, 4)
+	steerStop := make(chan struct{})
+	defer close(steerStop)
+	primaryCh := respCh
+	lastRespCh := respCh
 	var steerWake <-chan struct{}
 	if conv != nil && conv.SteerWake != nil && conv.ClaimSteer != nil && proc.supportsPromptSteering() {
 		steerWake = conv.SteerWake
@@ -477,17 +487,37 @@ func (p *acpProvider) runPrompt(ctx context.Context, proc *acpProcess, sessionID
 		}
 		steered = append(steered, msgs...)
 		steerPending++
+		lastRespCh = sch
 		go func() {
 			m, ok := <-sch
-			if ok {
-				steerDone <- m
-			} else {
-				steerDone <- acpMessage{}
+			select {
+			case steerDone <- acpSteerResult{msg: m, ok: ok}:
+			case <-steerStop:
 			}
 		}()
 	}
 	fail := func(err error) acpPromptOutcome {
 		return acpPromptOutcome{resp: st.partial(), err: withUpdated(err, st.updated), updated: st.updated, steered: steered}
+	}
+	finishPrompt := func(m acpMessage, ok bool) acpPromptOutcome {
+		if !ok {
+			return fail(proc.exitError())
+		}
+		if m.Error != nil {
+			return fail(proc.rpcError("session/prompt", m.Error))
+		}
+		var res acpsdk.PromptResponse
+		_ = json.Unmarshal(m.Result, &res)
+		if res.StopReason == acpsdk.StopReasonCancelled {
+			if err := ctx.Err(); err != nil {
+				return fail(err)
+			}
+			return fail(&ACPError{Kind: ACPErrorCancelled, Agent: proc.spec.label()})
+		}
+		if checkErr := proc.checkPromptOutcome(ctx, sessionID, string(res.StopReason)); checkErr != nil {
+			return fail(checkErr)
+		}
+		return acpPromptOutcome{resp: st.finish(res), updated: st.updated, steered: steered}
 	}
 
 	silence := time.NewTimer(acpSilence)
@@ -504,35 +534,45 @@ func (p *acpProvider) runPrompt(ctx context.Context, proc *acpProcess, sessionID
 	var cancelErr error
 	for cancelErr == nil {
 		select {
-		case m, ok := <-respCh:
+		case m, ok := <-primaryCh:
 			// Everything the agent sent before its response is queued by now:
 			// the reader routes in order.
 			handle(sink.drain())
+			primaryCh = nil
 			if !ok {
 				return fail(proc.exitError())
 			}
-			if m.Error != nil {
-				return fail(proc.rpcError("session/prompt", m.Error))
-			}
-			var res acpsdk.PromptResponse
-			_ = json.Unmarshal(m.Result, &res)
-			if res.StopReason == acpsdk.StopReasonCancelled {
-				if err := ctx.Err(); err != nil {
-					return fail(err)
+			if steerPending > 0 {
+				// Native steering sent a follow-up session/prompt that is still
+				// running (e.g. agy settles the earlier prompt immediately and
+				// continues the turn under the steered prompt). Stay attached
+				// until every in-flight prompt for this turn settles.
+				if m.Error != nil {
+					proc.log.WarnContext(ctx, "acp primary prompt returned error while steered prompt active", "agent", proc.spec.label(), "error", proc.rpcError("session/prompt", m.Error))
 				}
-				return fail(&ACPError{Kind: ACPErrorCancelled, Agent: proc.spec.label()})
+				st.textBroken = true
+				quiet()
+				continue
 			}
-			if checkErr := proc.checkPromptOutcome(ctx, sessionID, string(res.StopReason)); checkErr != nil {
-				return fail(checkErr)
-			}
-			return acpPromptOutcome{resp: st.finish(res), updated: st.updated, steered: steered}
+			return finishPrompt(m, ok)
 		case <-steerWake:
 			trySteer()
 			quiet()
-		case <-steerDone:
+		case sr := <-steerDone:
+			handle(sink.drain())
 			if steerPending > 0 {
 				steerPending--
 			}
+			if primaryCh == nil && steerPending == 0 {
+				return finishPrompt(sr.msg, sr.ok)
+			}
+			if !sr.ok {
+				return fail(proc.exitError())
+			}
+			if sr.msg.Error != nil {
+				proc.log.WarnContext(ctx, "acp steered prompt returned error while another prompt active", "agent", proc.spec.label(), "error", proc.rpcError("session/prompt", sr.msg.Error))
+			}
+			st.textBroken = true
 			quiet()
 		case <-sink.signal:
 			handle(sink.drain())
@@ -570,9 +610,13 @@ func (p *acpProvider) runPrompt(ctx context.Context, proc *acpProcess, sessionID
 			wait := time.NewTimer(acpTermGrace)
 			defer wait.Stop()
 			select {
-			case m, ok := <-respCh:
+			case m, ok := <-primaryCh:
 				if ok {
 					return answeredThenExited(m)
+				}
+			case sr := <-steerDone:
+				if sr.ok {
+					return answeredThenExited(sr.msg)
 				}
 			case <-wait.C:
 			}
@@ -617,11 +661,16 @@ func (p *acpProvider) runPrompt(ctx context.Context, proc *acpProcess, sessionID
 			}
 		}
 	}
-	for {
+	for primaryCh != nil || steerPending > 0 {
 		select {
-		case <-respCh:
+		case <-primaryCh:
+			primaryCh = nil
 			settle()
-			return fail(cancelErr)
+		case <-steerDone:
+			if steerPending > 0 {
+				steerPending--
+			}
+			settle()
 		case <-sink.signal:
 			settle()
 		case <-proc.done:
@@ -639,10 +688,11 @@ func (p *acpProvider) runPrompt(ctx context.Context, proc *acpProcess, sessionID
 			settle()
 			out := fail(cancelErr)
 			out.abandoned = true
-			out.response = respCh
+			out.response = lastRespCh
 			return out
 		}
 	}
+	return fail(cancelErr)
 }
 
 // installDetachedHandler attaches a persistent session-level handler that
@@ -706,22 +756,24 @@ func (p *acpProvider) installDetachedHandler(proc *acpProcess, sessionID string,
 			onDetached(ACPDetachedEvent{SessionID: convCopy.SessionID, StateChange: &ev})
 		}
 	}
-	var mu sync.Mutex
 	proc.setDetachedHandler(sessionID, func(ev acpEvent) {
 		switch {
 		case ev.update != nil:
-			mu.Lock()
 			st.update(*ev.update)
-			mu.Unlock()
 		case ev.permission != nil:
-			mu.Lock()
 			req := st.mergedPermission(*ev.permission)
-			mu.Unlock()
-			outcome := p.decidePermission(context.Background(), proc, &convCopy, req)
-			answer(ev.reply, outcome)
+			reply := ev.reply
+			go func() {
+				outcome := p.decidePermission(context.Background(), proc, &convCopy, req)
+				answer(reply, outcome)
+			}()
 		case ev.elicitation != nil:
-			outcome := p.decideElicitation(context.Background(), &convCopy, *ev.elicitation)
-			answerElicitation(ev.elicitReply, outcome)
+			req := *ev.elicitation
+			reply := ev.elicitReply
+			go func() {
+				outcome := p.decideElicitation(context.Background(), &convCopy, req)
+				answerElicitation(reply, outcome)
+			}()
 		}
 	})
 }
@@ -2855,9 +2907,13 @@ func (p *acpProcess) closeSession(id string) {
 	delete(p.states, id)
 	delete(p.defaults, id)
 	delete(p.thoughtSet, id)
+	prevDetached := p.detached[id]
 	delete(p.detached, id)
 	delete(p.loading, id)
 	p.mu.Unlock()
+	if prevDetached != nil {
+		prevDetached.close()
+	}
 	if p.clientFS != nil {
 		p.clientFS.forgetSession(id)
 	}
@@ -3409,9 +3465,13 @@ func (p *acpProcess) deleteSession(ctx context.Context, sessionID string) error 
 	delete(p.states, sessionID)
 	delete(p.defaults, sessionID)
 	delete(p.thoughtSet, sessionID)
+	prevDetached := p.detached[sessionID]
 	delete(p.detached, sessionID)
 	delete(p.loading, sessionID)
 	p.mu.Unlock()
+	if prevDetached != nil {
+		prevDetached.close()
+	}
 	if p.clientFS != nil {
 		p.clientFS.forgetSession(sessionID)
 	}
