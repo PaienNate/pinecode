@@ -13,7 +13,6 @@
   "exports": {
     ".": "./src/promise/index.ts",
     "./promise": "./src/promise/index.ts",
-    "./service": "./src/promise/service.ts",
     "./solid": "./src/solid/index.ts",
     "./heyapi": "./src/heyapi/index.ts",
     "./heyapi-adapter": "./src/heyapi-adapter/index.ts"

@@ -1,4 +1,4 @@
-import { lazy, Show, Suspense, type Component, type ComponentProps } from "solid-js"
+import { Show } from "solid-js"
 import { Button } from "@opencode/ui/button"
 import { TextInput } from "@opencode/ui/text-input"
 import { Wordmark } from "@opencode/ui/wordmark"
@@ -7,18 +7,15 @@ import { createServerConnectController } from "./controller"
 import { ConnectMethodSwitch } from "./method"
 import "./screen.css"
 
-const PairingScanner = lazy(() => import("./scanner").then((module) => ({ default: module.PairingScanner })))
-
 export function ConnectServerScreen(props: { url?: string } = {}) {
   // Read once: the screen leaves when the server it signs in to answers, so its address does not change while it shows.
   const form = createServerConnectController({ surface: "screen", target: { kind: "connect", url: props.url } })
 
-  return <ConnectServerForm form={form} scanner={PairingScanner} />
+  return <ConnectServerForm form={form} />
 }
 
 export function ConnectServerForm(props: {
   form: ReturnType<typeof createServerConnectController>
-  scanner: Component<ComponentProps<typeof PairingScanner>>
 }) {
   const language = useLanguage()
 
@@ -40,20 +37,8 @@ export function ConnectServerForm(props: {
             )}
           </p>
         </header>
-        <Show
-          when={!view().scanning}
-          fallback={
-            <Suspense fallback={<p role="status">{language.t("server.connect.camera.starting")}</p>}>
-              <props.scanner
-                redeem={form.redeem}
-                onCancel={() => form.dispatch({ type: "scan.cancelled" })}
-                onScan={(link) => form.dispatch({ type: "scan.completed", link })}
-              />
-            </Suspense>
-          }
-        >
-          <form
-            onSubmit={(event) => {
+        <form
+          onSubmit={(event) => {
               event.preventDefault()
               form.dispatch({ type: "submitted" })
             }}
@@ -157,7 +142,6 @@ export function ConnectServerForm(props: {
               <code dir="ltr">opencode pair</code>
             </footer>
           </Show>
-        </Show>
       </div>
     </main>
   )

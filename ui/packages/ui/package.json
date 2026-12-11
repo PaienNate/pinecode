@@ -43,8 +43,6 @@
     "./motion": "./src/motion/index.ts",
     "./motion/solid": "./src/motion/solid.ts",
     "./motion-tuning": "./src/motion-tuning.ts",
-    "./motion-tuning-features": "./src/motion-tuning-features.ts",
-    "./motion-tuning-fields": "./src/motion-tuning-fields.ts",
     "./progress-circle": "./src/feedback/progress-circle/progress-circle.tsx",
     "./project-avatar": "./src/data-display/project-avatar/project-avatar.tsx",
     "./radio": "./src/forms/radio/radio.tsx",
@@ -118,7 +116,6 @@
     "@solid-primitives/resize-observer": "catalog:",
     "fuzzysort": "catalog:",
     "katex": "0.18.11",
-    "knobs": "npm:@kitlangton/knobs@0.4.0-next.22",
     "marked": "catalog:",
     "solid-list": "catalog:",
     "solid-sonner": "catalog:"

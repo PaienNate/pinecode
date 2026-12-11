@@ -15,7 +15,7 @@ import { DialogSelectModel, ModelSelectorDrawer } from "@/providers/models/selec
 import { formatKeybind, useCommand } from "@/shell/commands/command"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useUsageFormat } from "@/usage/format"
-import type { ModelBadge } from "@/usage/limits"
+import type { ModelBadge } from "./adapter"
 import type { ComposerModel } from "./model"
 import type { ComposerModelLabel } from "./model-label"
 import {

@@ -4,7 +4,7 @@ import { Divider } from "@opencode/ui/divider"
 import { Icon } from "@opencode/ui/icon"
 import { TextInput } from "@opencode/ui/text-input"
 import { useDialog } from "@opencode/ui/context/dialog"
-import { type Component, type ComponentProps, Show, Suspense, createMemo, lazy, untrack } from "solid-js"
+import { Show, createMemo, untrack } from "solid-js"
 import { useGlobal } from "@/runtime/server/runtime"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
@@ -14,8 +14,6 @@ import { createServerConnectController, type ServerConnectControllerOptions } fr
 import type { ServerConnectField, ServerOriginal } from "./machine"
 import { ConnectMethodSwitch } from "./method"
 import "@/settings/settings.css"
-
-const PairingScanner = lazy(() => import("./scanner").then((module) => ({ default: module.PairingScanner })))
 
 type DialogLifecycle = Pick<
   Extract<ServerConnectControllerOptions, { surface: "dialog" }>,
@@ -27,11 +25,9 @@ export function DialogServer(props: {
   server?: ServerConnection.Http
   onSave?: (server: ServerConnection.Http) => void
   createForm?: (dialog: DialogLifecycle) => ReturnType<typeof createServerConnectController>
-  scanner?: Component<ComponentProps<typeof PairingScanner>>
 }) {
   const language = useLanguage()
   const dialog = useDialog()
-  const Scanner = props.scanner ?? PairingScanner
 
   const createForm =
     props.createForm ??
@@ -84,18 +80,6 @@ export function DialogServer(props: {
       </DialogHeader>
       <Divider />
       <DialogBody class="flex w-full min-w-0 flex-1 flex-col px-4 pt-4 pb-2">
-        <Show
-          when={!view().scanning}
-          fallback={
-            <Suspense fallback={<p role="status">{language.t("server.connect.camera.starting")}</p>}>
-              <Scanner
-                redeem={form.redeem}
-                onCancel={() => form.dispatch({ type: "scan.cancelled" })}
-                onScan={(link) => form.dispatch({ type: "scan.completed", link })}
-              />
-            </Suspense>
-          }
-        >
           <div class="flex w-full min-w-0 flex-col gap-6">
             <Show when={view().signedOut}>
               <p class="settings-server-dialog-notice" role="status">
@@ -210,7 +194,6 @@ export function DialogServer(props: {
               onChange={(method) => form.dispatch({ type: "method.changed", method })}
             />
           </div>
-        </Show>
       </DialogBody>
       <Show when={!view().scanning}>
         <DialogFooter>

@@ -2,17 +2,29 @@ import { Icon } from "@opencode/ui/icon"
 import type { SkillInfo } from "@opencode/client/promise"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
-import type { consoleMcpLinks, consoleMcps } from "./console-extensions"
 import "@/settings/settings.css"
+
+type ConsoleMcpStub = {
+  readonly name: string
+  readonly href: string
+  readonly managed?: boolean
+  readonly needsConnection?: boolean
+  readonly overridden?: boolean
+}
+
+type ConsoleMcpLinksStub = {
+  readonly manage: string
+  readonly connect?: string
+}
 
 // PineCode does not source MCP servers or skills from OpenCode Console.
 export function createConsoleSources(_directory: () => string | undefined) {
   return {
     view: (): { status: "ready" } | { status: "error" } => ({ status: "ready" }),
     retry: () => {},
-    mcp: (_name: string): ReturnType<typeof consoleMcps>[number] | undefined => undefined,
-    managed: (_name: string): ReturnType<typeof consoleMcps>[number] | undefined => undefined,
-    links: (_name: string): ReturnType<typeof consoleMcpLinks> | undefined => undefined,
+    mcp: (_name: string): ConsoleMcpStub | undefined => undefined,
+    managed: (_name: string): ConsoleMcpStub | undefined => undefined,
+    links: (_name: string): ConsoleMcpLinksStub | undefined => undefined,
     connect: (_name: string): string | undefined => undefined,
     skill: (_skill: Pick<SkillInfo, "id" | "path">): string | undefined => undefined,
   }

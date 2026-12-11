@@ -3,7 +3,6 @@ export * as OpenCode from "./client.js"
 import { SharedEvents } from "../shared-events.js"
 import { createApi, type ContractApi } from "../heyapi-adapter/index.js"
 import type { ConsoleApi } from "../legacy-console.js"
-import { legacyTransports } from "../legacy-pty.js"
 import { subscribeEvents, type OpenCodeEvent } from "./events.js"
 
 /** How a caller points the client at one server. */
@@ -27,6 +26,5 @@ export function make(options: ClientOptions): CompatClient {
 		...raw,
 		event: events,
 	}
-	legacyTransports.set(client, options)
 	return client as CompatClient
 }

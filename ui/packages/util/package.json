@@ -13,13 +13,6 @@
   "exports": {
     "./*": "./src/*.ts"
   },
-  "imports": {
-    "#runtime-import": {
-      "workerd": "./src/runtime/import.workerd.ts",
-      "node": "./src/runtime/import.node.ts",
-      "default": "./src/runtime/import.node.ts"
-    }
-  },
   "scripts": {
     "test": "pnpm -w exec vitest run --project util",
     "typecheck": "tsc --noEmit"

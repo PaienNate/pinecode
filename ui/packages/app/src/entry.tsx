@@ -53,28 +53,6 @@ const clearAuthToken = () => {
 const buildVersion = readBuildVersion()
 const web = createWebPlatform(buildVersion)
 
-if (import.meta.env.VITE_SENTRY_DSN) {
-  const dsn = import.meta.env.VITE_SENTRY_DSN
-  void import("@sentry/solid").then(({ init }) => {
-    init({
-      dsn,
-      environment: import.meta.env.VITE_SENTRY_ENVIRONMENT ?? import.meta.env.MODE,
-      release: import.meta.env.VITE_SENTRY_RELEASE ?? `web@${buildVersion ?? "dev"}`,
-      initialScope: {
-        tags: {
-          platform: "web",
-        },
-      },
-      integrations: (integrations) => {
-        return integrations.filter(
-          (i) =>
-            i.name !== "Breadcrumbs" && !(import.meta.env.OPENCODE_CHANNEL === "prod" && i.name === "GlobalHandlers"),
-        )
-      },
-    })
-  })
-}
-
 if (root instanceof HTMLElement && root.dataset.opencodeMounted === undefined) {
   // Lazy chunks can import the entry chunk back under a distinct URL, so claim the root before async startup.
   root.dataset.opencodeMounted = ""

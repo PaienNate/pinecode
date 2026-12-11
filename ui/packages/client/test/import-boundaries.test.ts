@@ -16,12 +16,6 @@ describe("public import boundaries", () => {
     expect(within(root.all, effect)).toEqual([])
     expect(within(root.all, schema)).toEqual([])
     expect(within(root.all, protocol)).toEqual([])
-
-    const promiseService = await bundleInputs("@opencode/client/service", "node")
-
-    expect(within(promiseService.all, effect)).toEqual([])
-    expect(within(promiseService.all, schema)).toEqual([])
-    expect(within(promiseService.all, protocol)).toEqual([])
   })
 })
 

@@ -6,7 +6,10 @@ import type { ServerSDK } from "@/runtime/server/client"
 import type { SessionMessageHandoff } from "@/session/handoff"
 import type { ComposerStateTarget } from "./submission-state"
 import type { ComposerModelLabel } from "./model-label"
-import type { ModelBadge } from "@/usage/limits"
+
+export type ModelBadge =
+  | { readonly kind: "free" }
+  | { readonly kind: "left"; readonly left: number; readonly danger: boolean }
 
 import type { ConversationTarget } from "./conversation-picker"
 import type { ImageAttachmentPart } from "./state"

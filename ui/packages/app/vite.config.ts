@@ -1,7 +1,6 @@
 import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
 
-import { sentryVitePlugin } from "@sentry/vite-plugin"
 import tailwindcss from "@tailwindcss/vite"
 import { defineConfig, type Plugin, type PluginOption, type UserConfig } from "vite"
 import solid from "vite-plugin-solid"
@@ -47,32 +46,15 @@ if (tailwindGenerate && typeof tailwindHotUpdate === "function") {
   }
 }
 
-const sentry =
-  process.env.SENTRY_AUTH_TOKEN && process.env.SENTRY_ORG && process.env.SENTRY_PROJECT
-    ? sentryVitePlugin({
-        authToken: process.env.SENTRY_AUTH_TOKEN,
-        org: process.env.SENTRY_ORG,
-        project: process.env.SENTRY_PROJECT,
-        telemetry: false,
-        release: {
-          name: process.env.SENTRY_RELEASE ?? process.env.VITE_SENTRY_RELEASE,
-        },
-        sourcemaps: {
-          assets: "./dist/**",
-          filesToDeleteAfterUpload: "./dist/**/*.map",
-        },
-      })
-    : false
-
-// Embedded web builds skip sourcemaps by default (~58 MB saved); set PINECODE_SOURCEMAP=1 (or Sentry upload env) to emit them.
+// Embedded web builds skip sourcemaps by default (~58 MB saved); set PINECODE_SOURCEMAP=1 to emit them.
 const build: UserConfig["build"] = {
   assetsDir: "_assets",
   target: "esnext",
-  sourcemap: process.env.PINECODE_SOURCEMAP === "1" || Boolean(sentry),
+  sourcemap: process.env.PINECODE_SOURCEMAP === "1",
 }
 
 export default defineConfig({
-  plugins: [basePath, bundleNestedWorkerDeps, ...tailwind, solid(), sentry] as PluginOption[],
+  plugins: [basePath, bundleNestedWorkerDeps, ...tailwind, solid()] as PluginOption[],
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
