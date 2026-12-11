@@ -1568,6 +1568,26 @@ export type ProviderBalanceWindow = {
     window: 'five_hour' | 'weekly' | 'unknown';
 };
 
+export type ProviderClientPreset = {
+    family: string;
+    headers: Array<ProviderClientPresetHeader>;
+    id: string;
+    label: string;
+    note: string;
+    source: string;
+};
+
+export type ProviderClientPresetHeader = {
+    name: string;
+    value: string;
+};
+
+export type ProviderClientPresetsResponseBody = {
+    data: Array<ProviderClientPreset>;
+    note: string;
+    source: string;
+};
+
 export type ProviderCompatibility = {
     cacheFormat?: string;
     maxTokensField?: string;
@@ -1588,6 +1608,7 @@ export type ProviderCreateRequestBody = {
     balance?: ProviderBalanceConfig;
     balanceToken?: string;
     baseURL?: string;
+    clientPreset?: string;
     defaultModel?: string;
     displayName?: string;
     enabled?: boolean;
@@ -1621,6 +1642,7 @@ export type ProviderInfo = {
         [key: string]: null | string | number | boolean | Array<unknown> | {};
     };
     canonical?: string;
+    clientPreset?: string;
     compatibility?: ProviderCompatibility;
     defaultModel?: string;
     hasAPIKey?: boolean;
@@ -1674,6 +1696,7 @@ export type ProviderProbeRequestBody = {
     apiKey?: string;
     apiKeyCommand?: string;
     baseURL?: string;
+    clientPreset?: string;
     defaultModel?: string;
     headers?: {
         [key: string]: string;
@@ -1727,6 +1750,7 @@ export type ProviderUpdateRequestBody = {
     balance?: ProviderBalanceConfig;
     balanceToken?: string;
     baseURL?: string;
+    clientPreset?: string;
     defaultModel?: string;
     displayName?: string;
     enabled?: boolean;
@@ -4837,6 +4861,31 @@ export type ProviderBalanceListResponses = {
 };
 
 export type ProviderBalanceListResponse = ProviderBalanceListResponses[keyof ProviderBalanceListResponses];
+
+export type ProviderClientPresetsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/provider/client-presets';
+};
+
+export type ProviderClientPresetsErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ProviderClientPresetsError = ProviderClientPresetsErrors[keyof ProviderClientPresetsErrors];
+
+export type ProviderClientPresetsResponses = {
+    /**
+     * OK
+     */
+    200: ProviderClientPresetsResponseBody;
+};
+
+export type ProviderClientPresetsResponse = ProviderClientPresetsResponses[keyof ProviderClientPresetsResponses];
 
 export type ProviderLocalDetectData = {
     body?: never;

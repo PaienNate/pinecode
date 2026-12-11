@@ -5634,6 +5634,80 @@
         ],
         "type": "object"
       },
+      "ProviderClientPreset": {
+        "additionalProperties": false,
+        "properties": {
+          "family": {
+            "type": "string"
+          },
+          "headers": {
+            "items": {
+              "$ref": "#/components/schemas/ProviderClientPresetHeader"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "family",
+          "note",
+          "source",
+          "headers"
+        ],
+        "type": "object"
+      },
+      "ProviderClientPresetHeader": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ],
+        "type": "object"
+      },
+      "ProviderClientPresetsResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ProviderClientPreset"
+            },
+            "type": "array"
+          },
+          "note": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "source",
+          "note"
+        ],
+        "type": "object"
+      },
       "ProviderCompatibility": {
         "additionalProperties": false,
         "properties": {
@@ -5687,6 +5761,9 @@
             "type": "string"
           },
           "baseURL": {
+            "type": "string"
+          },
+          "clientPreset": {
             "type": "string"
           },
           "defaultModel": {
@@ -5805,6 +5882,9 @@
             "type": "object"
           },
           "canonical": {
+            "type": "string"
+          },
+          "clientPreset": {
             "type": "string"
           },
           "compatibility": {
@@ -5982,6 +6062,9 @@
             "type": "string"
           },
           "baseURL": {
+            "type": "string"
+          },
+          "clientPreset": {
             "type": "string"
           },
           "defaultModel": {
@@ -6183,6 +6266,9 @@
             "type": "string"
           },
           "baseURL": {
+            "type": "string"
+          },
+          "clientPreset": {
             "type": "string"
           },
           "defaultModel": {
@@ -14255,6 +14341,37 @@
           }
         },
         "summary": "List account balance snapshots",
+        "tags": [
+          "provider"
+        ]
+      }
+    },
+    "/api/provider/client-presets": {
+      "get": {
+        "operationId": "provider.clientPresets",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderClientPresetsResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List simulated client fingerprints",
         "tags": [
           "provider"
         ]

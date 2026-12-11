@@ -93,6 +93,7 @@ export type RouteKey =
 	| "provider.auth.status"
 	| "provider.balance.list"
 	| "provider.balance.refresh"
+	| "provider.client.presets"
 	| "provider.create"
 	| "provider.list"
 	| "provider.local.detect"
@@ -266,6 +267,7 @@ export const routes: Record<RouteKey, Route> = {
 	"provider.auth.status": { op: "providerAuthStatus", path: ["providerName", "providerType"], query: ["apiBase", "kimiIdentity", "mode", "region"], body: false, unwrap: false },
 	"provider.balance.list": { op: "providerBalanceList", path: [], query: [], body: false, unwrap: false },
 	"provider.balance.refresh": { op: "providerBalanceRefresh", path: ["providerID"], query: [], body: false, unwrap: true },
+	"provider.client.presets": { op: "providerClientPresets", path: [], query: [], body: false, unwrap: false },
 	"provider.create": { op: "providerCreate", path: [], query: [], body: true, unwrap: true },
 	"provider.list": { op: "providerList", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"provider.local.detect": { op: "providerLocalDetect", path: [], query: [], body: false, unwrap: false },
@@ -510,6 +512,9 @@ export type ContractApi = {
 		balance: {
 			list: Operation<HeyApi.ProviderBalanceListData, HeyApi.ProviderBalanceListResponse>;
 			refresh: Operation<HeyApi.ProviderBalanceRefreshData, HeyApi.ProviderBalanceRefreshResponseBody["data"]>;
+		};
+		client: {
+			presets: Operation<HeyApi.ProviderClientPresetsData, HeyApi.ProviderClientPresetsResponse>;
 		};
 		create: Operation<HeyApi.ProviderCreateData, HeyApi.ProviderCreateResponseBody["data"]>;
 		list: Operation<HeyApi.ProviderListData, HeyApi.ProviderListResponse>;
