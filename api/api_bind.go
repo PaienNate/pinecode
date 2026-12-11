@@ -17,16 +17,11 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"auth/api/attachment"
-	"auth/api/audit"
 	"auth/api/captcha"
 	"auth/api/compress"
 	"auth/api/contract"
 	"auth/api/contractimpl"
-	"auth/api/email"
 	"auth/api/h"
-	"auth/api/oauth"
-	oauthServerAPI "auth/api/oauth_server"
 	"auth/api/user"
 	"auth/internal/gateway"
 	gatewayplatform "auth/internal/gateway/platform"
@@ -39,23 +34,11 @@ import (
 	"auth/internal/webfs"
 	"auth/model"
 	captchaService "auth/service/captcha"
-	emailService "auth/service/email"
-	oauthService "auth/service/oauth"
-	oauthServer "auth/service/oauth_server"
 	sessionService "auth/service/session"
 	userService "auth/service/user"
 	"auth/ui"
 	"auth/utils"
 )
-
-type publicConfigResponse struct {
-	RegisterOpen   bool   `json:"registerOpen"`
-	OpenAPIEnabled bool   `json:"openapiEnabled"`
-	DocsPath       string `json:"docsPath"`
-	APITitle       string `json:"apiTitle"`
-	APIVersion     string `json:"apiVersion"`
-	UITitle        string `json:"uiTitle"`
-}
 
 func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStartup ...prewalk.StartupOptions) error {
 	var startup prewalk.StartupOptions
@@ -80,13 +63,20 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 	gin.SetMode(gin.ReleaseMode)
 	router := gin.New()
 
-	// 请求体上限：gin 没有内置限制，用 MaxBytesReader 包一层。
+	// 访问日志与 panic 恢复置于最外层：捕获包括压缩/解压在内的任意异常。
+	router.Use(accessLogMiddleware())
+	router.Use(gin.Recovery())
+
+	// 先限制原始网络请求体大小，再经由 aurowora/compress 解压并二次限制解压后大小（防 zip bomb）。
 	router.Use(func(c *gin.Context) {
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, int64(bodyLimit))
 		c.Next()
 	})
-	// 压缩：请求体支持 gzip/zstd 解压，响应按 Accept-Encoding 协商（zstd 优先）。
-	router.Use(compress.Request(), compress.Response())
+	router.Use(compress.Middleware())
+	router.Use(func(c *gin.Context) {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, int64(bodyLimit))
+		c.Next()
+	})
 	router.Use(func(c *gin.Context) {
 		c.Header("X-Content-Type-Options", "nosniff")
 		c.Header("X-Frame-Options", "DENY")
@@ -94,30 +84,6 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 		c.Next()
 	})
 	router.Use(corsMiddleware(config.CorsAllowOrigins, allowCredentials))
-	// 输出到 stderr：容器/服务里更容易收集日志。
-	router.Use(accessLogMiddleware())
-	// recover 放在日志后面：panic 不会把日志直接打断（否则只看到 500，没有 trace）。
-	router.Use(gin.Recovery())
-
-	// OAuth Server 授权页：浏览器访问 /oauth/authorize 时跳转到内置页面
-	// - 浏览器导航请求 Accept 通常包含 text/html
-	// - JS fetch 默认 Accept 为 */*，会继续走 API JSON 逻辑
-	router.Use(func(c *gin.Context) {
-		if !strings.HasPrefix(c.Request.URL.Path, "/oauth/authorize") || c.Request.Method != http.MethodGet {
-			c.Next()
-			return
-		}
-		if !strings.Contains(c.GetHeader("Accept"), "text/html") {
-			c.Next()
-			return
-		}
-		target := "/oauth-authorize.html"
-		if q := c.Request.URL.RawQuery; q != "" {
-			target += "?" + q
-		}
-		c.Redirect(http.StatusFound, target)
-		c.Abort()
-	})
 
 	// 初始化验证码服务
 	captchaService.Init(&captchaService.Config{
@@ -130,73 +96,21 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 		ExpireSeconds:   config.Captcha.ExpireSeconds,
 	})
 
-	// 初始化 OAuth 服务
-	oauthCfg := &oauthService.Config{RegisterOpen: config.RegisterOpen}
-	if config.OAuth.GitHub != nil {
-		oauthCfg.GitHub = &oauthService.ProviderConfig{
-			Enabled:      config.OAuth.GitHub.Enabled,
-			ClientID:     config.OAuth.GitHub.ClientID,
-			ClientSecret: config.OAuth.GitHub.ClientSecret,
-			RedirectURL:  config.OAuth.GitHub.RedirectURL,
-		}
-	}
-	if config.OAuth.Google != nil {
-		oauthCfg.Google = &oauthService.ProviderConfig{
-			Enabled:      config.OAuth.Google.Enabled,
-			ClientID:     config.OAuth.Google.ClientID,
-			ClientSecret: config.OAuth.Google.ClientSecret,
-			RedirectURL:  config.OAuth.Google.RedirectURL,
-		}
-	}
-	oauthService.Init(oauthCfg)
-
-	// 初始化邮箱服务
-	if config.Email.Enabled {
-		emailService.InitSMTPClient(&config.Email)
-		emailService.InitVerifyCodeManager(
-			config.Email.VerifyCodeTTL,
-			config.Email.VerifyCodeResendInterval,
-			config.Email.VerifyCodeDailyMax,
-		)
-	}
-
 	// 初始化 Huma API（先挂 OpenAPI 文档鉴权保护，避免在开启 openapiEnabled 时未登录暴露文档）
 	if config.OpenAPIEnabled {
 		h.ProtectOpenAPIDocs(router, config.DocsPath, config.AdminTokens, noAuth)
 	}
 	h.HumaValidatePatch()
-	api, _ := h.NewAPI(router, config)
+	api := h.NewAPI(router, config)
 
 	// 注册验证码路由
 	captcha.Register(api)
 
-	// 注册 OAuth 路由
-	oauth.Register(api)
-	oauth.RegisterAdmin(api, config)
-
-	// 注册邮箱验证路由
-	email.Register(api, config)
-
-	// 注册用户相关路由 (Huma 方式)
+	// 注册用户与管理员路由
 	user.Register(api, config)
-
-	// 注册管理员相关路由 (Huma 方式)
 	user.RegisterAdmin(api, config)
 
-	// 注册审计日志路由
-	audit.Register(api, config)
-
-	// 注册 OAuth Server 路由（作为 OAuth 提供者）
-	oauthServerAPI.Register(api, config)
-	oauthServerAPI.RegisterAdmin(api, config)
-	oauthServerAPI.RegisterSelf(api, config)
-
-	// 注册附件路由 (Huma 方式)
-	attachment.Register(api, config)
-
-	// 注册与前端契约（ui/openapi.json）对齐的 /api/* 路由。
-	// 已实现的领域返回真实数据，未实现的由 contract 层返回其响应类型的零值，
-	// 保证 UI 拿到的是形状正确的空数据而不是 404。
+	// 注册与前端契约（ui/openapi.huma.json）对齐的 /api/* 路由。
 	workingDir, _ := os.Getwd()
 	if root := strings.TrimSpace(config.WorkspaceRoot); root != "" {
 		workingDir = root
@@ -247,27 +161,11 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 	h.ProtectWorkbench(api, noAuth)
 	contract.RegisterAll(api, contractimpl.New(deps))
 
-	// 配置接口
-	router.GET("/api/v1/config", func(c *gin.Context) {
-		docsPath := ""
-		if config.OpenAPIEnabled {
-			docsPath = config.DocsPath
-		}
-		c.JSON(http.StatusOK, publicConfigResponse{
-			RegisterOpen:   config.RegisterOpen,
-			OpenAPIEnabled: config.OpenAPIEnabled,
-			DocsPath:       docsPath,
-			APITitle:       config.APITitle,
-			APIVersion:     config.APIVersion,
-			UITitle:        config.UITitle,
-		})
-	})
-
 	// UI 配置（公开）
 	router.GET("/api/v1/ui/config", func(c *gin.Context) {
 		title := strings.TrimSpace(config.UITitle)
 		if title == "" {
-			title = "Auth Service"
+			title = "PineCode"
 		}
 		allowedRedirectHosts := config.AllowedRedirectHosts
 		if allowedRedirectHosts == nil {
@@ -324,12 +222,7 @@ func cleanupExpiredTokens(ctx context.Context) {
 			return
 		case <-ticker.C:
 		}
-		if err := errors.Join(
-			userService.AccessTokenCleanupExpired(),
-			userService.PasswordResetTokenCleanupExpired(),
-			oauthServer.CleanupExpiredCodes(),
-			oauthServer.CleanupExpiredTokens(),
-		); err != nil {
+		if err := userService.AccessTokenCleanupExpired(); err != nil {
 			log.Printf("清理过期令牌失败: %v", err)
 		}
 	}
@@ -362,7 +255,7 @@ func mountStatic(router *gin.Engine, cfg *utils.AppConfig) {
 	// 让前端路由自己决定显示什么。
 	router.NoRoute(func(c *gin.Context) {
 		path := c.Request.URL.Path
-		if strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/oauth/") || strings.HasPrefix(path, "/coddy/") || strings.HasPrefix(path, "/debug/") {
+		if strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/debug/") {
 			c.Status(http.StatusNotFound)
 			return
 		}
