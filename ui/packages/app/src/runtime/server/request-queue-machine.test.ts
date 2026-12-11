@@ -135,6 +135,7 @@ describe("classifyRequest", () => {
       ["GET", "/api/session/ses_1/message"],
       ["GET", "/api/vcs/diff"],
       ["POST", "/api/worktree"],
+      ["GET", "/api/fs/find"],
       ["GET", "/api/project"],
     ] as const
 
@@ -142,6 +143,13 @@ describe("classifyRequest", () => {
       expect(classifyRequest(method, new URL(`http://server/opencode${path}`), "/opencode")).toEqual(
         classifyRequest(method, new URL(`http://server${path}`)),
       )
+
+    expect(classifyRequest("GET", new URL("http://server/api/fs/find?query=foo"))).toEqual({
+      bypass: false,
+      slow: true,
+      setup: false,
+      priority: 0,
+    })
   })
 
   test("leaves paths outside the prefix alone", () => {

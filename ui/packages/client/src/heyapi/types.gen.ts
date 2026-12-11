@@ -1378,6 +1378,16 @@ export type PermissionSource = {
 
 export type PersonalFileListResponseBody = {
     data: Array<FileSystemEntry>;
+    home: string;
+    parent: string;
+    path: string;
+    roots: Array<PersonalFileRoot>;
+};
+
+export type PersonalFileRoot = {
+    id: string;
+    label: string;
+    path: string;
 };
 
 export type PrewalkSettings = {

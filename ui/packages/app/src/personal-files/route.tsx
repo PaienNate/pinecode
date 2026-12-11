@@ -1,4 +1,4 @@
-import { createResource, createSignal, For, Show } from "solid-js"
+import { createEffect, createResource, createSignal, For, Show } from "solid-js"
 import { Title } from "@solidjs/meta"
 import { Button } from "@opencode/ui/button"
 import { FileUpload } from "@opencode/ui/file-upload"
@@ -7,8 +7,16 @@ import { createApiForServer } from "@/runtime/server/api"
 import { progressFetch } from "@/runtime/server/upload-progress"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 
-const join = (folder: string, name: string) => folder ? `${folder}/${name}` : name
-const basename = (path: string) => path.split("/").at(-1) ?? path
+const join = (folder: string, name: string) => {
+  if (!folder) return name
+  if (folder.endsWith("/")) return `${folder}${name}`
+  return `${folder}/${name}`
+}
+const basename = (path: string) => {
+  const trimmed = path.length > 1 ? path.replace(/\/+$/, "") : path
+  return trimmed.split("/").at(-1) || trimmed
+}
+const isAbsolute = (path: string) => path.startsWith("/") || /^[A-Za-z]:\//.test(path)
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)
 
 export default function PersonalFilesRoute() {
@@ -42,16 +50,45 @@ function PersonalDirectory(props: { server: ServerConnection.HttpBase }) {
   const t = language.t
   const api = createApiForServer({ server: props.server }).personal.files
   const [folder, setFolder] = createSignal("")
+  const [pathInput, setPathInput] = createSignal("")
   const [name, setName] = createSignal("")
   const [error, setError] = createSignal("")
   const [busy, setBusy] = createSignal(false)
   const [listing, { refetch }] = createResource(() => ({ path: folder() }), async ({ path }) => {
-    try { return { path, data: (await api.list({ path })).data } }
-    catch (error) { return { path, error: message(error) } }
+    try {
+      const res = await api.list({ path })
+      return { requested: path, path: res.path, parent: res.parent, home: res.home, roots: res.roots, data: res.data }
+    } catch (error) {
+      return { requested: path, error: message(error) }
+    }
   })
-  const current = () => listing.state !== "pending" && listing.state !== "unresolved" && listing.latest?.path === folder() ? listing.latest : undefined
-  const refresh = (path: string) => { if (path === folder()) void refetch() }
-  const navigate = (path: string) => { setError(""); setFolder(path) }
+  const current = () =>
+    listing.state !== "pending" && listing.state !== "unresolved" && listing.latest?.requested === folder()
+      ? listing.latest
+      : undefined
+  const activePath = () => current()?.path ?? folder()
+  const roots = () => listing.latest?.roots ?? []
+  const home = () => listing.latest?.home ?? ""
+  const canGoUp = () => {
+    const item = current()
+    if (!item || item.path === undefined) return false
+    if (item.parent) return true
+    return !isAbsolute(item.path) && item.path.length > 0
+  }
+
+  createEffect(() => {
+    const resolved = current()?.path
+    if (resolved !== undefined) setPathInput(resolved)
+  })
+
+  const refresh = (path: string) => {
+    if (path === activePath() || path === folder()) void refetch()
+  }
+  const navigate = (path: string) => {
+    setError("")
+    setFolder(path)
+    setPathInput(path)
+  }
   const act = async (fn: () => Promise<void>) => {
     if (busy()) return
     setBusy(true)
@@ -70,20 +107,54 @@ function PersonalDirectory(props: { server: ServerConnection.HttpBase }) {
   return (
     <>
       <div class="flex flex-col gap-2.5 border-b border-border-weak-base px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3">
+        <Show when={roots().length > 0}>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <For each={roots()}>{(root) => (
+              <Button
+                size="small"
+                variant={activePath() === root.path ? "contrast" : "outline"}
+                onClick={() => navigate(root.path)}
+              >
+                {home() && root.path === home() ? t("personalFiles.home") : root.label}
+              </Button>
+            )}</For>
+          </div>
+        </Show>
+        <form
+          class="flex flex-wrap items-center gap-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            const target = pathInput().trim()
+            if (target === folder() || target === activePath()) {
+              void refetch()
+              return
+            }
+            navigate(target)
+          }}
+        >
+          <input
+            class="h-8 min-w-0 flex-1 rounded border border-border-weak-base bg-transparent px-2.5 font-mono text-xs sm:text-sm"
+            aria-label={t("personalFiles.path")}
+            placeholder={home() || "/"}
+            value={pathInput()}
+            onInput={(event) => setPathInput(event.currentTarget.value)}
+          />
+          <Button type="submit" size="small" class="shrink-0">{t("personalFiles.go")}</Button>
+        </form>
         <div class="flex flex-wrap items-center gap-2">
-          <Button size="small" disabled={!folder()} onClick={() => navigate(folder().split("/").slice(0, -1).join("/"))}>{t("personalFiles.up")}</Button>
-          <Button size="small" onClick={() => refresh(folder())}>{t("personalFiles.refresh")}</Button>
-          <FileUpload folder={folder()} disabled={!current()?.data} refresh={refresh}
+          <Button size="small" disabled={!canGoUp()} onClick={() => navigate(current()?.parent ?? "")}>{t("personalFiles.up")}</Button>
+          <Button size="small" onClick={() => refresh(activePath())}>{t("personalFiles.refresh")}</Button>
+          <FileUpload folder={activePath()} disabled={!current()?.data} refresh={refresh}
             labels={{ upload: t("personalFiles.upload"), cancel: t("personalFiles.cancel"), done: t("personalFiles.done"), cancelled: t("personalFiles.cancelled"), target: t("personalFiles.target") }}
-            upload={async (folder, file, progress, signal) => {
-              await createApiForServer({ server: props.server, fetch: progressFetch(progress) }).personal.files.upload({ path: join(folder, file.name), payload: file }, { signal })
+            upload={async (dir, file, progress, signal) => {
+              await createApiForServer({ server: props.server, fetch: progressFetch(progress) }).personal.files.upload({ path: join(dir, file.name), payload: file }, { signal })
             }} />
         </div>
         <form class="flex flex-wrap items-center gap-2" onSubmit={(event) => {
           event.preventDefault()
           const value = name().trim()
           if (!value || value === "." || value === ".." || /[\\/]/.test(value)) return setError(t("personalFiles.invalidName"))
-          const path = folder()
+          const path = activePath()
           void act(async () => { await api.mkdir({ path: join(path, value) }); setName(""); refresh(path) })
         }}>
           <input class="h-8 min-w-0 flex-1 rounded border border-border-weak-base bg-transparent px-2.5 text-base sm:max-w-xs sm:text-sm" aria-label={t("personalFiles.folderName")} placeholder={t("personalFiles.folderName")} value={name()} onInput={(event) => setName(event.currentTarget.value)} />

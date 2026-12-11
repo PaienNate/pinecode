@@ -5031,10 +5031,49 @@
               "$ref": "#/components/schemas/FileSystemEntry"
             },
             "type": "array"
+          },
+          "home": {
+            "type": "string"
+          },
+          "parent": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "roots": {
+            "items": {
+              "$ref": "#/components/schemas/PersonalFileRoot"
+            },
+            "type": "array"
           }
         },
         "required": [
+          "path",
+          "parent",
+          "home",
+          "roots",
           "data"
+        ],
+        "type": "object"
+      },
+      "PersonalFileRoot": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "path"
         ],
         "type": "object"
       },

@@ -31,6 +31,7 @@ import { useServerSDK } from "@/runtime/server/client"
 import { useData, useServer } from "@/runtime/server/current"
 import { formatServerError } from "@/runtime/server/errors"
 import { createFileTreeStore } from "./tree-store"
+import { canProbePath, createDirectoryExistsCache } from "./exists-cache"
 import { invalidateFromWatcher } from "./watcher"
 import { selectionFromLines, type FileState, type FileSelection, type SelectedLineRange } from "./types"
 
@@ -61,6 +62,17 @@ export const { use: useFile, provider: FileProvider, context: FileContext } = cr
     const reads = new Map<string, AbortController>()
 
     const waiters = new Map<string, PromiseWithResolvers<void>>()
+
+    const existsCache = createDirectoryExistsCache({
+      list: (dir) =>
+        serverSDK.api.fs.list({ path: dir, location: { directory: scope() } }).then((x) => {
+          const files = new Set<string>()
+          for (const entry of x.data) {
+            if (entry.type === "file") files.add(getFilename(entry.path))
+          }
+          return files
+        }),
+    })
 
     const tree = createFileTreeStore({
       normalizeDir: path.normalizeDir,
@@ -217,6 +229,7 @@ export const { use: useFile, provider: FileProvider, context: FileContext } = cr
         batch(() => {
           dispatch({ type: "scope.changed", directory })
           tree.reset()
+          existsCache.invalidate()
         })
       }),
     )
@@ -293,12 +306,13 @@ export const { use: useFile, provider: FileProvider, context: FileContext } = cr
         return builtinSkill(file, scope()).then(Boolean, () => false)
       }
 
+      if (!canProbePath(file, scope(), server.ctx.sync.data.path.home)) {
+        return Promise.resolve(false)
+      }
+
       const parent = /[\\/]/.test(file) ? getDirectory(file) : undefined
 
-      return serverSDK.api.fs.list({ path: parent, location: { directory: scope() } }).then(
-        (x) => x.data.some((entry) => entry.type === "file" && getFilename(entry.path) === getFilename(file)),
-        () => false,
-      )
+      return existsCache.hasFile(parent, getFilename(file))
     }
 
     const search = (query: string, dirs: "true" | "false", options?: { limit?: number; signal?: AbortSignal }) =>
@@ -333,6 +347,7 @@ export const { use: useFile, provider: FileProvider, context: FileContext } = cr
           node: tree.node,
           isDirLoaded: tree.isLoaded,
           refreshDir: (dir) => {
+            existsCache.invalidate(dir)
             void tree.listDir(dir, { force: true })
           },
         })

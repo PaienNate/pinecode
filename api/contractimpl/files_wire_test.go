@@ -198,6 +198,32 @@ func TestPersonalFiles(t *testing.T) {
 			t.Fatalf("outside root: %s = %d", route, got.Code)
 		}
 	}
-	t.Setenv("PINECODE_PERSONAL_FILE_ROOT", workspace)
-	check(call(http.MethodGet, base+"list", nil, true), 404)
+	// Unset PINECODE_PERSONAL_FILE_ROOT defaults to the process user's home directory
+	// and allows managing any host directory (including outside home).
+	home := t.TempDir()
+	other := t.TempDir()
+	if err := os.WriteFile(filepath.Join(home, "hello.txt"), []byte("hi"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PINECODE_PERSONAL_FILE_ROOT", "")
+	t.Setenv("HOME", home)
+	homeList := call(http.MethodGet, base+"list", nil, true)
+	check(homeList, 200)
+	if !bytes.Contains(homeList.Body.Bytes(), []byte("hello.txt")) {
+		t.Fatalf("home list missing hello.txt: %s", homeList.Body.String())
+	}
+	otherSub := filepath.Join(other, "created")
+	check(call(http.MethodPost, base+"mkdir?path="+url.QueryEscape(otherSub), nil, true), 204)
+	otherFile := filepath.Join(otherSub, "out.bin")
+	check(call(http.MethodPost, base+"upload?path="+url.QueryEscape(otherFile), data, true), 200)
+	otherList := call(http.MethodGet, base+"list?path="+url.QueryEscape(otherSub), nil, true)
+	check(otherList, 200)
+	if !bytes.Contains(otherList.Body.Bytes(), []byte("out.bin")) {
+		t.Fatalf("other list missing out.bin: %s", otherList.Body.String())
+	}
+	otherDownload := call(http.MethodGet, base+"download?path="+url.QueryEscape(otherFile), nil, true)
+	check(otherDownload, 200)
+	if !bytes.Equal(otherDownload.Body.Bytes(), data) {
+		t.Fatalf("other download = %x, want %x", otherDownload.Body.Bytes(), data)
+	}
 }

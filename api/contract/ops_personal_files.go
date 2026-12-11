@@ -16,9 +16,19 @@ type PersonalFileUploadRequest struct {
 	RawBody []byte `contentType:"application/octet-stream"`
 }
 
+type PersonalFileRoot struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	Path  string `json:"path"`
+}
+
 type PersonalFileListResponse struct {
 	Body struct {
-		Data []FileSystemEntry `json:"data"`
+		Path   string             `json:"path"`
+		Parent string             `json:"parent"`
+		Home   string             `json:"home"`
+		Roots  []PersonalFileRoot `json:"roots"`
+		Data   []FileSystemEntry  `json:"data"`
 	}
 }
 
