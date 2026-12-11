@@ -63,6 +63,35 @@ func TestTransportBodyLimitAndRedaction(t *testing.T) {
 		}
 	}
 }
+func TestTransportPreservesQueryErrorFromDialer(t *testing.T) {
+	c := newClient()
+	c.http.Transport = roundTripFunc(func(_ *http.Request) (*http.Response, error) {
+		return nil, failure("invalid_config")
+	})
+	_, err := c.get(context.Background(), "https://example.com", nil)
+	if err == nil || err.Error() != "balance query: invalid_config" {
+		t.Fatalf("got %v, want invalid_config", err)
+	}
+}
+
+func TestTransportOfficialEndpointUsesProviderProxy(t *testing.T) {
+	c := newClient()
+	u, err := safeURL("https://api.deepseek.com/user/balance")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hc, err := c.httpClientFor(u, "http://127.0.0.1:7890", false)
+	if err != nil {
+		t.Fatalf("official endpoint rejected proxy: %v", err)
+	}
+	if hc.Transport == c.defaultTransport {
+		t.Fatal("official endpoint did not use provider proxy transport")
+	}
+	if _, err := c.httpClientFor(u, "ftp://127.0.0.1:21", false); err == nil {
+		t.Fatal("accepted unsupported proxy scheme")
+	}
+}
+
 func TestAmountNormalization(t *testing.T) {
 	for _, tc := range []struct{ value, rate, want string }{{"1234567", "500000", "2.469134"}, {"0", "1", "0"}, {"-0.25", "1", "-0.25"}, {"1000000000000000000000001", "1", "1000000000000000000000001"}} {
 		got, err := amount(tc.value, tc.rate)

@@ -26,22 +26,22 @@ func decimal(v any) (string, error) { return amount(text(v), "1") }
 func (c *client) query(ctx context.Context, row model.ProviderModel, cfg provider.BalanceConfig) (Reading, error) {
 	switch cfg.Adapter {
 	case "deepseek":
-		return c.deepseek(ctx, row.APIKey)
+		return c.deepseek(ctx, provider.EffectiveAPIKey(ctx, row), row.Proxy)
 	case "newapi":
-		return c.newapi(ctx, row.BalanceToken, cfg)
+		return c.newapi(ctx, row.BalanceToken, cfg, row.Proxy)
 	case "glm-coding":
-		return c.glm(ctx, row.BalanceToken)
+		return c.glm(ctx, row.BalanceToken, row.Proxy)
 	case "agy":
 		return c.agy(ctx, row)
 	default:
 		return Reading{}, failure("invalid_config")
 	}
 }
-func (c *client) deepseek(ctx context.Context, key string) (Reading, error) {
+func (c *client) deepseek(ctx context.Context, key, proxy string) (Reading, error) {
 	if key == "" {
 		return Reading{}, failure("invalid_config")
 	}
-	body, err := c.get(ctx, "https://api.deepseek.com/user/balance", map[string]string{"Authorization": "Bearer " + key})
+	body, err := c.getWithOptions(ctx, "https://api.deepseek.com/user/balance", map[string]string{"Authorization": "Bearer " + key}, proxy, false)
 	if err != nil {
 		return Reading{}, err
 	}
@@ -80,7 +80,7 @@ func (c *client) deepseek(ctx context.Context, key string) (Reading, error) {
 	}
 	return out, nil
 }
-func (c *client) newapi(ctx context.Context, key string, cfg provider.BalanceConfig) (Reading, error) {
+func (c *client) newapi(ctx context.Context, key string, cfg provider.BalanceConfig, proxy string) (Reading, error) {
 	if key == "" {
 		return Reading{}, failure("invalid_config")
 	}
@@ -88,7 +88,7 @@ func (c *client) newapi(ctx context.Context, key string, cfg provider.BalanceCon
 	if cfg.UserID != "" {
 		headers["New-Api-User"] = cfg.UserID
 	}
-	body, err := c.get(ctx, cfg.Endpoint+"/api/user/self", headers)
+	body, err := c.getWithOptions(ctx, cfg.Endpoint+"/api/user/self", headers, proxy, true)
 	if err != nil {
 		return Reading{}, err
 	}

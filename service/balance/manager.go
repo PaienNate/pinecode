@@ -38,7 +38,7 @@ func NewManager() *Manager {
 	return &Manager{entries: map[string]*cached{}, slots: make(chan struct{}, 4), now: time.Now, query: c.query}
 }
 func identity(row model.ProviderModel) [32]byte {
-	data, _ := json.Marshal([]string{row.BalanceConfig, row.APIKey, row.BalanceToken, row.ACPConfig, row.Proxy})
+	data, _ := json.Marshal([]string{row.BalanceConfig, row.APIKey, row.APIKeyCommand, row.BalanceToken, row.ACPConfig, row.Proxy})
 	return sha256.Sum256(data)
 }
 func initial(row model.ProviderModel) (Snapshot, provider.BalanceConfig) {

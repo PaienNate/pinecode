@@ -41,6 +41,9 @@ export function BalanceDialog(props: {
   }
 
   const [tab, setTab] = createSignal<"balances" | "statistics">(props.overview ? "statistics" : "balances")
+  const [now, setNow] = createSignal(Date.now())
+  const nowTimer = setInterval(() => setNow(Date.now()), 1_000)
+  onCleanup(() => clearInterval(nowTimer))
 
   const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
   const todayAbort = new AbortController()
@@ -237,7 +240,7 @@ export function BalanceDialog(props: {
                       disabled={
                         state().pending.includes(row.providerID) ||
                         row.state === "disabled" ||
-                        (!!row.nextRefreshAt && Date.parse(row.nextRefreshAt) > Date.now())
+                        (!!row.nextRefreshAt && Date.parse(row.nextRefreshAt) > now())
                       }
                       onClick={() => controller.refresh([row.providerID])}
                     >
@@ -304,7 +307,7 @@ export function BalanceDialog(props: {
                   <Show when={row.warnings.length}>
                     <p class="m-0 mt-1.5 text-12-regular text-v2-state-fg-warning">{language.t("balance.warning")}</p>
                   </Show>
-                  <Show when={row.nextRefreshAt && Date.parse(row.nextRefreshAt) > Date.now()}>
+                  <Show when={row.nextRefreshAt && Date.parse(row.nextRefreshAt) > now()}>
                     <p class="m-0 mt-1 text-11-regular text-v2-text-text-muted">
                       {language.t("balance.wait", { time: time(row.nextRefreshAt) })}
                     </p>

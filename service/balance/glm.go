@@ -34,11 +34,11 @@ func resetTime(v any) *time.Time {
 	at = at.UTC()
 	return &at
 }
-func (c *client) glm(ctx context.Context, token string) (Reading, error) {
+func (c *client) glm(ctx context.Context, token, proxy string) (Reading, error) {
 	if token == "" {
 		return Reading{}, failure("invalid_config")
 	}
-	body, err := c.get(ctx, "https://open.bigmodel.cn/api/monitor/usage/quota/limit", map[string]string{"Authorization": token})
+	body, err := c.getWithOptions(ctx, "https://open.bigmodel.cn/api/monitor/usage/quota/limit", map[string]string{"Authorization": token}, proxy, false)
 	if err != nil {
 		return Reading{}, err
 	}

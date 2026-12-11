@@ -77,7 +77,7 @@ func (d Deps) providerBalanceRefresh(ctx context.Context, in *contract.ProviderB
 	if err != nil {
 		return nil, err
 	}
-	if current.BalanceConfig != row.BalanceConfig || current.BalanceToken != row.BalanceToken || current.APIKey != row.APIKey || current.Enabled != row.Enabled {
+	if current.BalanceConfig != row.BalanceConfig || current.BalanceToken != row.BalanceToken || current.APIKey != row.APIKey || current.APIKeyCommand != row.APIKeyCommand || current.Proxy != row.Proxy || current.Enabled != row.Enabled {
 		s = d.Balances.Snapshot(*current)
 	}
 	out := &contract.ProviderBalanceRefreshResponse{}
