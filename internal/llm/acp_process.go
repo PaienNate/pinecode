@@ -1561,15 +1561,6 @@ func (p *acpProcess) permissionOptionWarning(opt acpPermissionOption) string {
 	return ""
 }
 
-func (p *acpProcess) toolOutlivesPrompt(t *acpToolState) bool {
-	for _, ext := range p.exts {
-		if ext.ToolOutlivesPrompt(t) {
-			return true
-		}
-	}
-	return false
-}
-
 // attach routes the events of an ACP session to sink until the returned
 // function detaches it.
 func (p *acpProcess) attach(sessionID string, sink *acpSink) func() {

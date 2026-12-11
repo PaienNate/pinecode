@@ -130,70 +130,9 @@ func (p *acpProvider) Stream(ctx context.Context, messages []Message, _ []ToolDe
 		}
 	}
 	if !ok {
-		if c.sessionID != "" {
-			proc.closeSession(c.sessionID)
-		}
-		c.reset()
-		if conv.MCPBridge != nil && proc.mcpBridge != nil {
-			proc.mcpBridge.register(conv.MCPBridge)
-		}
-		// Try resuming a persisted or externally attached ACP session when the
-		// agent advertises session/resume or loadSession and history aligns.
-		resumed := false
-		if conv.ResumeSessionID != "" && (conv.ResumeAfterDigest != "" || conv.ResumeExternal) {
-			delta, prefix, aligned := acpResumeDelta(history, conv.ResumeAfterDigest)
-			if conv.ResumeExternal && conv.ResumeAfterDigest == "" {
-				delta, prefix, aligned = history, nil, true
-			}
-			if aligned {
-				if resumedID, rerr := proc.resumeSession(ctx, conv.ResumeSessionID, sessionCWD, conv); rerr == nil && resumedID != "" {
-					sessionID = resumedID
-					c.record = prefix
-					plan = acpPromptPlan{send: delta, fresh: false}
-					resumed = true
-					if err := p.applySelection(ctx, proc, sessionID, conv); err != nil {
-						proc.closeSession(sessionID)
-						c.reset()
-						resumed = false
-					}
-				} else if rerr != nil {
-					proc.log.DebugContext(ctx, "acp session resume fell back to new session", "agent", spec.label(), "session", conv.ResumeSessionID, "error", rerr)
-				}
-			}
-		}
-		// Try native session/fork when branching from a parent/checkpoint ACP
-		// session and the agent advertises sessionCapabilities.fork.
-		if !resumed && conv.ForkFromSessionID != "" && proc.caps.fork {
-			delta, prefix, aligned := acpResumeDelta(history, conv.ForkAfterDigest)
-			if conv.ForkAfterDigest == "" {
-				delta, prefix, aligned = history, nil, true
-			}
-			if aligned {
-				if forkedID, ferr := proc.forkSession(ctx, conv.ForkFromSessionID, sessionCWD, conv); ferr == nil && forkedID != "" {
-					sessionID = forkedID
-					c.record = prefix
-					plan = acpPromptPlan{send: delta, fresh: false}
-					resumed = true
-					if err := p.applySelection(ctx, proc, sessionID, conv); err != nil {
-						proc.closeSession(sessionID)
-						c.reset()
-						resumed = false
-					}
-				} else if ferr != nil {
-					proc.log.DebugContext(ctx, "acp session fork fell back to new session", "agent", spec.label(), "source", conv.ForkFromSessionID, "error", ferr)
-				}
-			}
-		}
-		if !resumed {
-			sessionID, err = proc.newSession(ctx, sessionCWD, conv)
-			if err != nil {
-				return nil, err
-			}
-			plan = acpPromptPlan{send: history, fresh: true}
-			if err := p.applySelection(ctx, proc, sessionID, conv); err != nil {
-				proc.closeSession(sessionID)
-				return nil, err
-			}
+		sessionID, plan, err = p.openACPSession(ctx, proc, spec, c, sessionCWD, history, conv)
+		if err != nil {
+			return nil, err
 		}
 	}
 	c.sessionID = sessionID
@@ -258,6 +197,116 @@ func (p *acpProvider) Stream(ctx context.Context, messages []Message, _ []ToolDe
 		c.reset()
 	}
 	return out.resp, out.err
+}
+
+func (p *acpProvider) openACPSession(
+	ctx context.Context,
+	proc *acpProcess,
+	spec acpSpec,
+	c *acpConversation,
+	sessionCWD string,
+	history []Message,
+	conv *Conversation,
+) (string, acpPromptPlan, error) {
+	if c.sessionID != "" {
+		proc.closeSession(c.sessionID)
+	}
+	c.reset()
+	if conv.MCPBridge != nil && proc.mcpBridge != nil {
+		proc.mcpBridge.register(conv.MCPBridge)
+	}
+	if sessionID, plan, ok := p.tryResumeACPSession(ctx, proc, spec, c, sessionCWD, history, conv); ok {
+		return sessionID, plan, nil
+	}
+	if sessionID, plan, ok := p.tryForkACPSession(ctx, proc, spec, c, sessionCWD, history, conv); ok {
+		return sessionID, plan, nil
+	}
+	sessionID, err := proc.newSession(ctx, sessionCWD, conv)
+	if err != nil {
+		return "", acpPromptPlan{}, err
+	}
+	plan := acpPromptPlan{send: history, fresh: true}
+	if err := p.applySelection(ctx, proc, sessionID, conv); err != nil {
+		proc.closeSession(sessionID)
+		return "", acpPromptPlan{}, err
+	}
+	return sessionID, plan, nil
+}
+
+// tryResumeACPSession tries resuming a persisted or externally attached ACP
+// session when the agent advertises session/resume or loadSession and history aligns.
+func (p *acpProvider) tryResumeACPSession(
+	ctx context.Context,
+	proc *acpProcess,
+	spec acpSpec,
+	c *acpConversation,
+	sessionCWD string,
+	history []Message,
+	conv *Conversation,
+) (string, acpPromptPlan, bool) {
+	if conv.ResumeSessionID == "" || (conv.ResumeAfterDigest == "" && !conv.ResumeExternal) {
+		return "", acpPromptPlan{}, false
+	}
+	delta, prefix, aligned := acpResumeDelta(history, conv.ResumeAfterDigest)
+	if conv.ResumeExternal && conv.ResumeAfterDigest == "" {
+		delta, prefix, aligned = history, nil, true
+	}
+	if !aligned {
+		return "", acpPromptPlan{}, false
+	}
+	resumedID, err := proc.resumeSession(ctx, conv.ResumeSessionID, sessionCWD, conv)
+	if err != nil {
+		proc.log.DebugContext(ctx, "acp session resume fell back to new session", "agent", spec.label(), "session", conv.ResumeSessionID, "error", err)
+		return "", acpPromptPlan{}, false
+	}
+	if resumedID == "" {
+		return "", acpPromptPlan{}, false
+	}
+	c.record = prefix
+	if err := p.applySelection(ctx, proc, resumedID, conv); err != nil {
+		proc.closeSession(resumedID)
+		c.reset()
+		return "", acpPromptPlan{}, false
+	}
+	return resumedID, acpPromptPlan{send: delta, fresh: false}, true
+}
+
+// tryForkACPSession tries native session/fork when branching from a
+// parent/checkpoint ACP session and the agent advertises sessionCapabilities.fork.
+func (p *acpProvider) tryForkACPSession(
+	ctx context.Context,
+	proc *acpProcess,
+	spec acpSpec,
+	c *acpConversation,
+	sessionCWD string,
+	history []Message,
+	conv *Conversation,
+) (string, acpPromptPlan, bool) {
+	if conv.ForkFromSessionID == "" || !proc.caps.fork {
+		return "", acpPromptPlan{}, false
+	}
+	delta, prefix, aligned := acpResumeDelta(history, conv.ForkAfterDigest)
+	if conv.ForkAfterDigest == "" {
+		delta, prefix, aligned = history, nil, true
+	}
+	if !aligned {
+		return "", acpPromptPlan{}, false
+	}
+	forkedID, err := proc.forkSession(ctx, conv.ForkFromSessionID, sessionCWD, conv)
+	if err != nil {
+		proc.log.DebugContext(ctx, "acp session fork fell back to new session", "agent", spec.label(), "source", conv.ForkFromSessionID, "error", err)
+		return "", acpPromptPlan{}, false
+	}
+	if forkedID == "" {
+		return "", acpPromptPlan{}, false
+	}
+	c.record = prefix
+	if err := p.applySelection(ctx, proc, forkedID, conv); err != nil {
+		proc.closeSession(forkedID)
+		c.reset()
+		return "", acpPromptPlan{}, false
+	}
+	return forkedID, acpPromptPlan{send: delta, fresh: false}, true
 }
 
 // lockConversation acquires the agent of spec and the conversation key of
@@ -1425,11 +1474,6 @@ func agentToolCallEqual(a, b AgentToolCall) bool {
 	return true
 }
 
-// call is the call as the surfaces are told of it.
-func (t *acpToolState) call() AgentToolCall {
-	return t.callWithTerminals(nil)
-}
-
 func (t *acpToolState) callWithTerminals(termReader func(string) (string, bool)) AgentToolCall {
 	status := t.status
 	if status == "" {
@@ -1591,19 +1635,13 @@ func acpTrimJSONValue(v any, fieldLimit int) any {
 			limit = 64
 		}
 		out := make([]any, limit)
-		for i := 0; i < limit; i++ {
+		for i := range limit {
 			out[i] = acpTrimJSONValue(tv[i], fieldLimit)
 		}
 		return out
 	default:
 		return v
 	}
-}
-
-// acpToolOutput is what a call produced: the text of its content, an edit
-// as the lines it takes out and puts in.
-func acpToolOutput(content []json.RawMessage) string {
-	return acpToolOutputWithRaw("", content, nil, nil)
 }
 
 func acpToolOutputWithRaw(kind string, content []json.RawMessage, rawOutput json.RawMessage, termReader func(string) (string, bool)) string {
@@ -2092,13 +2130,9 @@ const (
 	coddyOptionReject      = "reject"
 )
 
-// acpPromptOptions turns the agent's options into the options of Coddy's
+// acpPromptOptionsWithProc turns the agent's options into the options of Coddy's
 // prompt - allow, allow always when the agent offers it, reject - and the
 // map back to the agent's option ids.
-func acpPromptOptions(agent []acpPermissionOption) ([]PermissionOption, map[string]string) {
-	return acpPromptOptionsWithProc(nil, agent)
-}
-
 func acpPromptOptionsWithProc(proc *acpProcess, agent []acpPermissionOption) ([]PermissionOption, map[string]string) {
 	first := func(kinds ...string) (acpPermissionOption, bool) {
 		for _, k := range kinds {

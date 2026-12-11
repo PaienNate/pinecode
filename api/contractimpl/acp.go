@@ -281,6 +281,8 @@ func askACPPermission(
 		return llm.PermissionAnswer{OptionID: "allow"}, nil
 	case permission.Deny:
 		return llm.PermissionAnswer{OptionID: "reject"}, nil
+	case permission.Ask:
+		// Fall through to prompt the user interactively.
 	}
 
 	var save []string

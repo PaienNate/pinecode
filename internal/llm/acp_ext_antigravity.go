@@ -15,10 +15,6 @@ type antigravityACPExtension struct {
 	BaseACPExtension
 }
 
-func init() {
-	RegisterACPExtension(antigravityACPExtension{})
-}
-
 func (antigravityACPExtension) Name() string { return "antigravity" }
 
 func (antigravityACPExtension) Match(init acpsdk.InitializeResponse, capMeta map[string]any) bool {
@@ -98,12 +94,12 @@ func parseAntigravitySemver(v string) (major, minor, patch int, ok bool) {
 		return 0, 0, 0, false
 	}
 	maj, e1 := strconv.Atoi(m[1])
-	min, e2 := strconv.Atoi(m[2])
+	minorVal, e2 := strconv.Atoi(m[2])
 	pat, e3 := strconv.Atoi(m[3])
 	if e1 != nil || e2 != nil || e3 != nil {
 		return 0, 0, 0, false
 	}
-	return maj, min, pat, true
+	return maj, minorVal, pat, true
 }
 
 // SupportsPromptSteering returns true for `agy acp` >= 1.5.0, which treats a
@@ -112,11 +108,11 @@ func (antigravityACPExtension) SupportsPromptSteering(init acpsdk.InitializeResp
 	if init.AgentInfo == nil {
 		return false
 	}
-	maj, min, _, ok := parseAntigravitySemver(init.AgentInfo.Version)
+	maj, minorVal, _, ok := parseAntigravitySemver(init.AgentInfo.Version)
 	if !ok {
 		return false
 	}
-	return maj > 1 || (maj == 1 && min >= 5)
+	return maj > 1 || (maj == 1 && minorVal >= 5)
 }
 
 // AcceptsUnadvertisedHTTPMCP returns true because agy 1.5.x accepts HTTP MCP

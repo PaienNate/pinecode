@@ -13,15 +13,6 @@ import (
 	acpsdk "github.com/coder/acp-go-sdk"
 )
 
-func init() {
-	RegisterACPExtension(claudeACPExtension{})
-	RegisterACPExtension(opencodeACPExtension{})
-	RegisterACPExtension(codexACPExtension{})
-	RegisterACPExtension(kimiACPExtension{})
-	RegisterACPExtension(copilotACPExtension{})
-	RegisterACPExtension(devinACPExtension{})
-}
-
 func acpAgentNameLower(init acpsdk.InitializeResponse) string {
 	if init.AgentInfo == nil {
 		return ""
@@ -232,21 +223,26 @@ func (kimiACPExtension) CheckPromptOutcome(_ context.Context, sessionID, stopRea
 	if err != nil {
 		return nil
 	}
-	var wirePath string
+	root, err := os.OpenRoot(sessionsDir)
+	if err != nil {
+		return nil
+	}
+	defer root.Close()
+	var wireRel string
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			continue
 		}
-		candidate := filepath.Join(sessionsDir, entry.Name(), sessionID, "agents", "main", "wire.jsonl")
-		if _, err := os.Stat(candidate); err == nil {
-			wirePath = candidate
+		candidate := filepath.Join(entry.Name(), sessionID, "agents", "main", "wire.jsonl")
+		if _, err := root.Stat(candidate); err == nil {
+			wireRel = candidate
 			break
 		}
 	}
-	if wirePath == "" {
+	if wireRel == "" {
 		return nil
 	}
-	f, err := os.Open(wirePath)
+	f, err := root.Open(wireRel)
 	if err != nil {
 		return nil
 	}

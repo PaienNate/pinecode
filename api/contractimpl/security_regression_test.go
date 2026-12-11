@@ -60,14 +60,7 @@ func TestFileRootAllowsProjectOutsideWorkspaceRoot(t *testing.T) {
 	}
 	otherProject := t.TempDir()
 
-	oldCwd, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chdir(serverDir); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chdir(oldCwd) })
+	t.Chdir(serverDir)
 	if _, err := utils.ReadConfig(); err != nil {
 		t.Fatalf("ReadConfig: %v", err)
 	}

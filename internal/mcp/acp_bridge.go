@@ -260,7 +260,7 @@ func (b *ACPBridge) callTool(ctx context.Context, params []byte) (map[string]any
 	}
 	rep, err := b.pool.Call(ctx, b.dir, target.server, target.tool, args)
 	if err != nil {
-		return map[string]any{
+		return map[string]any{ //nolint:nilerr // MCP tools/call surfaces tool failures in the payload with isError=true
 			"content": []map[string]any{{"type": "text", "text": err.Error()}},
 			"isError": true,
 		}, nil

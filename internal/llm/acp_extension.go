@@ -91,7 +91,15 @@ func (BaseACPExtension) CheckPromptOutcome(context.Context, string, string) erro
 
 var (
 	acpExtensionsMu sync.RWMutex
-	acpExtensions   []ACPExtension
+	acpExtensions   = []ACPExtension{
+		antigravityACPExtension{},
+		claudeACPExtension{},
+		opencodeACPExtension{},
+		codexACPExtension{},
+		kimiACPExtension{},
+		copilotACPExtension{},
+		devinACPExtension{},
+	}
 )
 
 // RegisterACPExtension registers an agent-specific ACP extension plugin.

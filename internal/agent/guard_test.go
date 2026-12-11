@@ -34,7 +34,7 @@ func TestLoopGuardResetsWhenOutputChanges(t *testing.T) {
 	g := NewLoopGuard()
 	args := json.RawMessage(`{"command":"go test"}`)
 
-	for i := 0; i < 4; i++ {
+	for range 4 {
 		g.StartTurn()
 		g.ObserveCall("shell", args, "error A")
 		g.EndTurn()

@@ -67,14 +67,14 @@ type catalogue struct {
 var (
 	loadOnce sync.Once
 	loaded   catalogue
-	loadErr  error
+	errLoad  error
 	byID     map[string]Client
 )
 
 func load() {
 	loadOnce.Do(func() {
 		if err := json.Unmarshal(clientsJSON, &loaded); err != nil {
-			loadErr = err
+			errLoad = err
 			return
 		}
 		byID = make(map[string]Client, len(loaded.Clients))
@@ -112,7 +112,7 @@ func resolveHeaders(headers []Header) []Header {
 // Error reports why the catalogue could not be read (nil when it loaded).
 func Error() error {
 	load()
-	return loadErr
+	return errLoad
 }
 
 // All returns every preset in catalogue order.

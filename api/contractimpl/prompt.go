@@ -1847,7 +1847,7 @@ func fieldSpans(s string) [][2]int {
 	var spans [][2]int
 	inField := false
 	start := 0
-	for i := 0; i < len(s); i++ {
+	for i := range len(s) {
 		ws := s[i] == ' ' || s[i] == '\t' || s[i] == '\r' || s[i] == '\n'
 		if !ws && !inField {
 			start = i
@@ -1868,9 +1868,11 @@ func isEnvAssignment(token string) bool {
 	if eq <= 0 {
 		return false
 	}
-	for i := 0; i < eq; i++ {
+	for i := range eq {
 		c := token[i]
-		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || (i > 0 && c >= '0' && c <= '9')) {
+		isLetter := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+		isDigit := i > 0 && c >= '0' && c <= '9'
+		if !isLetter && c != '_' && !isDigit {
 			return false
 		}
 	}
@@ -1881,9 +1883,10 @@ func isSubcommandWord(token string) bool {
 	if token == "" || strings.HasPrefix(token, "-") {
 		return false
 	}
-	for i := 0; i < len(token); i++ {
+	for i := range len(token) {
 		c := token[i]
-		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == ':') {
+		isAlphaNum := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+		if !isAlphaNum && c != '_' && c != '-' && c != ':' {
 			return false
 		}
 	}

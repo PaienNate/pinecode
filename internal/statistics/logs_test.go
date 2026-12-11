@@ -3,6 +3,7 @@ package statistics
 import (
 	"context"
 	"math"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -112,10 +113,10 @@ func TestRecordCallWithMetricsLogsAndRichStats(t *testing.T) {
 		t.Fatalf("expected 2 logs, got total=%d len=%d", allLogs.Total, len(allLogs.Data))
 	}
 	// Newest first -> 429 log is index 0
-	if allLogs.Data[0].StatusCode != 429 || len([]rune(allLogs.Data[0].ErrorMessage)) != maxErrorMessageRunes {
+	if allLogs.Data[0].StatusCode != http.StatusTooManyRequests || len([]rune(allLogs.Data[0].ErrorMessage)) != maxErrorMessageRunes {
 		t.Fatalf("unexpected newest log: status=%d errRunes=%d", allLogs.Data[0].StatusCode, len([]rune(allLogs.Data[0].ErrorMessage)))
 	}
-	if allLogs.Data[1].StatusCode != 200 || allLogs.Data[1].SpeedTPS == nil || math.Abs(*allLogs.Data[1].SpeedTPS-100.0) > 0.1 {
+	if allLogs.Data[1].StatusCode != http.StatusOK || allLogs.Data[1].SpeedTPS == nil || math.Abs(*allLogs.Data[1].SpeedTPS-100.0) > 0.1 {
 		t.Fatalf("unexpected success log: %+v", allLogs.Data[1])
 	}
 	if allLogs.Data[1].InputCostUSD == nil || allLogs.Data[1].OutputCostUSD == nil || allLogs.Data[1].CacheReadCostUSD == nil {
@@ -123,7 +124,7 @@ func TestRecordCallWithMetricsLogsAndRichStats(t *testing.T) {
 	}
 
 	errLogs, err := store.Logs(LogFilter{Filter: Filter{Timezone: "UTC"}, Status: "429", Page: 1, PageSize: 10})
-	if err != nil || errLogs.Total != 1 || errLogs.Data[0].StatusCode != 429 {
+	if err != nil || errLogs.Total != 1 || errLogs.Data[0].StatusCode != http.StatusTooManyRequests {
 		t.Fatalf("expected 1 filtered 429 log, got %+v err=%v", errLogs, err)
 	}
 }

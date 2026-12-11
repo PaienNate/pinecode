@@ -49,7 +49,7 @@ func formatLocations(workspaceRoot string, locs []lsp.Location) string {
 	const maxLocations = 100
 	var b strings.Builder
 	limit := min(len(locs), maxLocations)
-	for i := 0; i < limit; i++ {
+	for i := range limit {
 		loc := locs[i]
 		p := loc.Path
 		if p == "" {

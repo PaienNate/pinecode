@@ -380,27 +380,19 @@ func TestPrewalkEscalateModeInitialTargetAndJudgeStatistics(t *testing.T) {
 
 func withTempPrewalkConfig(t *testing.T, prewalkCfg agentconfig.Prewalk) {
 	t.Helper()
-	prevDir, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("getwd: %v", err)
-	}
 	tmp := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(tmp, "data"), 0o755); err != nil {
 		t.Fatalf("mkdir data: %v", err)
 	}
-	if err := os.Chdir(tmp); err != nil {
-		t.Fatalf("chdir tmp: %v", err)
-	}
+	t.Chdir(tmp)
 	prevCfg := utils.Current()
 	nextCfg := *prevCfg
 	nextCfg.Agent.Prewalk = prewalkCfg
 	if err := utils.WriteConfig(&nextCfg); err != nil {
-		_ = os.Chdir(prevDir)
 		t.Fatalf("write temp config: %v", err)
 	}
 	t.Cleanup(func() {
 		_ = utils.WriteConfig(prevCfg)
-		_ = os.Chdir(prevDir)
 	})
 }
 

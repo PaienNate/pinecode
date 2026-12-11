@@ -363,11 +363,6 @@ func sessionACPProvider(db *gorm.DB, sessionModel string) (model.ProviderModel, 
 	return model.ProviderModel{}, false
 }
 
-func sessionUsesACPProvider(db *gorm.DB, sessionModel string) bool {
-	_, ok := sessionACPProvider(db, sessionModel)
-	return ok
-}
-
 // publishCommandNotice surfaces a local slash-command result (such as /plan,
 // /prewalk, or /goal status) on the live session timeline without writing it
 // into the LLM conversation transcript.

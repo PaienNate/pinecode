@@ -770,9 +770,10 @@ func (m *Manager) deleteSessionDocs(ctx context.Context, sessionID string) error
 			case "session":
 				removedTitles++
 			case "message":
-				if role == "user" {
+				switch role {
+				case "user":
 					removedUser++
-				} else if role == "assistant" {
+				case "assistant":
 					removedAssistant++
 				}
 			}
@@ -1413,7 +1414,7 @@ func (m *Manager) measureDiskUsage() (bytes int64, files int64, exists bool) {
 	}
 	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil || d.IsDir() {
-			return nil
+			return nil //nolint:nilerr // skip unreadable entries while measuring disk usage
 		}
 		if fi, statErr := d.Info(); statErr == nil {
 			bytes += fi.Size()

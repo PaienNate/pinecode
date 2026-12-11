@@ -445,11 +445,7 @@ func idleError(payload map[string]any) *contract.SessionStructuredError {
 	return &failure
 }
 
-// projectMessage handles the role-tagged entries: user, assistant and tool result.
-func projectMessage(payload map[string]any, row model.SessionEntryModel, out *[]contract.SessionMessageInfo, tools map[string]toolRef) {
-	projectMessageInDir(payload, row, "", out, tools)
-}
-
+// projectMessageInDir handles the role-tagged entries: user, assistant and tool result.
 func projectMessageInDir(payload map[string]any, row model.SessionEntryModel, cwd string, out *[]contract.SessionMessageInfo, tools map[string]toolRef) {
 	role, _ := payload["role"].(string)
 	created := createdAt(payload, row)

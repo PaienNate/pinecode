@@ -1322,7 +1322,7 @@ func executePreparedToolCall(
 
 	duration := elapsed()
 	if err != nil {
-		return AgentToolCallOutcome{
+		return AgentToolCallOutcome{ //nolint:nilerr // tool execution errors are returned to the model as an error tool result
 			ToolCall:   prepared.toolCall,
 			Result:     createErrorToolResult(err.Error()),
 			IsError:    true,

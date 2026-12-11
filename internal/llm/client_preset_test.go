@@ -105,13 +105,13 @@ func TestClientPresetLosesToRowHeaders(t *testing.T) {
 	if _, err := p.Complete(context.Background(), presetTestMessages(), nil); err != nil {
 		t.Fatalf("Complete: %v", err)
 	}
-	if got := rec.header.Get("version"); got != "9.9.9" {
+	if got := rec.header.Get("Version"); got != "9.9.9" {
 		t.Errorf("version = %q, want the row's own value to win", got)
 	}
-	if got := rec.header.Get("originator"); got != "codex_cli_rs" {
+	if got := rec.header.Get("Originator"); got != "codex_cli_rs" {
 		t.Errorf("originator = %q, want the preset's header to survive", got)
 	}
-	if got := rec.header.Get("x-row"); got != "kept" {
+	if got := rec.header.Get("X-Row"); got != "kept" {
 		t.Errorf("x-row = %q, want a row-only header to survive", got)
 	}
 }
@@ -189,7 +189,7 @@ func TestUnknownClientPresetIsIgnored(t *testing.T) {
 	if _, err := p.Complete(context.Background(), presetTestMessages(), nil); err != nil {
 		t.Fatalf("Complete: %v", err)
 	}
-	if got := rec.header.Get("x-row"); got != "kept" {
+	if got := rec.header.Get("X-Row"); got != "kept" {
 		t.Errorf("x-row = %q, want the row's own headers to survive an unknown preset", got)
 	}
 }

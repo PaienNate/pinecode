@@ -168,7 +168,7 @@ func splitHighlightSubtokens(s string) []string {
 		curKind = 0
 	}
 	for _, r := range s {
-		kind := 0
+		var kind int
 		switch {
 		case isCJKRune(r):
 			kind = 1
@@ -262,7 +262,7 @@ func findExactRuneMatches(haystack, needle []rune) []runeSpan {
 	var out []runeSpan
 	for i := 0; i <= len(haystack)-n; i++ {
 		match := true
-		for j := 0; j < n; j++ {
+		for j := range n {
 			if haystack[i+j] != needle[j] {
 				match = false
 				break

@@ -737,7 +737,7 @@ func applyTextEditsToFile(path string, edits []TextEdit) error {
 
 	// Precompute byte offsets of each line start.
 	lineStarts := []int{0}
-	for i := 0; i < len(content); i++ {
+	for i := range len(content) {
 		if content[i] == '\n' {
 			lineStarts = append(lineStarts, i+1)
 		}
@@ -794,7 +794,7 @@ func applyTextEditsToFile(path string, edits []TextEdit) error {
 		buf = next
 	}
 
-	return os.WriteFile(path, buf, info.Mode().Perm())
+	return os.WriteFile(path, buf, info.Mode().Perm()) //nolint:gosec // path is validated inside workspaceRoot by collectWorkspaceEdits
 }
 
 func utf16ColToByteOffset(line string, col int) int {

@@ -75,7 +75,7 @@ func startPprofListener(ctx context.Context, addr string) error {
 	log.Printf("pprof loopback server listening on http://%s/debug/pprof/", ln.Addr().String())
 	go func() {
 		<-ctx.Done()
-		stopCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 		defer cancel()
 		_ = srv.Shutdown(stopCtx)
 	}()

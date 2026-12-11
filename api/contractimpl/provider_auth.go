@@ -90,16 +90,6 @@ func (r *providerAuthRegistry) cancelFor(key string) error {
 	return result
 }
 
-func (r *providerAuthRegistry) get(loginID, key string) *providerAuthAttempt {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	a := r.attempts[loginID]
-	if a == nil || a.Key != key {
-		return nil
-	}
-	return a
-}
-
 func (r *providerAuthRegistry) remove(loginID string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

@@ -124,14 +124,10 @@ type attemptClock struct {
 	firstContent atomic.Int64
 }
 
-// watch returns onChunk wrapped to note the first chunk with content. A nil
+// watchContext returns onChunk wrapped to note the first chunk with content. A nil
 // callback stays nil, and so does every callback while nobody observes: the
 // adapters read a nil callback as a call that streams nothing to a caller,
 // which decides whether a failed stream may be retried.
-func (c *attemptClock) watch(onChunk func(StreamChunk)) func(StreamChunk) {
-	return c.watchContext(context.Background(), onChunk)
-}
-
 func (c *attemptClock) watchContext(ctx context.Context, onChunk func(StreamChunk)) func(StreamChunk) {
 	if onChunk == nil || (callObservers.Load() == nil && !statistics.HasRecorder(ctx)) {
 		return onChunk

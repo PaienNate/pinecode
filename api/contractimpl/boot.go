@@ -66,18 +66,20 @@ type Deps struct {
 	PrewalkStartup prewalk.StartupOptions
 }
 
-func init() {
-	llm.SetACPCommandsChangedHook(func() {
-		contract.PublishTypedEvent("command.updated", map[string]any{})
-	})
-}
+var (
+	runtimeSettingsMu   sync.Mutex
+	acpCommandsHookOnce sync.Once
+)
 
 // New returns the dispatcher for the implemented operations. An operation it
 // does not handle returns nil, which the contract layer turns into the zero
 // value of that operation's response.
-var runtimeSettingsMu sync.Mutex
-
 func New(d Deps) contract.Handler {
+	acpCommandsHookOnce.Do(func() {
+		llm.SetACPCommandsChangedHook(func() {
+			contract.PublishTypedEvent("command.updated", map[string]any{})
+		})
+	})
 	if d.Balances == nil {
 		d.Balances = balance.NewManager()
 	}

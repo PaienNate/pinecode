@@ -129,7 +129,7 @@ func generateSessionTitle(parent context.Context, db *gorm.DB, row model.Session
 	}
 	if q.RowsAffected > 0 {
 		notifyGlobalSearchTitleChanged(row.ID)
-		contract.PublishTypedEvent("session.renamed", map[string]any{"sessionID": row.ID, "title": string(title)})
+		contract.PublishTypedEvent("session.renamed", map[string]any{"sessionID": row.ID, "title": title})
 	}
 	return nil
 }
@@ -171,7 +171,7 @@ func saveFallbackSessionTitle(ctx context.Context, db *gorm.DB, row model.Sessio
 	}
 	if q.RowsAffected > 0 {
 		notifyGlobalSearchTitleChanged(row.ID)
-		contract.PublishTypedEvent("session.renamed", map[string]any{"sessionID": row.ID, "title": string(title)})
+		contract.PublishTypedEvent("session.renamed", map[string]any{"sessionID": row.ID, "title": title})
 	}
 	return nil
 }
