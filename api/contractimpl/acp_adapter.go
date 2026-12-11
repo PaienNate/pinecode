@@ -135,6 +135,28 @@ func acpCanonicalActionName(rawName, title, fallback string) string {
 	return ""
 }
 
+// acpIsUpdateSteps reports whether rawName, title, or fallback identifies the
+// Antigravity update_steps checklist tool (including spaced titles such as
+// "Update steps" or prefixed forms such as "Run update_steps").
+func acpIsUpdateSteps(rawName, title, fallback string) bool {
+	for _, raw := range []string{rawName, title, fallback} {
+		clean := acpSingleLine(raw, 0)
+		for _, prefix := range []string{"Run ", "Call ", "Use ", "run ", "call ", "use "} {
+			if strings.HasPrefix(clean, prefix) {
+				clean = strings.TrimSpace(strings.TrimPrefix(clean, prefix))
+				break
+			}
+		}
+		norm := strings.ToLower(clean)
+		norm = strings.ReplaceAll(norm, "-", "_")
+		norm = strings.ReplaceAll(norm, " ", "_")
+		if norm == "update_steps" {
+			return true
+		}
+	}
+	return false
+}
+
 // acpAdaptAgy maps Antigravity (`agy`) built-in tools to native PineCode tools
 // (or clean localized control-tool rows).
 func acpAdaptAgy(src acpToolSource) (acpProjectedTool, bool) {
@@ -142,11 +164,24 @@ func acpAdaptAgy(src acpToolSource) (acpProjectedTool, bool) {
 	input := src.Input
 
 	// 1. update_steps -> native todowrite (drives SessionTodoPill, hidden from timeline tool count)
-	if action == "update_steps" || hasSliceKey(input, "steps") {
-		if todos := acpTodosFromSteps(input["steps"]); len(todos) > 0 {
+	isUpdateSteps := action == "update_steps" || acpIsUpdateSteps(src.RawName, src.Title, src.Fallback)
+	if isUpdateSteps || hasSliceKey(input, "steps") {
+		todos := acpTodosFromSteps(input["steps"])
+		if len(todos) == 0 {
+			// Preserve already-projected todos when re-projecting an existing row
+			// (e.g. completion frame without rawInput or reload from SQLite).
+			todos = acpTodosFromSteps(input["todos"])
+		}
+		if len(todos) > 0 {
 			return acpProjectedTool{
 				Name:  "todowrite",
 				Input: map[string]any{"todos": todos},
+			}, true
+		}
+		if isUpdateSteps {
+			return acpProjectedTool{
+				Name:  "todowrite",
+				Input: map[string]any{"todos": []map[string]any{}},
 			}, true
 		}
 	}
@@ -506,17 +541,33 @@ func acpShortID(raw string) string {
 	return raw
 }
 
+func acpMapSlice(raw any) []map[string]any {
+	switch items := raw.(type) {
+	case []map[string]any:
+		return items
+	case []any:
+		if len(items) == 0 {
+			return nil
+		}
+		out := make([]map[string]any, 0, len(items))
+		for _, entry := range items {
+			if m, ok := entry.(map[string]any); ok {
+				out = append(out, m)
+			}
+		}
+		return out
+	default:
+		return nil
+	}
+}
+
 func acpTodosFromSteps(raw any) []map[string]any {
-	items, ok := raw.([]any)
-	if !ok || len(items) == 0 {
+	items := acpMapSlice(raw)
+	if len(items) == 0 {
 		return nil
 	}
 	out := make([]map[string]any, 0, len(items))
-	for _, entry := range items {
-		m, ok := entry.(map[string]any)
-		if !ok {
-			continue
-		}
+	for _, m := range items {
 		content := strings.TrimSpace(firstNonEmptyString(m, "title", "content", "label"))
 		if content == "" {
 			continue
@@ -531,16 +582,12 @@ func acpTodosFromSteps(raw any) []map[string]any {
 }
 
 func acpTodosFromPlan(raw any) []map[string]any {
-	items, ok := raw.([]any)
-	if !ok || len(items) == 0 {
+	items := acpMapSlice(raw)
+	if len(items) == 0 {
 		return nil
 	}
 	out := make([]map[string]any, 0, len(items))
-	for _, entry := range items {
-		m, ok := entry.(map[string]any)
-		if !ok {
-			continue
-		}
+	for _, m := range items {
 		content := strings.TrimSpace(firstNonEmptyString(m, "content", "title"))
 		if content == "" {
 			continue
@@ -567,16 +614,12 @@ func acpNormalizeTodoStatus(raw string) string {
 }
 
 func acpNormalizeQuestions(raw any) []map[string]any {
-	items, ok := raw.([]any)
-	if !ok || len(items) == 0 {
+	items := acpMapSlice(raw)
+	if len(items) == 0 {
 		return nil
 	}
 	out := make([]map[string]any, 0, len(items))
-	for _, entry := range items {
-		m, ok := entry.(map[string]any)
-		if !ok {
-			continue
-		}
+	for _, m := range items {
 		q := strings.TrimSpace(firstNonEmptyString(m, "question", "Question"))
 		if q == "" {
 			continue
@@ -585,8 +628,10 @@ func acpNormalizeQuestions(raw any) []map[string]any {
 		if header := firstNonEmptyString(m, "header"); header != "" {
 			item["header"] = header
 		}
-		if opts, ok := m["options"].([]any); ok && len(opts) > 0 {
-			normOpts := make([]map[string]any, 0, len(opts))
+		var normOpts []map[string]any
+		switch opts := m["options"].(type) {
+		case []any:
+			normOpts = make([]map[string]any, 0, len(opts))
 			for _, o := range opts {
 				switch ov := o.(type) {
 				case string:
@@ -603,9 +648,20 @@ func acpNormalizeQuestions(raw any) []map[string]any {
 					}
 				}
 			}
-			if len(normOpts) > 0 {
-				item["options"] = normOpts
+		case []map[string]any:
+			normOpts = make([]map[string]any, 0, len(opts))
+			for _, ov := range opts {
+				if lbl := firstNonEmptyString(ov, "label", "title", "value"); lbl != "" {
+					opt := map[string]any{"label": lbl}
+					if desc := firstNonEmptyString(ov, "description"); desc != "" {
+						opt["description"] = desc
+					}
+					normOpts = append(normOpts, opt)
+				}
 			}
+		}
+		if len(normOpts) > 0 {
+			item["options"] = normOpts
 		}
 		if multi, ok := m["is_multi_select"].(bool); ok && multi {
 			item["multiple"] = true
@@ -791,8 +847,14 @@ func hasSliceKey(m map[string]any, key string) bool {
 	if m == nil {
 		return false
 	}
-	s, ok := m[key].([]any)
-	return ok && len(s) > 0
+	switch s := m[key].(type) {
+	case []any:
+		return len(s) > 0
+	case []map[string]any:
+		return len(s) > 0
+	default:
+		return false
+	}
 }
 
 func cloneMap(m map[string]any) map[string]any {

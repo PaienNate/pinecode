@@ -2412,3 +2412,84 @@ test("a start seen before its message was read does not mark the loaded part as 
     setup.dispose()
   }
 })
+
+test("re-projecting an active tool updates its name in place instead of pushing a duplicate", async () => {
+  const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
+  const api = OpenCode.make({
+    baseUrl: "http://opencode.local",
+    fetch: async () =>
+      Response.json({
+        data: [
+          {
+            id: "msg_assistant",
+            type: "assistant",
+            agent: "build",
+            model: { providerID: "provider", id: "model" },
+            time: { created: 1 },
+            content: [],
+          },
+        ],
+        cursor: {},
+      }),
+  })
+  const setup = createRoot((dispose) => ({
+    data: createData({
+      api: () => api,
+      directory: "/project",
+      event: {
+        on: () => () => {},
+        listen(handler) {
+          listeners.add(handler)
+          return () => listeners.delete(handler)
+        },
+      },
+    }),
+    dispose,
+  }))
+  let seq = 0
+  const emit = (type: string, data: object) => {
+    const event = {
+      id: `evt_${++seq}`,
+      created: seq,
+      type,
+      durable: { aggregateID: "ses_reproj", seq, version: 1 },
+      data: { sessionID: "ses_reproj", assistantMessageID: "msg_assistant", ...data },
+    } as OpenCodeEvent
+    listeners.forEach((listener) => listener({ name: event.type, details: event }))
+  }
+  try {
+    await setup.data.session.message.sync("ses_reproj")
+    emit("session.tool.input.started", { id: "acp_1", name: "update_steps" })
+    emit("session.tool.input.ended", { id: "acp_1", text: "{}" })
+    emit("session.tool.called", { id: "acp_1", input: {}, executed: true })
+
+    // Re-projection arrives with the same tool id and canonical name.
+    const todos = [{ content: "Inspect code", status: "in_progress" }]
+    emit("session.tool.input.started", { id: "acp_1", name: "todowrite" })
+    emit("session.tool.input.ended", { id: "acp_1", text: JSON.stringify({ todos }) })
+    emit("session.tool.called", { id: "acp_1", input: { todos }, executed: true })
+    emit("session.tool.success", {
+      id: "acp_1",
+      metadata: { acp: true },
+      content: [{ type: "text", text: "(no output)" }],
+      executed: true,
+    })
+
+    const assistant = setup.data.session.message.get("ses_reproj", "msg_assistant")
+    expect(assistant?.type).toBe("assistant")
+    if (assistant?.type === "assistant") {
+      expect(assistant.content).toHaveLength(1)
+      expect(assistant.content[0]).toMatchObject({
+        type: "tool",
+        id: "acp_1",
+        name: "todowrite",
+        state: {
+          status: "completed",
+          input: { todos },
+        },
+      })
+    }
+  } finally {
+    setup.dispose()
+  }
+})

@@ -323,6 +323,60 @@ func TestACPProjectToolNormalizesAgyACPShapes(t *testing.T) {
 		if todos[0]["status"] != "completed" || todos[1]["status"] != "in_progress" || todos[2]["status"] != "cancelled" {
 			t.Fatalf("unexpected todo statuses: %#v", todos)
 		}
+
+		// Re-projecting the already-projected row (e.g. completion update with no
+		// rawInput) must remain todowrite and preserve todos instead of reverting
+		// to update_steps.
+		reproj := acpProjectToolEx(acpToolSource{
+			RawName:  "update_steps",
+			Title:    "Run update_steps",
+			Kind:     "other",
+			Fallback: res.Name,
+			Input:    res.Input,
+		})
+		if reproj.Name != "todowrite" {
+			t.Fatalf("reprojected name = %q, want todowrite", reproj.Name)
+		}
+		reprojTodos, ok := reproj.Input["todos"].([]map[string]any)
+		if !ok || len(reprojTodos) != 3 || reprojTodos[1]["content"] != "Implement adapter" {
+			t.Fatalf("reprojected todos = %#v, want preserved 3 entries", reproj.Input["todos"])
+		}
+
+		// Reload from SQLite decodes todos as []any; re-projection must still hold.
+		reloaded := acpProjectToolEx(acpToolSource{
+			RawName:  "update_steps",
+			Title:    "Run update_steps",
+			Kind:     "other",
+			Fallback: "todowrite",
+			Input: map[string]any{
+				"todos": []any{
+					map[string]any{"content": "Inspect code", "status": "completed"},
+				},
+			},
+		})
+		if reloaded.Name != "todowrite" {
+			t.Fatalf("reloaded name = %q, want todowrite", reloaded.Name)
+		}
+		if reloadedTodos, ok := reloaded.Input["todos"].([]map[string]any); !ok || len(reloadedTodos) != 1 {
+			t.Fatalf("reloaded todos = %#v, want 1 entry", reloaded.Input["todos"])
+		}
+	})
+
+	t.Run("update_steps with empty input or spaced title still maps to todowrite", func(t *testing.T) {
+		for _, tc := range []acpToolSource{
+			{RawName: "update_steps", Title: "Run update_steps", Kind: "other", Input: map[string]any{}},
+			{Title: "Update steps", Kind: "other", Input: map[string]any{}},
+			{Title: "Run Update Steps", Kind: "other", Input: map[string]any{}},
+		} {
+			res := acpProjectToolEx(tc)
+			if res.Name != "todowrite" {
+				t.Fatalf("tc=%+v name = %q, want todowrite", tc, res.Name)
+			}
+			todos, ok := res.Input["todos"].([]map[string]any)
+			if !ok || len(todos) != 0 {
+				t.Fatalf("tc=%+v todos = %#v, want empty []map[string]any", tc, res.Input["todos"])
+			}
+		}
 	})
 
 	t.Run("agy control tools map to localized acp_* tools", func(t *testing.T) {

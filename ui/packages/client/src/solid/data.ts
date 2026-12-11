@@ -1271,6 +1271,14 @@ function handleEvent(event: OpenCodeEvent) {
         return
       case "session.tool.input.started":
         message.editAssistant(event.data.sessionID, event.data.assistantMessageID, (assistant) => {
+          const existing = assistant.content.findLast(
+            (item): item is SessionMessageAssistantTool => item.type === "tool" && item.id === event.data.id,
+          )
+          if (existing) {
+            existing.name = event.data.name
+            if (existing.state.status === "streaming") existing.state.input = ""
+            return
+          }
           assistant.content.push({
             type: "tool",
             id: event.data.id,
