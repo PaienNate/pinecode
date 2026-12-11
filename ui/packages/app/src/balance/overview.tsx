@@ -48,7 +48,7 @@ function formatDuration(ms: number | null | undefined, locale: string): string {
 }
 
 function exportStatisticsFile(data: StatisticsPageBody, format: "csv" | "json") {
-  const cell = (v: unknown) => `"${String(v ?? "").replaceAll('"', '""')}"`
+  const cell = (v: string | number | null | undefined) => `"${String(v ?? "").replaceAll('"', '""')}"`
   const content =
     format === "json"
       ? JSON.stringify({ report: data.report, allTime: data.allTime }, null, 2) + "\n"

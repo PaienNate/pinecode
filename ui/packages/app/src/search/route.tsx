@@ -159,7 +159,7 @@ function SearchWorkspace(props: {
     statusInFlight = true
     try {
       const res = await api.search.status()
-      if (!disposed) setStatus(res as unknown as SearchStatusData)
+      if (!disposed) setStatus(res)
     } catch (err) {
       if (!disposed) setError(errorMessage(err))
     } finally {
@@ -188,12 +188,14 @@ function SearchWorkspace(props: {
     let stopped = false
     let timer: number | undefined
     const schedule = () => {
-      timer = window.setTimeout(async () => {
-        if (stopped || disposed) return
-        await refreshStatus()
-        if (!stopped && !disposed && status()?.state === "indexing") {
-          schedule()
-        }
+      timer = window.setTimeout(() => {
+        void (async () => {
+          if (stopped || disposed) return
+          await refreshStatus()
+          if (!stopped && !disposed && status()?.state === "indexing") {
+            schedule()
+          }
+        })()
       }, 1000)
     }
     schedule()
@@ -250,7 +252,7 @@ function SearchWorkspace(props: {
       })
       .then((res) => {
         if (disposed || seq !== searchSeq) return
-        setResults(res as unknown as SearchMessagesPayload)
+        setResults(res)
         void refreshStatus()
       })
       .catch((err) => {

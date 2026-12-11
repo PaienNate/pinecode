@@ -54,7 +54,7 @@ function loadColumnPrefs(): Record<string, boolean> {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return {}
-    const parsed = JSON.parse(raw)
+    const parsed: unknown = JSON.parse(raw)
     return parsed && typeof parsed === "object" ? (parsed as Record<string, boolean>) : {}
   } catch {
     return {}

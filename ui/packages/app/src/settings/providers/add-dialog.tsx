@@ -623,7 +623,8 @@ export const AddProviderDialog: Component<{
     selectedClientPreset()?.headers.find((header) => header.name.toLowerCase() === "user-agent")?.value,
   )
 
-  const apiKeyPlaceholder = createMemo(() => {    if (props.provider?.hasAPIKey) return language.t("settings.providers.custom.keyUnchanged")
+  const apiKeyPlaceholder = createMemo(() => {
+    if (props.provider?.hasAPIKey) return language.t("settings.providers.custom.keyUnchanged")
     const envName = providerAPIKeyEnvVar(effectiveSlug())
     if (envName) return language.t("settings.providers.custom.apiKeyEnvPlaceholder", { env: envName })
     return language.t("settings.providers.custom.apiKeyPlaceholder")

@@ -34,8 +34,8 @@ export function RichStatsTable(props: {
       if (key === "name") {
         return desc ? b.name.localeCompare(a.name) : a.name.localeCompare(b.name)
       }
-      const av = (a[key] ?? -1) as number
-      const bv = (b[key] ?? -1) as number
+      const av = a[key] ?? -1
+      const bv = b[key] ?? -1
       if (av === bv) return b.calls - a.calls
       return desc ? bv - av : av - bv
     })
