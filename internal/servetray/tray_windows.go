@@ -162,6 +162,10 @@ func (t *serveTray) ready() {
 			contextMenuEnabled(t.opts.Home),
 		)
 	}
+	var showConsole *systray.MenuItem
+	if setConsoleVisible(false) {
+		showConsole = systray.AddMenuItemCheckbox("显示终端窗口", "显示或隐藏终端窗口", false)
+	}
 	systray.AddSeparator()
 	quit := systray.AddMenuItem("退出", "停止 PineCode 后台服务")
 
@@ -183,6 +187,19 @@ func (t *serveTray) ready() {
 					contextMenu.Check()
 				} else {
 					contextMenu.Uncheck()
+				}
+			}
+		}()
+	}
+	if showConsole != nil {
+		go func() {
+			for range showConsole.ClickedCh {
+				if showConsole.Checked() {
+					setConsoleVisible(false)
+					showConsole.Uncheck()
+				} else {
+					setConsoleVisible(true)
+					showConsole.Check()
 				}
 			}
 		}()
@@ -405,6 +422,20 @@ func pickFolder() (string, error) {
 		return "", errors.New("the folder chooser returned no path")
 	}
 	return strings.TrimSpace(win.UTF16PtrToString(&path[0])), nil
+}
+
+func setConsoleVisible(visible bool) bool {
+	hwnd := win.GetConsoleWindow()
+	if hwnd == 0 {
+		return false
+	}
+	if visible {
+		win.ShowWindow(hwnd, win.SW_SHOW)
+		win.SetForegroundWindow(hwnd)
+	} else {
+		win.ShowWindow(hwnd, win.SW_HIDE)
+	}
+	return true
 }
 
 func ShowOpenError(err error) {
