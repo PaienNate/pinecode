@@ -567,6 +567,131 @@ export type FsUploadResult = {
     path: string;
 };
 
+export type GatewayBindingInfo = {
+    channelID: string;
+    channelName: string;
+    chatID: string;
+    chatTitle: string;
+    directory: string;
+    id: string;
+    lastActiveAt: number;
+    permissionPolicyOverride?: string;
+    platform: 'feishu' | 'dingtalk' | 'qqbot';
+    scopeKey: string;
+    sessionID: string;
+    userID: string;
+};
+
+export type GatewayBindingListResponseBody = {
+    data: Array<GatewayBindingInfo>;
+};
+
+export type GatewayChannelInfo = {
+    allowFrom: Array<string>;
+    appId: string;
+    defaultDirectory: string;
+    defaultModel: string;
+    enabled: boolean;
+    groupPolicy: 'mention' | 'all' | 'disabled';
+    hasSecret: boolean;
+    id: string;
+    name: string;
+    options: {};
+    permissionPolicy: 'ask' | 'auto';
+    platform: 'feishu' | 'dingtalk' | 'qqbot';
+    status: GatewayChannelStatusInfo;
+    timeCreated: number;
+    timeUpdated: number;
+    webhookPath?: string;
+};
+
+export type GatewayChannelListResponseBody = {
+    data: Array<GatewayChannelInfo>;
+};
+
+export type GatewayChannelResponseBody = {
+    data: GatewayChannelInfo;
+};
+
+export type GatewayChannelShareInfo = {
+    qrImage: string;
+    url: string;
+};
+
+export type GatewayChannelShareResponseBody = {
+    data: GatewayChannelShareInfo;
+};
+
+export type GatewayChannelStatusInfo = {
+    activeBindings: number;
+    channelID: string;
+    connectedAt?: number;
+    lastError?: string;
+    platform: 'feishu' | 'dingtalk' | 'qqbot';
+    state: 'stopped' | 'connecting' | 'connected' | 'error';
+    updatedAt: number;
+};
+
+export type GatewayChannelStatusResponseBody = {
+    data: GatewayChannelStatusInfo;
+};
+
+export type GatewayChannelTestBody = {
+    appId?: string;
+    appSecret?: string;
+    channelID?: string;
+    options?: {};
+    platform?: 'feishu' | 'dingtalk' | 'qqbot';
+    qqBindTaskId?: string;
+};
+
+export type GatewayChannelTestResponseBody = {
+    data: GatewayChannelTestResult;
+};
+
+export type GatewayChannelTestResult = {
+    message?: string;
+    ok: boolean;
+};
+
+export type GatewayChannelWriteBody = {
+    allowFrom?: Array<string>;
+    appId: string;
+    appSecret?: string;
+    defaultDirectory?: string;
+    defaultModel?: string;
+    enabled: boolean;
+    groupPolicy?: 'mention' | 'all' | 'disabled';
+    name: string;
+    options?: {};
+    permissionPolicy?: 'ask' | 'auto';
+    platform: 'feishu' | 'dingtalk' | 'qqbot';
+    qqBindTaskId?: string;
+};
+
+export type GatewayQqqrCreateResponseBody = {
+    data: GatewayQqqrTask;
+};
+
+export type GatewayQqqrPollResponseBody = {
+    data: GatewayQqqrPollResult;
+};
+
+export type GatewayQqqrPollResult = {
+    appId?: string;
+    hasSecret: boolean;
+    message?: string;
+    status: 'pending' | 'completed' | 'expired';
+    taskID: string;
+};
+
+export type GatewayQqqrTask = {
+    connectURL: string;
+    qrImage: string;
+    status: 'pending' | 'completed' | 'expired';
+    taskID: string;
+};
+
 export type HighlightSegment = {
     match: boolean;
     text: string;
@@ -892,6 +1017,78 @@ export type MigrationCoddyScanResult = {
     schedulerSkipped: number;
     sourceDir: string;
     sourceModels: Array<string>;
+    subagentSessions: number;
+    totalMessages: number;
+    totalSessions: number;
+    updatable: number;
+};
+
+export type MigrationOpenCodeCandidate = {
+    path: string;
+    sessionCount: number;
+};
+
+export type MigrationOpenCodeError = {
+    error: string;
+    sourceId: string;
+    title?: string;
+};
+
+export type MigrationOpenCodeJob = {
+    currentTitle?: string;
+    done: number;
+    error?: string;
+    result?: MigrationOpenCodeRunResult;
+    sourcePath?: string;
+    status: 'idle' | 'running' | 'completed' | 'failed';
+    total: number;
+};
+
+export type MigrationOpenCodeProject = {
+    alreadyImported: number;
+    cwd: string;
+    messageCount: number;
+    sessionCount: number;
+    subagentCount: number;
+    updatable: number;
+};
+
+export type MigrationOpenCodeRunRequestBody = {
+    cwds?: Array<string>;
+    includeArchived?: boolean;
+    includeSubagents?: boolean;
+    mode?: 'skip' | 'update' | 'overwrite';
+    modelMap?: {
+        [key: string]: string;
+    };
+    sourcePath: string;
+};
+
+export type MigrationOpenCodeRunResult = {
+    entriesWritten: number;
+    errors: Array<MigrationOpenCodeError>;
+    failed: number;
+    imported: number;
+    mediaSaved: number;
+    projectsResolved: number;
+    skipped: number;
+    sourcePath: string;
+    updated: number;
+};
+
+export type MigrationOpenCodeScanRequestBody = {
+    includeArchived?: boolean;
+    includeSubagents?: boolean;
+    sourcePath?: string;
+};
+
+export type MigrationOpenCodeScanResult = {
+    alreadyImported: number;
+    archivedSessions: number;
+    candidates: Array<MigrationOpenCodeCandidate>;
+    projects: Array<MigrationOpenCodeProject>;
+    sourceModels: Array<string>;
+    sourcePath: string;
     subagentSessions: number;
     totalMessages: number;
     totalSessions: number;
@@ -3584,6 +3781,322 @@ export type FsUploadResponses = {
 
 export type FsUploadResponse = FsUploadResponses[keyof FsUploadResponses];
 
+export type GatewayBindingListData = {
+    body?: never;
+    path?: never;
+    query?: {
+        channelID?: string;
+    };
+    url: '/api/gateway/binding';
+};
+
+export type GatewayBindingListErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type GatewayBindingListError = GatewayBindingListErrors[keyof GatewayBindingListErrors];
+
+export type GatewayBindingListResponses = {
+    /**
+     * OK
+     */
+    200: GatewayBindingListResponseBody;
+};
+
+export type GatewayBindingListResponse = GatewayBindingListResponses[keyof GatewayBindingListResponses];
+
+export type GatewayBindingDeleteData = {
+    body?: never;
+    path: {
+        bindingID: string;
+    };
+    query?: never;
+    url: '/api/gateway/binding/{bindingID}';
+};
+
+export type GatewayBindingDeleteErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type GatewayBindingDeleteError = GatewayBindingDeleteErrors[keyof GatewayBindingDeleteErrors];
+
+export type GatewayBindingDeleteResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type GatewayBindingDeleteResponse = GatewayBindingDeleteResponses[keyof GatewayBindingDeleteResponses];
+
+export type GatewayChannelListData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/gateway/channel';
+};
+
+export type GatewayChannelListErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type GatewayChannelListError = GatewayChannelListErrors[keyof GatewayChannelListErrors];
+
+export type GatewayChannelListResponses = {
+    /**
+     * OK
+     */
+    200: GatewayChannelListResponseBody;
+};
+
+export type GatewayChannelListResponse = GatewayChannelListResponses[keyof GatewayChannelListResponses];
+
+export type GatewayChannelCreateData = {
+    body: GatewayChannelWriteBody;
+    path?: never;
+    query?: never;
+    url: '/api/gateway/channel';
+};
+
+export type GatewayChannelCreateErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type GatewayChannelCreateError = GatewayChannelCreateErrors[keyof GatewayChannelCreateErrors];
+
+export type GatewayChannelCreateResponses = {
+    /**
+     * OK
+     */
+    200: GatewayChannelResponseBody;
+};
+
+export type GatewayChannelCreateResponse = GatewayChannelCreateResponses[keyof GatewayChannelCreateResponses];
+
+export type GatewayChannelTestData = {
+    body: GatewayChannelTestBody;
+    path?: never;
+    query?: never;
+    url: '/api/gateway/channel/test';
+};
+
+export type GatewayChannelTestErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type GatewayChannelTestError = GatewayChannelTestErrors[keyof GatewayChannelTestErrors];
+
+export type GatewayChannelTestResponses = {
+    /**
+     * OK
+     */
+    200: GatewayChannelTestResponseBody;
+};
+
+export type GatewayChannelTestResponse = GatewayChannelTestResponses[keyof GatewayChannelTestResponses];
+
+export type GatewayChannelDeleteData = {
+    body?: never;
+    path: {
+        channelID: string;
+    };
+    query?: never;
+    url: '/api/gateway/channel/{channelID}';
+};
+
+export type GatewayChannelDeleteErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type GatewayChannelDeleteError = GatewayChannelDeleteErrors[keyof GatewayChannelDeleteErrors];
+
+export type GatewayChannelDeleteResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type GatewayChannelDeleteResponse = GatewayChannelDeleteResponses[keyof GatewayChannelDeleteResponses];
+
+export type GatewayChannelUpdateData = {
+    body: GatewayChannelWriteBody;
+    path: {
+        channelID: string;
+    };
+    query?: never;
+    url: '/api/gateway/channel/{channelID}';
+};
+
+export type GatewayChannelUpdateErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type GatewayChannelUpdateError = GatewayChannelUpdateErrors[keyof GatewayChannelUpdateErrors];
+
+export type GatewayChannelUpdateResponses = {
+    /**
+     * OK
+     */
+    200: GatewayChannelResponseBody;
+};
+
+export type GatewayChannelUpdateResponse = GatewayChannelUpdateResponses[keyof GatewayChannelUpdateResponses];
+
+export type GatewayChannelShareData = {
+    body?: never;
+    path: {
+        channelID: string;
+    };
+    query?: never;
+    url: '/api/gateway/channel/{channelID}/share';
+};
+
+export type GatewayChannelShareErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type GatewayChannelShareError = GatewayChannelShareErrors[keyof GatewayChannelShareErrors];
+
+export type GatewayChannelShareResponses = {
+    /**
+     * OK
+     */
+    200: GatewayChannelShareResponseBody;
+};
+
+export type GatewayChannelShareResponse = GatewayChannelShareResponses[keyof GatewayChannelShareResponses];
+
+export type GatewayChannelStartData = {
+    body?: never;
+    path: {
+        channelID: string;
+    };
+    query?: never;
+    url: '/api/gateway/channel/{channelID}/start';
+};
+
+export type GatewayChannelStartErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type GatewayChannelStartError = GatewayChannelStartErrors[keyof GatewayChannelStartErrors];
+
+export type GatewayChannelStartResponses = {
+    /**
+     * OK
+     */
+    200: GatewayChannelStatusResponseBody;
+};
+
+export type GatewayChannelStartResponse = GatewayChannelStartResponses[keyof GatewayChannelStartResponses];
+
+export type GatewayChannelStopData = {
+    body?: never;
+    path: {
+        channelID: string;
+    };
+    query?: never;
+    url: '/api/gateway/channel/{channelID}/stop';
+};
+
+export type GatewayChannelStopErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type GatewayChannelStopError = GatewayChannelStopErrors[keyof GatewayChannelStopErrors];
+
+export type GatewayChannelStopResponses = {
+    /**
+     * OK
+     */
+    200: GatewayChannelStatusResponseBody;
+};
+
+export type GatewayChannelStopResponse = GatewayChannelStopResponses[keyof GatewayChannelStopResponses];
+
+export type GatewayQqQrCreateData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/gateway/qq/qr';
+};
+
+export type GatewayQqQrCreateErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type GatewayQqQrCreateError = GatewayQqQrCreateErrors[keyof GatewayQqQrCreateErrors];
+
+export type GatewayQqQrCreateResponses = {
+    /**
+     * OK
+     */
+    200: GatewayQqqrCreateResponseBody;
+};
+
+export type GatewayQqQrCreateResponse = GatewayQqQrCreateResponses[keyof GatewayQqQrCreateResponses];
+
+export type GatewayQqQrPollData = {
+    body?: never;
+    path: {
+        taskID: string;
+    };
+    query?: never;
+    url: '/api/gateway/qq/qr/{taskID}';
+};
+
+export type GatewayQqQrPollErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type GatewayQqQrPollError = GatewayQqQrPollErrors[keyof GatewayQqQrPollErrors];
+
+export type GatewayQqQrPollResponses = {
+    /**
+     * OK
+     */
+    200: GatewayQqqrPollResponseBody;
+};
+
+export type GatewayQqQrPollResponse = GatewayQqQrPollResponses[keyof GatewayQqQrPollResponses];
+
 export type ServerInfoData = {
     body?: never;
     path?: never;
@@ -3960,6 +4473,81 @@ export type MigrationCoddyStatusResponses = {
 };
 
 export type MigrationCoddyStatusResponse = MigrationCoddyStatusResponses[keyof MigrationCoddyStatusResponses];
+
+export type MigrationOpencodeRunData = {
+    body: MigrationOpenCodeRunRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/migration/opencode/run';
+};
+
+export type MigrationOpencodeRunErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type MigrationOpencodeRunError = MigrationOpencodeRunErrors[keyof MigrationOpencodeRunErrors];
+
+export type MigrationOpencodeRunResponses = {
+    /**
+     * OK
+     */
+    200: MigrationOpenCodeJob;
+};
+
+export type MigrationOpencodeRunResponse = MigrationOpencodeRunResponses[keyof MigrationOpencodeRunResponses];
+
+export type MigrationOpencodeScanData = {
+    body: MigrationOpenCodeScanRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/migration/opencode/scan';
+};
+
+export type MigrationOpencodeScanErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type MigrationOpencodeScanError = MigrationOpencodeScanErrors[keyof MigrationOpencodeScanErrors];
+
+export type MigrationOpencodeScanResponses = {
+    /**
+     * OK
+     */
+    200: MigrationOpenCodeScanResult;
+};
+
+export type MigrationOpencodeScanResponse = MigrationOpencodeScanResponses[keyof MigrationOpencodeScanResponses];
+
+export type MigrationOpencodeStatusData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/migration/opencode/status';
+};
+
+export type MigrationOpencodeStatusErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type MigrationOpencodeStatusError = MigrationOpencodeStatusErrors[keyof MigrationOpencodeStatusErrors];
+
+export type MigrationOpencodeStatusResponses = {
+    /**
+     * OK
+     */
+    200: MigrationOpenCodeJob;
+};
+
+export type MigrationOpencodeStatusResponse = MigrationOpencodeStatusResponses[keyof MigrationOpencodeStatusResponses];
 
 export type ModelListData = {
     body?: never;

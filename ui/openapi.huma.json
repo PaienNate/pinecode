@@ -1869,6 +1869,495 @@
         ],
         "type": "object"
       },
+      "GatewayBindingInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "channelID": {
+            "type": "string"
+          },
+          "channelName": {
+            "type": "string"
+          },
+          "chatID": {
+            "type": "string"
+          },
+          "chatTitle": {
+            "type": "string"
+          },
+          "directory": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastActiveAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "permissionPolicyOverride": {
+            "type": "string"
+          },
+          "platform": {
+            "enum": [
+              "feishu",
+              "dingtalk",
+              "qqbot"
+            ],
+            "type": "string"
+          },
+          "scopeKey": {
+            "type": "string"
+          },
+          "sessionID": {
+            "type": "string"
+          },
+          "userID": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "channelID",
+          "channelName",
+          "platform",
+          "scopeKey",
+          "chatID",
+          "userID",
+          "chatTitle",
+          "sessionID",
+          "directory",
+          "lastActiveAt"
+        ],
+        "type": "object"
+      },
+      "GatewayBindingListResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/GatewayBindingInfo"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "GatewayChannelInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "allowFrom": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "appId": {
+            "type": "string"
+          },
+          "defaultDirectory": {
+            "type": "string"
+          },
+          "defaultModel": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "groupPolicy": {
+            "enum": [
+              "mention",
+              "all",
+              "disabled"
+            ],
+            "type": "string"
+          },
+          "hasSecret": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "options": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "permissionPolicy": {
+            "enum": [
+              "ask",
+              "auto"
+            ],
+            "type": "string"
+          },
+          "platform": {
+            "enum": [
+              "feishu",
+              "dingtalk",
+              "qqbot"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/GatewayChannelStatusInfo"
+          },
+          "timeCreated": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "timeUpdated": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "webhookPath": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "platform",
+          "enabled",
+          "appId",
+          "hasSecret",
+          "options",
+          "defaultDirectory",
+          "defaultModel",
+          "permissionPolicy",
+          "groupPolicy",
+          "allowFrom",
+          "status",
+          "timeCreated",
+          "timeUpdated"
+        ],
+        "type": "object"
+      },
+      "GatewayChannelListResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/GatewayChannelInfo"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "GatewayChannelResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/GatewayChannelInfo"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "GatewayChannelShareInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "qrImage": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "qrImage"
+        ],
+        "type": "object"
+      },
+      "GatewayChannelShareResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/GatewayChannelShareInfo"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "GatewayChannelStatusInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "activeBindings": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "channelID": {
+            "type": "string"
+          },
+          "connectedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastError": {
+            "type": "string"
+          },
+          "platform": {
+            "enum": [
+              "feishu",
+              "dingtalk",
+              "qqbot"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "stopped",
+              "connecting",
+              "connected",
+              "error"
+            ],
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "channelID",
+          "platform",
+          "state",
+          "updatedAt",
+          "activeBindings"
+        ],
+        "type": "object"
+      },
+      "GatewayChannelStatusResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/GatewayChannelStatusInfo"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "GatewayChannelTestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "appId": {
+            "type": "string"
+          },
+          "appSecret": {
+            "type": "string"
+          },
+          "channelID": {
+            "type": "string"
+          },
+          "options": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "platform": {
+            "enum": [
+              "feishu",
+              "dingtalk",
+              "qqbot"
+            ],
+            "type": "string"
+          },
+          "qqBindTaskId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "GatewayChannelTestResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/GatewayChannelTestResult"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "GatewayChannelTestResult": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "type": "object"
+      },
+      "GatewayChannelWriteBody": {
+        "additionalProperties": false,
+        "properties": {
+          "allowFrom": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "appId": {
+            "type": "string"
+          },
+          "appSecret": {
+            "type": "string"
+          },
+          "defaultDirectory": {
+            "type": "string"
+          },
+          "defaultModel": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "groupPolicy": {
+            "enum": [
+              "mention",
+              "all",
+              "disabled"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "options": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "permissionPolicy": {
+            "enum": [
+              "ask",
+              "auto"
+            ],
+            "type": "string"
+          },
+          "platform": {
+            "enum": [
+              "feishu",
+              "dingtalk",
+              "qqbot"
+            ],
+            "type": "string"
+          },
+          "qqBindTaskId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "platform",
+          "enabled",
+          "appId"
+        ],
+        "type": "object"
+      },
+      "GatewayQQQRCreateResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/GatewayQQQRTask"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "GatewayQQQRPollResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/GatewayQQQRPollResult"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "GatewayQQQRPollResult": {
+        "additionalProperties": false,
+        "properties": {
+          "appId": {
+            "type": "string"
+          },
+          "hasSecret": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "completed",
+              "expired"
+            ],
+            "type": "string"
+          },
+          "taskID": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "taskID",
+          "status",
+          "hasSecret"
+        ],
+        "type": "object"
+      },
+      "GatewayQQQRTask": {
+        "additionalProperties": false,
+        "properties": {
+          "connectURL": {
+            "type": "string"
+          },
+          "qrImage": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "completed",
+              "expired"
+            ],
+            "type": "string"
+          },
+          "taskID": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "taskID",
+          "connectURL",
+          "qrImage",
+          "status"
+        ],
+        "type": "object"
+      },
       "HighlightSegment": {
         "additionalProperties": false,
         "properties": {
@@ -3201,6 +3690,292 @@
           "subagentSessions",
           "archivedSessions",
           "schedulerSkipped",
+          "alreadyImported",
+          "updatable",
+          "totalMessages",
+          "projects",
+          "sourceModels"
+        ],
+        "type": "object"
+      },
+      "MigrationOpenCodeCandidate": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "sessionCount": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "sessionCount"
+        ],
+        "type": "object"
+      },
+      "MigrationOpenCodeError": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sourceId",
+          "error"
+        ],
+        "type": "object"
+      },
+      "MigrationOpenCodeJob": {
+        "additionalProperties": false,
+        "properties": {
+          "currentTitle": {
+            "type": "string"
+          },
+          "done": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/MigrationOpenCodeRunResult"
+          },
+          "sourcePath": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "idle",
+              "running",
+              "completed",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "done",
+          "total"
+        ],
+        "type": "object"
+      },
+      "MigrationOpenCodeProject": {
+        "additionalProperties": false,
+        "properties": {
+          "alreadyImported": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "cwd": {
+            "type": "string"
+          },
+          "messageCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sessionCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "subagentCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "updatable": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cwd",
+          "sessionCount",
+          "subagentCount",
+          "alreadyImported",
+          "updatable",
+          "messageCount"
+        ],
+        "type": "object"
+      },
+      "MigrationOpenCodeRunRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "cwds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "includeArchived": {
+            "type": "boolean"
+          },
+          "includeSubagents": {
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "skip",
+              "update",
+              "overwrite"
+            ],
+            "type": "string"
+          },
+          "modelMap": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "sourcePath": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "sourcePath"
+        ],
+        "type": "object"
+      },
+      "MigrationOpenCodeRunResult": {
+        "additionalProperties": false,
+        "properties": {
+          "entriesWritten": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/MigrationOpenCodeError"
+            },
+            "type": "array"
+          },
+          "failed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "imported": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "mediaSaved": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "projectsResolved": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "skipped": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sourcePath": {
+            "type": "string"
+          },
+          "updated": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sourcePath",
+          "imported",
+          "updated",
+          "skipped",
+          "failed",
+          "entriesWritten",
+          "mediaSaved",
+          "projectsResolved",
+          "errors"
+        ],
+        "type": "object"
+      },
+      "MigrationOpenCodeScanRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "includeArchived": {
+            "type": "boolean"
+          },
+          "includeSubagents": {
+            "type": "boolean"
+          },
+          "sourcePath": {
+            "maxLength": 4096,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MigrationOpenCodeScanResult": {
+        "additionalProperties": false,
+        "properties": {
+          "alreadyImported": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "archivedSessions": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/MigrationOpenCodeCandidate"
+            },
+            "type": "array"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/MigrationOpenCodeProject"
+            },
+            "type": "array"
+          },
+          "sourceModels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "sourcePath": {
+            "type": "string"
+          },
+          "subagentSessions": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalMessages": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalSessions": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "updatable": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sourcePath",
+          "candidates",
+          "totalSessions",
+          "subagentSessions",
+          "archivedSessions",
           "alreadyImported",
           "updatable",
           "totalMessages",
@@ -12208,6 +12983,470 @@
         ]
       }
     },
+    "/api/gateway/binding": {
+      "get": {
+        "operationId": "gateway.binding.list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "channelID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayBindingListResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List IM gateway chat-to-session bindings",
+        "tags": [
+          "gateway"
+        ]
+      }
+    },
+    "/api/gateway/binding/{bindingID}": {
+      "delete": {
+        "operationId": "gateway.binding.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bindingID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Remove an IM chat-to-session binding",
+        "tags": [
+          "gateway"
+        ]
+      }
+    },
+    "/api/gateway/channel": {
+      "get": {
+        "operationId": "gateway.channel.list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayChannelListResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List configured IM gateway channels and their live status",
+        "tags": [
+          "gateway"
+        ]
+      },
+      "post": {
+        "operationId": "gateway.channel.create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GatewayChannelWriteBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayChannelResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Create an IM gateway channel",
+        "tags": [
+          "gateway"
+        ]
+      }
+    },
+    "/api/gateway/channel/test": {
+      "post": {
+        "operationId": "gateway.channel.test",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GatewayChannelTestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayChannelTestResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Probe IM gateway channel credentials and connectivity",
+        "tags": [
+          "gateway"
+        ]
+      }
+    },
+    "/api/gateway/channel/{channelID}": {
+      "delete": {
+        "operationId": "gateway.channel.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channelID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete an IM gateway channel",
+        "tags": [
+          "gateway"
+        ]
+      },
+      "patch": {
+        "operationId": "gateway.channel.update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channelID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GatewayChannelWriteBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayChannelResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Update an IM gateway channel",
+        "tags": [
+          "gateway"
+        ]
+      }
+    },
+    "/api/gateway/channel/{channelID}/share": {
+      "post": {
+        "operationId": "gateway.channel.share",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channelID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayChannelShareResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Generate a scannable share/chat QR code for an IM bot channel",
+        "tags": [
+          "gateway"
+        ]
+      }
+    },
+    "/api/gateway/channel/{channelID}/start": {
+      "post": {
+        "operationId": "gateway.channel.start",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channelID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayChannelStatusResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Start an IM gateway channel",
+        "tags": [
+          "gateway"
+        ]
+      }
+    },
+    "/api/gateway/channel/{channelID}/stop": {
+      "post": {
+        "operationId": "gateway.channel.stop",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channelID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayChannelStatusResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Stop an IM gateway channel",
+        "tags": [
+          "gateway"
+        ]
+      }
+    },
+    "/api/gateway/qq/qr": {
+      "post": {
+        "operationId": "gateway.qq.qr.create",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayQQQRCreateResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Create a QQ Official Bot QR code onboarding task",
+        "tags": [
+          "gateway"
+        ]
+      }
+    },
+    "/api/gateway/qq/qr/{taskID}": {
+      "get": {
+        "operationId": "gateway.qq.qr.poll",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "taskID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayQQQRPollResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Poll a QQ Official Bot QR code onboarding task",
+        "tags": [
+          "gateway"
+        ]
+      }
+    },
     "/api/info": {
       "get": {
         "operationId": "server.info",
@@ -12783,6 +14022,119 @@
           }
         },
         "summary": "Get current coddy-agent migration job progress and result",
+        "tags": [
+          "migration"
+        ]
+      }
+    },
+    "/api/migration/opencode/run": {
+      "post": {
+        "operationId": "migration.opencode.run",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MigrationOpenCodeRunRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationOpenCodeJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Start importing sessions from an OpenCode SQLite database",
+        "tags": [
+          "migration"
+        ]
+      }
+    },
+    "/api/migration/opencode/scan": {
+      "post": {
+        "operationId": "migration.opencode.scan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MigrationOpenCodeScanRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationOpenCodeScanResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Scan an OpenCode SQLite database",
+        "tags": [
+          "migration"
+        ]
+      }
+    },
+    "/api/migration/opencode/status": {
+      "get": {
+        "operationId": "migration.opencode.status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationOpenCodeJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get current OpenCode migration job progress and result",
         "tags": [
           "migration"
         ]

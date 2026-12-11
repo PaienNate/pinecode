@@ -44,6 +44,18 @@ export type RouteKey =
 	| "fs.list"
 	| "fs.read"
 	| "fs.upload"
+	| "gateway.binding.delete"
+	| "gateway.binding.list"
+	| "gateway.channel.create"
+	| "gateway.channel.delete"
+	| "gateway.channel.list"
+	| "gateway.channel.share"
+	| "gateway.channel.start"
+	| "gateway.channel.stop"
+	| "gateway.channel.test"
+	| "gateway.channel.update"
+	| "gateway.qq.qr.create"
+	| "gateway.qq.qr.poll"
 	| "location.get"
 	| "location.reload"
 	| "lsp.disable"
@@ -57,6 +69,9 @@ export type RouteKey =
 	| "migration.coddy.run"
 	| "migration.coddy.scan"
 	| "migration.coddy.status"
+	| "migration.opencode.run"
+	| "migration.opencode.scan"
+	| "migration.opencode.status"
 	| "model.catalog.config.update"
 	| "model.catalog.export"
 	| "model.catalog.get"
@@ -218,6 +233,18 @@ export const routes: Record<RouteKey, Route> = {
 	"fs.list": { op: "fsList", path: [], query: ["location[directory]", "path"], body: false, unwrap: false },
 	"fs.read": { op: "fsRead", path: [], query: ["location[directory]", "path"], body: false, unwrap: false, binaryOutput: true },
 	"fs.upload": { op: "fsUpload", path: [], query: ["location[directory]", "path"], body: true, unwrap: false, binaryInput: true },
+	"gateway.binding.delete": { op: "gatewayBindingDelete", path: ["bindingID"], query: [], body: false, unwrap: false },
+	"gateway.binding.list": { op: "gatewayBindingList", path: [], query: ["channelID"], body: false, unwrap: false },
+	"gateway.channel.create": { op: "gatewayChannelCreate", path: [], query: [], body: true, unwrap: true },
+	"gateway.channel.delete": { op: "gatewayChannelDelete", path: ["channelID"], query: [], body: false, unwrap: false },
+	"gateway.channel.list": { op: "gatewayChannelList", path: [], query: [], body: false, unwrap: false },
+	"gateway.channel.share": { op: "gatewayChannelShare", path: ["channelID"], query: [], body: false, unwrap: true },
+	"gateway.channel.start": { op: "gatewayChannelStart", path: ["channelID"], query: [], body: false, unwrap: true },
+	"gateway.channel.stop": { op: "gatewayChannelStop", path: ["channelID"], query: [], body: false, unwrap: true },
+	"gateway.channel.test": { op: "gatewayChannelTest", path: [], query: [], body: true, unwrap: true },
+	"gateway.channel.update": { op: "gatewayChannelUpdate", path: ["channelID"], query: [], body: true, unwrap: true },
+	"gateway.qq.qr.create": { op: "gatewayQqQrCreate", path: [], query: [], body: false, unwrap: true },
+	"gateway.qq.qr.poll": { op: "gatewayQqQrPoll", path: ["taskID"], query: [], body: false, unwrap: true },
 	"location.get": { op: "locationGet", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"location.reload": { op: "locationReload", path: [], query: [], body: false, unwrap: false },
 	"lsp.disable": { op: "lspDisable", path: ["id"], query: [], body: false, unwrap: false },
@@ -231,6 +258,9 @@ export const routes: Record<RouteKey, Route> = {
 	"migration.coddy.run": { op: "migrationCoddyRun", path: [], query: [], body: true, unwrap: false },
 	"migration.coddy.scan": { op: "migrationCoddyScan", path: [], query: [], body: true, unwrap: false },
 	"migration.coddy.status": { op: "migrationCoddyStatus", path: [], query: [], body: false, unwrap: false },
+	"migration.opencode.run": { op: "migrationOpencodeRun", path: [], query: [], body: true, unwrap: false },
+	"migration.opencode.scan": { op: "migrationOpencodeScan", path: [], query: [], body: true, unwrap: false },
+	"migration.opencode.status": { op: "migrationOpencodeStatus", path: [], query: [], body: false, unwrap: false },
 	"model.catalog.config.update": { op: "modelCatalogConfigUpdate", path: [], query: [], body: true, unwrap: false },
 	"model.catalog.export": { op: "modelCatalogExport", path: [], query: [], body: false, unwrap: false },
 	"model.catalog.get": { op: "modelCatalogGet", path: [], query: [], body: false, unwrap: false },
@@ -413,6 +443,28 @@ export type ContractApi = {
 		read: Operation<HeyApi.FsReadData, Uint8Array<ArrayBuffer>>;
 		upload: Operation<HeyApi.FsUploadData, HeyApi.FsUploadResponse>;
 	};
+	gateway: {
+		binding: {
+			delete: Operation<HeyApi.GatewayBindingDeleteData, HeyApi.GatewayBindingDeleteResponse>;
+			list: Operation<HeyApi.GatewayBindingListData, HeyApi.GatewayBindingListResponse>;
+		};
+		channel: {
+			create: Operation<HeyApi.GatewayChannelCreateData, HeyApi.GatewayChannelCreateResponse["data"]>;
+			delete: Operation<HeyApi.GatewayChannelDeleteData, HeyApi.GatewayChannelDeleteResponse>;
+			list: Operation<HeyApi.GatewayChannelListData, HeyApi.GatewayChannelListResponse>;
+			share: Operation<HeyApi.GatewayChannelShareData, HeyApi.GatewayChannelShareResponseBody["data"]>;
+			start: Operation<HeyApi.GatewayChannelStartData, HeyApi.GatewayChannelStartResponse["data"]>;
+			stop: Operation<HeyApi.GatewayChannelStopData, HeyApi.GatewayChannelStopResponse["data"]>;
+			test: Operation<HeyApi.GatewayChannelTestData, HeyApi.GatewayChannelTestResponseBody["data"]>;
+			update: Operation<HeyApi.GatewayChannelUpdateData, HeyApi.GatewayChannelUpdateResponse["data"]>;
+		};
+		qq: {
+			qr: {
+				create: Operation<HeyApi.GatewayQqQrCreateData, HeyApi.GatewayQqQrCreateResponse["data"]>;
+				poll: Operation<HeyApi.GatewayQqQrPollData, HeyApi.GatewayQqQrPollResponse["data"]>;
+			};
+		};
+	};
 	location: {
 		get: Operation<HeyApi.LocationGetData, HeyApi.LocationGetResponse>;
 		reload: Operation<HeyApi.LocationReloadData, HeyApi.LocationReloadResponse>;
@@ -438,6 +490,11 @@ export type ContractApi = {
 			run: Operation<HeyApi.MigrationCoddyRunData, HeyApi.MigrationCoddyRunResponse>;
 			scan: Operation<HeyApi.MigrationCoddyScanData, HeyApi.MigrationCoddyScanResponse>;
 			status: Operation<HeyApi.MigrationCoddyStatusData, HeyApi.MigrationCoddyStatusResponse>;
+		};
+		opencode: {
+			run: Operation<HeyApi.MigrationOpencodeRunData, HeyApi.MigrationOpencodeRunResponse>;
+			scan: Operation<HeyApi.MigrationOpencodeScanData, HeyApi.MigrationOpencodeScanResponse>;
+			status: Operation<HeyApi.MigrationOpencodeStatusData, HeyApi.MigrationOpencodeStatusResponse>;
 		};
 	};
 	model: {
