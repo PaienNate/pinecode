@@ -50,6 +50,7 @@ export function serverMenuLabels(language: ReturnType<typeof useLanguage>) {
     shell: language.t("settings.general.row.shell.title"),
     shellAuto: language.t("settings.general.row.shell.autoDefault"),
     shellTerminalOnly: language.t("settings.general.row.shell.terminalOnly"),
+    shellPortable: language.t("settings.general.row.shell.portableBadge"),
   }
 }
 
@@ -134,11 +135,20 @@ function ShellSubmenu(props: { shell: ShellSettingsController; labels: ReturnTyp
             <For each={options()}>
               {(option) => (
                 <Menu.RadioItem value={option.id}>
-                  {option.id === "auto"
-                    ? props.labels.shellAuto
-                    : option.terminalOnly
-                      ? `${option.name} (${props.labels.shellTerminalOnly})`
-                      : option.name}
+                  <div class="flex min-w-0 flex-col gap-0.5">
+                    <span>
+                      {option.id === "auto"
+                        ? props.labels.shellAuto
+                        : option.terminalOnly
+                          ? `${option.name} (${props.labels.shellTerminalOnly})`
+                          : option.portable
+                            ? `${option.name} [${props.labels.shellPortable}]`
+                            : option.name}
+                    </span>
+                    <Show when={option.portable && option.path}>
+                      <span class="text-11-regular text-v2-text-text-muted break-all">{option.path}</span>
+                    </Show>
+                  </div>
                 </Menu.RadioItem>
               )}
             </For>

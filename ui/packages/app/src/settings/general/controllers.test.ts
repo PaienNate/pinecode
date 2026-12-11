@@ -7,6 +7,7 @@ describe("settings controllers", () => {
     expect(
       createShellOptions({
         shells: [
+          { path: "/data/shell/busybox", name: "BusyBox (Portable)", acceptable: true, portable: true },
           { path: "/bin/bash", name: "bash", acceptable: true },
           { path: "/opt/bash", name: "bash", acceptable: false },
           { path: "/bin/zsh", name: "zsh", acceptable: true },
@@ -14,11 +15,19 @@ describe("settings controllers", () => {
         current: "fish",
       }),
     ).toEqual([
-      { id: "auto", value: "", name: "", terminalOnly: false },
-      { id: "/bin/bash", value: "/bin/bash", name: "/bin/bash", terminalOnly: false },
-      { id: "/opt/bash", value: "/opt/bash", name: "/opt/bash", terminalOnly: true },
-      { id: "/bin/zsh", value: "zsh", name: "zsh", terminalOnly: false },
-      { id: "fish", value: "fish", name: "fish", terminalOnly: false },
+      { id: "auto", value: "", name: "", path: "", terminalOnly: false, portable: false },
+      {
+        id: "/data/shell/busybox",
+        value: "BusyBox (Portable)",
+        name: "BusyBox (Portable)",
+        path: "/data/shell/busybox",
+        terminalOnly: false,
+        portable: true,
+      },
+      { id: "/bin/bash", value: "/bin/bash", name: "/bin/bash", path: "/bin/bash", terminalOnly: false, portable: false },
+      { id: "/opt/bash", value: "/opt/bash", name: "/opt/bash", path: "/opt/bash", terminalOnly: true, portable: false },
+      { id: "/bin/zsh", value: "zsh", name: "zsh", path: "/bin/zsh", terminalOnly: false, portable: false },
+      { id: "fish", value: "fish", name: "fish", path: "fish", terminalOnly: false, portable: false },
     ])
   })
 

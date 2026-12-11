@@ -10,13 +10,16 @@ type ShellOption = {
   path: string
   name: string
   acceptable: boolean
+  portable?: boolean
 }
 
 type ShellSelectOption = {
   id: string
   value: string
   name: string
+  path: string
   terminalOnly: boolean
+  portable: boolean
 }
 
 export function createShellOptions(input: { shells: ShellOption[]; current: string | undefined }) {
@@ -27,7 +30,7 @@ export function createShellOptions(input: { shells: ShellOption[]; current: stri
   }, new Map<string, number>())
 
   const options: ShellSelectOption[] = [
-    { id: "auto", value: "", name: "", terminalOnly: false },
+    { id: "auto", value: "", name: "", path: "", terminalOnly: false, portable: false },
     ...input.shells.map((shell) => {
       const ambiguous = (counts.get(shell.name) ?? 0) > 1
       const name = ambiguous ? shell.path : shell.name
@@ -36,13 +39,22 @@ export function createShellOptions(input: { shells: ShellOption[]; current: stri
         id: shell.path,
         value: ambiguous ? shell.path : shell.name,
         name,
+        path: shell.path,
         terminalOnly: !shell.acceptable,
+        portable: Boolean(shell.portable),
       }
     }),
   ]
 
   if (input.current && !options.some((option) => option.value === input.current)) {
-    options.push({ id: input.current, value: input.current, name: input.current, terminalOnly: false })
+    options.push({
+      id: input.current,
+      value: input.current,
+      name: input.current,
+      path: input.current,
+      terminalOnly: false,
+      portable: false,
+    })
   }
 
   return options

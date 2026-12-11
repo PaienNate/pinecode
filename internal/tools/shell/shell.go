@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -171,21 +170,6 @@ func sanitizedShellEnv() []string {
 	return out
 }
 
-func shellCommand(configuredShell, command string) (string, []string) {
-	if trimmed := strings.TrimSpace(configuredShell); trimmed != "" {
-		base := strings.ToLower(strings.TrimSuffix(filepath.Base(trimmed), ".exe"))
-		switch base {
-		case "cmd":
-			return trimmed, []string{"/c", command}
-		case "pwsh", "powershell":
-			return platform.Shell{Kind: platform.ShellKind(base), Path: trimmed}.Command(command)
-		default:
-			return trimmed, []string{"-c", command}
-		}
-	}
-	return platform.CurrentShell().Command(command)
-}
-
 func execute(ctx context.Context, argsJSON string, env *tooling.Env) (string, error) {
 	var args arguments
 	if err := json.Unmarshal([]byte(argsJSON), &args); err != nil {
@@ -213,12 +197,13 @@ func execute(ctx context.Context, argsJSON string, env *tooling.Env) (string, er
 	if env != nil {
 		configuredShell = env.Shell
 	}
-	executable, cmdArgs := shellCommand(configuredShell, args.Command)
+	resolvedShell := platform.ResolveShell(configuredShell)
+	executable, cmdArgs := resolvedShell.Command(args.Command)
 	cmd := exec.CommandContext(runCtx, executable, cmdArgs...)
 	if env != nil && strings.TrimSpace(env.CWD) != "" {
 		cmd.Dir = env.CWD
 	}
-	cmd.Env = sanitizedShellEnv()
+	cmd.Env = platform.ApplyShellEnv(sanitizedShellEnv(), resolvedShell)
 	// A command started by a turn dies with the turn (including its child
 	// process group) rather than outliving it.
 	platform.DetachProcessGroup(cmd)

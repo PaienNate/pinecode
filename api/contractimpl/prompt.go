@@ -535,7 +535,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	templateData := prompts.TemplateData{
 		CWD:      row.Directory,
 		OS:       prompts.OSName(runtime.GOOS),
-		Shell:    prompts.ShellName(agentConfig().Shell.Command),
+		Shell:    prompts.ShellName(resolvedShellPromptName(agentConfig().Shell.Command)),
 		Language: prompts.LanguageLabel(preferredLanguage(ctx)),
 	}
 	base, err := prompts.RenderSource("agent", prompts.Source("agent", templates.Overrides), templateData)

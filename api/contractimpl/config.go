@@ -31,22 +31,25 @@ import (
 // `config.get` reports.
 const configFilePath = "./data/config.yaml"
 
-// loginShellsFile is the host's list of shells that may be a login shell.
-const loginShellsFile = "/etc/shells"
-
-// terminalShells are shells a command may run in even though they are not
-// registered as login shells.
-var terminalShells = []string{"/bin/fish", "/usr/bin/fish", "/bin/nu", "/usr/bin/nu", "/usr/bin/pwsh"}
-
 // configShells lists the shells a reader may pick.
 //
-// `acceptable` says whether the host would accept it as a login shell; the UI
-// shows the rest as terminal-only, because a shell the host does not accept for
-// login still runs a command fine.
-func (d Deps) configShells(in any) (any, error) {
-	out := &contract.ConfigShellsResponse{}
-	out.Body = availableShells()
-
+// `acceptable` says whether the host would accept it as a login shell (or a
+// primary Windows shell such as Git Bash / PowerShell / CMD); the UI shows the
+// rest as terminal-only, because a shell the host does not accept for login
+// still runs a command fine.
+func (d Deps) configShells(_ any) (any, error) {
+	detected := platform.AvailableShells(agentConfig().Shell.Command)
+	out := &contract.ConfigShellsResponse{
+		Body: make([]contract.ConfigShellOption, 0, len(detected)),
+	}
+	for _, s := range detected {
+		out.Body = append(out.Body, contract.ConfigShellOption{
+			Name:       s.Name,
+			Path:       s.Path,
+			Acceptable: s.Acceptable,
+			Portable:   s.Portable,
+		})
+	}
 	return out, nil
 }
 
@@ -64,55 +67,6 @@ func (d Deps) configBrowsers() (any, error) {
 		})
 	}
 	return out, nil
-}
-
-// availableShells reads the host's shells and keeps the ones that exist.
-func availableShells() []contract.ConfigShellOption {
-	seen := map[string]bool{}
-	options := make([]contract.ConfigShellOption, 0, 8)
-
-	add := func(path string, acceptable bool) {
-		path = strings.TrimSpace(path)
-		if path == "" || seen[path] {
-			return
-		}
-		info, err := os.Stat(path) //nolint:gosec // path comes from the operator's own config
-		if err != nil || info.IsDir() {
-			return
-		}
-		seen[path] = true
-		options = append(options, contract.ConfigShellOption{
-			Name:       filepath.Base(path),
-			Path:       path,
-			Acceptable: acceptable,
-		})
-	}
-
-	if raw, err := os.ReadFile(loginShellsFile); err == nil {
-		for _, line := range strings.Split(string(raw), "\n") {
-			line = strings.TrimSpace(line)
-			if line == "" || strings.HasPrefix(line, "#") {
-				continue
-			}
-			add(line, true)
-		}
-	}
-	for _, path := range terminalShells {
-		add(path, false)
-	}
-	// The shell the session would run with is always offered, so a configured
-	// path outside /etc/shells is not silently dropped from the picker.
-	add(strings.TrimSpace(agentConfig().Shell.Command), false)
-
-	sort.Slice(options, func(i, j int) bool {
-		if options[i].Acceptable != options[j].Acceptable {
-			return options[i].Acceptable
-		}
-
-		return options[i].Path < options[j].Path
-	})
-
-	return options
 }
 
 // configGet reports the configuration in effect.
@@ -321,6 +275,17 @@ func variantPtr(value string) *string {
 // agentConfig is the agent section in effect, for the handlers that act on it.
 func agentConfig() agentconfig.Config {
 	return utils.Current().Agent
+}
+
+// resolvedShellPromptName returns the active shell description rendered into
+// the system prompt, reflecting portable shells (such as data/shell/busybox)
+// and host defaults instead of claiming a generic fallback.
+func resolvedShellPromptName(configured string) string {
+	resolved := platform.ResolveShell(configured)
+	if label := strings.TrimSpace(resolved.PromptLabel()); label != "" {
+		return label
+	}
+	return strings.TrimSpace(configured)
 }
 
 func (d Deps) locationReload() (any, error) {

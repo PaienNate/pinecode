@@ -1,5 +1,6 @@
-import { type Component, Show, createEffect, createMemo, createSignal } from "solid-js"
+import { type Component, For, Show, createEffect, createMemo, createSignal } from "solid-js"
 import { createMediaQuery } from "@solid-primitives/media"
+import { Badge } from "@opencode/ui/badge"
 import { Select } from "@opencode/ui/select"
 import { Switch } from "@opencode/ui/switch"
 import { TextInput } from "@opencode/ui/text-input"
@@ -261,6 +262,25 @@ const WorkspaceDestinationSetting: Component = () => {
   )
 }
 
+const PORTABLE_SHELL_DOWNLOADS = [
+  {
+    key: "settings.general.row.shell.download.busybox",
+    href: "https://frippery.org/busybox/",
+  },
+  {
+    key: "settings.general.row.shell.download.portableGit",
+    href: "https://git-scm.com/downloads/win",
+  },
+  {
+    key: "settings.general.row.shell.download.pwsh",
+    href: "https://github.com/PowerShell/PowerShell/releases",
+  },
+  {
+    key: "settings.general.row.shell.download.msys2",
+    href: "https://www.msys2.org/",
+  },
+] as const
+
 export const ShellSetting: Component<{ controller: ShellSettingsController }> = (props) => {
   const language = useLanguage()
 
@@ -271,28 +291,172 @@ export const ShellSetting: Component<{ controller: ShellSettingsController }> = 
     }),
   )
 
+  const portableShells = createMemo(() => props.controller.shells().filter((shell) => Boolean(shell.portable)))
+  const autoPortableDefault = createMemo(() => portableShells().find((shell) => shell.acceptable))
+
+  const currentOption = createMemo(
+    () => options().find((option) => option.value === props.controller.current()) ?? options()[0],
+  )
+
+  const activePathInfo = createMemo(() => {
+    const selected = currentOption()
+    if (!selected) return undefined
+    if (selected.id === "auto") {
+      const portableDefault = autoPortableDefault()
+      if (portableDefault) {
+        return { path: portableDefault.path, portable: true }
+      }
+      return undefined
+    }
+    if (!selected.path) return undefined
+    return { path: selected.path, portable: selected.portable }
+  })
+
+  const optionPrimaryTitle = (option: ReturnType<typeof options>[number]) => {
+    if (option.id !== "auto") return option.name
+    const portableDefault = autoPortableDefault()
+    if (portableDefault) {
+      return language.t("settings.general.row.shell.autoDefaultPortable", { name: portableDefault.name })
+    }
+    return language.t("settings.general.row.shell.autoDefault")
+  }
+
+  const formatOptionLabel = (option: ReturnType<typeof options>[number]) => {
+    if (option.id === "auto") return optionPrimaryTitle(option)
+
+    const base = option.terminalOnly
+      ? `${option.name} (${language.t("settings.general.row.shell.terminalOnly")})`
+      : option.name
+
+    return option.portable ? `${base} [${language.t("settings.general.row.shell.portableBadge")}]` : base
+  }
+
   return (
-    <SettingsRow
-      title={language.t("settings.general.row.shell.title")}
-      description={language.t("settings.general.row.shell.description")}
-    >
-      <Select
-        data-action="settings-shell"
-        options={options()}
-        current={options().find((option) => option.value === props.controller.current()) ?? options()[0]}
-        placement="bottom-end"
-        gutter={6}
-        value={(option) => option.id}
-        label={(option) => {
-          if (option.id === "auto") return language.t("settings.general.row.shell.autoDefault")
+    <div class="flex flex-col gap-3">
+      <SettingsRow
+        align="start"
+        title={language.t("settings.general.row.shell.title")}
+        description={language.t("settings.general.row.shell.description")}
+      >
+        <div class="flex flex-col items-end gap-1.5">
+          <Select
+            data-action="settings-shell"
+            options={options()}
+            current={currentOption()}
+            placement="bottom-end"
+            gutter={6}
+            contentClass="max-w-[360px]"
+            value={(option) => option.id}
+            label={formatOptionLabel}
+            onSelect={(option) => option && props.controller.select(option.value)}
+          >
+            {(option) => (
+              <div class="flex min-w-0 flex-col gap-0.5 py-0.5">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-13-regular text-v2-text-text-base">{optionPrimaryTitle(option)}</span>
+                  <Show when={option.portable}>
+                    <Badge variant="accent">{language.t("settings.general.row.shell.portableBadge")}</Badge>
+                  </Show>
+                  <Show when={option.terminalOnly}>
+                    <Badge variant="subtle">{language.t("settings.general.row.shell.terminalOnly")}</Badge>
+                  </Show>
+                </div>
+                <Show when={option.path}>
+                  <span
+                    class="text-11-regular text-v2-text-text-muted break-all"
+                    classList={{ "text-v2-text-text-base": option.portable }}
+                  >
+                    {option.path}
+                  </span>
+                </Show>
+              </div>
+            )}
+          </Select>
 
-          if (!option.terminalOnly) return option.name
+          <Show when={activePathInfo()}>
+            {(info) => (
+              <div class="flex max-w-80 flex-wrap items-center justify-end gap-1.5 text-right">
+                <Show when={info().portable}>
+                  <Badge variant="accent">{language.t("settings.general.row.shell.portableBadge")}</Badge>
+                </Show>
+                <span
+                  class="text-11-regular break-all"
+                  classList={{
+                    "text-v2-text-text-base": info().portable,
+                    "text-v2-text-text-muted": !info().portable,
+                  }}
+                  title={info().path}
+                >
+                  {info().path}
+                </span>
+              </div>
+            )}
+          </Show>
+        </div>
+      </SettingsRow>
 
-          return `${option.name} (${language.t("settings.general.row.shell.terminalOnly")})`
-        }}
-        onSelect={(option) => option && props.controller.select(option.value)}
-      />
-    </SettingsRow>
+      <Show when={portableShells().length > 0}>
+        <div
+          data-component="portable-shells-detected"
+          class="flex flex-col gap-2 rounded-lg border border-v2-border-accent-base/40 bg-v2-surface-surface-base px-3.5 py-3"
+        >
+          <div class="flex flex-wrap items-center gap-2">
+            <Badge variant="accent">{language.t("settings.general.row.shell.portableBadge")}</Badge>
+            <span class="text-12-medium text-v2-text-text-base">
+              {language.t("settings.general.row.shell.portableDetectedTitle")}
+            </span>
+          </div>
+          <p class="m-0 text-11-regular text-v2-text-text-muted">
+            {language.t("settings.general.row.shell.portableDetectedHint")}
+          </p>
+          <ul class="m-0 flex list-none flex-col gap-1.5 p-0">
+            <For each={portableShells()}>
+              {(shell) => (
+                <li class="flex flex-col gap-0.5 rounded-md border border-v2-border-border-base bg-v2-background-bg-base/70 px-2.5 py-1.5">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-12-medium text-v2-text-text-base">{shell.name}</span>
+                    <Show when={!shell.acceptable}>
+                      <Badge variant="subtle">{language.t("settings.general.row.shell.terminalOnly")}</Badge>
+                    </Show>
+                  </div>
+                  <code class="select-all break-all text-11-regular text-v2-text-text-muted">{shell.path}</code>
+                </li>
+              )}
+            </For>
+          </ul>
+        </div>
+      </Show>
+
+      <div
+        data-component="portable-shells-guide"
+        class="flex flex-col gap-2 rounded-lg border border-v2-border-border-base bg-v2-surface-surface-base/60 px-3.5 py-3"
+      >
+        <div class="text-12-medium text-v2-text-text-base">
+          {language.t("settings.general.row.shell.portableGuideTitle")}
+        </div>
+        <p class="m-0 text-11-regular leading-relaxed text-v2-text-text-muted">
+          {language.t("settings.general.row.shell.portableGuideDescription")}
+        </p>
+        <div class="flex flex-col gap-1">
+          <span class="text-11-medium text-v2-text-text-muted">
+            {language.t("settings.general.row.shell.portableDownloadsLabel")}
+          </span>
+          <div class="flex flex-col gap-1">
+            <For each={PORTABLE_SHELL_DOWNLOADS}>
+              {(item) => (
+                <ExternalLink
+                  href={item.href}
+                  class="inline-flex w-fit items-center gap-1 text-11-regular text-v2-text-text-muted no-underline hover:text-v2-text-text-base hover:underline"
+                >
+                  <span>{language.t(item.key)}</span>
+                  <Icon name="arrow-up-right" size="small" />
+                </ExternalLink>
+              )}
+            </For>
+          </div>
+        </div>
+      </div>
+    </div>
   )
 }
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os/exec"
 	"runtime"
+	"strings"
 )
 
 // ShellKind identifies a supported command interpreter.
@@ -16,8 +17,18 @@ const (
 	ShellPowerShell ShellKind = "powershell"
 	ShellCmd        ShellKind = "cmd"
 	ShellBash       ShellKind = "bash"
+	ShellBusyBox    ShellKind = "busybox"
+	ShellZsh        ShellKind = "zsh"
 	ShellSh         ShellKind = "sh"
 )
+
+// ShellOption describes one command interpreter selectable in settings.
+type ShellOption struct {
+	Name       string
+	Path       string
+	Acceptable bool
+	Portable   bool
+}
 
 // LookupFunc resolves an executable name to a path.
 type LookupFunc func(string) (string, error)
@@ -34,9 +45,14 @@ type Shell struct {
 func (s Shell) Command(command string) (string, []string) {
 	switch s.Kind {
 	case ShellPwsh, ShellPowerShell:
-		return s.Path, []string{"-NoProfile", "-Command", wrapPowerShellCommand(command)}
+		return s.Path, []string{"-NoLogo", "-NoProfile", "-NonInteractive", "-Command", wrapPowerShellCommand(command)}
 	case ShellCmd:
 		return s.Path, []string{"/c", command}
+	case ShellBusyBox:
+		return s.Path, []string{"sh", "-c", command}
+	case ShellZsh:
+		// zsh aborts the whole command on an unmatched glob; pass it through literally like bash.
+		return s.Path, []string{"+o", "nomatch", "-c", command}
 	default:
 		return s.Path, []string{"-c", command}
 	}
@@ -56,9 +72,19 @@ func (s Shell) InteractiveArgs() []string {
 		return []string{"-NoLogo"}
 	case ShellCmd:
 		return []string{"/q"}
+	case ShellBusyBox:
+		return []string{"sh"}
 	default:
 		return nil
 	}
+}
+
+// PromptLabel returns a concise human/model-readable shell name for prompts.
+func (s Shell) PromptLabel() string {
+	if s.Kind == ShellBusyBox {
+		return "busybox sh (POSIX)"
+	}
+	return string(s.Kind)
 }
 
 // EchoesInput reports whether the shell prints a prompt and the command it
@@ -133,9 +159,138 @@ func DetectShell(goos string, lookup LookupFunc) Shell {
 	return Shell{Kind: ShellSh, Path: "sh"}
 }
 
-// CurrentShell detects the shell for the running process.
+// CurrentShell detects the default shell for the running process. If the
+// operator dropped an acceptable portable shell into data/shell/, it takes
+// precedence; otherwise host shell detection runs as usual.
 func CurrentShell() Shell {
+	for _, opt := range PortableShells() {
+		if opt.Acceptable {
+			return shellFromPath(opt.Path)
+		}
+	}
 	return DetectShell(runtime.GOOS, exec.LookPath)
+}
+
+// ResolveShell returns a Shell for an explicit configured path, executable name,
+// or friendly option name (such as "Git Bash" or "PowerShell 7" saved by the
+// settings UI). Falls back to CurrentShell when configured is empty.
+func ResolveShell(configured string) Shell {
+	trimmed := strings.TrimSpace(configured)
+	if trimmed == "" {
+		return CurrentShell()
+	}
+	return resolveShellWithOptions(trimmed, AvailableShells(""), runtime.GOOS)
+}
+
+func resolveShellWithOptions(trimmed string, options []ShellOption, goos string) Shell {
+	// 1. Exact match against detected shell options by friendly Name or Path.
+	//    The UI stores shell.name when unambiguous (e.g. "Git Bash", "PowerShell 7",
+	//    "zsh") and shell.path when ambiguous.
+	for _, opt := range options {
+		if strings.EqualFold(opt.Path, trimmed) || strings.EqualFold(opt.Name, trimmed) {
+			return shellFromPath(opt.Path)
+		}
+	}
+
+	// 2. On Windows, a POSIX-style bash path (e.g. SHELL=/usr/bin/bash inherited
+	//    from a Git Bash / MSYS2 terminal) cannot be launched directly by Win32;
+	//    map it to the detected Git Bash executable when available.
+	if goos == "windows" && strings.HasPrefix(trimmed, "/") && shellBaseName(trimmed) == "bash" {
+		for _, opt := range options {
+			if opt.Acceptable && shellBaseName(opt.Path) == "bash" {
+				return shellFromPath(opt.Path)
+			}
+		}
+	}
+
+	// 3. If configured is a bare name without path separators (e.g. "bash", "pwsh"),
+	//    match against detected basenames first (preferring acceptable/primary shells
+	//    like Git Bash over WSL bash.exe on Windows) before falling back to PATH.
+	if !strings.ContainsAny(trimmed, `/\`) {
+		wantBase := strings.ToLower(strings.TrimSuffix(trimmed, ".exe"))
+		for _, opt := range options {
+			if !opt.Acceptable {
+				continue
+			}
+			if shellBaseName(opt.Path) == wantBase {
+				return shellFromPath(opt.Path)
+			}
+		}
+		if found, err := exec.LookPath(trimmed); err == nil {
+			return shellFromPath(found)
+		}
+	}
+
+	return shellFromPath(trimmed)
+}
+
+func shellBaseName(p string) string {
+	base := p
+	if i := strings.LastIndexAny(base, `/\`); i >= 0 {
+		base = base[i+1:]
+	}
+	return strings.ToLower(strings.TrimSuffix(base, ".exe"))
+}
+
+func shellFromPath(path string) Shell {
+	base := shellBaseName(path)
+	switch {
+	case base == "pwsh":
+		return Shell{Kind: ShellPwsh, Path: path}
+	case base == "powershell":
+		return Shell{Kind: ShellPowerShell, Path: path}
+	case base == "cmd":
+		return Shell{Kind: ShellCmd, Path: path}
+	case base == "bash":
+		return Shell{Kind: ShellBash, Path: path}
+	case base == "busybox" || strings.HasPrefix(base, "busybox"):
+		return Shell{Kind: ShellBusyBox, Path: path}
+	case base == "zsh":
+		return Shell{Kind: ShellZsh, Path: path}
+	case base == "sh":
+		return Shell{Kind: ShellSh, Path: path}
+	default:
+		return Shell{Kind: ShellKind(base), Path: path}
+	}
+}
+
+// AvailableShells discovers portable shells under data/shell/ followed by
+// shells installed on the host, always preserving a valid configured shell path
+// even if it lives outside standard locations.
+func AvailableShells(configured string) []ShellOption {
+	trimmed := strings.TrimSpace(configured)
+	portable := PortableShells()
+
+	hostConfigured := trimmed
+	if hostConfigured != "" {
+		for _, opt := range portable {
+			if strings.EqualFold(opt.Path, hostConfigured) || strings.EqualFold(opt.Name, hostConfigured) {
+				hostConfigured = ""
+				break
+			}
+		}
+	}
+
+	host := detectHostShells(hostConfigured)
+	if len(portable) == 0 {
+		return host
+	}
+
+	merged := make([]ShellOption, 0, len(portable)+len(host))
+	seen := make(map[string]bool, len(portable)+len(host))
+	for _, list := range [][]ShellOption{portable, host} {
+		for _, opt := range list {
+			key := canonicalShellKey(opt.Path, runtime.GOOS)
+			if key != "" && seen[key] {
+				continue
+			}
+			if key != "" {
+				seen[key] = true
+			}
+			merged = append(merged, opt)
+		}
+	}
+	return merged
 }
 
 // Environment describes the host facts exposed to the model.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"log"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -93,10 +94,8 @@ func (d Deps) sessionShell(req *contract.SessionShellRequest) (any, error) {
 	if policy.Evaluate("shell", command) == permission.Deny {
 		return nil, huma.Error403Forbidden("shell command denied by permission policy")
 	}
-	shell := strings.TrimSpace(agentConfig().Shell.Command)
-	if shell == "" {
-		shell = "sh"
-	}
+	resolvedShell := platform.ResolveShell(agentConfig().Shell.Command)
+	shell := resolvedShell.Path
 	key := derefString(req.Body.ID)
 	if key == "" {
 		key = newMessageID()
@@ -109,8 +108,10 @@ func (d Deps) sessionShell(req *contract.SessionShellRequest) (any, error) {
 		lifetime = context.Background()
 	}
 	ctx, cancel := context.WithTimeout(lifetime, 30*time.Minute)
-	cmd := exec.CommandContext(ctx, shell, "-c", command)
+	shellExe, shellArgv := resolvedShell.Command(command)
+	cmd := exec.CommandContext(ctx, shellExe, shellArgv...) // #nosec G204 -- operator-initiated shell command through configured/detected shell
 	cmd.Dir = row.Directory
+	cmd.Env = platform.ApplyShellEnv(os.Environ(), resolvedShell)
 	cmd.WaitDelay = time.Second
 	platform.DetachProcessGroup(cmd)
 	cmd.Cancel = func() error { return platform.TerminateProcessGroup(cmd, 200*time.Millisecond) }

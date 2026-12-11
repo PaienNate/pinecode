@@ -345,7 +345,7 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 		Data: prompts.TemplateData{
 			CWD:      in.directory,
 			OS:       prompts.OSName(runtime.GOOS),
-			Shell:    prompts.ShellName(agentConfig().Shell.Command),
+			Shell:    prompts.ShellName(resolvedShellPromptName(agentConfig().Shell.Command)),
 			Language: prompts.LanguageLabel(preferredLanguage(ctx)),
 		},
 	})

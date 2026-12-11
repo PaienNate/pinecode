@@ -335,6 +335,7 @@ type ConfigShellOption struct {
 	Acceptable bool   `json:"acceptable"`
 	Name       string `json:"name"`
 	Path       string `json:"path"`
+	Portable   bool   `json:"portable,omitempty"`
 }
 
 // ConfigBrowserOption describes one detected Chromium-family browser on the host.
