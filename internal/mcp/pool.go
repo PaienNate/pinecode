@@ -425,6 +425,14 @@ func (p *Pool) Connect(ctx context.Context, dir, server string) error {
 		}
 		found.NeedsApproval = false
 	}
+	if found.Disabled {
+		if p.store != nil {
+			if err := p.store.SetServerDisabled(WorkspaceKey(dir), server, false); err != nil {
+				return err
+			}
+		}
+		found.Disabled = false
+	}
 
 	p.mu.Lock()
 	current := p.entries[key(dir, server)]
@@ -499,6 +507,11 @@ func (p *Pool) Disconnect(_ context.Context, dir, server string) error {
 
 	if current == nil && !declared {
 		return fmt.Errorf("mcp server %q is not declared", server)
+	}
+	if p.store != nil && declared {
+		if err := p.store.SetServerDisabled(WorkspaceKey(dir), server, true); err != nil {
+			return err
+		}
 	}
 
 	if cancelDial != nil {

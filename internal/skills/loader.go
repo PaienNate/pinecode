@@ -87,7 +87,18 @@ func LoadScoped(roots []Root) []Skill {
 		}
 		for _, entry := range entries {
 			full := filepath.Join(root.Dir, entry.Name())
-			if entry.IsDir() {
+			isDir := entry.IsDir()
+			if !isDir && entry.Type()&os.ModeSymlink != 0 {
+				// Follow symlinks so skills installed via `npx skills` (which
+				// commonly links directories into ~/.agents/skills or agent
+				// skill folders) are discovered like regular directories/files.
+				info, err := os.Stat(full)
+				if err != nil {
+					continue
+				}
+				isDir = info.IsDir()
+			}
+			if isDir {
 				nested := filepath.Join(full, "SKILL.md")
 				data, err := os.ReadFile(nested)
 				if err != nil {

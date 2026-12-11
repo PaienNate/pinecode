@@ -12,6 +12,7 @@ import (
 	"github.com/jessevdk/go-flags"
 
 	"auth/api"
+	"auth/internal/agentconfig"
 	"auth/internal/apidump"
 	"auth/internal/llm"
 	"auth/internal/lsp"
@@ -116,6 +117,11 @@ func run() error {
 	// database. Wiring it here is what keeps the MCP package free of a database
 	// dependency: this is the one place that owns both.
 	mcp.SetStore(model.NewMCPStore())
+	if imported, err := mcp.ImportExternal(agentconfig.Home(), ""); err != nil {
+		slog.Default().Warn("导入外部 MCP 配置失败", "error", err)
+	} else if imported > 0 {
+		slog.Default().Info("已从本机外部配置导入 MCP（默认关闭）", "count", imported)
+	}
 	lsp.Shared().SetDisabled(config.Agent.LSP.Disabled)
 	llm.SetACPLogger(slog.Default())
 	defer llm.StopACPAgents()
