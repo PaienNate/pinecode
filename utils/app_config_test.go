@@ -24,60 +24,6 @@ func readTestConfig(t *testing.T, yamlContent string) *AppConfig {
 	return cfg
 }
 
-func TestReadConfigLegacyEmailCompatible(t *testing.T) {
-	cfg := readTestConfig(t, `email:
-  enabled: true
-  smtpHost: "smtpdm.aliyun.com"
-  smtpPort: 80
-  smtpUsername: "noreply@example.com"
-  smtpPassword: "secret"
-  fromAddress: "noreply@example.com"
-`)
-	if !cfg.Email.Enabled || cfg.Email.SMTPHost != "smtpdm.aliyun.com" || cfg.Email.SMTPPort != 80 {
-		t.Fatalf("unexpected legacy email config: %+v", cfg.Email)
-	}
-	if cfg.Email.SMTPTLSMode != "auto" || cfg.Email.SMTPTimeout != 15 || len(cfg.Email.SMTPBackups) != 0 {
-		t.Fatalf("unexpected defaults for legacy email config: mode=%q timeout=%d backups=%d",
-			cfg.Email.SMTPTLSMode, cfg.Email.SMTPTimeout, len(cfg.Email.SMTPBackups))
-	}
-}
-
-func TestReadConfigEmailSMTPBackups(t *testing.T) {
-	cfg := readTestConfig(t, `email:
-  enabled: true
-  smtpHost: "smtpdm.aliyun.com"
-  smtpPort: 80
-  smtpTlsMode: "starttls"
-  smtpTimeout: 20
-  smtpUsername: "noreply@example.com"
-  smtpPassword: "secret"
-  fromAddress: "noreply@example.com"
-  smtpBackups:
-    - name: "aliyun-465"
-      smtpPort: 465
-    - name: "backup-provider"
-      smtpHost: "smtp.backup.example"
-      smtpPort: 587
-      smtpTlsMode: "starttls"
-      smtpTimeout: 10
-      smtpUsername: "b@backup.example"
-      smtpPassword: "b-secret"
-      fromAddress: "b@backup.example"
-`)
-	if cfg.Email.SMTPTLSMode != "starttls" || cfg.Email.SMTPTimeout != 20 {
-		t.Fatalf("unexpected primary smtp fields: mode=%q timeout=%d", cfg.Email.SMTPTLSMode, cfg.Email.SMTPTimeout)
-	}
-	if len(cfg.Email.SMTPBackups) != 2 {
-		t.Fatalf("expected 2 smtpBackups, got %d", len(cfg.Email.SMTPBackups))
-	}
-	if cfg.Email.SMTPBackups[0].Name != "aliyun-465" || cfg.Email.SMTPBackups[0].SMTPPort != 465 {
-		t.Fatalf("unexpected backup[0]: %+v", cfg.Email.SMTPBackups[0])
-	}
-	if cfg.Email.SMTPBackups[1].SMTPHost != "smtp.backup.example" || cfg.Email.SMTPBackups[1].SMTPPassword != "b-secret" || cfg.Email.SMTPBackups[1].SMTPTimeout != 10 {
-		t.Fatalf("unexpected backup[1]: %+v", cfg.Email.SMTPBackups[1])
-	}
-}
-
 func TestReloadRuntimeConfigPreservesStartupSettings(t *testing.T) {
 	initial := readTestConfig(t, "dsn: ./initial.db\nserveAt: ':4007'\nagent:\n  shell:\n    command: /bin/old\n")
 	if err := os.WriteFile("data/config.yaml", []byte("dsn: ./different.db\nserveAt: ':9000'\nagent:\n  shell:\n    command: /bin/new\n"), 0600); err != nil {
@@ -142,5 +88,23 @@ func TestReadConfigLoadsPlanModePrewalkHooksAndMCPSnakeCase(t *testing.T) {
 	}
 	if cfg.Agent.MCP.ProjectTrust != "allow" || cfg.Agent.MCP.IdleTimeoutSeconds == nil || *cfg.Agent.MCP.IdleTimeoutSeconds != 42 {
 		t.Fatalf("mcp snake_case fields dropped: %+v", cfg.Agent.MCP)
+	}
+}
+
+func TestReadConfigLoadsUnilogOptions(t *testing.T) {
+	cfg := readTestConfig(t, `log:
+  name: "pinecode-test"
+  enable-prefix: true
+  level: "debug"
+  format: "json"
+  director: "./custom-logs"
+  max-age: 14
+  log-in-console: false
+`)
+	if cfg.Log.Name != "pinecode-test" || cfg.Log.Level != "debug" || cfg.Log.Format != "json" {
+		t.Fatalf("unexpected log config: %+v", cfg.Log)
+	}
+	if cfg.Log.Director != "./custom-logs" || cfg.Log.MaxAge != 14 || cfg.Log.LogInConsole {
+		t.Fatalf("unexpected log paths/flags: %+v", cfg.Log)
 	}
 }

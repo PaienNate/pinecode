@@ -1,14 +1,12 @@
 package api
 
 import (
-	"fmt"
 	"net/http"
-
-	"os"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 )
 
 // corsMiddleware 按配置放行跨源请求。
@@ -78,30 +76,37 @@ func originAllowed(origin, allowOrigins string) bool {
 	return false
 }
 
-// accessLogMiddleware 按原有格式输出访问日志。
+// accessLogMiddleware 通过 unilog (zap.L) 记录结构化访问日志。
 //
-// err 一列补全 Huma 的错误详情（否则 500 只能看到状态码），写在 gin 的上下文里。
+// error 字段补全 Huma 的错误详情（否则 500 只能看到状态码），写在 gin 的上下文里。
 func accessLogMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
 		c.Next()
 
-		detail := "-"
+		status := c.Writer.Status()
+		fields := []zap.Field{
+			zap.Int("status", status),
+			zap.Duration("latency", time.Since(start)),
+			zap.String("ip", c.ClientIP()),
+			zap.String("method", c.Request.Method),
+			zap.String("path", accessLogPath(c.Request.URL.Path)),
+		}
 		if value, ok := c.Get("huma_error"); ok {
 			if text, ok := value.(string); ok && text != "" {
-				detail = text
+				fields = append(fields, zap.String("error", text))
 			}
 		}
 
-		fmt.Fprintf(os.Stderr, "%s | %d | %13v | %s | %s | %s | %s\n",
-			start.Format("15:04:05"),
-			c.Writer.Status(),
-			time.Since(start),
-			c.ClientIP(),
-			c.Request.Method,
-			accessLogPath(c.Request.URL.Path),
-			detail,
-		)
+		logger := zap.L()
+		switch {
+		case status >= http.StatusInternalServerError:
+			logger.Error("http request", fields...)
+		case status >= http.StatusBadRequest:
+			logger.Warn("http request", fields...)
+		default:
+			logger.Info("http request", fields...)
+		}
 	}
 }
 

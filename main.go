@@ -19,8 +19,8 @@ import (
 	"auth/internal/prewalk"
 	"auth/internal/routegen"
 	"auth/model"
-	"auth/service/attachment"
 	"auth/utils"
+	"auth/utils/unilog"
 )
 
 func main() {
@@ -96,16 +96,14 @@ func run() error {
 	if opts.Pprof != "" {
 		config.PprofAddr = opts.Pprof
 	}
-	utils.LoggerInit(config.LogFile, "auth", true)
+	_, cleanupLog, err := unilog.Setup(&config.Log)
+	if err != nil {
+		return fmt.Errorf("初始化日志失败: %w", err)
+	}
+	defer cleanupLog()
 	logInstancePaths(config)
 	if config.RegisterOpen {
 		log.Print("WARNING: public account registration is enabled by configuration")
-	}
-	if err := attachment.InitFileSystem(&attachment.FSConfig{
-		TempDir:   "./data/temp",
-		UploadDir: "./data/upload",
-	}); err != nil {
-		return fmt.Errorf("初始化附件文件系统失败: %w", err)
 	}
 
 	if err := model.DBInit(config); err != nil {
@@ -122,6 +120,7 @@ func run() error {
 	llm.SetACPLogger(slog.Default())
 	defer llm.StopACPAgents()
 	defer lsp.StopServers()
+	defer mcp.CloseShared()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

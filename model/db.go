@@ -2,14 +2,13 @@ package model
 
 import (
 	"fmt"
-	"log"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	_ "github.com/ncruces/go-sqlite3/embed" // 加载 SQLite WASM 二进制
 	"github.com/ncruces/go-sqlite3/gormlite"
+	"go.uber.org/zap"
 	"gorm.io/driver/mysql"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -26,13 +25,6 @@ var (
 	rdb *gorm.DB
 )
 
-type BaseModel struct {
-	ID        uint64     `gorm:"primary_key;autoIncrement" json:"id"`
-	CreatedAt time.Time  `json:"createdAt"`
-	UpdatedAt time.Time  `json:"updatedAt"`
-	DeletedAt *time.Time `sql:"index" json:"deletedAt"`
-}
-
 type StringPKBaseModel struct {
 	ID        string         `gorm:"primary_key" json:"id"`
 	CreatedAt time.Time      `json:"createdAt"`
@@ -44,7 +36,7 @@ type StringPKBaseModel struct {
 func DBInit(config *utils.AppConfig) error {
 	var err error
 	if isSQLiteDSN(config.DSN) {
-		db, rdb, err = openSQLiteHandles(sqlitePath(config.DSN), config.DBLogLevel, func(dsn string) (*gorm.DB, error) {
+		db, rdb, err = openSQLiteHandles(sqlitePath(config.DSN), func(dsn string) (*gorm.DB, error) {
 			return newGorm(gormlite.Open(dsn), config.DBLogLevel)
 		})
 		if err != nil {
@@ -70,51 +62,33 @@ func DBInit(config *utils.AppConfig) error {
 	return nil
 }
 
-// openDB 根据 DSN 自动选择数据库驱动
+// openDB 根据 DSN 选择非 SQLite 数据库驱动（SQLite 由 DBInit 走 openSQLiteHandles）。
 func openDB(dsn string, logLevel int) (*gorm.DB, error) {
 	var dialector gorm.Dialector
-	var isSqlite bool
 
 	switch {
 	case strings.HasPrefix(dsn, "postgres://") || strings.HasPrefix(dsn, "postgresql://"):
-		// PostgreSQL
 		dialector = postgres.Open(dsn)
 	case strings.HasPrefix(dsn, "mysql://") || strings.Contains(dsn, "@tcp("):
-		// MySQL
 		dsn = strings.TrimPrefix(dsn, "mysql://")
 		dialector = mysql.Open(dsn)
-	case strings.HasSuffix(dsn, ".db") || strings.HasPrefix(dsn, "file:") || strings.HasPrefix(dsn, ":memory:") || strings.HasPrefix(dsn, "sqlite://"):
-		// SQLite (使用 ncruces/go-sqlite3)
-		dsn = strings.TrimPrefix(dsn, "sqlite://")
-		dialector = gormlite.Open(dsn)
-		isSqlite = true
 	default:
-		// 默认当作 SQLite 文件路径
-		if !strings.Contains(dsn, "://") {
-			dialector = gormlite.Open(dsn)
-			isSqlite = true
-		} else {
-			return nil, fmt.Errorf("无法识别的数据库类型: %s", dsn)
-		}
+		return nil, fmt.Errorf("无法识别的数据库类型: %s", dsn)
 	}
 
-	gormDB, err := newGorm(dialector, logLevel)
-	if err != nil {
-		return nil, err
-	}
-	if isSqlite {
-		if err := applySQLiteFilePragmas(gormDB); err != nil {
-			return nil, err
-		}
-	}
+	return newGorm(dialector, logLevel)
+}
 
-	return gormDB, nil
+type gormLogWriter struct{}
+
+func (gormLogWriter) Printf(format string, args ...any) {
+	zap.L().Named("gorm").Sugar().Infof(strings.TrimSpace(format), args...)
 }
 
 // newGorm opens one handle with the project's logging settings.
 func newGorm(dialector gorm.Dialector, logLevel int) (*gorm.DB, error) {
 	gormLogger := logger.New(
-		log.New(os.Stdout, "\r\n", log.LstdFlags),
+		gormLogWriter{},
 		logger.Config{
 			IgnoreRecordNotFoundError: true,
 			LogLevel:                  logger.LogLevel(logLevel),
@@ -169,16 +143,6 @@ func autoMigrate() error {
 	models := []any{
 		&UserModel{},
 		&AccessTokenModel{},
-		&OAuthBindingModel{},
-		&OAuthProviderModel{},
-		&AuditLogModel{},
-		&Attachment{},
-		&PasswordResetTokenModel{},
-		&OAuthClientModel{},
-		&OAuthAuthorizationCodeModel{},
-		&OAuthAccessTokenModel{},
-		&OAuthRefreshTokenModel{},
-		&OAuthConsentModel{},
 		&ProjectModel{},
 		&ManagedWorktree{},
 		&TurnSnapshot{},
@@ -200,42 +164,6 @@ func autoMigrate() error {
 	}
 
 	return nil
-}
-
-// AuditLogModel 审计日志
-type AuditLogModel struct {
-	ID         uint64    `gorm:"primary_key;autoIncrement" json:"id"`
-	CreatedAt  time.Time `gorm:"index" json:"createdAt"`
-	UserID     string    `gorm:"index" json:"userId"`          // 操作者ID (可为空，如登录失败)
-	Username   string    `json:"username"`                     // 操作者用户名
-	Action     string    `gorm:"index;not null" json:"action"` // 操作类型
-	Resource   string    `json:"resource"`                     // 操作资源
-	ResourceID string    `json:"resourceId"`                   // 资源ID
-	Detail     string    `gorm:"type:text" json:"detail"`      // 详细信息 (JSON)
-	IP         string    `json:"ip"`                           // 客户端IP
-	UserAgent  string    `json:"userAgent"`                    // User-Agent
-	Success    bool      `json:"success"`                      // 是否成功
-	Error      string    `json:"error"`                        // 错误信息
-}
-
-func (*AuditLogModel) TableName() string {
-	return "auth_audit_logs"
-}
-
-// OAuthProviderModel OAuth 提供者配置
-type OAuthProviderModel struct {
-	StringPKBaseModel
-	Name         string `gorm:"uniqueIndex;not null" json:"name"` // github, google, etc.
-	DisplayName  string `json:"displayName"`                      // 显示名称
-	Enabled      bool   `gorm:"default:false" json:"enabled"`     // 是否启用
-	ClientID     string `json:"clientId"`                         // OAuth Client ID
-	ClientSecret string `json:"-"`                                // OAuth Client Secret (不返回给前端)
-	RedirectURL  string `json:"redirectUrl"`                      // 回调地址
-	Extra        string `json:"extra"`                            // 额外配置 (JSON)
-}
-
-func (*OAuthProviderModel) TableName() string {
-	return "auth_oauth_providers"
 }
 
 // GetDB 获取数据库连接
@@ -267,21 +195,4 @@ func DBClose() {
 		}
 	}
 	db, rdb = nil, nil
-}
-
-// OAuthBindingModel OAuth 绑定记录
-type OAuthBindingModel struct {
-	StringPKBaseModel
-	UserID       string `gorm:"not null;index" json:"userId"`
-	Provider     string `gorm:"not null;uniqueIndex:idx_oauth_provider_uid" json:"provider"`
-	ProviderUID  string `gorm:"not null;uniqueIndex:idx_oauth_provider_uid" json:"providerUid"`
-	Username     string `json:"username"`
-	Email        string `json:"email"`
-	Avatar       string `json:"avatar"`
-	AccessToken  string `json:"-"`
-	RefreshToken string `json:"-"`
-}
-
-func (*OAuthBindingModel) TableName() string {
-	return "auth_oauth_bindings"
 }

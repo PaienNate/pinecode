@@ -1,7 +1,6 @@
 package utils
 
 import (
-	"embed"
 	"fmt"
 	"maps"
 	"os"
@@ -16,6 +15,7 @@ import (
 
 	"auth/internal/agentconfig"
 	"auth/internal/config"
+	"auth/utils/unilog"
 )
 
 // currentConfig is the configuration this process loaded, kept so a handler deep
@@ -62,14 +62,10 @@ type AppConfig struct {
 	DBLogLevel int    `json:"dbLogLevel" yaml:"dbLogLevel"`
 
 	ImageSizeLimit int64 `json:"imageSizeLimit" yaml:"imageSizeLimit"`
-	ImageCompress  bool  `json:"imageCompress" yaml:"imageCompress"`
 	RegisterOpen   bool  `json:"registerOpen" yaml:"registerOpen"`
 
 	CorsAllowOrigins string   `json:"corsAllowOrigins" yaml:"corsAllowOrigins"`
 	TrustedProxies   []string `json:"trustedProxies" yaml:"trustedProxies"`
-
-	LogFile  string `json:"logFile" yaml:"logFile"`
-	LogLevel string `json:"logLevel" yaml:"logLevel"`
 
 	AdminTokens []string `json:"-" yaml:"adminTokens"`
 
@@ -83,13 +79,9 @@ type AppConfig struct {
 
 	UIOverwrite string `json:"uiOverwrite" yaml:"uiOverwrite"`
 	AutoMigrate bool   `json:"autoMigrate" yaml:"autoMigrate"`
-	PrintConfig bool   `json:"printConfig" yaml:"printConfig"`
 
-	Captcha CaptchaConfig `json:"captcha" yaml:"captcha"`
-	OAuth   OAuthConfig   `json:"-" yaml:"oauth"`
-	Email   EmailConfig   `json:"-" yaml:"email"`
-
-	UIStatic embed.FS `yaml:"-" json:"-"`
+	Log     unilog.Options `json:"log"     mapstructure:"log" yaml:"log"`
+	Captcha CaptchaConfig  `json:"captcha" yaml:"captcha"`
 }
 
 type CaptchaConfig struct {
@@ -100,49 +92,6 @@ type CaptchaConfig struct {
 	Width           int  `json:"width" yaml:"width"`
 	Height          int  `json:"height" yaml:"height"`
 	ExpireSeconds   int  `json:"expireSeconds" yaml:"expireSeconds"`
-}
-
-type OAuthConfig struct {
-	GitHub *OAuthProviderConfig `json:"github" yaml:"github"`
-	Google *OAuthProviderConfig `json:"google" yaml:"google"`
-}
-
-type OAuthProviderConfig struct {
-	Enabled      bool   `json:"enabled" yaml:"enabled"`
-	ClientID     string `json:"clientId" yaml:"clientId"`
-	ClientSecret string `json:"clientSecret" yaml:"clientSecret"`
-	RedirectURL  string `json:"redirectUrl" yaml:"redirectUrl"`
-}
-
-type SMTPChannelConfig struct {
-	Name         string `json:"name,omitempty" yaml:"name,omitempty"`
-	SMTPHost     string `json:"smtpHost" yaml:"smtpHost"`
-	SMTPPort     int    `json:"smtpPort" yaml:"smtpPort"`
-	SMTPTLSMode  string `json:"smtpTlsMode,omitempty" yaml:"smtpTlsMode,omitempty"`
-	SMTPTimeout  int    `json:"smtpTimeout,omitempty" yaml:"smtpTimeout,omitempty"`
-	SMTPUsername string `json:"smtpUsername,omitempty" yaml:"smtpUsername,omitempty"`
-	SMTPPassword string `json:"smtpPassword,omitempty" yaml:"smtpPassword,omitempty"`
-	FromAddress  string `json:"fromAddress,omitempty" yaml:"fromAddress,omitempty"`
-	FromName     string `json:"fromName,omitempty" yaml:"fromName,omitempty"`
-}
-
-type EmailConfig struct {
-	Enabled                  bool                `json:"enabled" yaml:"enabled"`
-	EmailVerifyRequired      bool                `json:"emailVerifyRequired" yaml:"emailVerifyRequired"`
-	SMTPHost                 string              `json:"smtpHost" yaml:"smtpHost"`
-	SMTPPort                 int                 `json:"smtpPort" yaml:"smtpPort"`
-	SMTPTLSMode              string              `json:"smtpTlsMode" yaml:"smtpTlsMode"`
-	SMTPTimeout              int                 `json:"smtpTimeout" yaml:"smtpTimeout"`
-	SMTPUsername             string              `json:"smtpUsername" yaml:"smtpUsername"`
-	SMTPPassword             string              `json:"smtpPassword" yaml:"smtpPassword"`
-	FromAddress              string              `json:"fromAddress" yaml:"fromAddress"`
-	FromName                 string              `json:"fromName" yaml:"fromName"`
-	SMTPBackups              []SMTPChannelConfig `json:"smtpBackups,omitempty" yaml:"smtpBackups,omitempty"`
-	VerifyCodeTTL            int                 `json:"verifyCodeTTL" yaml:"verifyCodeTTL"`
-	VerifyCodeResendInterval int                 `json:"verifyCodeResendInterval" yaml:"verifyCodeResendInterval"`
-	VerifyCodeDailyMax       int                 `json:"verifyCodeDailyMax" yaml:"verifyCodeDailyMax"`
-	PasswordResetURL         string              `json:"passwordResetUrl" yaml:"passwordResetUrl"`
-	PasswordResetTTL         int                 `json:"passwordResetTTL" yaml:"passwordResetTTL"`
 }
 
 func getEnv(name, defaultValue string) string {
@@ -163,26 +112,32 @@ func defaultConfig() AppConfig {
 		DBLogLevel:    2,
 
 		ImageSizeLimit: 4096,
-		ImageCompress:  true,
 		RegisterOpen:   false,
 
 		CorsAllowOrigins: "",
 		TrustedProxies:   []string{},
-		LogFile:          "./data/auth.log",
-		LogLevel:         "info",
 		AdminTokens:      []string{},
 
 		OpenAPIEnabled: false,
 		DocsPath:       "/docs",
-		APITitle:       "Auth Service API",
+		APITitle:       "PineCode API",
 		APIVersion:     "1.0.0",
-		UITitle:        "Auth Service",
+		UITitle:        "PineCode",
 
 		AllowedRedirectHosts: []string{},
 
 		UIOverwrite: "",
 		AutoMigrate: true,
-		PrintConfig: false,
+
+		Log: unilog.Options{
+			Name:         "pinecode",
+			EnablePrefix: true,
+			Level:        "info",
+			Format:       "console",
+			Director:     "./data/logs",
+			MaxAge:       7,
+			LogInConsole: true,
+		},
 
 		Captcha: CaptchaConfig{
 			Enabled:         false,
@@ -192,24 +147,6 @@ func defaultConfig() AppConfig {
 			Width:           240,
 			Height:          80,
 			ExpireSeconds:   300,
-		},
-		OAuth: OAuthConfig{},
-		Email: EmailConfig{
-			Enabled:                  false,
-			EmailVerifyRequired:      false,
-			SMTPHost:                 "",
-			SMTPPort:                 587,
-			SMTPTLSMode:              "auto",
-			SMTPTimeout:              15,
-			SMTPUsername:             "",
-			SMTPPassword:             "",
-			FromAddress:              "",
-			FromName:                 "Auth Service",
-			VerifyCodeTTL:            600,
-			VerifyCodeResendInterval: 60,
-			VerifyCodeDailyMax:       7,
-			PasswordResetURL:         "",
-			PasswordResetTTL:         1800,
 		},
 	}
 }
