@@ -126,7 +126,10 @@ export type RouteKey =
 	| "search.rebuild"
 	| "search.settings.update"
 	| "search.status"
+	| "server.gc"
+	| "server.goroutines"
 	| "server.info"
+	| "server.metrics"
 	| "session.acp.config.set"
 	| "session.acp.mode.set"
 	| "session.active"
@@ -320,7 +323,10 @@ export const routes: Record<RouteKey, Route> = {
 	"search.rebuild": { op: "searchRebuild", path: [], query: [], body: false, unwrap: false },
 	"search.settings.update": { op: "searchSettingsUpdate", path: [], query: [], body: true, unwrap: false },
 	"search.status": { op: "searchStatus", path: [], query: [], body: false, unwrap: false },
+	"server.gc": { op: "serverGc", path: [], query: [], body: false, unwrap: false },
+	"server.goroutines": { op: "serverGoroutines", path: [], query: [], body: false, unwrap: false },
 	"server.info": { op: "serverInfo", path: [], query: [], body: false, unwrap: false },
+	"server.metrics": { op: "serverMetrics", path: [], query: [], body: false, unwrap: false },
 	"session.acp.config.set": { op: "sessionAcpConfigSet", path: ["sessionID"], query: [], body: true, unwrap: false },
 	"session.acp.mode.set": { op: "sessionAcpModeSet", path: ["sessionID"], query: [], body: true, unwrap: false },
 	"session.active": { op: "sessionActive", path: [], query: [], body: false, unwrap: true },
@@ -616,7 +622,10 @@ export type ContractApi = {
 		status: Operation<HeyApi.SearchStatusData, HeyApi.SearchStatusResponse>;
 	};
 	server: {
+		gc: Operation<HeyApi.ServerGcData, HeyApi.ServerGcResponse>;
+		goroutines: Operation<HeyApi.ServerGoroutinesData, HeyApi.ServerGoroutinesResponse>;
 		info: Operation<HeyApi.ServerInfoData, HeyApi.ServerInfoResponse>;
+		metrics: Operation<HeyApi.ServerMetricsData, HeyApi.ServerMetricsResponse>;
 	};
 	session: {
 		acp: {

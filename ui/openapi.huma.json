@@ -1161,6 +1161,9 @@
           },
           "path": {
             "type": "string"
+          },
+          "portable": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -7586,6 +7589,196 @@
         },
         "type": "object"
       },
+      "ServerGCResult": {
+        "additionalProperties": false,
+        "properties": {
+          "durationMs": {
+            "format": "double",
+            "type": "number"
+          },
+          "heapAfter": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "heapBefore": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rssAfter": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rssBefore": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "heapBefore",
+          "heapAfter",
+          "rssBefore",
+          "rssAfter",
+          "durationMs"
+        ],
+        "type": "object"
+      },
+      "ServerGoroutines": {
+        "additionalProperties": false,
+        "properties": {
+          "capturedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "dump": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "count",
+          "capturedAt",
+          "dump"
+        ],
+        "type": "object"
+      },
+      "ServerHostMetrics": {
+        "additionalProperties": false,
+        "properties": {
+          "arch": {
+            "type": "string"
+          },
+          "cpuCores": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "cpuModel": {
+            "type": "string"
+          },
+          "cpuPercent": {
+            "format": "double",
+            "type": "number"
+          },
+          "cpuThreads": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "diskFree": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "diskPath": {
+            "type": "string"
+          },
+          "diskPercent": {
+            "format": "double",
+            "type": "number"
+          },
+          "diskTotal": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "diskUsed": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "load1": {
+            "format": "double",
+            "type": "number"
+          },
+          "load15": {
+            "format": "double",
+            "type": "number"
+          },
+          "load5": {
+            "format": "double",
+            "type": "number"
+          },
+          "memAvailable": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "memPercent": {
+            "format": "double",
+            "type": "number"
+          },
+          "memTotal": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "memUsed": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "os": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "swapPercent": {
+            "format": "double",
+            "type": "number"
+          },
+          "swapTotal": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "swapUsed": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "uptimeSec": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hostname",
+          "os",
+          "platform",
+          "arch",
+          "cpuModel",
+          "cpuCores",
+          "cpuThreads",
+          "cpuPercent",
+          "load1",
+          "load5",
+          "load15",
+          "memTotal",
+          "memUsed",
+          "memAvailable",
+          "memPercent",
+          "swapTotal",
+          "swapUsed",
+          "swapPercent",
+          "diskPath",
+          "diskTotal",
+          "diskUsed",
+          "diskFree",
+          "diskPercent",
+          "uptimeSec"
+        ],
+        "type": "object"
+      },
       "ServerInfo": {
         "additionalProperties": false,
         "properties": {
@@ -7638,6 +7831,258 @@
         },
         "required": [
           "tmp"
+        ],
+        "type": "object"
+      },
+      "ServerMetricSample": {
+        "additionalProperties": false,
+        "properties": {
+          "goroutines": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "heapAlloc": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "heapInuse": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "hostCpuPercent": {
+            "format": "double",
+            "type": "number"
+          },
+          "hostMemPercent": {
+            "format": "double",
+            "type": "number"
+          },
+          "lastGCPauseMs": {
+            "format": "double",
+            "type": "number"
+          },
+          "procCpuPercent": {
+            "format": "double",
+            "type": "number"
+          },
+          "procRssBytes": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "timestamp",
+          "hostCpuPercent",
+          "hostMemPercent",
+          "procCpuPercent",
+          "procRssBytes",
+          "heapAlloc",
+          "heapInuse",
+          "goroutines",
+          "lastGCPauseMs"
+        ],
+        "type": "object"
+      },
+      "ServerMetrics": {
+        "additionalProperties": false,
+        "properties": {
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/ServerMetricSample"
+            },
+            "type": "array"
+          },
+          "host": {
+            "$ref": "#/components/schemas/ServerHostMetrics"
+          },
+          "process": {
+            "$ref": "#/components/schemas/ServerProcessMetrics"
+          },
+          "runtime": {
+            "$ref": "#/components/schemas/ServerRuntimeMetrics"
+          },
+          "storage": {
+            "$ref": "#/components/schemas/ServerStorageMetrics"
+          },
+          "timestamp": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "timestamp",
+          "host",
+          "process",
+          "storage",
+          "runtime",
+          "history"
+        ],
+        "type": "object"
+      },
+      "ServerProcessMetrics": {
+        "additionalProperties": false,
+        "properties": {
+          "cpuPercent": {
+            "format": "double",
+            "type": "number"
+          },
+          "goVersion": {
+            "type": "string"
+          },
+          "goroutines": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "heapAlloc": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "heapInuse": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "heapSys": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lastGCPauseNs": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "nextGC": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "numGC": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pid": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "rssBytes": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "stackInuse": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sysBytes": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "uptimeSec": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pid",
+          "goVersion",
+          "uptimeSec",
+          "cpuPercent",
+          "rssBytes",
+          "heapAlloc",
+          "heapInuse",
+          "heapSys",
+          "stackInuse",
+          "sysBytes",
+          "goroutines",
+          "numGC",
+          "lastGCPauseNs",
+          "nextGC"
+        ],
+        "type": "object"
+      },
+      "ServerRuntimeMetrics": {
+        "additionalProperties": false,
+        "properties": {
+          "activeSessions": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lspRunning": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lspTotal": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "mcpConnected": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "mcpTotal": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "runningShells": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sseClients": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "workers": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "activeSessions",
+          "sseClients",
+          "runningShells",
+          "mcpTotal",
+          "mcpConnected",
+          "lspTotal",
+          "lspRunning",
+          "workers"
+        ],
+        "type": "object"
+      },
+      "ServerStorageMetrics": {
+        "additionalProperties": false,
+        "properties": {
+          "dbBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "dbPath": {
+            "type": "string"
+          },
+          "logBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "logDir": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "dbPath",
+          "dbBytes",
+          "logDir",
+          "logBytes"
         ],
         "type": "object"
       },
@@ -16765,6 +17210,99 @@
         "summary": "Read global conversation search status and statistics",
         "tags": [
           "search"
+        ]
+      }
+    },
+    "/api/server/gc": {
+      "post": {
+        "operationId": "server.gc",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerGCResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Trigger Go garbage collection and release unused OS memory",
+        "tags": [
+          "server"
+        ]
+      }
+    },
+    "/api/server/goroutines": {
+      "get": {
+        "operationId": "server.goroutines",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerGoroutines"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Capture a live Go goroutine stack dump",
+        "tags": [
+          "server"
+        ]
+      }
+    },
+    "/api/server/metrics": {
+      "get": {
+        "operationId": "server.metrics",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerMetrics"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get live host, Go runtime, and PineCode metrics with recent history",
+        "tags": [
+          "server"
         ]
       }
     },

@@ -358,6 +358,7 @@ export type ConfigShellOption = {
     acceptable: boolean;
     name: string;
     path: string;
+    portable?: boolean;
 };
 
 export type ConfigWorktree = {
@@ -2092,6 +2093,47 @@ export type SearchSettingsUpdateRequestBody = {
     enabled?: boolean;
 };
 
+export type ServerGcResult = {
+    durationMs: number;
+    heapAfter: number;
+    heapBefore: number;
+    rssAfter: number;
+    rssBefore: number;
+};
+
+export type ServerGoroutines = {
+    capturedAt: number;
+    count: number;
+    dump: string;
+};
+
+export type ServerHostMetrics = {
+    arch: string;
+    cpuCores: number;
+    cpuModel: string;
+    cpuPercent: number;
+    cpuThreads: number;
+    diskFree: number;
+    diskPath: string;
+    diskPercent: number;
+    diskTotal: number;
+    diskUsed: number;
+    hostname: string;
+    load1: number;
+    load15: number;
+    load5: number;
+    memAvailable: number;
+    memPercent: number;
+    memTotal: number;
+    memUsed: number;
+    os: string;
+    platform: string;
+    swapPercent: number;
+    swapTotal: number;
+    swapUsed: number;
+    uptimeSec: number;
+};
+
 export type ServerInfo = {
     capabilities?: ServerInfoCapabilities;
     hostname?: string;
@@ -2107,6 +2149,62 @@ export type ServerInfoCapabilities = {
 
 export type ServerInfoPaths = {
     tmp: string;
+};
+
+export type ServerMetricSample = {
+    goroutines: number;
+    heapAlloc: number;
+    heapInuse: number;
+    hostCpuPercent: number;
+    hostMemPercent: number;
+    lastGCPauseMs: number;
+    procCpuPercent: number;
+    procRssBytes: number;
+    timestamp: number;
+};
+
+export type ServerMetrics = {
+    history: Array<ServerMetricSample>;
+    host: ServerHostMetrics;
+    process: ServerProcessMetrics;
+    runtime: ServerRuntimeMetrics;
+    storage: ServerStorageMetrics;
+    timestamp: number;
+};
+
+export type ServerProcessMetrics = {
+    cpuPercent: number;
+    goVersion: string;
+    goroutines: number;
+    heapAlloc: number;
+    heapInuse: number;
+    heapSys: number;
+    lastGCPauseNs: number;
+    nextGC: number;
+    numGC: number;
+    pid: number;
+    rssBytes: number;
+    stackInuse: number;
+    sysBytes: number;
+    uptimeSec: number;
+};
+
+export type ServerRuntimeMetrics = {
+    activeSessions: number;
+    lspRunning: number;
+    lspTotal: number;
+    mcpConnected: number;
+    mcpTotal: number;
+    runningShells: number;
+    sseClients: number;
+    workers: number;
+};
+
+export type ServerStorageMetrics = {
+    dbBytes: number;
+    dbPath: string;
+    logBytes: number;
+    logDir: string;
 };
 
 export type SessionAcpConfigSetRequestBody = {
@@ -6055,6 +6153,81 @@ export type SearchStatusResponses = {
 };
 
 export type SearchStatusResponse = SearchStatusResponses[keyof SearchStatusResponses];
+
+export type ServerGcData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/server/gc';
+};
+
+export type ServerGcErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ServerGcError = ServerGcErrors[keyof ServerGcErrors];
+
+export type ServerGcResponses = {
+    /**
+     * OK
+     */
+    200: ServerGcResult;
+};
+
+export type ServerGcResponse = ServerGcResponses[keyof ServerGcResponses];
+
+export type ServerGoroutinesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/server/goroutines';
+};
+
+export type ServerGoroutinesErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ServerGoroutinesError = ServerGoroutinesErrors[keyof ServerGoroutinesErrors];
+
+export type ServerGoroutinesResponses = {
+    /**
+     * OK
+     */
+    200: ServerGoroutines;
+};
+
+export type ServerGoroutinesResponse = ServerGoroutinesResponses[keyof ServerGoroutinesResponses];
+
+export type ServerMetricsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/server/metrics';
+};
+
+export type ServerMetricsErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ServerMetricsError = ServerMetricsErrors[keyof ServerMetricsErrors];
+
+export type ServerMetricsResponses = {
+    /**
+     * OK
+     */
+    200: ServerMetrics;
+};
+
+export type ServerMetricsResponse = ServerMetricsResponses[keyof ServerMetricsResponses];
 
 export type SessionListData = {
     body?: never;
