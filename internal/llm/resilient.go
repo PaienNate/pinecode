@@ -187,7 +187,6 @@ func (p *resilientProvider) callWithRetry(ctx context.Context, isStreaming bool,
 			p.recordAttemptStats(ctx, isStreaming, clock, resp, err)
 			recorded = true
 		}
-		p.observeAttempt(clock, resp, err)
 		p.markCallFinished()
 		if err == nil {
 			return resp, nil

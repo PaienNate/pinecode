@@ -444,16 +444,9 @@ source = '// ?(nolint|TODO)'
 linters = ["revive", "staticcheck"]
 
 [[linters.exclusions.rules]]
-# init() is deliberate in these three: the android build tag helper, the test
-# fault-injection hook, and the password-hasher parameter registration.
-path = '(internal/platform/android_init|internal/platform/writefile|service/user/security)\.go'
+# init() is deliberate for password-hasher parameter registration.
+path = 'service/user/security\.go'
 linters = ['gochecknoinits']
-
-[[linters.exclusions.rules]]
-# android_startup.go is compiled into every non-Windows build, but the only
-# caller of these helpers is android_init.go behind `//go:build android`.
-path = 'internal/platform/android_startup\.go'
-linters = ['unused']
 
 [[linters.exclusions.rules]]
 path = '_test\.go'

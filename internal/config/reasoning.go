@@ -45,42 +45,7 @@ func (m *ModelEntry) ResolvedReasoningLevels() []string {
 	return detectReasoningLevels(m.APIModel())
 }
 
-// DefaultReasoningLevel returns ReasoningDefault when it is one of the resolved levels, else "".
-func (m *ModelEntry) DefaultReasoningLevel() string {
-	d := strings.TrimSpace(m.ReasoningDefault)
-	if d == "" {
-		return ""
-	}
-	for _, lv := range m.ResolvedReasoningLevels() {
-		if lv == d {
-			return d
-		}
-	}
-	return ""
-}
-
-// ReasoningLevelsFor returns the levels offered for one model entry, adjusted for
-// the provider that serves it. Level detection is model-id based, which is right
-// for OpenAI and Anthropic but wrong for Codex: it serves gpt-5* ids yet accepts
-// only none/low/medium/high/xhigh, so "minimal" becomes "none" there.
-func (c *Config) ReasoningLevelsFor(ent *ModelEntry) []string {
-	if ent == nil {
-		return nil
-	}
-	providerType := ""
-	if c != nil {
-		if prov := c.FindProvider(ent.ProviderName()); prov != nil {
-			providerType = prov.Type
-		}
-	}
-	return ReasoningLevelsForProviderType(ent, providerType)
-}
-
-// ReasoningLevelsForProviderType is ReasoningLevelsFor with the provider type
-// supplied by the caller instead of looked up in the saved config. The settings
-// form needs that while a provider row is still being edited: the type the
-// operator has picked, not the one on disk, decides whether the Codex remap
-// applies. An empty or non-codex type leaves the detected list untouched.
+// ReasoningLevelsForProviderType adjusts detected reasoning levels for a given provider type.
 func ReasoningLevelsForProviderType(ent *ModelEntry, providerType string) []string {
 	if ent == nil {
 		return nil
@@ -90,78 +55,6 @@ func ReasoningLevelsForProviderType(ent *ModelEntry, providerType string) []stri
 		return levels
 	}
 	return remapMinimalToNone(levels)
-}
-
-// ReasoningOffOffered reports whether the operator enabled the off pseudo-level
-// for this model entry. The setting attests that this deployment honours its
-// provider-specific request; Coddy does not infer that capability from a model
-// name or provider type. A model with no reasoning levels has nothing to switch,
-// and a Claude model the Anthropic API serves with thinking always on
-// (ReasoningAlwaysOn) never offers it, whatever the setting says: every
-// surface checks a level against these choices, so "off" is refused before it
-// reaches the provider.
-func (c *Config) ReasoningOffOffered(ent *ModelEntry) bool {
-	if ent == nil || !ent.AllowReasoningOff {
-		return false
-	}
-	if c.ReasoningAlwaysOn(ent) {
-		return false
-	}
-	levels := c.ReasoningLevelsFor(ent)
-	return len(levels) > 0
-}
-
-// ReasoningAlwaysOn reports a model entry an anthropic provider serves whose
-// thinking cannot be turned off (ClaudeThinkingFor AlwaysOn): the API refuses
-// thinking.type "disabled" for it. Another provider type serving the same id
-// keeps its own mapping of "off".
-func (c *Config) ReasoningAlwaysOn(ent *ModelEntry) bool {
-	if c == nil || ent == nil {
-		return false
-	}
-	prov := c.FindProvider(ent.ProviderName())
-	return prov != nil && prov.Type == "anthropic" && ClaudeThinkingFor(ent.APIModel()).AlwaysOn
-}
-
-// ReasoningChoicesFor returns what a session may select for this model entry:
-// its levels, then "off" when the model configuration permits it.
-func (c *Config) ReasoningChoicesFor(ent *ModelEntry) []string {
-	levels := c.ReasoningLevelsFor(ent)
-	choices := make([]string, 0, len(levels)+1)
-	for _, level := range levels {
-		if level != ReasoningOff {
-			choices = append(choices, level)
-		}
-	}
-	if len(choices) == 0 {
-		return nil
-	}
-	if c.ReasoningOffOffered(ent) {
-		choices = append(choices, ReasoningOff)
-	}
-	return choices
-}
-
-// DefaultReasoningLevelFor returns the pre-selected level for one model entry
-// under the same provider-aware remap as ReasoningLevelsFor.
-func (c *Config) DefaultReasoningLevelFor(ent *ModelEntry) string {
-	if ent == nil {
-		return ""
-	}
-	def := ent.DefaultReasoningLevel()
-	if def == "" || c == nil || !c.providerTypeFor(ent) {
-		return def
-	}
-	if def == ReasoningMinimal {
-		return ReasoningNone
-	}
-	return def
-}
-
-// providerTypeFor reports whether this entry is served by a codex provider.
-func (c *Config) providerTypeFor(ent *ModelEntry) bool {
-	prov := c.FindProvider(ent.ProviderName())
-	return prov != nil && prov.Type == "codex"
 }
 
 // remapMinimalToNone swaps the "minimal" tier for "none", keeping order and

@@ -216,7 +216,6 @@ func (m *acpClientTerminals) create(
 		cmd.Env = mergeEnv(baseEnv, overrides, nil)
 	}
 	platform.DetachProcessGroup(cmd)
-	platform.AdaptCommand(cmd)
 
 	limit := acpDefaultTerminalOutputLimit
 	if req.OutputByteLimit != nil && *req.OutputByteLimit > 0 {

@@ -19,10 +19,6 @@ func (s *KimiSubscriptionSource) WithCredential(ctx context.Context, call func(s
 	}
 	err = call(ticket.token)
 	status := UpstreamStatus(err)
-	var usageErr *ProviderUsageError
-	if errors.As(err, &usageErr) {
-		status = usageErr.Status
-	}
 	if status != http.StatusUnauthorized {
 		return ticket.token, ticket.kind, err
 	}

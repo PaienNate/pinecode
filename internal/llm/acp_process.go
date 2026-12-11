@@ -198,7 +198,6 @@ func startACPProcess(ctx context.Context, spec acpSpec, log *slog.Logger) (*acpP
 	cmd.Env = spec.env
 	cmd.Dir = spec.dir
 	platform.DetachProcessGroup(cmd)
-	platform.AdaptCommand(cmd)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, &ACPError{Kind: ACPErrorStart, Agent: spec.label(), Err: err}

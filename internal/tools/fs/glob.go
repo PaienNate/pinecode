@@ -102,7 +102,6 @@ func executeGlob(ctx context.Context, argsJSON string, env *tooling.Env) (string
 			return platform.TerminateProcessGroup(cmd, 2*time.Second)
 		}
 		cmd.WaitDelay = 2 * time.Second
-		tooling.AdaptCommand(cmd)
 		if err := cmd.Run(); err != nil {
 			exitErr := &exec.ExitError{}
 			if errors.As(err, &exitErr) {

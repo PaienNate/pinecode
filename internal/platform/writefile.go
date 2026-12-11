@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"sync/atomic"
 )
 
 // WriteReport tells a caller of WriteFileReplacing what happened beyond the
@@ -36,15 +35,6 @@ func SyncDir(dir string) error { return syncDir(dir) }
 // ErrWriteNotDurable means rename committed but directory sync failed; the
 // caller must retain the committed state.
 var ErrWriteNotDurable = errors.New("write committed but directory sync failed")
-
-var dirSyncFault atomic.Bool
-
-// InjectDirSyncFault makes directory sync report a failure until restored.
-// Tests using it must not run in parallel with writers.
-func InjectDirSyncFault() func() {
-	previous := dirSyncFault.Swap(true)
-	return func() { dirSyncFault.Store(previous) }
-}
 
 // Note is a short sentence for the result line a model reads, "" when the write
 // needs no remark.
@@ -111,7 +101,7 @@ func WritePrivateFileInRoot(root *os.Root, name string, data []byte) (WriteRepor
 			_ = root.Remove(temp)
 		}
 	}()
-	if _, err := faultableWriter(tmp).Write(data); err != nil {
+	if _, err := tmp.Write(data); err != nil {
 		return report, err
 	}
 	if err := tmp.Sync(); err != nil {
@@ -128,12 +118,9 @@ func WritePrivateFileInRoot(root *os.Root, name string, data []byte) (WriteRepor
 	return report, nil
 }
 
-// SyncRoot flushes the already opened directory where supported, preserving
-// fault injection. On Windows it is a no-op, as is SyncDir.
+// SyncRoot flushes the already opened directory where supported. On Windows it
+// is a no-op, as is SyncDir.
 func SyncRoot(root *os.Root) error {
-	if dirSyncFault.Load() {
-		return ErrInjectedWriteFault
-	}
 	if runtime.GOOS == "windows" {
 		return nil
 	}
@@ -248,7 +235,7 @@ func replaceFileFrom(path string, src io.Reader, perm fs.FileMode, preserveAcces
 			return leftAsItWas(err)
 		}
 	}
-	if _, err := io.Copy(faultableWriter(tmp), src); err != nil {
+	if _, err := io.Copy(tmp, src); err != nil {
 		return leftAsItWas(err)
 	}
 	if err := tmp.Sync(); err != nil {
@@ -264,11 +251,7 @@ func replaceFileFrom(path string, src io.Reader, perm fs.FileMode, preserveAcces
 	if dir == "" {
 		dir = "."
 	}
-	if dirSyncFault.Load() {
-		report.DirSyncErr = ErrInjectedWriteFault
-	} else {
-		report.DirSyncErr = syncDir(dir)
-	}
+	report.DirSyncErr = syncDir(dir)
 	return report, nil
 }
 
@@ -350,49 +333,4 @@ func createSibling(dir, base string, perm fs.FileMode) (*os.File, error) {
 		}
 	}
 	return nil, lastErr
-}
-
-// ErrInjectedWriteFault is what a write fault from InjectWriteFault returns.
-var ErrInjectedWriteFault = errors.New("injected write fault")
-
-// writeFaultAfter is the byte count after which the next write fails, -1 when
-// no fault is armed.
-var writeFaultAfter atomic.Int64
-
-func init() { writeFaultAfter.Store(-1) }
-
-// InjectWriteFault makes the data write of ReplaceFileFrom fail with
-// ErrInjectedWriteFault after afterBytes bytes, until the returned function is
-// called. It is a test seam for packages that cannot fill a disk: a half-written
-// temporary file is what a full disk leaves behind. Tests that arm it must not
-// run in parallel with other writers.
-func InjectWriteFault(afterBytes int) (restore func()) {
-	previous := writeFaultAfter.Swap(int64(afterBytes))
-	return func() { writeFaultAfter.Store(previous) }
-}
-
-// faultWriter passes the first after bytes through, then fails.
-type faultWriter struct {
-	w         io.Writer
-	remaining int
-}
-
-func (f *faultWriter) Write(p []byte) (int, error) {
-	if len(p) <= f.remaining {
-		f.remaining -= len(p)
-		return f.w.Write(p)
-	}
-	n, err := f.w.Write(p[:f.remaining])
-	f.remaining = 0
-	if err != nil {
-		return n, err
-	}
-	return n, ErrInjectedWriteFault
-}
-
-func faultableWriter(w io.Writer) io.Writer {
-	if after := writeFaultAfter.Load(); after >= 0 {
-		return &faultWriter{w: w, remaining: int(after)}
-	}
-	return w
 }

@@ -7,15 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
-
-	"auth/internal/config"
 )
 
 // Codex CLI ("codex login" / "codex auth") stores its credentials in
@@ -304,129 +301,6 @@ func InspectCodexAuth(path string, cliLogin bool) (CodexAuthStatus, error) {
 	return CodexAuthStatus{}, nil
 }
 
-// CodexLoginStored reports whether path, or the Codex CLI login when cliLogin
-// allows it, holds a ChatGPT sign-in, the way InspectCodexAuth decides it but
-// without the lock a token refresh holds through its request: a surface asks
-// this while it draws. Only a regular file counts, and one that cannot be read
-// or parsed counts as signed in, since a refresh rewrites it in place.
-func CodexLoginStored(path string, cliLogin bool) bool {
-	candidates := []string{strings.TrimSpace(path)}
-	if cliPath := codexAuthPath(); cliLogin && cliPath != "" {
-		candidates = append(candidates, cliPath)
-	}
-	for _, candidate := range candidates {
-		if candidate == "" {
-			continue
-		}
-		fi, err := os.Stat(candidate)
-		if err != nil || !fi.Mode().IsRegular() {
-			continue
-		}
-		data, err := os.ReadFile(candidate)
-		if err != nil {
-			return true
-		}
-		var auth codexAuthFile
-		if err := json.Unmarshal(data, &auth); err != nil {
-			return true
-		}
-		return (auth.AuthMode == "" || auth.AuthMode == codexAuthModeChatGPT) &&
-			(strings.TrimSpace(auth.Tokens.AccessToken) != "" || strings.TrimSpace(auth.Tokens.RefreshToken) != "")
-	}
-	return false
-}
-
-// CodexAuthNotice is one startup observation about a codex provider credential.
-// Warning marks states that need the operator to act (no credential at all, or
-// an expired token with nothing left to refresh it with).
-type CodexAuthNotice struct {
-	Provider string
-	Warning  bool
-	Message  string
-}
-
-// CodexAuthNotices inspects the credential of every codex provider in cfg. It
-// returns nothing when codex is not configured, so non-codex setups stay quiet.
-func CodexAuthNotices(cfg *config.Config) []CodexAuthNotice {
-	if cfg == nil {
-		return nil
-	}
-	var out []CodexAuthNotice
-	for i := range cfg.Providers {
-		prov := &cfg.Providers[i]
-		if prov.Type != "codex" {
-			continue
-		}
-		out = append(out, codexAuthNotice(prov.Name, config.CodexAuthPath(cfg.Paths.Home, prov.Name),
-			cfg.ProviderMayUseCLILogin(prov.Name, "codex"), CLILoginServes(cfg, "codex")))
-	}
-	return out
-}
-
-// LogCodexAuthNotices writes the startup credential report for codex providers.
-// Nothing is logged when codex is not configured.
-func LogCodexAuthNotices(log *slog.Logger, cfg *config.Config) {
-	if log == nil {
-		return
-	}
-	for _, n := range CodexAuthNotices(cfg) {
-		if n.Warning {
-			log.Warn("codex credential", "provider", n.Provider, "detail", n.Message)
-			continue
-		}
-		log.Info("codex credential", "provider", n.Provider, "detail", n.Message)
-	}
-}
-
-// codexAuthNotice builds the notice for one provider, preferring the
-// Coddy-managed credential and falling back to the Codex CLI login when
-// cliLogin allows it; serves says which row that login serves otherwise.
-func codexAuthNotice(provider, managedPath string, cliLogin bool, serves string) CodexAuthNotice {
-	notice := CodexAuthNotice{Provider: provider}
-	src := &codexAuthSource{path: managedPath}
-	if cliLogin {
-		src.fallbackPath = codexAuthPath()
-	}
-	auth, path, err := src.load()
-	if err != nil {
-		notice.Warning = true
-		notice.Message = fmt.Sprintf("no ChatGPT credential found, run `coddy providers login %s` or sign in from Settings", provider)
-		if cliPath := codexAuthPath(); !cliLogin && cliPath != "" && fileExists(cliPath) {
-			notice.Message = fmt.Sprintf("not signed in: the Codex CLI login at %s serves %s, run `coddy providers login %s` or sign in from Settings",
-				cliPath, serves, provider)
-		}
-		return notice
-	}
-	if auth.AuthMode != "" && auth.AuthMode != codexAuthModeChatGPT {
-		notice.Warning = true
-		notice.Message = fmt.Sprintf("credential in %s uses auth_mode %q, only ChatGPT (OAuth) is supported", path, auth.AuthMode)
-		return notice
-	}
-	source := "Coddy-managed credential"
-	if filepath.Clean(path) != filepath.Clean(managedPath) {
-		source = "Codex CLI login " + path
-	}
-	hasRefresh := strings.TrimSpace(auth.Tokens.RefreshToken) != ""
-	exp, parsed := jwtExpiry(auth.Tokens.AccessToken)
-	switch {
-	case strings.TrimSpace(auth.Tokens.AccessToken) == "" && !hasRefresh:
-		notice.Warning = true
-		notice.Message = fmt.Sprintf("credential in %s carries no tokens, run `coddy providers login %s`", path, provider)
-	case parsed && exp.Before(time.Now()) && !hasRefresh:
-		notice.Warning = true
-		notice.Message = fmt.Sprintf("access token expired at %s and there is no refresh token, run `coddy providers login %s` (%s)",
-			exp.UTC().Format(time.RFC3339), provider, source)
-	case parsed && exp.Before(time.Now()):
-		notice.Message = fmt.Sprintf("access token expired at %s, it will refresh on the next request (%s)",
-			exp.UTC().Format(time.RFC3339), source)
-	case parsed:
-		notice.Message = fmt.Sprintf("signed in, access token valid until %s (%s)", exp.UTC().Format(time.RFC3339), source)
-	default:
-		notice.Message = "signed in (" + source + ")"
-	}
-	return notice
-}
-
 // RemoveCodexAuth deletes a Coddy-managed credential without touching the
 // Codex CLI fallback. It is serialized with reads and refresh writes.
 func RemoveCodexAuth(path string) error {
@@ -528,79 +402,6 @@ func jwtExpiry(token string) (time.Time, bool) {
 		return time.Time{}, false
 	}
 	return time.Unix(claims.Exp, 0), true
-}
-
-// ApplyCodexLoginToConfig makes a fresh ChatGPT sign-in usable without
-// hand-editing config.yaml. Storing the token is only half a login: until the
-// provider row and the models exist, every surface offers an empty picker and
-// the agent has no default model. So the sign-in publishes what the
-// subscription actually serves - the provider row, the catalog models Codex
-// lists (the ones it hides stay out), and an agent.model when none is set -
-// the same way ApplyNeuralDeepLoginToConfig publishes a tier catalog.
-//
-// It only ever adds: an existing provider row, an already listed model, and a
-// chosen agent.model are left exactly as the operator wrote them. The returned
-// slice names what was added, and is empty when the config already had it all.
-func ApplyCodexLoginToConfig(ctx context.Context, cfg *config.Config, name, authPath, proxyURL string) ([]string, error) {
-	if cfg == nil {
-		return nil, errors.New("codex: no config to update")
-	}
-	entries, err := fetchCodexCatalog(ctx, ProviderInput{Type: "codex", AuthPath: authPath, ProxyURL: proxyURL})
-	if err != nil {
-		return nil, fmt.Errorf("fetch the Codex model catalog: %w", err)
-	}
-	models := rankedCodexModels(entries)
-
-	var cmds []config.UCICommand
-	var added []string
-	if cfg.FindProvider(name) == nil {
-		prov, _ := json.Marshal(map[string]string{"name": name, "type": "codex"})
-		cmds = append(cmds, config.UCICommand{Op: config.UCIOpSet, Path: fmt.Sprintf("providers[name=%s]", name), Value: string(prov)})
-		added = append(added, "provider "+name)
-	}
-	// The first usable id is the default: the catalog is already in Codex's own
-	// ranking, so this is the model Codex itself puts at the top.
-	var defaultRef string
-	for _, m := range models {
-		if !catalogModelIDRe.MatchString(m.Slug) {
-			// The id feeds a config path; a backend (or a stand-in) must not be
-			// able to smuggle path syntax into the staged commands.
-			continue
-		}
-		ref := name + "/" + m.Slug
-		if defaultRef == "" {
-			defaultRef = ref
-		}
-		if cfg.FindModelEntry(ref) != nil {
-			continue
-		}
-		// max_tokens is deliberately absent: the Codex backend rejects
-		// max_output_tokens, so the entry carries only the selector.
-		entry, _ := json.Marshal(map[string]any{"model": ref})
-		cmds = append(cmds, config.UCICommand{Op: config.UCIOpSet, Path: fmt.Sprintf("models[model=%s]", ref), Value: string(entry)})
-		added = append(added, "model "+ref)
-	}
-	if strings.TrimSpace(cfg.Agent.Model) == "" && defaultRef != "" {
-		cmds = append(cmds, config.UCICommand{Op: config.UCIOpSet, Path: "agent.model", Value: defaultRef})
-		added = append(added, "agent.model "+defaultRef)
-	}
-	if len(cmds) == 0 {
-		return nil, nil
-	}
-	if _, err := config.CommitUCICommands(cfg.Paths, cmds); err != nil {
-		return nil, err
-	}
-	return added, nil
-}
-
-// CLILoginServes says which row the machine-wide CLI login of providerType
-// serves, for a line about another row of that type: `the row "codex" only`,
-// or `no row: several codex rows and none named "codex"`.
-func CLILoginServes(cfg *config.Config, providerType string) string {
-	if row := cfg.CLILoginRow(providerType, ""); row != "" {
-		return fmt.Sprintf("the row %q only", row)
-	}
-	return fmt.Sprintf("no row: several %s rows and none named %q", providerType, providerType)
 }
 
 func fileExists(path string) bool {

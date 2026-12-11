@@ -40,7 +40,6 @@ type codexProvider struct {
 	httpClient      *http.Client
 	model           string
 	reasoningEffort string
-	serviceTier     *string
 	sessionID       string
 }
 
@@ -151,7 +150,7 @@ func (p *codexProvider) Stream(ctx context.Context, messages []Message, tools []
 	// The request is the one ResponseService.NewStreaming sends; only the
 	// frames are read by codexEventDecoder instead of the SDK decoder.
 	var raw *http.Response
-	reqErr := client.Post(withSDKPreparation(ctx), "responses", params, &raw, option.WithJSONSet("stream", true))
+	reqErr := client.Post(ctx, "responses", params, &raw, option.WithJSONSet("stream", true))
 	stream := ssestream.NewStream[responses.ResponseStreamEventUnion](newCodexEventDecoder(raw), reqErr)
 	defer func() { _ = stream.Close() }()
 
@@ -279,9 +278,6 @@ func (p *codexProvider) buildParams(messages []Message, tools []ToolDefinition) 
 	// high/xhigh, so "minimal" (which coddy offers for every gpt-5 model) and
 	// the "off" pseudo level both become its lowest tier, "none".
 	params := buildResponsesParams(p.model, codexReasoningEffort(p.reasoningEffort), p.decodeReasoningItems, messages, tools)
-	if p.serviceTier != nil {
-		params.SetExtraFields(map[string]any{"service_tier": *p.serviceTier})
-	}
 	return params
 }
 

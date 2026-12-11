@@ -232,7 +232,6 @@ func runSystemRipgrep(ctx context.Context, executable string, args []string) (st
 	stderr := &limitedBuffer{cap: 64 * 1024}
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
-	tooling.AdaptCommand(cmd)
 	if err := cmd.Run(); err != nil {
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {

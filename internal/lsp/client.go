@@ -167,7 +167,6 @@ func StartClient(ctx context.Context, workspaceRoot, command string, args []stri
 	cmd := exec.Command(command, args...)
 	cmd.Dir = absRoot
 	platform.DetachProcessGroup(cmd)
-	platform.AdaptCommand(cmd)
 
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

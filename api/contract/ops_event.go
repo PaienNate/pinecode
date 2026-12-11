@@ -24,12 +24,6 @@ type EventSubscribeRequest struct {
 	Types string `query:"types"`
 }
 
-// EventSubscribeResponse streams the 200 response for event.subscribe as text/event-stream.
-// Body writes the response; huma streams whatever it writes.
-type EventSubscribeResponse struct {
-	Body func(huma.Context)
-}
-
 var EventSubscribeOp = huma.Operation{
 	Method:      http.MethodGet,
 	Path:        "/api/event",

@@ -114,10 +114,6 @@ type Message struct {
 	// session.LLMWindow). A summary row without it starts the chain, which is
 	// what every row written before the chain existed does.
 	CompactionBlock bool `json:"compaction_block,omitempty"`
-	// BackgroundWake marks a user-role message no person typed: the one a
-	// finished notify_on_finish task started a turn with (excluded from what
-	// the provider is sent; the Content still is).
-	BackgroundWake *BackgroundWake `json:"background_wake,omitempty"`
 	// GoalTurn marks a user-role message no person typed: the one the session
 	// supervisor opened a goal turn with - the kickoff of a new goal, a
 	// continuation after a check found work left, a recovery after a stalled
@@ -368,8 +364,6 @@ type ProviderInput struct {
 	// OpenAI maps it to reasoning_effort; Anthropic maps it to an extended-thinking
 	// token budget, or to output_config.effort for adaptive-thinking models.
 	ReasoningEffort string
-	// ServiceTier preserves explicit empty strings; nil omits the parameter.
-	ServiceTier *string
 	// SupportedParameters is what the provider's model listing says the model
 	// takes (supported_parameters, which OpenRouter-style aggregators publish),
 	// nil when nothing is known. An OpenAI-compatible request reads it to send
@@ -499,9 +493,6 @@ func NewProvider(p ProviderInput) (Provider, error) {
 		op := newOpenAIProvider(p.Model, p.APIKey, providerBaseURL(p.Type, p.BaseURL), hc, p.MaxTokens, p.Temperature, p.ReasoningEffort, p.UserAgent, p.ClientPreset, p.HTTPHeaders)
 		op.tempSet = p.TemperatureSet
 		op.topP = p.TopP
-		if ServiceTierSupported(p.Type, p.BaseURL) {
-			op.serviceTier = p.ServiceTier
-		}
 		op.modelParams = p.SupportedParameters
 		inner = op
 	case "deepseek":
@@ -536,9 +527,6 @@ func NewProvider(p ProviderInput) (Provider, error) {
 		// intentionally ignored: OAuth tokens go to the official Codex backend unless
 		// the process itself opts out through CODDY_CODEX_BASE_URL.
 		cp := newCodexProvider(p.Model, p.AuthPath, !p.NoCLILogin, codexBaseURL(), hc, p.MaxTokens, p.ReasoningEffort)
-		if ServiceTierSupported(p.Type, p.BaseURL) {
-			cp.serviceTier = p.ServiceTier
-		}
 		inner = cp
 	case "devin":
 		// A Devin session token reaches the Devin API server only: api_base is

@@ -1,16 +1,5 @@
 package tooling
 
-import (
-	"os/exec"
-
-	"auth/internal/platform"
-)
-
-// AdaptCommand adjusts a command that is about to start for the host that runs it.
-func AdaptCommand(cmd *exec.Cmd) {
-	platform.AdaptCommand(cmd)
-}
-
 // DecodeANSI decodes text in the host's active ANSI code page.
 //
 // A server that runs on Linux has no ANSI code page to decode, so legacy

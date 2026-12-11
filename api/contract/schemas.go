@@ -38,18 +38,6 @@ type CommandInfo struct {
 	ProviderID  *ProviderID `json:"providerID,omitempty"`
 }
 
-type CommandExecutionErrorEncoded struct {
-	Tag     string `json:"_tag" enum:"CommandExecutionError"`
-	Command string `json:"command"`
-	Message string `json:"message"`
-}
-
-type CommandNotFoundErrorEncoded struct {
-	Tag     string `json:"_tag" enum:"CommandNotFoundError"`
-	Command string `json:"command"`
-	Message string `json:"message"`
-}
-
 type ConfigAgentEncodedRequest struct {
 	Body    map[string]JSONValue `json:"body,omitempty"`
 	Headers map[string]string    `json:"headers,omitempty"`
@@ -80,9 +68,6 @@ type ConfigCommandEncoded struct {
 	Template string `json:"template"`
 }
 
-// Config.Compaction.Percent mirrors the contract schema "Config.Compaction.Percent".
-type ConfigCompactionPercent string
-
 // ConfigDirectoryEncoded mirrors the contract schema "Config.DirectoryEncoded".
 type ConfigDirectoryEncoded struct {
 	Path AbsolutePath `json:"path"`
@@ -109,14 +94,6 @@ type JSONValue struct {
 
 type ConfigEntry struct {
 	Value any `json:"-"`
-}
-
-// ConfigFormatterEntryEncoded mirrors the contract schema "Config.Formatter.EntryEncoded".
-type ConfigFormatterEntryEncoded struct {
-	Command     []string          `json:"command,omitempty"`
-	Disabled    *bool             `json:"disabled,omitempty"`
-	Environment map[string]string `json:"environment,omitempty"`
-	Extensions  []string          `json:"extensions,omitempty"`
 }
 
 type ConfigInfoEncodedCompactionKeep struct {
@@ -260,24 +237,6 @@ type ConfigModelCapabilities struct {
 	Tools       *bool                 `json:"tools,omitempty"`
 }
 
-type ConfigModelCostEncodedCache struct {
-	Read  *MoneyUSDPerMillionTokens `json:"read,omitempty"`
-	Write *MoneyUSDPerMillionTokens `json:"write,omitempty"`
-}
-
-type ConfigModelCostEncodedTier struct {
-	Size int64  `json:"size"`
-	Type string `json:"type"`
-}
-
-// ConfigModelCostEncoded mirrors the contract schema "Config.Model.CostEncoded".
-type ConfigModelCostEncoded struct {
-	Cache  *ConfigModelCostEncodedCache `json:"cache,omitempty"`
-	Input  MoneyUSDPerMillionTokens     `json:"input"`
-	Output MoneyUSDPerMillionTokens     `json:"output"`
-	Tier   *ConfigModelCostEncodedTier  `json:"tier,omitempty"`
-}
-
 // Config.Model.Reasoning mirrors the contract schema "Config.Model.Reasoning".
 type ConfigModelReasoning any
 
@@ -338,12 +297,6 @@ type ConfigPatch struct {
 	Shell      *string            `json:"shell,omitempty"`
 }
 
-// ConfigPluginEntryEncoded mirrors the contract schema "Config.Plugin.EntryEncoded".
-type ConfigPluginEntryEncoded struct {
-	Options map[string]JSONValue `json:"options,omitempty"`
-	Package string               `json:"package"`
-}
-
 // Config.Provider.Settings mirrors the contract schema "Config.Provider.Settings".
 type ConfigProviderSettings any
 
@@ -360,28 +313,6 @@ type ConfigProviderEncoded struct {
 	Settings      *ConfigProviderSettings       `json:"settings,omitempty"`
 }
 
-// ConfigReferenceGitEncoded mirrors the contract schema "Config.Reference.GitEncoded".
-type ConfigReferenceGitEncoded struct {
-	Branch      *string `json:"branch,omitempty"`
-	Description *string `json:"description,omitempty"`
-	Hidden      *bool   `json:"hidden,omitempty"`
-	Repository  string  `json:"repository"`
-}
-
-// ConfigReferenceLocalEncoded mirrors the contract schema "Config.Reference.LocalEncoded".
-type ConfigReferenceLocalEncoded struct {
-	Description *string `json:"description,omitempty"`
-	Hidden      *bool   `json:"hidden,omitempty"`
-	Path        string  `json:"path"`
-}
-
-// ConfigWarmingEncoded mirrors the contract schema "Config.WarmingEncoded".
-type ConfigWarmingEncoded struct {
-	Duration *string `json:"duration,omitempty"`
-	Interval any     `json:"interval,omitempty"`
-	Prompt   *string `json:"prompt,omitempty"`
-}
-
 // ConfigWorktree mirrors the contract schema "Config.Worktree".
 type ConfigWorktree struct {
 	Directory string `json:"directory"`
@@ -394,56 +325,11 @@ type ConfigShellOption struct {
 	Path       string `json:"path"`
 }
 
-// ConfigWebSearchInfoEncoded mirrors the contract schema "ConfigWebSearch.InfoEncoded".
-type ConfigWebSearchInfoEncoded struct {
-	Provider any `json:"provider"`
-}
-
-type ConflictErrorEncoded struct {
-	Tag      string  `json:"_tag" enum:"ConflictError"`
-	Message  string  `json:"message"`
-	Resource *string `json:"resource,omitempty"`
-}
-
-// ConnectionCredentialInfo mirrors the contract schema "Connection.CredentialInfo".
-type ConnectionCredentialInfo struct {
-	ID     CredentialID      `json:"id"`
-	Label  string            `json:"label"`
-	Method string            `json:"method"`
-	Status *ConnectionStatus `json:"status,omitempty"`
-	Type   string            `json:"type" enum:"credential"`
-}
-
-// ConnectionEnvInfo mirrors the contract schema "Connection.EnvInfo".
-type ConnectionEnvInfo struct {
-	Name   string            `json:"name"`
-	Status *ConnectionStatus `json:"status,omitempty"`
-	Type   string            `json:"type" enum:"env"`
-}
-
-// Connection.Info mirrors the contract schema "Connection.Info".
-type ConnectionInfo struct {
-	Value any `json:"-"`
-}
-
-// ConnectionStatus mirrors the contract schema "Connection.Status".
-type ConnectionStatus struct {
-	Message string  `json:"message"`
-	Status  string  `json:"status"`
-	URL     *string `json:"url,omitempty"`
-}
-
-// Credential.ID mirrors the contract schema "Credential.ID".
-type CredentialID string
-
 // Event.ID mirrors the contract schema "Event.ID".
 type EventID string
 
 // Event.Seq mirrors the contract schema "Event.Seq".
 type EventSeq int64
-
-// Event.VersionEncoded_c3ea984aceae mirrors the contract schema "Event.VersionEncoded_c3ea984aceae".
-type EventVersionEncodedC3ea984aceae float64
 
 // Event.VersionEncoded_c77c5abcb68d mirrors the contract schema "Event.VersionEncoded_c77c5abcb68d".
 type EventVersionEncodedC77c5abcb68d float64
@@ -475,16 +361,8 @@ type FileSystemWrite struct {
 	Path AbsolutePath `json:"path"`
 }
 
-type ForbiddenErrorEncoded struct {
-	Tag     string `json:"_tag" enum:"ForbiddenError"`
-	Message string `json:"message"`
-}
-
 // Form.Answer mirrors the contract schema "Form.Answer".
 type FormAnswer map[string]FormValue
-
-// Form.Answer_1 mirrors the contract schema "Form.Answer_1".
-type FormAnswer1 map[string]FormValue1
 
 // FormBooleanField mirrors the contract schema "Form.BooleanField".
 type FormBooleanField struct {
@@ -496,18 +374,6 @@ type FormBooleanField struct {
 	Title       *string    `json:"title,omitempty"`
 	Type        string     `json:"type" enum:"boolean"`
 	When        []FormWhen `json:"when,omitempty"`
-}
-
-// FormBooleanField1 mirrors the contract schema "Form.BooleanField_1".
-type FormBooleanField1 struct {
-	Default     *bool       `json:"default,omitempty"`
-	Description *string     `json:"description,omitempty"`
-	Hidden      *bool       `json:"hidden,omitempty"`
-	Key         string      `json:"key"`
-	Required    *bool       `json:"required,omitempty"`
-	Title       *string     `json:"title,omitempty"`
-	Type        string      `json:"type" enum:"boolean"`
-	When        []FormWhen1 `json:"when,omitempty"`
 }
 
 // FormExternalField mirrors the contract schema "Form.ExternalField".
@@ -524,16 +390,8 @@ type FormField struct {
 	Value any `json:"-"`
 }
 
-// Form.Field_1 mirrors the contract schema "Form.Field_1".
-type FormField1 struct {
-	Value any `json:"-"`
-}
-
 // Form.Fields mirrors the contract schema "Form.Fields".
 type FormFields []FormField
-
-// Form.Fields_1 mirrors the contract schema "Form.Fields_1".
-type FormFields1 []FormField1
 
 // Form.ID mirrors the contract schema "Form.ID".
 type FormID string
@@ -541,15 +399,6 @@ type FormID string
 // FormInfo mirrors the contract schema "Form.Info".
 type FormInfo struct {
 	Fields    FormFields    `json:"fields"`
-	ID        FormID        `json:"id"`
-	Metadata  *FormMetadata `json:"metadata,omitempty"`
-	SessionID string        `json:"sessionID"`
-	Title     string        `json:"title"`
-}
-
-// FormInfo1 mirrors the contract schema "Form.Info_1".
-type FormInfo1 struct {
-	Fields    FormFields1   `json:"fields"`
 	ID        FormID        `json:"id"`
 	Metadata  *FormMetadata `json:"metadata,omitempty"`
 	SessionID string        `json:"sessionID"`
@@ -568,20 +417,6 @@ type FormIntegerField struct {
 	Title       *string    `json:"title,omitempty"`
 	Type        string     `json:"type" enum:"integer"`
 	When        []FormWhen `json:"when,omitempty"`
-}
-
-// FormIntegerField1 mirrors the contract schema "Form.IntegerField_1".
-type FormIntegerField1 struct {
-	Default     any         `json:"default,omitempty"`
-	Description *string     `json:"description,omitempty"`
-	Hidden      *bool       `json:"hidden,omitempty"`
-	Key         string      `json:"key"`
-	Maximum     any         `json:"maximum,omitempty"`
-	Minimum     any         `json:"minimum,omitempty"`
-	Required    *bool       `json:"required,omitempty"`
-	Title       *string     `json:"title,omitempty"`
-	Type        string      `json:"type" enum:"integer"`
-	When        []FormWhen1 `json:"when,omitempty"`
 }
 
 // Form.Metadata mirrors the contract schema "Form.Metadata".
@@ -603,22 +438,6 @@ type FormMultiselectField struct {
 	When        []FormWhen   `json:"when,omitempty"`
 }
 
-// FormMultiselectField1 mirrors the contract schema "Form.MultiselectField_1".
-type FormMultiselectField1 struct {
-	Custom      *bool        `json:"custom,omitempty"`
-	Default     []string     `json:"default,omitempty"`
-	Description *string      `json:"description,omitempty"`
-	Hidden      *bool        `json:"hidden,omitempty"`
-	Key         string       `json:"key"`
-	MaxItems    *int64       `json:"maxItems,omitempty"`
-	MinItems    *int64       `json:"minItems,omitempty"`
-	Options     []FormOption `json:"options"`
-	Required    *bool        `json:"required,omitempty"`
-	Title       *string      `json:"title,omitempty"`
-	Type        string       `json:"type" enum:"multiselect"`
-	When        []FormWhen1  `json:"when,omitempty"`
-}
-
 // FormNumberField mirrors the contract schema "Form.NumberField".
 type FormNumberField struct {
 	Default     any        `json:"default,omitempty"`
@@ -631,20 +450,6 @@ type FormNumberField struct {
 	Title       *string    `json:"title,omitempty"`
 	Type        string     `json:"type" enum:"number"`
 	When        []FormWhen `json:"when,omitempty"`
-}
-
-// FormNumberField1 mirrors the contract schema "Form.NumberField_1".
-type FormNumberField1 struct {
-	Default     any         `json:"default,omitempty"`
-	Description *string     `json:"description,omitempty"`
-	Hidden      *bool       `json:"hidden,omitempty"`
-	Key         string      `json:"key"`
-	Maximum     any         `json:"maximum,omitempty"`
-	Minimum     any         `json:"minimum,omitempty"`
-	Required    *bool       `json:"required,omitempty"`
-	Title       *string     `json:"title,omitempty"`
-	Type        string      `json:"type" enum:"number"`
-	When        []FormWhen1 `json:"when,omitempty"`
 }
 
 // FormOption mirrors the contract schema "Form.Option".
@@ -678,40 +483,11 @@ type FormStringField struct {
 	When        []FormWhen   `json:"when,omitempty"`
 }
 
-// FormStringField1 mirrors the contract schema "Form.StringField_1".
-type FormStringField1 struct {
-	Custom      *bool        `json:"custom,omitempty"`
-	Default     *string      `json:"default,omitempty"`
-	Description *string      `json:"description,omitempty"`
-	Format      *string      `json:"format,omitempty"`
-	Hidden      *bool        `json:"hidden,omitempty"`
-	Key         string       `json:"key"`
-	MaxLength   *int64       `json:"maxLength,omitempty"`
-	MinLength   *int64       `json:"minLength,omitempty"`
-	Options     []FormOption `json:"options,omitempty"`
-	Pattern     *string      `json:"pattern,omitempty"`
-	Placeholder *string      `json:"placeholder,omitempty"`
-	Required    *bool        `json:"required,omitempty"`
-	Title       *string      `json:"title,omitempty"`
-	Type        string       `json:"type" enum:"string"`
-	When        []FormWhen1  `json:"when,omitempty"`
-}
-
 // Form.Value mirrors the contract schema "Form.Value".
 type FormValue any
 
-// Form.Value_1 mirrors the contract schema "Form.Value_1".
-type FormValue1 any
-
 // FormWhen mirrors the contract schema "Form.When".
 type FormWhen struct {
-	Key   string `json:"key"`
-	Op    string `json:"op"`
-	Value any    `json:"value"`
-}
-
-// FormWhen1 mirrors the contract schema "Form.When_1".
-type FormWhen1 struct {
 	Key   string `json:"key"`
 	Op    string `json:"op"`
 	Value any    `json:"value"`
@@ -723,141 +499,14 @@ type FormAlreadySettledErrorEncoded struct {
 	Message string `json:"message"`
 }
 
-type FormInvalidAnswerErrorEncoded struct {
-	Tag     string `json:"_tag" enum:"FormInvalidAnswerError"`
-	ID      string `json:"id"`
-	Message string `json:"message"`
-}
-
 type FormNotFoundErrorEncoded struct {
 	Tag     string `json:"_tag" enum:"FormNotFoundError"`
 	ID      string `json:"id"`
 	Message string `json:"message"`
 }
 
-type IntegrationAttemptEncodedTime struct {
-	Created any `json:"created"`
-	Expires any `json:"expires"`
-}
-
-// IntegrationAttemptEncoded mirrors the contract schema "Integration.AttemptEncoded".
-type IntegrationAttemptEncoded struct {
-	AttemptID    IntegrationAttemptID          `json:"attemptID"`
-	Instructions string                        `json:"instructions"`
-	Mode         string                        `json:"mode"`
-	Paste        *bool                         `json:"paste,omitempty"`
-	Time         IntegrationAttemptEncodedTime `json:"time"`
-	URL          string                        `json:"url"`
-}
-
-// Integration.AttemptID mirrors the contract schema "Integration.AttemptID".
-type IntegrationAttemptID string
-
-// Integration.AttemptStatus mirrors the contract schema "Integration.AttemptStatus".
-type IntegrationAttemptStatus any
-
-type IntegrationCommandAttemptTime struct {
-	Created any `json:"created"`
-	Expires any `json:"expires"`
-}
-
-// IntegrationCommandAttempt mirrors the contract schema "Integration.CommandAttempt".
-type IntegrationCommandAttempt struct {
-	AttemptID IntegrationAttemptID          `json:"attemptID"`
-	Time      IntegrationCommandAttemptTime `json:"time"`
-}
-
-// Integration.CommandAttemptStatus mirrors the contract schema "Integration.CommandAttemptStatus".
-type IntegrationCommandAttemptStatus any
-
-// IntegrationCommandMethod mirrors the contract schema "Integration.CommandMethod".
-type IntegrationCommandMethod struct {
-	Command []string            `json:"command"`
-	ID      IntegrationMethodID `json:"id"`
-	Label   string              `json:"label"`
-	Type    string              `json:"type" enum:"command"`
-}
-
-// IntegrationEnvMethod mirrors the contract schema "Integration.EnvMethod".
-type IntegrationEnvMethod struct {
-	Names []string `json:"names"`
-	Type  string   `json:"type" enum:"env"`
-}
-
-// IntegrationExternalMethod mirrors the contract schema "Integration.ExternalMethod".
-type IntegrationExternalMethod struct {
-	Form  *FormFields         `json:"form,omitempty"`
-	ID    IntegrationMethodID `json:"id"`
-	Label string              `json:"label"`
-	Type  string              `json:"type" enum:"external"`
-}
-
 // Integration.ID mirrors the contract schema "Integration.ID".
 type IntegrationID string
-
-// IntegrationInfo mirrors the contract schema "Integration.Info".
-type IntegrationInfo struct {
-	Connections []ConnectionInfo     `json:"connections"`
-	ID          IntegrationID        `json:"id"`
-	Metadata    map[string]JSONValue `json:"metadata,omitempty"`
-	Methods     []IntegrationMethod  `json:"methods"`
-	Name        string               `json:"name"`
-}
-
-// IntegrationKeyMethod mirrors the contract schema "Integration.KeyMethod".
-type IntegrationKeyMethod struct {
-	Form  *FormFields `json:"form,omitempty"`
-	Label *string     `json:"label,omitempty"`
-	Type  string      `json:"type" enum:"key"`
-}
-
-// Integration.Method mirrors the contract schema "Integration.Method".
-type IntegrationMethod struct {
-	Value any `json:"-"`
-}
-
-// Integration.MethodID mirrors the contract schema "Integration.MethodID".
-type IntegrationMethodID string
-
-// IntegrationOAuthMethod mirrors the contract schema "Integration.OAuthMethod".
-type IntegrationOAuthMethod struct {
-	Form  *FormFields         `json:"form,omitempty"`
-	ID    IntegrationMethodID `json:"id"`
-	Label string              `json:"label"`
-	Type  string              `json:"type" enum:"oauth"`
-}
-
-type IntegrationAttemptNotFoundErrorEncoded struct {
-	Tag           string `json:"_tag" enum:"IntegrationAttemptNotFoundError"`
-	AttemptID     string `json:"attemptID"`
-	IntegrationID string `json:"integrationID"`
-	Message       string `json:"message"`
-}
-
-type IntegrationMethodNotFoundErrorEncoded struct {
-	Tag           string `json:"_tag" enum:"IntegrationMethodNotFoundError"`
-	IntegrationID string `json:"integrationID"`
-	Message       string `json:"message"`
-	MethodID      string `json:"methodID"`
-}
-
-type IntegrationNotFoundErrorEncoded struct {
-	Tag           string `json:"_tag" enum:"IntegrationNotFoundError"`
-	IntegrationID string `json:"integrationID"`
-	Message       string `json:"message"`
-}
-
-type InvalidCursorErrorEncoded struct {
-	Tag     string `json:"_tag" enum:"InvalidCursorError"`
-	Message string `json:"message"`
-}
-
-type InvalidRequestErrorEncoded struct {
-	Tag     string  `json:"_tag" enum:"InvalidRequestError"`
-	Field   *string `json:"field,omitempty"`
-	Kind    *string `json:"kind,omitempty"`
-	Message string  `json:"message"`
-}
 
 // JobCodeMode mirrors the contract schema "Job.CodeMode".
 type JobCodeMode struct {
@@ -977,64 +626,6 @@ type LocationNotFoundErrorEncoded struct {
 	Tag      string            `json:"_tag" enum:"LocationNotFoundError"`
 	Location LocationPublicRef `json:"location"`
 	Message  string            `json:"message"`
-}
-
-type McpLocalConfigEncodedTimeout struct {
-	Catalog   *int64 `json:"catalog,omitempty"`
-	Execution *int64 `json:"execution,omitempty"`
-	Startup   *int64 `json:"startup,omitempty"`
-}
-
-// McpLocalConfigEncoded mirrors the contract schema "Mcp.LocalConfigEncoded".
-type McpLocalConfigEncoded struct {
-	Codemode    *bool                         `json:"codemode,omitempty"`
-	Command     []string                      `json:"command"`
-	Cwd         *string                       `json:"cwd,omitempty"`
-	Disabled    *bool                         `json:"disabled,omitempty"`
-	Environment map[string]string             `json:"environment,omitempty"`
-	Pool        *bool                         `json:"pool,omitempty"`
-	Protocol    *McpProtocol                  `json:"protocol,omitempty"`
-	Timeout     *McpLocalConfigEncodedTimeout `json:"timeout,omitempty"`
-	Type        string                        `json:"type" enum:"local"`
-}
-
-// McpOAuthConfigEncoded mirrors the contract schema "Mcp.OAuthConfigEncoded".
-type McpOAuthConfigEncoded struct {
-	AuthServerMetadataURL *string `json:"auth_server_metadata_url,omitempty"`
-	CallbackPort          *int64  `json:"callback_port,omitempty"`
-	ClientID              *string `json:"client_id,omitempty"`
-	ClientSecret          *string `json:"client_secret,omitempty"`
-	RedirectURI           *string `json:"redirect_uri,omitempty"`
-	Scope                 *string `json:"scope,omitempty"`
-}
-
-// MCP protocol negotiation. "auto" (default) probes for the 2026-07-28 revision and falls back to legacy when the server does not support it. "legacy" opens with the initialize handshake and speaks protocol revisions up to 2025-11-25. "2026-07-28" requires that revision and fails otherwise.
-// McpProtocol lists the "Mcp.Protocol" values.
-type McpProtocol string
-
-const (
-	McpProtocolLegacy    McpProtocol = "legacy"
-	McpProtocolAuto      McpProtocol = "auto"
-	McpProtocolX20260728 McpProtocol = "2026-07-28"
-)
-
-type McpRemoteConfigEncodedTimeout struct {
-	Catalog   *int64 `json:"catalog,omitempty"`
-	Execution *int64 `json:"execution,omitempty"`
-	Startup   *int64 `json:"startup,omitempty"`
-}
-
-// McpRemoteConfigEncoded mirrors the contract schema "Mcp.RemoteConfigEncoded".
-type McpRemoteConfigEncoded struct {
-	Codemode *bool                          `json:"codemode,omitempty"`
-	Disabled *bool                          `json:"disabled,omitempty"`
-	Headers  map[string]string              `json:"headers,omitempty"`
-	Oauth    any                            `json:"oauth,omitempty"`
-	Pool     *bool                          `json:"pool,omitempty"`
-	Protocol *McpProtocol                   `json:"protocol,omitempty"`
-	Timeout  *McpRemoteConfigEncodedTimeout `json:"timeout,omitempty"`
-	Type     string                         `json:"type" enum:"remote"`
-	URL      string                         `json:"url"`
 }
 
 // McpResource mirrors the contract schema "Mcp.Resource".
@@ -1181,12 +772,6 @@ type McpStatusNeedsAuth struct {
 // McpStatusPending mirrors the contract schema "Mcp.Status.Pending".
 type McpStatusPending struct {
 	Status string `json:"status" enum:"pending"`
-}
-
-type McpServerNotFoundErrorEncoded struct {
-	Tag     string `json:"_tag" enum:"McpServerNotFoundError"`
-	Message string `json:"message"`
-	Server  string `json:"server"`
 }
 
 // MediaHash mirrors the contract schema "MediaHash".
@@ -1348,15 +933,6 @@ type MoneyUSD float64
 // Money.USDPerMillionTokens mirrors the contract schema "Money.USDPerMillionTokens".
 type MoneyUSDPerMillionTokens float64
 
-type PairingCode struct {
-	Code      string `json:"code"`
-	ExpiresIn int64  `json:"expires_in"`
-}
-
-type PairingSession struct {
-	Token string `json:"token"`
-}
-
 // PermissionEffect lists the "Permission.Effect" values.
 type PermissionEffect string
 
@@ -1430,81 +1006,6 @@ type PermissionSavedInfo struct {
 	Time      PermissionSavedInfoTime `json:"time"`
 }
 
-type PersistentPtyCreateInputSize struct {
-	Cols int64 `json:"cols"`
-	Rows int64 `json:"rows"`
-}
-
-// PersistentPtyCreateInput mirrors the contract schema "PersistentPty.CreateInput".
-type PersistentPtyCreateInput struct {
-	Args    []string                      `json:"args"`
-	Command *string                       `json:"command,omitempty"`
-	Cwd     *string                       `json:"cwd,omitempty"`
-	Env     map[string]string             `json:"env"`
-	Size    *PersistentPtyCreateInputSize `json:"size,omitempty"`
-	Title   string                        `json:"title"`
-}
-
-// PersistentPtyHandoff mirrors the contract schema "PersistentPty.Handoff".
-type PersistentPtyHandoff struct {
-	Directory  string `json:"directory"`
-	ExpiresAt  any    `json:"expiresAt"`
-	InstanceID string `json:"instanceID"`
-	Ticket     string `json:"ticket"`
-}
-
-type PersistentPtyInfoOutput struct {
-	Head int64 `json:"head"`
-	Tail int64 `json:"tail"`
-}
-
-type PersistentPtyInfoSize struct {
-	Cols int64 `json:"cols"`
-	Rows int64 `json:"rows"`
-}
-
-// PersistentPtyInfo mirrors the contract schema "PersistentPty.Info".
-type PersistentPtyInfo struct {
-	Args              []string                `json:"args"`
-	Command           string                  `json:"command"`
-	Cwd               string                  `json:"cwd"`
-	ExitCode          *int64                  `json:"exitCode,omitempty"`
-	ForegroundProcess string                  `json:"foregroundProcess"`
-	ID                PtyID                   `json:"id"`
-	Output            PersistentPtyInfoOutput `json:"output"`
-	Pid               int64                   `json:"pid"`
-	SessionID         SessionID               `json:"sessionID"`
-	Size              PersistentPtyInfoSize   `json:"size"`
-	Status            string                  `json:"status"`
-	Title             string                  `json:"title"`
-	UserTitle         string                  `json:"userTitle"`
-}
-
-type PersistentPtySnapshotCursor struct {
-	X int64 `json:"x"`
-	Y int64 `json:"y"`
-}
-
-// PersistentPtySnapshot mirrors the contract schema "PersistentPty.Snapshot".
-type PersistentPtySnapshot struct {
-	Checkpoint string                      `json:"checkpoint"`
-	Cursor     PersistentPtySnapshotCursor `json:"cursor"`
-	Info       PersistentPtyInfo           `json:"info"`
-	Text       string                      `json:"text"`
-}
-
-type PersistentPtyUpdateInputSize struct {
-	Cols int64 `json:"cols"`
-	Rows int64 `json:"rows"`
-}
-
-// PersistentPtyUpdateInput mirrors the contract schema "PersistentPty.UpdateInput".
-type PersistentPtyUpdateInput struct {
-	AttachmentID *string                       `json:"attachmentID,omitempty"`
-	Size         *PersistentPtyUpdateInputSize `json:"size,omitempty"`
-	Title        *string                       `json:"title,omitempty"`
-}
-
 type Project struct {
 	Canonical AbsolutePath     `json:"canonical"`
 	Commands  *ProjectCommands `json:"commands,omitempty"`
@@ -1542,12 +1043,6 @@ type ProjectTime struct {
 
 // Project.Vcs mirrors the contract schema "Project.Vcs".
 type ProjectVcs string
-
-type ProjectNotFoundErrorEncoded struct {
-	Tag       string `json:"_tag" enum:"ProjectNotFoundError"`
-	Message   string `json:"message"`
-	ProjectID string `json:"projectID"`
-}
 
 // An agent @-mentioned in the prompt, such as @explore, to suggest the model use it. Only the @name in text reaches the model; this records which agent it names and doesn't change the session's own agent.
 // PromptAgentAttachment mirrors the contract schema "Prompt.AgentAttachment".
@@ -1603,21 +1098,6 @@ type PromptInputSkillAttachment struct {
 	Mention *PromptMention `json:"mention,omitempty"`
 }
 
-// ProviderCache mirrors the contract schema "Provider.Cache".
-type ProviderCache struct {
-	TTL     *ProviderCacheTTL     `json:"ttl,omitempty"`
-	Warming *ProviderCacheWarming `json:"warming,omitempty"`
-}
-
-// Provider.CacheTTL mirrors the contract schema "Provider.CacheTTL".
-type ProviderCacheTTL string
-
-// Provider.CacheWarming mirrors the contract schema "Provider.CacheWarming".
-type ProviderCacheWarming any
-
-// Provider.Compaction mirrors the contract schema "Provider.Compaction".
-type ProviderCompaction any
-
 // ProviderCompatibility mirrors the contract schema "Provider.Compatibility".
 type ProviderCompatibility struct {
 	CacheFormat               *ModelCacheFormat    `json:"cacheFormat,omitempty"`
@@ -1631,15 +1111,6 @@ type ProviderCompatibility struct {
 	StreamUsage               *bool                `json:"streamUsage,omitempty"`
 	SupportsPromptCacheKey    *bool                `json:"supportsPromptCacheKey,omitempty"`
 }
-
-// ProviderEncoding lists the "Provider.Encoding" values.
-type ProviderEncoding string
-
-const (
-	ProviderEncodingZstd ProviderEncoding = "zstd"
-	ProviderEncodingGzip ProviderEncoding = "gzip"
-	ProviderEncodingNone ProviderEncoding = "none"
-)
 
 // Provider.ID mirrors the contract schema "Provider.ID".
 type ProviderID string
@@ -1705,97 +1176,8 @@ type ProviderRequest struct {
 // Provider.Settings mirrors the contract schema "Provider.Settings".
 type ProviderSettings any
 
-// ProviderTls mirrors the contract schema "Provider.Tls".
-type ProviderTls struct {
-	// PEM client certificate, usually `{file:/path/to/client.pem}`
-	Cert string `json:"cert"`
-	// PEM private key, usually `{file:/path/to/client.key}`
-	Key        string  `json:"key"`
-	Passphrase *string `json:"passphrase,omitempty"`
-}
-
-// ProviderTransport lists the "Provider.Transport" values.
-type ProviderTransport string
-
-const (
-	ProviderTransportHTTP      ProviderTransport = "http"
-	ProviderTransportWebsocket ProviderTransport = "websocket"
-)
-
-// Pty.ID mirrors the contract schema "Pty.ID".
-type PtyID string
-
-type PtyFeatureUnsupportedErrorEncoded struct {
-	Tag     string `json:"_tag" enum:"PtyFeatureUnsupportedError"`
-	Feature string `json:"feature"`
-	Message string `json:"message"`
-}
-
-type PtyNotFoundErrorEncoded struct {
-	Tag     string `json:"_tag" enum:"PtyNotFoundError"`
-	Message string `json:"message"`
-	PTYID   string `json:"ptyID"`
-}
-
-// PtyTicketConnectToken mirrors the contract schema "PtyTicket.ConnectToken".
-type PtyTicketConnectToken struct {
-	ExpiresIn int64  `json:"expires_in"`
-	Ticket    string `json:"ticket"`
-}
-
-// ReferenceGitSource mirrors the contract schema "Reference.GitSource".
-type ReferenceGitSource struct {
-	Branch     *string `json:"branch,omitempty"`
-	Repository string  `json:"repository"`
-	Type       string  `json:"type" enum:"git"`
-}
-
-// ReferenceInfo mirrors the contract schema "Reference.Info".
-type ReferenceInfo struct {
-	Description *string         `json:"description,omitempty"`
-	Hidden      *bool           `json:"hidden,omitempty"`
-	Name        string          `json:"name"`
-	Path        AbsolutePath    `json:"path"`
-	Source      ReferenceSource `json:"source"`
-}
-
-// ReferenceLocalSource mirrors the contract schema "Reference.LocalSource".
-type ReferenceLocalSource struct {
-	Path AbsolutePath `json:"path"`
-	Type string       `json:"type" enum:"local"`
-}
-
-// Reference.Source mirrors the contract schema "Reference.Source".
-type ReferenceSource struct {
-	Value any `json:"-"`
-}
-
 // RelativePath mirrors the contract schema "RelativePath".
 type RelativePath string
-
-// RpcInput mirrors the contract schema "Rpc.Input".
-type RpcInput struct {
-	Input any `json:"input,omitempty"`
-}
-
-// RpcOutput mirrors the contract schema "Rpc.Output".
-type RpcOutput struct {
-	Output any `json:"output,omitempty"`
-}
-
-type RpcErrorEncoded struct {
-	Tag     string `json:"_tag" enum:"RpcError"`
-	Data    any    `json:"data,omitempty"`
-	Message string `json:"message"`
-	Type    string `json:"type"`
-}
-
-type RpcInternalErrorEncoded struct {
-	Tag     string `json:"_tag" enum:"RpcInternalError"`
-	Data    any    `json:"data,omitempty"`
-	Message string `json:"message"`
-	Type    string `json:"type"`
-}
 
 type ServerInfoCapabilities struct {
 	PersistentPTY *bool `json:"persistentPty,omitempty"`
@@ -1854,9 +1236,6 @@ type SessionInboxInfo struct {
 	Value any `json:"-"`
 }
 
-// Session.Inbox.Item mirrors the contract schema "Session.Inbox.Item".
-type SessionInboxItem any
-
 type SessionInboxMoveTime struct {
 	Created float64 `json:"created"`
 }
@@ -1876,13 +1255,6 @@ type SessionInboxMovePayload struct {
 	Location  LocationPublicRef `json:"location"`
 	ProjectID ProjectID         `json:"projectID"`
 	Subpath   *RelativePath     `json:"subpath,omitempty"`
-}
-
-// SessionInboxMovePayload1 mirrors the contract schema "Session.Inbox.MovePayload_1".
-type SessionInboxMovePayload1 struct {
-	Location  LocationRef   `json:"location"`
-	ProjectID ProjectID     `json:"projectID"`
-	Subpath   *RelativePath `json:"subpath,omitempty"`
 }
 
 type SessionInboxSyntheticTime struct {
@@ -2319,16 +1691,6 @@ type SessionStructuredError struct {
 	Type         string                          `json:"type"`
 }
 
-type SessionActive struct {
-	Type string `json:"type" enum:"running"`
-}
-
-type SessionBusyErrorEncoded struct {
-	Tag       string `json:"_tag" enum:"SessionBusyError"`
-	Message   string `json:"message"`
-	SessionID string `json:"sessionID"`
-}
-
 type SessionGenerateResponseData struct {
 	Cost   MoneyUSD       `json:"cost"`
 	Text   string         `json:"text"`
@@ -2427,18 +1789,6 @@ type SkillInfo struct {
 // Skill.Name mirrors the contract schema "Skill.Name".
 type SkillName string
 
-type SkillLoadErrorEncoded struct {
-	Tag     string  `json:"_tag" enum:"SkillLoadError"`
-	Message string  `json:"message"`
-	Skill   SkillID `json:"skill"`
-}
-
-type SkillNotFoundErrorEncoded struct {
-	Tag     string  `json:"_tag" enum:"SkillNotFoundError"`
-	Message string  `json:"message"`
-	Skill   SkillID `json:"skill"`
-}
-
 // Snapshot.ID mirrors the contract schema "Snapshot.ID".
 type SnapshotID string
 
@@ -2483,92 +1833,6 @@ type ToolTextContent struct {
 	Type string `json:"type" enum:"text"`
 }
 
-type UnauthorizedErrorEncoded struct {
-	Tag     string `json:"_tag" enum:"UnauthorizedError"`
-	Message string `json:"message"`
-}
-
-type UnknownErrorEncoded struct {
-	Tag     string  `json:"_tag" enum:"UnknownError"`
-	Message string  `json:"message"`
-	Ref     *string `json:"ref,omitempty"`
-}
-
-// UsageLimitsBudget mirrors the contract schema "UsageLimits.Budget".
-type UsageLimitsBudget struct {
-	Coverage          string                    `json:"coverage"`
-	ID                string                    `json:"id"`
-	InputPriceAtLeast *MoneyUSDPerMillionTokens `json:"inputPriceAtLeast,omitempty"`
-	Limit             MoneyUSD                  `json:"limit"`
-	Models            []UsageLimitsBudgetModel  `json:"models"`
-	Per               string                    `json:"per"`
-	Picked            bool                      `json:"picked"`
-	// Milliseconds since the Unix epoch
-	ResetsAt float64  `json:"resetsAt"`
-	Scope    string   `json:"scope"`
-	Shared   bool     `json:"shared"`
-	Spent    MoneyUSD `json:"spent"`
-	Vendors  []string `json:"vendors"`
-}
-
-// UsageLimitsBudgetModel mirrors the contract schema "UsageLimits.BudgetModel".
-type UsageLimitsBudgetModel struct {
-	ModelID    string     `json:"modelID"`
-	Name       string     `json:"name"`
-	ProviderID ProviderID `json:"providerID"`
-	Spent      *MoneyUSD  `json:"spent,omitempty"`
-}
-
-// UsageLimitsGo mirrors the contract schema "UsageLimits.Go".
-type UsageLimitsGo struct {
-	Monthly UsageLimitsMeter `json:"monthly"`
-	Rolling UsageLimitsMeter `json:"rolling"`
-	Weekly  UsageLimitsMeter `json:"weekly"`
-}
-
-type UsageLimitsInfoWorkspace struct {
-	ID       string  `json:"id"`
-	Name     *string `json:"name,omitempty"`
-	UsageURL string  `json:"usageURL"`
-}
-
-// UsageLimitsInfo mirrors the contract schema "UsageLimits.Info".
-type UsageLimitsInfo struct {
-	Budgets   []UsageLimitsBudget      `json:"budgets"`
-	Go        *UsageLimitsGo           `json:"go,omitempty"`
-	Workspace UsageLimitsInfoWorkspace `json:"workspace"`
-}
-
-// UsageLimitsMeter mirrors the contract schema "UsageLimits.Meter".
-type UsageLimitsMeter struct {
-	Limited bool    `json:"limited"`
-	Percent float64 `json:"percent"`
-	// Milliseconds since the Unix epoch
-	ResetsAt float64 `json:"resetsAt"`
-}
-
-// V2Event mirrors the contract schema "V2Event".
-type V2Event struct {
-	Value any `json:"-"`
-}
-
-type V2EventServerConnectedData struct {
-	// This stream's random ID, which addresses it, e.g. in experimental.space.subscribe.
-	Stream *string `json:"stream,omitempty"`
-}
-
-// V2EventServerConnected mirrors the contract schema "V2Event.server.connected".
-type V2EventServerConnected struct {
-	Data     V2EventServerConnectedData `json:"data"`
-	ID       EventID                    `json:"id"`
-	Location *LocationPublicRef         `json:"location,omitempty"`
-	Metadata map[string]JSONValue       `json:"metadata,omitempty"`
-	Type     string                     `json:"type" enum:"server.connected"`
-}
-
-// V2EventEncoded mirrors the contract schema "V2EventEncoded".
-type V2EventEncoded string
-
 // VcsBranch mirrors the contract schema "Vcs.Branch".
 type VcsBranch struct {
 	Current *string `json:"current,omitempty"`
@@ -2608,12 +1872,6 @@ const (
 	VcsUntrackedFiles   VcsUntracked = "files"
 	VcsUntrackedFolders VcsUntracked = "folders"
 )
-
-type VcsInitNotSupportedErrorEncoded struct {
-	Tag        string `json:"_tag" enum:"VcsInitNotSupportedError"`
-	Message    string `json:"message"`
-	ProviderID string `json:"providerID"`
-}
 
 // WebSearch.ID mirrors the contract schema "WebSearch.ID".
 type WebSearchID string
@@ -2655,353 +1913,6 @@ type WorktreeRemoveInput struct {
 	Directory AbsolutePath `json:"directory"`
 	Force     bool         `json:"force"`
 	ProjectID ProjectID    `json:"projectID"`
-}
-
-type WorktreeErrorEncodedData struct {
-	ForceRequired *bool  `json:"forceRequired,omitempty"`
-	Message       string `json:"message"`
-}
-
-type WorktreeErrorEncoded struct {
-	Tag  string                   `json:"_tag" enum:"WorktreeError"`
-	Data WorktreeErrorEncodedData `json:"data"`
-	Name string                   `json:"name"`
-}
-
-// AgentUpdated mirrors the contract schema "agent.updated".
-type AgentUpdated struct {
-	Created  float64              `json:"created"`
-	Data     any                  `json:"data"`
-	ID       EventID              `json:"id"`
-	Location *LocationRef         `json:"location,omitempty"`
-	Metadata map[string]JSONValue `json:"metadata,omitempty"`
-	Type     string               `json:"type" enum:"agent.updated"`
-}
-
-// ConfigUpdated mirrors the contract schema "config.updated".
-type ConfigUpdated struct {
-	Created  float64              `json:"created"`
-	Data     any                  `json:"data"`
-	ID       EventID              `json:"id"`
-	Location *LocationRef         `json:"location,omitempty"`
-	Metadata map[string]JSONValue `json:"metadata,omitempty"`
-	Type     string               `json:"type" enum:"config.updated"`
-}
-
-type ExperimentalJobUpdatedData struct {
-	Info JobInfo `json:"info"`
-}
-
-// ExperimentalJobUpdated mirrors the contract schema "experimental.job.updated".
-type ExperimentalJobUpdated struct {
-	Created  float64                    `json:"created"`
-	Data     ExperimentalJobUpdatedData `json:"data"`
-	ID       EventID                    `json:"id"`
-	Location *LocationRef               `json:"location,omitempty"`
-	Metadata map[string]JSONValue       `json:"metadata,omitempty"`
-	Type     string                     `json:"type" enum:"experimental.job.updated"`
-}
-
-type FilesystemChangedData struct {
-	Event string `json:"event"`
-	File  string `json:"file"`
-}
-
-// FilesystemChanged mirrors the contract schema "filesystem.changed".
-type FilesystemChanged struct {
-	Created  float64               `json:"created"`
-	Data     FilesystemChangedData `json:"data"`
-	ID       EventID               `json:"id"`
-	Location *LocationRef          `json:"location,omitempty"`
-	Metadata map[string]JSONValue  `json:"metadata,omitempty"`
-	Type     string                `json:"type" enum:"filesystem.changed"`
-}
-
-type FormCancelledData struct {
-	ID        FormID `json:"id"`
-	SessionID string `json:"sessionID"`
-}
-
-// FormCancelled mirrors the contract schema "form.cancelled".
-type FormCancelled struct {
-	Created  float64              `json:"created"`
-	Data     FormCancelledData    `json:"data"`
-	ID       EventID              `json:"id"`
-	Location *LocationRef         `json:"location,omitempty"`
-	Metadata map[string]JSONValue `json:"metadata,omitempty"`
-	Type     string               `json:"type" enum:"form.cancelled"`
-}
-
-type FormCreatedData struct {
-	Form FormInfo1 `json:"form"`
-}
-
-// FormCreated mirrors the contract schema "form.created".
-type FormCreated struct {
-	Created  float64              `json:"created"`
-	Data     FormCreatedData      `json:"data"`
-	ID       EventID              `json:"id"`
-	Location *LocationRef         `json:"location,omitempty"`
-	Metadata map[string]JSONValue `json:"metadata,omitempty"`
-	Type     string               `json:"type" enum:"form.created"`
-}
-
-type FormRepliedData struct {
-	Answer    FormAnswer1 `json:"answer"`
-	ID        FormID      `json:"id"`
-	SessionID string      `json:"sessionID"`
-}
-
-// FormReplied mirrors the contract schema "form.replied".
-type FormReplied struct {
-	Created  float64              `json:"created"`
-	Data     FormRepliedData      `json:"data"`
-	ID       EventID              `json:"id"`
-	Location *LocationRef         `json:"location,omitempty"`
-	Metadata map[string]JSONValue `json:"metadata,omitempty"`
-	Type     string               `json:"type" enum:"form.replied"`
-}
-
-type PermissionAskedData struct {
-	Action    string               `json:"action"`
-	ID        PermissionID         `json:"id"`
-	Message   *string              `json:"message,omitempty"`
-	Metadata  map[string]JSONValue `json:"metadata,omitempty"`
-	Resources []string             `json:"resources"`
-	Save      []string             `json:"save,omitempty"`
-	SessionID SessionID            `json:"sessionID"`
-	Source    *PermissionSource    `json:"source,omitempty"`
-}
-
-// PermissionAsked mirrors the contract schema "permission.asked".
-type PermissionAsked struct {
-	Created  float64              `json:"created"`
-	Data     PermissionAskedData  `json:"data"`
-	ID       EventID              `json:"id"`
-	Location *LocationRef         `json:"location,omitempty"`
-	Metadata map[string]JSONValue `json:"metadata,omitempty"`
-	Type     string               `json:"type" enum:"permission.asked"`
-}
-
-type PermissionRepliedData struct {
-	Reply     PermissionReply `json:"reply"`
-	RequestID PermissionID    `json:"requestID"`
-	SessionID SessionID       `json:"sessionID"`
-}
-
-// PermissionReplied mirrors the contract schema "permission.replied".
-type PermissionReplied struct {
-	Created  float64               `json:"created"`
-	Data     PermissionRepliedData `json:"data"`
-	ID       EventID               `json:"id"`
-	Location *LocationRef          `json:"location,omitempty"`
-	Metadata map[string]JSONValue  `json:"metadata,omitempty"`
-	Type     string                `json:"type" enum:"permission.replied"`
-}
-
-type ProjectUpdatedData struct {
-	Canonical AbsolutePath     `json:"canonical"`
-	Commands  *ProjectCommands `json:"commands,omitempty"`
-	Icon      *ProjectIcon     `json:"icon,omitempty"`
-	ID        ProjectID        `json:"id"`
-	Name      *string          `json:"name,omitempty"`
-	Sandboxes []string         `json:"sandboxes"`
-	Time      ProjectTime      `json:"time"`
-	VCS       *ProjectVcs      `json:"vcs,omitempty"`
-}
-
-// ProjectUpdated mirrors the contract schema "project.updated".
-type ProjectUpdated struct {
-	Created  float64              `json:"created"`
-	Data     ProjectUpdatedData   `json:"data"`
-	ID       EventID              `json:"id"`
-	Location *LocationRef         `json:"location,omitempty"`
-	Metadata map[string]JSONValue `json:"metadata,omitempty"`
-	Type     string               `json:"type" enum:"project.updated"`
-}
-
-type SessionAgentSelectedData struct {
-	Agent     AgentID   `json:"agent"`
-	Previous  *AgentID  `json:"previous,omitempty"`
-	SessionID SessionID `json:"sessionID"`
-}
-
-type SessionAgentSelectedDurable struct {
-	AggregateID string                          `json:"aggregateID"`
-	Seq         EventSeq                        `json:"seq"`
-	Version     EventVersionEncodedC77c5abcb68d `json:"version"`
-}
-
-// SessionAgentSelected mirrors the contract schema "session.agent.selected".
-type SessionAgentSelected struct {
-	Created  float64                     `json:"created"`
-	Data     SessionAgentSelectedData    `json:"data"`
-	Durable  SessionAgentSelectedDurable `json:"durable"`
-	ID       EventID                     `json:"id"`
-	Location *LocationRef                `json:"location,omitempty"`
-	Metadata map[string]JSONValue        `json:"metadata,omitempty"`
-	Type     string                      `json:"type" enum:"session.agent.selected"`
-}
-
-type SessionArchivedData struct {
-	SessionID SessionID `json:"sessionID"`
-}
-
-type SessionArchivedDurable struct {
-	AggregateID string                          `json:"aggregateID"`
-	Seq         EventSeq                        `json:"seq"`
-	Version     EventVersionEncodedC77c5abcb68d `json:"version"`
-}
-
-// SessionArchived mirrors the contract schema "session.archived".
-type SessionArchived struct {
-	Created  float64                `json:"created"`
-	Data     SessionArchivedData    `json:"data"`
-	Durable  SessionArchivedDurable `json:"durable"`
-	ID       EventID                `json:"id"`
-	Location *LocationRef           `json:"location,omitempty"`
-	Metadata map[string]JSONValue   `json:"metadata,omitempty"`
-	Type     string                 `json:"type" enum:"session.archived"`
-}
-
-type SessionCreatedData struct {
-	Agent       *AgentID           `json:"agent,omitempty"`
-	Location    LocationRef        `json:"location"`
-	Metadata    *SessionMetadata   `json:"metadata,omitempty"`
-	Model       *ModelRef          `json:"model,omitempty"`
-	ParentID    *SessionID         `json:"parentID,omitempty"`
-	Permissions *PermissionRuleset `json:"permissions,omitempty"`
-	ProjectID   ProjectID          `json:"projectID"`
-	SessionID   SessionID          `json:"sessionID"`
-	Slug        string             `json:"slug"`
-	Subpath     *RelativePath      `json:"subpath,omitempty"`
-	Team        *string            `json:"team,omitempty"`
-	Title       *string            `json:"title,omitempty"`
-	Version     string             `json:"version"`
-}
-
-type SessionCreatedDurable struct {
-	AggregateID string                          `json:"aggregateID"`
-	Seq         EventSeq                        `json:"seq"`
-	Version     EventVersionEncodedC77c5abcb68d `json:"version"`
-}
-
-// SessionCreated mirrors the contract schema "session.created".
-type SessionCreated struct {
-	Created  float64               `json:"created"`
-	Data     SessionCreatedData    `json:"data"`
-	Durable  SessionCreatedDurable `json:"durable"`
-	ID       EventID               `json:"id"`
-	Location *LocationRef          `json:"location,omitempty"`
-	Metadata map[string]JSONValue  `json:"metadata,omitempty"`
-	Type     string                `json:"type" enum:"session.created"`
-}
-
-type SessionDeletedData struct {
-	SessionID SessionID `json:"sessionID"`
-}
-
-type SessionDeletedDurable struct {
-	AggregateID string                          `json:"aggregateID"`
-	Seq         EventSeq                        `json:"seq"`
-	Version     EventVersionEncodedC3ea984aceae `json:"version"`
-}
-
-// SessionDeleted mirrors the contract schema "session.deleted".
-type SessionDeleted struct {
-	Created  float64               `json:"created"`
-	Data     SessionDeletedData    `json:"data"`
-	Durable  SessionDeletedDurable `json:"durable"`
-	ID       EventID               `json:"id"`
-	Location *LocationRef          `json:"location,omitempty"`
-	Metadata map[string]JSONValue  `json:"metadata,omitempty"`
-	Type     string                `json:"type" enum:"session.deleted"`
-}
-
-type SessionExecutionFailedData struct {
-	Error     SessionStructuredError `json:"error"`
-	SessionID SessionID              `json:"sessionID"`
-}
-
-type SessionExecutionFailedDurable struct {
-	AggregateID string                          `json:"aggregateID"`
-	Seq         EventSeq                        `json:"seq"`
-	Version     EventVersionEncodedC77c5abcb68d `json:"version"`
-}
-
-// SessionExecutionFailed mirrors the contract schema "session.execution.failed".
-type SessionExecutionFailed struct {
-	Created  float64                       `json:"created"`
-	Data     SessionExecutionFailedData    `json:"data"`
-	Durable  SessionExecutionFailedDurable `json:"durable"`
-	ID       EventID                       `json:"id"`
-	Location *LocationRef                  `json:"location,omitempty"`
-	Metadata map[string]JSONValue          `json:"metadata,omitempty"`
-	Type     string                        `json:"type" enum:"session.execution.failed"`
-}
-
-type SessionExecutionInterruptedData struct {
-	Reason    string    `json:"reason"`
-	SessionID SessionID `json:"sessionID"`
-}
-
-type SessionExecutionInterruptedDurable struct {
-	AggregateID string                          `json:"aggregateID"`
-	Seq         EventSeq                        `json:"seq"`
-	Version     EventVersionEncodedC77c5abcb68d `json:"version"`
-}
-
-// SessionExecutionInterrupted mirrors the contract schema "session.execution.interrupted".
-type SessionExecutionInterrupted struct {
-	Created  float64                            `json:"created"`
-	Data     SessionExecutionInterruptedData    `json:"data"`
-	Durable  SessionExecutionInterruptedDurable `json:"durable"`
-	ID       EventID                            `json:"id"`
-	Location *LocationRef                       `json:"location,omitempty"`
-	Metadata map[string]JSONValue               `json:"metadata,omitempty"`
-	Type     string                             `json:"type" enum:"session.execution.interrupted"`
-}
-
-type SessionExecutionStartedData struct {
-	SessionID SessionID `json:"sessionID"`
-}
-
-type SessionExecutionStartedDurable struct {
-	AggregateID string                          `json:"aggregateID"`
-	Seq         EventSeq                        `json:"seq"`
-	Version     EventVersionEncodedC77c5abcb68d `json:"version"`
-}
-
-// SessionExecutionStarted mirrors the contract schema "session.execution.started".
-type SessionExecutionStarted struct {
-	Created  float64                        `json:"created"`
-	Data     SessionExecutionStartedData    `json:"data"`
-	Durable  SessionExecutionStartedDurable `json:"durable"`
-	ID       EventID                        `json:"id"`
-	Location *LocationRef                   `json:"location,omitempty"`
-	Metadata map[string]JSONValue           `json:"metadata,omitempty"`
-	Type     string                         `json:"type" enum:"session.execution.started"`
-}
-
-type SessionExecutionSucceededData struct {
-	SessionID SessionID `json:"sessionID"`
-}
-
-type SessionExecutionSucceededDurable struct {
-	AggregateID string                          `json:"aggregateID"`
-	Seq         EventSeq                        `json:"seq"`
-	Version     EventVersionEncodedC77c5abcb68d `json:"version"`
-}
-
-// SessionExecutionSucceeded mirrors the contract schema "session.execution.succeeded".
-type SessionExecutionSucceeded struct {
-	Created  float64                          `json:"created"`
-	Data     SessionExecutionSucceededData    `json:"data"`
-	Durable  SessionExecutionSucceededDurable `json:"durable"`
-	ID       EventID                          `json:"id"`
-	Location *LocationRef                     `json:"location,omitempty"`
-	Metadata map[string]JSONValue             `json:"metadata,omitempty"`
-	Type     string                           `json:"type" enum:"session.execution.succeeded"`
 }
 
 type SessionInboxCancelledData struct {
@@ -3048,340 +1959,6 @@ type SessionInboxDelivered struct {
 	Type     string                       `json:"type" enum:"session.inbox.delivered"`
 }
 
-type SessionInboxDeliveryChangedData struct {
-	Delivery  SessionInboxDelivery `json:"delivery"`
-	InboxID   SessionMessageID     `json:"inboxID"`
-	SessionID SessionID            `json:"sessionID"`
-}
-
-type SessionInboxDeliveryChangedDurable struct {
-	AggregateID string                          `json:"aggregateID"`
-	Seq         EventSeq                        `json:"seq"`
-	Version     EventVersionEncodedC77c5abcb68d `json:"version"`
-}
-
-// SessionInboxDeliveryChanged mirrors the contract schema "session.inbox.delivery.changed".
-type SessionInboxDeliveryChanged struct {
-	Created  float64                            `json:"created"`
-	Data     SessionInboxDeliveryChangedData    `json:"data"`
-	Durable  SessionInboxDeliveryChangedDurable `json:"durable"`
-	ID       EventID                            `json:"id"`
-	Location *LocationRef                       `json:"location,omitempty"`
-	Metadata map[string]JSONValue               `json:"metadata,omitempty"`
-	Type     string                             `json:"type" enum:"session.inbox.delivery.changed"`
-}
-
-type SessionInboxEnqueuedData struct {
-	InboxID   SessionMessageID `json:"inboxID"`
-	Item      SessionInboxItem `json:"item"`
-	SessionID SessionID        `json:"sessionID"`
-}
-
-type SessionInboxEnqueuedDurable struct {
-	AggregateID string                          `json:"aggregateID"`
-	Seq         EventSeq                        `json:"seq"`
-	Version     EventVersionEncodedC77c5abcb68d `json:"version"`
-}
-
-// SessionInboxEnqueued mirrors the contract schema "session.inbox.enqueued".
-type SessionInboxEnqueued struct {
-	Created  float64                     `json:"created"`
-	Data     SessionInboxEnqueuedData    `json:"data"`
-	Durable  SessionInboxEnqueuedDurable `json:"durable"`
-	ID       EventID                     `json:"id"`
-	Location *LocationRef                `json:"location,omitempty"`
-	Metadata map[string]JSONValue        `json:"metadata,omitempty"`
-	Type     string                      `json:"type" enum:"session.inbox.enqueued"`
-}
-
-type SessionModelSelectedData struct {
-	Model     ModelRef  `json:"model"`
-	Previous  *ModelRef `json:"previous,omitempty"`
-	SessionID SessionID `json:"sessionID"`
-}
-
-type SessionModelSelectedDurable struct {
-	AggregateID string                          `json:"aggregateID"`
-	Seq         EventSeq                        `json:"seq"`
-	Version     EventVersionEncodedC77c5abcb68d `json:"version"`
-}
-
-// SessionModelSelected mirrors the contract schema "session.model.selected".
-type SessionModelSelected struct {
-	Created  float64                     `json:"created"`
-	Data     SessionModelSelectedData    `json:"data"`
-	Durable  SessionModelSelectedDurable `json:"durable"`
-	ID       EventID                     `json:"id"`
-	Location *LocationRef                `json:"location,omitempty"`
-	Metadata map[string]JSONValue        `json:"metadata,omitempty"`
-	Type     string                      `json:"type" enum:"session.model.selected"`
-}
-
-type SessionMovedData struct {
-	Location  LocationRef   `json:"location"`
-	ProjectID ProjectID     `json:"projectID"`
-	SessionID SessionID     `json:"sessionID"`
-	Subpath   *RelativePath `json:"subpath,omitempty"`
-}
-
-type SessionMovedDurable struct {
-	AggregateID string                          `json:"aggregateID"`
-	Seq         EventSeq                        `json:"seq"`
-	Version     EventVersionEncodedC77c5abcb68d `json:"version"`
-}
-
-// SessionMoved mirrors the contract schema "session.moved".
-type SessionMoved struct {
-	Created  float64              `json:"created"`
-	Data     SessionMovedData     `json:"data"`
-	Durable  SessionMovedDurable  `json:"durable"`
-	ID       EventID              `json:"id"`
-	Location *LocationRef         `json:"location,omitempty"`
-	Metadata map[string]JSONValue `json:"metadata,omitempty"`
-	Type     string               `json:"type" enum:"session.moved"`
-}
-
-type SessionRenamedData struct {
-	SessionID SessionID `json:"sessionID"`
-	Title     string    `json:"title"`
-}
-
-type SessionRenamedDurable struct {
-	AggregateID string                          `json:"aggregateID"`
-	Seq         EventSeq                        `json:"seq"`
-	Version     EventVersionEncodedC77c5abcb68d `json:"version"`
-}
-
-// SessionRenamed mirrors the contract schema "session.renamed".
-type SessionRenamed struct {
-	Created  float64               `json:"created"`
-	Data     SessionRenamedData    `json:"data"`
-	Durable  SessionRenamedDurable `json:"durable"`
-	ID       EventID               `json:"id"`
-	Location *LocationRef          `json:"location,omitempty"`
-	Metadata map[string]JSONValue  `json:"metadata,omitempty"`
-	Type     string                `json:"type" enum:"session.renamed"`
-}
-
-type SessionRevertClearedData struct {
-	SessionID SessionID `json:"sessionID"`
-}
-
-type SessionRevertClearedDurable struct {
-	AggregateID string                          `json:"aggregateID"`
-	Seq         EventSeq                        `json:"seq"`
-	Version     EventVersionEncodedC77c5abcb68d `json:"version"`
-}
-
-// SessionRevertCleared mirrors the contract schema "session.revert.cleared".
-type SessionRevertCleared struct {
-	Created  float64                     `json:"created"`
-	Data     SessionRevertClearedData    `json:"data"`
-	Durable  SessionRevertClearedDurable `json:"durable"`
-	ID       EventID                     `json:"id"`
-	Location *LocationRef                `json:"location,omitempty"`
-	Metadata map[string]JSONValue        `json:"metadata,omitempty"`
-	Type     string                      `json:"type" enum:"session.revert.cleared"`
-}
-
-type SessionRevertCommittedData struct {
-	SessionID SessionID        `json:"sessionID"`
-	To        SessionMessageID `json:"to"`
-}
-
-type SessionRevertCommittedDurable struct {
-	AggregateID string                          `json:"aggregateID"`
-	Seq         EventSeq                        `json:"seq"`
-	Version     EventVersionEncodedC77c5abcb68d `json:"version"`
-}
-
-// SessionRevertCommitted mirrors the contract schema "session.revert.committed".
-type SessionRevertCommitted struct {
-	Created  float64                       `json:"created"`
-	Data     SessionRevertCommittedData    `json:"data"`
-	Durable  SessionRevertCommittedDurable `json:"durable"`
-	ID       EventID                       `json:"id"`
-	Location *LocationRef                  `json:"location,omitempty"`
-	Metadata map[string]JSONValue          `json:"metadata,omitempty"`
-	Type     string                        `json:"type" enum:"session.revert.committed"`
-}
-
-type SessionRevertStagedData struct {
-	Revert    SessionRevert `json:"revert"`
-	SessionID SessionID     `json:"sessionID"`
-}
-
-type SessionRevertStagedDurable struct {
-	AggregateID string                          `json:"aggregateID"`
-	Seq         EventSeq                        `json:"seq"`
-	Version     EventVersionEncodedC77c5abcb68d `json:"version"`
-}
-
-// SessionRevertStaged mirrors the contract schema "session.revert.staged".
-type SessionRevertStaged struct {
-	Created  float64                    `json:"created"`
-	Data     SessionRevertStagedData    `json:"data"`
-	Durable  SessionRevertStagedDurable `json:"durable"`
-	ID       EventID                    `json:"id"`
-	Location *LocationRef               `json:"location,omitempty"`
-	Metadata map[string]JSONValue       `json:"metadata,omitempty"`
-	Type     string                     `json:"type" enum:"session.revert.staged"`
-}
-
-type SessionStepEndedData struct {
-	AssistantMessageID SessionMessageID      `json:"assistantMessageID"`
-	Cost               MoneyUSD              `json:"cost"`
-	Files              []RelativePath        `json:"files,omitempty"`
-	Finish             string                `json:"finish"`
-	Native             *SessionMessageNative `json:"native,omitempty"`
-	RawFinish          *string               `json:"rawFinish,omitempty"`
-	SessionID          SessionID             `json:"sessionID"`
-	Snapshot           *SnapshotID           `json:"snapshot,omitempty"`
-	Tokens             TokenUsageInfo        `json:"tokens"`
-}
-
-type SessionStepEndedDurable struct {
-	AggregateID string                          `json:"aggregateID"`
-	Seq         EventSeq                        `json:"seq"`
-	Version     EventVersionEncodedC77c5abcb68d `json:"version"`
-}
-
-// SessionStepEnded mirrors the contract schema "session.step.ended".
-type SessionStepEnded struct {
-	Created  float64                 `json:"created"`
-	Data     SessionStepEndedData    `json:"data"`
-	Durable  SessionStepEndedDurable `json:"durable"`
-	ID       EventID                 `json:"id"`
-	Location *LocationRef            `json:"location,omitempty"`
-	Metadata map[string]JSONValue    `json:"metadata,omitempty"`
-	Type     string                  `json:"type" enum:"session.step.ended"`
-}
-
-type SessionStepFailedData struct {
-	AssistantMessageID SessionMessageID       `json:"assistantMessageID"`
-	Cost               *MoneyUSD              `json:"cost,omitempty"`
-	Error              SessionStructuredError `json:"error"`
-	Files              []RelativePath         `json:"files,omitempty"`
-	Finish             *string                `json:"finish,omitempty"`
-	Native             *SessionMessageNative  `json:"native,omitempty"`
-	RawFinish          *string                `json:"rawFinish,omitempty"`
-	SessionID          SessionID              `json:"sessionID"`
-	Snapshot           *SnapshotID            `json:"snapshot,omitempty"`
-	Tokens             *TokenUsageInfo        `json:"tokens,omitempty"`
-}
-
-type SessionStepFailedDurable struct {
-	AggregateID string                          `json:"aggregateID"`
-	Seq         EventSeq                        `json:"seq"`
-	Version     EventVersionEncodedC77c5abcb68d `json:"version"`
-}
-
-// SessionStepFailed mirrors the contract schema "session.step.failed".
-type SessionStepFailed struct {
-	Created  float64                  `json:"created"`
-	Data     SessionStepFailedData    `json:"data"`
-	Durable  SessionStepFailedDurable `json:"durable"`
-	ID       EventID                  `json:"id"`
-	Location *LocationRef             `json:"location,omitempty"`
-	Metadata map[string]JSONValue     `json:"metadata,omitempty"`
-	Type     string                   `json:"type" enum:"session.step.failed"`
-}
-
-type SessionStepStartedData struct {
-	Agent              AgentID          `json:"agent"`
-	AssistantMessageID SessionMessageID `json:"assistantMessageID"`
-	Model              ModelRef         `json:"model"`
-	SessionID          SessionID        `json:"sessionID"`
-	Snapshot           *SnapshotID      `json:"snapshot,omitempty"`
-	Started            int64            `json:"started"`
-}
-
-type SessionStepStartedDurable struct {
-	AggregateID string                          `json:"aggregateID"`
-	Seq         EventSeq                        `json:"seq"`
-	Version     EventVersionEncodedC77c5abcb68d `json:"version"`
-}
-
-// SessionStepStarted mirrors the contract schema "session.step.started".
-type SessionStepStarted struct {
-	Created  float64                   `json:"created"`
-	Data     SessionStepStartedData    `json:"data"`
-	Durable  SessionStepStartedDurable `json:"durable"`
-	ID       EventID                   `json:"id"`
-	Location *LocationRef              `json:"location,omitempty"`
-	Metadata map[string]JSONValue      `json:"metadata,omitempty"`
-	Type     string                    `json:"type" enum:"session.step.started"`
-}
-
-type SessionSyntheticData struct {
-	Description *string              `json:"description,omitempty"`
-	Metadata    map[string]JSONValue `json:"metadata,omitempty"`
-	SessionID   SessionID            `json:"sessionID"`
-	Text        string               `json:"text"`
-}
-
-type SessionSyntheticDurable struct {
-	AggregateID string                          `json:"aggregateID"`
-	Seq         EventSeq                        `json:"seq"`
-	Version     EventVersionEncodedC77c5abcb68d `json:"version"`
-}
-
-// SessionSynthetic mirrors the contract schema "session.synthetic".
-type SessionSynthetic struct {
-	Created  float64                 `json:"created"`
-	Data     SessionSyntheticData    `json:"data"`
-	Durable  SessionSyntheticDurable `json:"durable"`
-	ID       EventID                 `json:"id"`
-	Location *LocationRef            `json:"location,omitempty"`
-	Metadata map[string]JSONValue    `json:"metadata,omitempty"`
-	Type     string                  `json:"type" enum:"session.synthetic"`
-}
-
-type SessionUnarchivedData struct {
-	SessionID SessionID `json:"sessionID"`
-}
-
-type SessionUnarchivedDurable struct {
-	AggregateID string                          `json:"aggregateID"`
-	Seq         EventSeq                        `json:"seq"`
-	Version     EventVersionEncodedC77c5abcb68d `json:"version"`
-}
-
-// SessionUnarchived mirrors the contract schema "session.unarchived".
-type SessionUnarchived struct {
-	Created  float64                  `json:"created"`
-	Data     SessionUnarchivedData    `json:"data"`
-	Durable  SessionUnarchivedDurable `json:"durable"`
-	ID       EventID                  `json:"id"`
-	Location *LocationRef             `json:"location,omitempty"`
-	Metadata map[string]JSONValue     `json:"metadata,omitempty"`
-	Type     string                   `json:"type" enum:"session.unarchived"`
-}
-
-// SkillUpdated mirrors the contract schema "skill.updated".
-type SkillUpdated struct {
-	Created  float64              `json:"created"`
-	Data     any                  `json:"data"`
-	ID       EventID              `json:"id"`
-	Location *LocationRef         `json:"location,omitempty"`
-	Metadata map[string]JSONValue `json:"metadata,omitempty"`
-	Type     string               `json:"type" enum:"skill.updated"`
-}
-
-type WorktreeUpdatedData struct {
-	ProjectID ProjectID `json:"projectID"`
-}
-
-// WorktreeUpdated mirrors the contract schema "worktree.updated".
-type WorktreeUpdated struct {
-	Created  float64              `json:"created"`
-	Data     WorktreeUpdatedData  `json:"data"`
-	ID       EventID              `json:"id"`
-	Location *LocationRef         `json:"location,omitempty"`
-	Metadata map[string]JSONValue `json:"metadata,omitempty"`
-	Type     string               `json:"type" enum:"worktree.updated"`
-}
-
 // AgentListResponseBody mirrors the contract schema "agent.list".
 type AgentListResponseBody struct {
 	Data     []AgentInfo       `json:"data"`
@@ -3392,23 +1969,6 @@ type AgentListResponseBody struct {
 type CommandListResponseBody struct {
 	Data     []CommandInfo     `json:"data"`
 	Location LocationPublicRef `json:"location"`
-}
-
-// The server process's memory in bytes, read just before the snapshot (Node's process.memoryUsage()). rss covers native memory the snapshot cannot show.
-type DebugHeapDumpResponseBodyMemory struct {
-	ArrayBuffers any `json:"arrayBuffers"`
-	External     any `json:"external"`
-	HeapTotal    any `json:"heapTotal"`
-	HeapUsed     any `json:"heapUsed"`
-	Rss          any `json:"rss"`
-}
-
-// DebugHeapDumpResponseBody mirrors the contract schema "debug.heapDump".
-type DebugHeapDumpResponseBody struct {
-	// The server process's memory in bytes, read just before the snapshot (Node's process.memoryUsage()). rss covers native memory the snapshot cannot show.
-	Memory DebugHeapDumpResponseBodyMemory `json:"memory"`
-	Path   string                          `json:"path"`
-	Pid    int64                           `json:"pid"`
 }
 
 // ExperimentalJobListResponseBody mirrors the contract schema "experimental.job.list".
@@ -3444,42 +2004,6 @@ type ExperimentalFlagGetResponseBody struct {
 type FormListResponseBody struct {
 	Data     []FormInfo        `json:"data"`
 	Location LocationPublicRef `json:"location"`
-}
-
-// IntegrationCommandConnectResponseBody mirrors the contract schema "integration.command.connect".
-type IntegrationCommandConnectResponseBody struct {
-	Data     IntegrationCommandAttempt `json:"data"`
-	Location LocationPublicRef         `json:"location"`
-}
-
-// IntegrationCommandStatusResponseBody mirrors the contract schema "integration.command.status".
-type IntegrationCommandStatusResponseBody struct {
-	Data     IntegrationCommandAttemptStatus `json:"data"`
-	Location LocationPublicRef               `json:"location"`
-}
-
-// IntegrationGetResponseBody mirrors the contract schema "integration.get".
-type IntegrationGetResponseBody struct {
-	Data     IntegrationInfo   `json:"data"`
-	Location LocationPublicRef `json:"location"`
-}
-
-// IntegrationListResponseBody mirrors the contract schema "integration.list".
-type IntegrationListResponseBody struct {
-	Data     []IntegrationInfo `json:"data"`
-	Location LocationPublicRef `json:"location"`
-}
-
-// IntegrationOauthConnectResponseBody mirrors the contract schema "integration.oauth.connect".
-type IntegrationOauthConnectResponseBody struct {
-	Data     IntegrationAttemptEncoded `json:"data"`
-	Location LocationPublicRef         `json:"location"`
-}
-
-// IntegrationOauthStatusResponseBody mirrors the contract schema "integration.oauth.status".
-type IntegrationOauthStatusResponseBody struct {
-	Data     IntegrationAttemptStatus `json:"data"`
-	Location LocationPublicRef        `json:"location"`
 }
 
 // McpListResponseBody mirrors the contract schema "mcp.list".
@@ -3554,36 +2078,6 @@ type SessionPermissionListResponseBody struct {
 	Data []PermissionRequest `json:"data"`
 }
 
-// ExperimentalPersistentPtyConnectTokenResponseBody mirrors the contract schema "experimental.persistentPty.connectToken".
-type ExperimentalPersistentPtyConnectTokenResponseBody struct {
-	Data PtyTicketConnectToken `json:"data"`
-}
-
-// ExperimentalPersistentPtyCreateResponseBody mirrors the contract schema "experimental.persistentPty.create".
-type ExperimentalPersistentPtyCreateResponseBody struct {
-	Data PersistentPtyInfo `json:"data"`
-}
-
-// ExperimentalPersistentPtyHandoffResponseBody mirrors the contract schema "experimental.persistentPty.handoff".
-type ExperimentalPersistentPtyHandoffResponseBody struct {
-	Handoff PersistentPtyHandoff `json:"handoff"`
-}
-
-// ExperimentalPersistentPtyListResponseBody mirrors the contract schema "experimental.persistentPty.list".
-type ExperimentalPersistentPtyListResponseBody struct {
-	Data []PersistentPtyInfo `json:"data"`
-}
-
-// ExperimentalPersistentPtySnapshotResponseBody mirrors the contract schema "experimental.persistentPty.snapshot".
-type ExperimentalPersistentPtySnapshotResponseBody struct {
-	Data PersistentPtySnapshot `json:"data"`
-}
-
-// ExperimentalPersistentPtyUpdateResponseBody mirrors the contract schema "experimental.persistentPty.update".
-type ExperimentalPersistentPtyUpdateResponseBody struct {
-	Data PersistentPtyInfo `json:"data"`
-}
-
 // ProviderCreateResponseBody mirrors the contract schema "provider.create".
 type ProviderCreateResponseBody struct {
 	Data ProviderInfo `json:"data"`
@@ -3598,12 +2092,6 @@ type ProviderListResponseBody struct {
 // ProviderUpdateResponseBody mirrors the contract schema "provider.update".
 type ProviderUpdateResponseBody struct {
 	Data ProviderInfo `json:"data"`
-}
-
-// ReferenceListResponseBody mirrors the contract schema "reference.list".
-type ReferenceListResponseBody struct {
-	Data     []ReferenceInfo   `json:"data"`
-	Location LocationPublicRef `json:"location"`
 }
 
 // SessionActiveResponseBody mirrors the contract schema "session.active".
@@ -3690,12 +2178,6 @@ type SkillListResponseBody struct {
 // SkillGetResponseBody mirrors the contract schema "skill.get".
 type SkillGetResponseBody struct {
 	Data SkillInfo `json:"data"`
-}
-
-// ExperimentalUsageLimitsResponseBody mirrors the contract schema "experimental.usage.limits".
-type ExperimentalUsageLimitsResponseBody struct {
-	Data     UsageLimitsInfo   `json:"data"`
-	Location LocationPublicRef `json:"location"`
 }
 
 // VcsBranchListResponseBody mirrors the contract schema "vcs.branch.list".

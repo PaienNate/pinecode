@@ -1,7 +1,6 @@
 package llm
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,8 +9,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"auth/internal/config"
 )
 
 // OpenCode Go / Console sign-in.
@@ -153,91 +150,4 @@ var opencodeSecretRe = regexp.MustCompile(`(?i)opencode[_-]?[A-Za-z0-9_-]+`)
 // message that may be logged or shown, so a pasted key never lands in a log.
 func RedactOpenCodeSecrets(s string) string {
 	return opencodeSecretRe.ReplaceAllString(s, "opencode-…")
-}
-
-// ApplyOpenCodeLoginToConfig writes the provider row and the gateway's models
-// into config.yaml after an account or service account login, mirroring
-// ApplyNeuralDeepLoginToConfig: it only ever adds, never rewrites a row or a
-// model the operator already configured, and stages every change as a UCI
-// command committed under the config file lock. proxySetting is the row's
-// providers[].proxy, which the model list resolves its own client from (the
-// gateway is reached through CODDY_OPENCODE_BASE_URL in tests). It returns what
-// it added.
-func ApplyOpenCodeLoginToConfig(ctx context.Context, cfg *config.Config, name, apiBase, key, proxySetting string) ([]string, error) {
-	models, err := ListModels(ctx, ProviderInput{
-		Name:     name,
-		Type:     "opencode",
-		APIKey:   key,
-		AuthPath: config.OpenCodeAuthPath(cfg.Paths.Home, name),
-		BaseURL:  apiBase,
-		ProxyURL: proxySetting,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("fetch the model catalog: %w", err)
-	}
-	var cmds []config.UCICommand
-	var added []string
-	loginBase, loginBaseKnown := NormalizeOpenCodeAPIBase(apiBase)
-	if existing := cfg.FindProvider(name); existing == nil {
-		prov := map[string]string{"name": name, "type": "opencode"}
-		// Only a non-default gateway needs recording: a row without api_base
-		// keeps meaning the default (Go), exactly as it did before.
-		if loginBaseKnown && loginBase != opencodeGoBaseURL {
-			prov["api_base"] = loginBase
-		}
-		provJSON, _ := json.Marshal(prov)
-		cmds = append(cmds, config.UCICommand{Op: config.UCIOpSet, Path: fmt.Sprintf("providers[name=%s]", name), Value: string(provJSON)})
-		added = append(added, "provider "+name)
-	} else if loginBaseKnown {
-		current, ok := NormalizeOpenCodeAPIBase(existing.APIBase)
-		if !ok && strings.TrimSpace(existing.APIBase) == "" {
-			current = opencodeGoBaseURL
-		}
-		if current != loginBase {
-			path := fmt.Sprintf("providers[name=%s].api_base", name)
-			if loginBase == opencodeGoBaseURL {
-				cmds = append(cmds, config.UCICommand{Op: config.UCIOpDelete, Path: path})
-				added = append(added, "provider "+name+" api_base -> default ("+loginBase+")")
-			} else {
-				cmds = append(cmds, config.UCICommand{Op: config.UCIOpSet, Path: path, Value: loginBase})
-				added = append(added, "provider "+name+" api_base -> "+loginBase)
-			}
-		}
-	}
-	// The first id that survives the check below is the default: the catalog is
-	// already sorted by id, so this is the first model the operator can pick.
-	var defaultRef string
-	for _, m := range models {
-		id := strings.TrimSpace(m.ID)
-		if !catalogModelIDRe.MatchString(id) {
-			// The id feeds a config path; the gateway (or a stand-in) must not
-			// be able to smuggle path syntax into the staged commands.
-			continue
-		}
-		ref := name + "/" + id
-		if defaultRef == "" {
-			defaultRef = ref
-		}
-		if cfg.FindModelEntry(ref) != nil {
-			continue
-		}
-		entry := map[string]any{"model": ref}
-		if m.ContextWindow > 0 {
-			entry["max_context_tokens"] = m.ContextWindow
-		}
-		entryJSON, _ := json.Marshal(entry)
-		cmds = append(cmds, config.UCICommand{Op: config.UCIOpSet, Path: fmt.Sprintf("models[model=%s]", ref), Value: string(entryJSON)})
-		added = append(added, "model "+ref)
-	}
-	if strings.TrimSpace(cfg.Agent.Model) == "" && defaultRef != "" {
-		cmds = append(cmds, config.UCICommand{Op: config.UCIOpSet, Path: "agent.model", Value: defaultRef})
-		added = append(added, "agent.model "+defaultRef)
-	}
-	if len(cmds) == 0 {
-		return nil, nil
-	}
-	if _, err := config.CommitUCICommands(cfg.Paths, cmds); err != nil {
-		return nil, err
-	}
-	return added, nil
 }

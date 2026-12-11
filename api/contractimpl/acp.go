@@ -1653,7 +1653,3 @@ func flushACPDetachedTurnWith(sessionID string, expected *acpDetachedTurn, abort
 	}
 	return true
 }
-
-// Keep unused import check satisfied when session package is referenced for
-// future branch helpers.
-var _ = session.ErrNotFound

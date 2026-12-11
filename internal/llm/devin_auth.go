@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"html"
 	"io"
-	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -25,8 +24,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"auth/internal/config"
 )
 
 // Devin (Cognition) sign-in and credentials. A Devin account is reached
@@ -975,47 +972,6 @@ func devinPage(title, body string) string {
 		html.EscapeString(title), html.EscapeString(title), body)
 }
 
-// LogDevinAuthNotices writes one startup line per devin provider naming the
-// credential it will use, or a warning when it has none. No network call.
-func LogDevinAuthNotices(log *slog.Logger, cfg *config.Config) {
-	if log == nil || cfg == nil {
-		return
-	}
-	for i := range cfg.Providers {
-		prov := &cfg.Providers[i]
-		if prov.Type != "devin" {
-			continue
-		}
-		if strings.TrimSpace(prov.APIKey) != "" || strings.TrimSpace(prov.APIKeyCommand) != "" {
-			log.Info("devin credential", "provider", prov.Name, "detail", "session token from the provider's api_key")
-			continue
-		}
-		// The row's NAME_API_KEY comes before any login at request time, so
-		// it is what the report names when it is set.
-		if env := config.ProviderAPIKeyEnvVarName(prov.Name); env != "" && strings.TrimSpace(os.Getenv(env)) != "" {
-			log.Info("devin credential", "provider", prov.Name, "detail", "session token from "+env)
-			continue
-		}
-		cliLogin := cfg.ProviderMayUseCLILogin(prov.Name, "devin")
-		st, err := InspectDevinAuth(config.DevinAuthPath(cfg.Paths.Home, prov.Name), cliLogin)
-		switch {
-		case err != nil:
-			log.Warn("devin credential", "provider", prov.Name, "detail", err.Error())
-		case !st.Connected:
-			detail := fmt.Sprintf("not signed in, run `coddy providers login %s`", prov.Name)
-			if cli, path, _ := loadDevinCLICredentials(); !cliLogin && cli != nil && strings.TrimSpace(cli.APIKey) != "" {
-				detail = fmt.Sprintf("not signed in: the Devin CLI login at %s serves %s, run `coddy providers login %s`",
-					path, CLILoginServes(cfg, "devin"), prov.Name)
-			}
-			log.Warn("devin credential", "provider", prov.Name, "detail", detail)
-		case st.Source == DevinSourceDevinCLI:
-			log.Info("devin credential", "provider", prov.Name, "detail", "Devin CLI login "+st.Path)
-		default:
-			log.Info("devin credential", "provider", prov.Name, "detail", "signed in (Coddy-managed credential)")
-		}
-	}
-}
-
 // writePrivateFileAtomic writes data to path with 0600 through a temp file in
 // the same directory, so a crash never leaves a truncated file and the data
 // never exists on disk with looser permissions.
@@ -1049,4 +1005,23 @@ func writePrivateFileAtomic(path string, data []byte) error {
 		}
 	}
 	return os.Rename(tmpName, path)
+}
+
+func parseUsageRetryAfter(raw string) time.Duration {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 0
+	}
+	if secs, err := strconv.ParseFloat(raw, 64); err == nil {
+		if secs > 0 {
+			return time.Duration(secs * float64(time.Second))
+		}
+		return 0
+	}
+	if when, err := http.ParseTime(raw); err == nil {
+		if d := time.Until(when); d > 0 {
+			return d
+		}
+	}
+	return 0
 }

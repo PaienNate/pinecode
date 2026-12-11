@@ -226,7 +226,6 @@ func execute(ctx context.Context, argsJSON string, env *tooling.Env) (string, er
 		return platform.TerminateProcessGroup(cmd, 2*time.Second)
 	}
 	cmd.WaitDelay = 2 * time.Second
-	tooling.AdaptCommand(cmd)
 
 	outBuf := &streamingBuffer{command: args.Command, env: env}
 	cmd.Stdout = outBuf

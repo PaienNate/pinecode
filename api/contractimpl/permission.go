@@ -9,7 +9,6 @@ import (
 	"gorm.io/gorm"
 
 	"auth/api/contract"
-	"auth/internal/agentconfig"
 	"auth/internal/config"
 	"auth/internal/permission"
 	"auth/model"
@@ -348,14 +347,9 @@ func readExplicitPermissionMode() string {
 		return mode
 	}
 
-	// The agent section is the authority now. The separate permission-mode.json
-	// is still read so an install that predates it keeps the choice it made.
 	agent := utils.Current().Agent
 	if strings.TrimSpace(agent.Experimental.PermissionMode) != "" {
 		return agent.PermissionMode()
-	}
-	if mode := config.ReadDefaultPermissionMode(agentconfig.Home()); mode != "" {
-		return mode
 	}
 
 	return ""

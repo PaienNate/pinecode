@@ -188,7 +188,7 @@ func newResponsesEventDecoder(res *http.Response) ssestream.Decoder {
 func (p *openAIResponsesProvider) Stream(ctx context.Context, messages []Message, tools []ToolDefinition, onChunk func(StreamChunk)) (*Response, error) {
 	params := p.buildParams(messages, tools)
 	var raw *http.Response
-	reqErr := p.client.Post(withSDKPreparation(ctx), "responses", params, &raw, option.WithJSONSet("stream", true))
+	reqErr := p.client.Post(ctx, "responses", params, &raw, option.WithJSONSet("stream", true))
 	stream := ssestream.NewStream[responses.ResponseStreamEventUnion](newResponsesEventDecoder(raw), reqErr)
 	defer func() { _ = stream.Close() }()
 

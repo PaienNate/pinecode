@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"html"
 	"io"
-	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -19,8 +18,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"auth/internal/config"
 )
 
 // NeuralDeep hub sign-in. Two flows share the stored credential:
@@ -747,159 +744,6 @@ func neuralDeepHTTPError(op string, resp *http.Response) error {
 
 // ApplyNeuralDeepLoginToConfig makes a fresh login usable without hand-editing
 // YAML: it appends the provider entry and the tier's chat models (never
-// touching entries the user already has) through the staged-commit machinery
-// (validate, snapshot, atomic write), and sets agent.model only when it is
-// empty. apiBase is the deployment the login was made against: it is recorded
-// on a newly created provider row when it names a non-default deployment, and
-// an existing row pointing elsewhere is moved to it, so the row and the hub
-// the key came from agree (a key minted by one deployment is not honored by
-// the other). It returns human-readable names of everything it changed; an
-// empty slice means the config already covered the login.
-func ApplyNeuralDeepLoginToConfig(ctx context.Context, cfg *config.Config, name, hub, apiBase, key string, proxyOrClient any) ([]string, error) {
-	st, err := FetchNeuralDeepStatus(ctx, hub, key, proxyOrClient)
-	if err != nil {
-		return nil, fmt.Errorf("fetch the tier model catalog: %w", err)
-	}
-	var cmds []config.UCICommand
-	var added []string
-	loginBase, loginBaseKnown := NormalizeNeuralDeepAPIBase(apiBase)
-	if existing := cfg.FindProvider(name); existing == nil {
-		prov := map[string]string{"name": name, "type": "neuraldeep"}
-		// Only a non-default deployment needs recording: a row without api_base
-		// keeps meaning the default endpoint, exactly as it did before.
-		if loginBaseKnown && loginBase != neuralDeepBaseURL {
-			prov["api_base"] = loginBase
-		}
-		provJSON, _ := json.Marshal(prov)
-		cmds = append(cmds, config.UCICommand{Op: config.UCIOpSet, Path: fmt.Sprintf("providers[name=%s]", name), Value: string(provJSON)})
-		added = append(added, "provider "+name)
-	} else if loginBaseKnown {
-		// An empty row already means the default; an unrecognized value means
-		// nothing usable and is replaced like any other mismatch.
-		current, ok := NormalizeNeuralDeepAPIBase(existing.APIBase)
-		if !ok && strings.TrimSpace(existing.APIBase) == "" {
-			current = neuralDeepBaseURL
-		}
-		if current != loginBase {
-			path := fmt.Sprintf("providers[name=%s].api_base", name)
-			if loginBase == neuralDeepBaseURL {
-				cmds = append(cmds, config.UCICommand{Op: config.UCIOpDelete, Path: path})
-				added = append(added, "provider "+name+" api_base -> default ("+loginBase+")")
-			} else {
-				cmds = append(cmds, config.UCICommand{Op: config.UCIOpSet, Path: path, Value: loginBase})
-				added = append(added, "provider "+name+" api_base -> "+loginBase)
-			}
-		}
-	}
-	for _, m := range st.Models {
-		id := strings.TrimSpace(m.ID)
-		if !catalogModelIDRe.MatchString(id) {
-			// The id feeds a config path; a hub (or a stand-in) must not be
-			// able to smuggle path syntax into the staged commands.
-			continue
-		}
-		ref := name + "/" + id
-		if cfg.FindModelEntry(ref) != nil {
-			continue
-		}
-		entry := map[string]any{"model": ref}
-		if m.Ctx > 0 {
-			entry["max_context_tokens"] = m.Ctx
-		}
-		entryJSON, _ := json.Marshal(entry)
-		cmds = append(cmds, config.UCICommand{Op: config.UCIOpSet, Path: fmt.Sprintf("models[model=%s]", ref), Value: string(entryJSON)})
-		added = append(added, "model "+ref)
-	}
-	if strings.TrimSpace(cfg.Agent.Model) == "" && len(st.Models) > 0 {
-		def := name + "/" + st.Models[0].ID
-		cmds = append(cmds, config.UCICommand{Op: config.UCIOpSet, Path: "agent.model", Value: def})
-		added = append(added, "agent.model "+def)
-	}
-	if len(cmds) == 0 {
-		return nil, nil
-	}
-	if _, err := config.CommitUCICommands(cfg.Paths, cmds); err != nil {
-		return nil, err
-	}
-	return added, nil
-}
-
-// NeuralDeepAuthNotice is one startup credential report line for a
-// neuraldeep provider (mirrors CodexAuthNotice).
-type NeuralDeepAuthNotice struct {
-	Provider string
-	Warning  bool
-	Message  string
-}
-
-// NeuralDeepAuthNotices reports, for every neuraldeep provider in the config,
-// whether requests will authenticate and from which source - mirroring
-// CodexAuthNotices so `coddy` surfaces a missing login at startup. Providers
-// fully configured with a plain api_key stay quiet.
-func NeuralDeepAuthNotices(cfg *config.Config) []NeuralDeepAuthNotice {
-	if cfg == nil {
-		return nil
-	}
-	var out []NeuralDeepAuthNotice
-	for i := range cfg.Providers {
-		prov := &cfg.Providers[i]
-		if prov.Type != "neuraldeep" {
-			continue
-		}
-		authPath := config.NeuralDeepAuthPath(cfg.Paths.Home, prov.Name)
-		explicit := strings.TrimSpace(prov.EffectiveAPIKey()) != ""
-		st, err := InspectNeuralDeepAuth(authPath)
-		endpoint := neuralDeepAPIBase(prov.APIBase)
-		if base := strings.TrimSpace(prov.APIBase); base != "" {
-			if _, ok := NormalizeNeuralDeepAPIBase(base); !ok {
-				// The silent fallback would otherwise read as a bug: the row
-				// names one endpoint and requests go to another.
-				out = append(out, NeuralDeepAuthNotice{Provider: prov.Name, Warning: true,
-					Message: fmt.Sprintf("api_base %q is not a NeuralDeep endpoint; using %s", base, endpoint)})
-			}
-		}
-		if err == nil && st.Connected && st.Hub != "" {
-			// A key minted by one deployment is not honored by the other.
-			if want := NeuralDeepHubFor(prov.APIBase); !strings.EqualFold(strings.TrimRight(st.Hub, "/"), want) {
-				out = append(out, NeuralDeepAuthNotice{Provider: prov.Name, Warning: true,
-					Message: fmt.Sprintf("signed in via %s but requests go to %s; sign in again for this endpoint if they are rejected", st.Hub, endpoint)})
-			}
-		}
-		switch {
-		case err != nil:
-			out = append(out, NeuralDeepAuthNotice{Provider: prov.Name, Warning: true,
-				Message: "NeuralDeep login unreadable: " + redactNeuralDeepSecrets(err.Error())})
-		case explicit && st.Connected:
-			out = append(out, NeuralDeepAuthNotice{Provider: prov.Name, Warning: true,
-				Message: fmt.Sprintf("explicit api_key overrides the NeuralDeep login (%s); remove api_key to use the login", st.Masked)})
-		case explicit:
-			// A plain api_key is fully configured; nothing to report.
-		case st.Connected:
-			out = append(out, NeuralDeepAuthNotice{Provider: prov.Name,
-				Message: fmt.Sprintf("signed in to NeuralDeep (%s)", st.Masked)})
-		default:
-			out = append(out, NeuralDeepAuthNotice{Provider: prov.Name, Warning: true,
-				Message: fmt.Sprintf("no api_key and no NeuralDeep login; run `coddy providers login %s` or sign in from Settings", prov.Name)})
-		}
-	}
-	return out
-}
-
-// LogNeuralDeepAuthNotices writes the startup credential report for
-// neuraldeep providers. Nothing is logged when none is configured.
-func LogNeuralDeepAuthNotices(log *slog.Logger, cfg *config.Config) {
-	if log == nil {
-		return
-	}
-	for _, n := range NeuralDeepAuthNotices(cfg) {
-		if n.Warning {
-			log.Warn("neuraldeep credential", "provider", n.Provider, "detail", n.Message)
-			continue
-		}
-		log.Info("neuraldeep credential", "provider", n.Provider, "detail", n.Message)
-	}
-}
-
 // NeuralDeepDeviceLabel is the label a device login asks the hub to give its
 // key: "coddy @ <host>", plus the provider row in parentheses unless the row
 // is the conventional "neuraldeep". The hub dashboard and /usage show it, so

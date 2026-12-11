@@ -68,13 +68,6 @@ func (u *SessionMessageToolState) UnmarshalJSON(b []byte) error { return json.Un
 func (u ConfigEntry) MarshalJSON() ([]byte, error)  { return json.Marshal(u.Value) }
 func (u *ConfigEntry) UnmarshalJSON(b []byte) error { return json.Unmarshal(b, &u.Value) }
 
-func (ConnectionInfo) Schema(r huma.Registry) *huma.Schema {
-	return namedUnion(r, "ConnectionInfo", reflect.TypeOf(ConnectionCredentialInfo{}), reflect.TypeOf(ConnectionEnvInfo{}))
-}
-
-func (u ConnectionInfo) MarshalJSON() ([]byte, error)  { return json.Marshal(u.Value) }
-func (u *ConnectionInfo) UnmarshalJSON(b []byte) error { return json.Unmarshal(b, &u.Value) }
-
 func (FormField) Schema(r huma.Registry) *huma.Schema {
 	return namedUnion(r, "FormField", reflect.TypeOf(FormStringField{}), reflect.TypeOf(FormNumberField{}), reflect.TypeOf(FormIntegerField{}), reflect.TypeOf(FormBooleanField{}), reflect.TypeOf(FormMultiselectField{}), reflect.TypeOf(FormExternalField{}))
 }
@@ -82,33 +75,12 @@ func (FormField) Schema(r huma.Registry) *huma.Schema {
 func (u FormField) MarshalJSON() ([]byte, error)  { return json.Marshal(u.Value) }
 func (u *FormField) UnmarshalJSON(b []byte) error { return json.Unmarshal(b, &u.Value) }
 
-func (FormField1) Schema(r huma.Registry) *huma.Schema {
-	return namedUnion(r, "FormField1", reflect.TypeOf(FormStringField1{}), reflect.TypeOf(FormNumberField1{}), reflect.TypeOf(FormIntegerField1{}), reflect.TypeOf(FormBooleanField1{}), reflect.TypeOf(FormMultiselectField1{}), reflect.TypeOf(FormExternalField{}))
-}
-
-func (u FormField1) MarshalJSON() ([]byte, error)  { return json.Marshal(u.Value) }
-func (u *FormField1) UnmarshalJSON(b []byte) error { return json.Unmarshal(b, &u.Value) }
-
-func (IntegrationMethod) Schema(r huma.Registry) *huma.Schema {
-	return namedUnion(r, "IntegrationMethod", reflect.TypeOf(IntegrationOAuthMethod{}), reflect.TypeOf(IntegrationCommandMethod{}), reflect.TypeOf(IntegrationKeyMethod{}), reflect.TypeOf(IntegrationExternalMethod{}), reflect.TypeOf(IntegrationEnvMethod{}))
-}
-
-func (u IntegrationMethod) MarshalJSON() ([]byte, error)  { return json.Marshal(u.Value) }
-func (u *IntegrationMethod) UnmarshalJSON(b []byte) error { return json.Unmarshal(b, &u.Value) }
-
 func (JobInfo) Schema(r huma.Registry) *huma.Schema {
 	return namedUnion(r, "JobInfo", reflect.TypeOf(JobShell{}), reflect.TypeOf(JobSubagent{}), reflect.TypeOf(JobImage{}), reflect.TypeOf(JobVideo{}), reflect.TypeOf(JobCodeMode{}))
 }
 
 func (u JobInfo) MarshalJSON() ([]byte, error)  { return json.Marshal(u.Value) }
 func (u *JobInfo) UnmarshalJSON(b []byte) error { return json.Unmarshal(b, &u.Value) }
-
-func (ReferenceSource) Schema(r huma.Registry) *huma.Schema {
-	return namedUnion(r, "ReferenceSource", reflect.TypeOf(ReferenceLocalSource{}), reflect.TypeOf(ReferenceGitSource{}))
-}
-
-func (u ReferenceSource) MarshalJSON() ([]byte, error)  { return json.Marshal(u.Value) }
-func (u *ReferenceSource) UnmarshalJSON(b []byte) error { return json.Unmarshal(b, &u.Value) }
 
 func (SessionInboxInfo) Schema(r huma.Registry) *huma.Schema {
 	return namedUnion(r, "SessionInboxInfo", reflect.TypeOf(SessionInboxUser{}), reflect.TypeOf(SessionInboxSynthetic{}), reflect.TypeOf(SessionInboxCompaction{}), reflect.TypeOf(SessionInboxMove{}))
@@ -137,13 +109,6 @@ func (ToolContent) Schema(r huma.Registry) *huma.Schema {
 
 func (u ToolContent) MarshalJSON() ([]byte, error)  { return json.Marshal(u.Value) }
 func (u *ToolContent) UnmarshalJSON(b []byte) error { return json.Unmarshal(b, &u.Value) }
-
-func (V2Event) Schema(r huma.Registry) *huma.Schema {
-	return namedUnion(r, "V2Event", reflect.TypeOf(AgentUpdated{}), reflect.TypeOf(SessionCreated{}), reflect.TypeOf(SessionAgentSelected{}), reflect.TypeOf(SessionModelSelected{}), reflect.TypeOf(SessionMoved{}), reflect.TypeOf(SessionRenamed{}), reflect.TypeOf(SessionArchived{}), reflect.TypeOf(SessionUnarchived{}), reflect.TypeOf(SessionDeleted{}), reflect.TypeOf(SessionInboxDelivered{}), reflect.TypeOf(SessionInboxEnqueued{}), reflect.TypeOf(SessionInboxCancelled{}), reflect.TypeOf(SessionInboxDeliveryChanged{}), reflect.TypeOf(SessionExecutionStarted{}), reflect.TypeOf(SessionExecutionSucceeded{}), reflect.TypeOf(SessionExecutionFailed{}), reflect.TypeOf(SessionExecutionInterrupted{}), reflect.TypeOf(SessionSynthetic{}), reflect.TypeOf(SessionStepStarted{}), reflect.TypeOf(SessionStepEnded{}), reflect.TypeOf(SessionStepFailed{}), reflect.TypeOf(SessionRevertStaged{}), reflect.TypeOf(SessionRevertCleared{}), reflect.TypeOf(SessionRevertCommitted{}), reflect.TypeOf(FilesystemChanged{}), reflect.TypeOf(PermissionAsked{}), reflect.TypeOf(PermissionReplied{}), reflect.TypeOf(ProjectUpdated{}), reflect.TypeOf(WorktreeUpdated{}), reflect.TypeOf(ConfigUpdated{}), reflect.TypeOf(SkillUpdated{}), reflect.TypeOf(ExperimentalJobUpdated{}), reflect.TypeOf(FormCreated{}), reflect.TypeOf(FormReplied{}), reflect.TypeOf(FormCancelled{}), reflect.TypeOf(V2EventServerConnected{}))
-}
-
-func (u V2Event) MarshalJSON() ([]byte, error)  { return json.Marshal(u.Value) }
-func (u *V2Event) UnmarshalJSON(b []byte) error { return json.Unmarshal(b, &u.Value) }
 
 func (SessionMessageAssistantContent) Schema(r huma.Registry) *huma.Schema {
 	return namedUnion(r, "SessionMessageAssistantContent", reflect.TypeOf(SessionMessageAssistantText{}), reflect.TypeOf(SessionMessageAssistantReasoning{}), reflect.TypeOf(SessionMessageAssistantTool{}))

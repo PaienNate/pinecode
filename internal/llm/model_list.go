@@ -9,7 +9,6 @@ import (
 	"math"
 	"net/http"
 	"os"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -47,12 +46,6 @@ type ModelEntry struct {
 
 // modelListTimeout bounds a single provider model-listing request.
 const modelListTimeout = 15 * time.Second
-
-// catalogModelIDRe accepts the catalog ids a provider publishes. A login that
-// writes a catalog into config.yaml interpolates the id into a UCI config path
-// (`models[model=<provider>/<id>]`), so anything outside this safe alphabet is
-// skipped rather than staged.
-var catalogModelIDRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
 // codexModelsClientVersion is the Codex release the model catalog is asked
 // for; it has nothing to do with Coddy's own version. The backend leaves out
@@ -433,20 +426,6 @@ func visibleCodexModels(models []codexModelCacheEntry) []codexModelCacheEntry {
 		m.Slug = id
 		out = append(out, m)
 	}
-	return out
-}
-
-// rankedCodexModels orders the offered catalog the way Codex ranks it, lowest
-// priority number first, with the id breaking ties so the order is stable for
-// a cache that carries no priorities at all.
-func rankedCodexModels(models []codexModelCacheEntry) []codexModelCacheEntry {
-	out := visibleCodexModels(models)
-	sort.SliceStable(out, func(i, j int) bool {
-		if out[i].Priority != out[j].Priority {
-			return out[i].Priority < out[j].Priority
-		}
-		return out[i].Slug < out[j].Slug
-	})
 	return out
 }
 

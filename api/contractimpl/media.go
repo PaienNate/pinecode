@@ -25,17 +25,6 @@ var (
 	mediaIndex = map[string]mediaEntry{}
 )
 
-// SetMediaDir overrides the persistent directory where StoreMedia writes blobs.
-func SetMediaDir(dir string) {
-	mediaMu.Lock()
-	defer mediaMu.Unlock()
-	if strings.TrimSpace(dir) == "" {
-		mediaDir = filepath.Join("data", "media")
-		return
-	}
-	mediaDir = dir
-}
-
 func currentMediaDir() string {
 	mediaMu.RLock()
 	dir := mediaDir

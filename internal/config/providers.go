@@ -200,6 +200,9 @@ func (c *ACPProviderConfig) EffectivePermissions() string {
 	}
 }
 
+// sessionCWDPlaceholder is the per-session working directory placeholder.
+const sessionCWDPlaceholder = "${CWD}"
+
 // NamesWorkspace reports whether any value of the block names ${CWD}: such
 // an agent is started once per workspace rather than once per row.
 func (c *ACPProviderConfig) NamesWorkspace() bool {
@@ -221,15 +224,6 @@ func (c *ACPProviderConfig) NamesWorkspace() bool {
 		}
 	}
 	return false
-}
-
-// EffectiveUsageLimitsPanel reports whether the row's usage limits panel is
-// on. Only an explicit usage_limits_panel: false turns it off.
-func (p *ProviderConfig) EffectiveUsageLimitsPanel() bool {
-	if p == nil || p.UsageLimitsPanel == nil {
-		return true
-	}
-	return *p.UsageLimitsPanel
 }
 
 // ProviderAPIKeyEnvVarName returns the conventional environment variable name for this provider's
@@ -258,16 +252,7 @@ func (p *ProviderConfig) TakesAPIKey() bool {
 	return p.Type != "kimi" || p.Mode == "platform"
 }
 
-// EffectiveAPIKey returns the key to pass to LLM clients. Resolution order:
-// the configured non-empty api_key, then api_key_command stdout (when set and it
-// succeeds), then the conventional environment variable derived from the provider
-// name (see ProviderAPIKeyEnvVarName). A row that takes no key (TakesAPIKey)
-// resolves none: none of the three is read and no helper runs.
-func (p *ProviderConfig) EffectiveAPIKey() string {
-	return p.EffectiveAPIKeyContext(context.Background())
-}
-
-// EffectiveAPIKeyContext is EffectiveAPIKey bounded by ctx: a credential
+// EffectiveAPIKeyContext is bounded by ctx: a credential
 // helper that outlives the caller's deadline is killed and the resolution
 // falls back to the environment variable, so a hung helper cannot hold a
 // caller that budgeted a few seconds for a network read.
@@ -322,7 +307,6 @@ func runAPIKeyCommandContext(parent context.Context, command string) (string, er
 	commandShell := platform.CurrentShell()
 	executable, args := commandShell.Command(command)
 	cmd := exec.CommandContext(ctx, executable, args...)
-	platform.AdaptCommand(cmd)
 	platform.DetachProcessGroup(cmd)
 	cmd.Cancel = func() error {
 		return platform.TerminateProcessGroup(cmd, 2*time.Second)

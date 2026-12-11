@@ -2,15 +2,11 @@ package llm
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
-
-	"auth/internal/config"
 )
 
 // The Devin catalog lists every model variant as its own uid: a family such
@@ -38,28 +34,6 @@ type devinFamily struct {
 	contextWindow  int
 	maxOutput      int
 	supportsImages bool
-}
-
-// orderedLevels lists the family's levels in devinLevelOrder.
-func (f *devinFamily) orderedLevels() []string {
-	var out []string
-	for _, lv := range devinLevelOrder {
-		if _, ok := f.levels[lv]; ok {
-			out = append(out, lv)
-		}
-	}
-	return out
-}
-
-// defaultLevel names the level the default variant serves, "" when it
-// serves none of them.
-func (f *devinFamily) defaultLevel() string {
-	for _, lv := range devinLevelOrder {
-		if f.levels[lv] == f.defaultUID {
-			return lv
-		}
-	}
-	return ""
 }
 
 // devinCatalog is a fetched catalog: its families in the catalog's own order
@@ -322,81 +296,4 @@ func listDevinModels(ctx context.Context, in ProviderInput) ([]ModelEntry, error
 		out = append(out, ModelEntry{ID: f.id, Name: f.label, ContextWindow: f.contextWindow})
 	}
 	return out, nil
-}
-
-// ApplyDevinLoginToConfig publishes what the signed-in account serves into
-// config.yaml: the provider row, one model per family with the reasoning
-// levels its variants offer, and agent.model when none is set - the same way
-// ApplyCodexLoginToConfig publishes a subscription catalog. It only ever
-// adds, and returns the names of what it added.
-func ApplyDevinLoginToConfig(ctx context.Context, cfg *config.Config, name, explicitKey, authPath, proxyURL string) ([]string, error) {
-	if cfg == nil {
-		return nil, errors.New("devin: no config to update")
-	}
-	cred, err := resolveDevinCredential(explicitKey, authPath, cfg.ProviderMayUseCLILogin(name, "devin"))
-	if err != nil {
-		return nil, err
-	}
-	hc, err := HTTPClientForProviderProxy(proxyURL)
-	if err != nil {
-		return nil, err
-	}
-	entries, err := fetchDevinCatalog(ctx, hc, cred)
-	if err != nil {
-		return nil, err
-	}
-	cat := buildDevinCatalog(entries)
-
-	var cmds []config.UCICommand
-	var added []string
-	if cfg.FindProvider(name) == nil {
-		prov, _ := json.Marshal(map[string]string{"name": name, "type": "devin"})
-		cmds = append(cmds, config.UCICommand{Op: config.UCIOpSet, Path: fmt.Sprintf("providers[name=%s]", name), Value: string(prov)})
-		added = append(added, "provider "+name)
-	}
-	var defaultRef string
-	for _, f := range cat.families {
-		if !catalogModelIDRe.MatchString(f.id) {
-			// The id feeds a config path; the server must not be able to
-			// smuggle path syntax into the staged commands.
-			continue
-		}
-		ref := name + "/" + f.id
-		if defaultRef == "" {
-			defaultRef = ref
-		}
-		if cfg.FindModelEntry(ref) != nil {
-			continue
-		}
-		// The levels are always written, an empty list included: detection by
-		// model id would offer levels the family does not have.
-		levels := f.orderedLevels()
-		if levels == nil {
-			levels = []string{}
-		}
-		entry := map[string]any{"model": ref, "reasoning_levels": levels}
-		if lv := f.defaultLevel(); lv != "" {
-			entry["reasoning_default"] = lv
-		}
-		if f.contextWindow > 0 {
-			entry["max_context_tokens"] = f.contextWindow
-		}
-		if f.supportsImages {
-			entry["multimodal"] = true
-		}
-		raw, _ := json.Marshal(entry)
-		cmds = append(cmds, config.UCICommand{Op: config.UCIOpSet, Path: fmt.Sprintf("models[model=%s]", ref), Value: string(raw)})
-		added = append(added, "model "+ref)
-	}
-	if strings.TrimSpace(cfg.Agent.Model) == "" && defaultRef != "" {
-		cmds = append(cmds, config.UCICommand{Op: config.UCIOpSet, Path: "agent.model", Value: defaultRef})
-		added = append(added, "agent.model "+defaultRef)
-	}
-	if len(cmds) == 0 {
-		return nil, nil
-	}
-	if _, err := config.CommitUCICommands(cfg.Paths, cmds); err != nil {
-		return nil, err
-	}
-	return added, nil
 }
