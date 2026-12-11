@@ -68,6 +68,31 @@ func folderLabel(folder string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(name, "\n", " "), "\r", " ")
 }
 
+var (
+	desktopModeMu   sync.Mutex
+	desktopModeItem *systray.MenuItem
+)
+
+func setDesktopModeMenuItem(item *systray.MenuItem) {
+	desktopModeMu.Lock()
+	desktopModeItem = item
+	desktopModeMu.Unlock()
+}
+
+func syncPlatformDesktopMode(enabled bool) {
+	desktopModeMu.Lock()
+	item := desktopModeItem
+	desktopModeMu.Unlock()
+	if item == nil {
+		return
+	}
+	if enabled {
+		item.Check()
+	} else {
+		item.Uncheck()
+	}
+}
+
 func platformAvailable() bool {
 	var session uint32
 	return service.Interactive() && windows.ProcessIdToSessionId(windows.GetCurrentProcessId(), &session) == nil && session != 0
@@ -117,7 +142,9 @@ func runPlatformTray(ctx context.Context, opts Options, serve func(context.Conte
 		systray.Quit()
 	}()
 
-	systray.Run(t.readyTray, func() {})
+	systray.Run(t.readyTray, func() {
+		setDesktopModeMenuItem(nil)
+	})
 
 	// A tray that never became ready failed to initialise. The server is
 	// already running: leave it alone until its own context ends instead of
@@ -146,7 +173,16 @@ func (t *serveTray) ready() {
 	systray.SetIcon(trayIcon)
 	systray.SetTooltip("PineCode 后台服务")
 
-	openPage := systray.AddMenuItem("打开页面", "在默认浏览器中打开 PineCode")
+	openPage := systray.AddMenuItem("打开页面", "在浏览器或桌面窗口中打开 PineCode")
+	var desktopMode *systray.MenuItem
+	if t.opts.DesktopMode != nil && t.opts.SetDesktopMode != nil {
+		desktopMode = systray.AddMenuItemCheckbox(
+			"桌面模式",
+			"使用 Chromium 独立应用窗口打开 PineCode",
+			t.opts.DesktopMode(),
+		)
+		setDesktopModeMenuItem(desktopMode)
+	}
 	openProject := systray.AddMenuItem("打开项目", "选择一个项目目录并打开工作区")
 	chooseFolder := openProject.AddSubMenuItem("选择文件夹…", "浏览本机目录")
 	recent := recentFolders(t.opts.RecentFolders)
@@ -174,6 +210,22 @@ func (t *serveTray) ready() {
 			t.open(t.opts.URL)
 		}
 	}()
+	if desktopMode != nil {
+		go func() {
+			for range desktopMode.ClickedCh {
+				enable := !desktopMode.Checked()
+				if err := t.opts.SetDesktopMode(enable); err != nil {
+					t.fail("桌面模式设置失败", err)
+					continue
+				}
+				if enable {
+					desktopMode.Check()
+				} else {
+					desktopMode.Uncheck()
+				}
+			}
+		}()
+	}
 	go t.loopProject(chooseFolder, "")
 	if contextMenu != nil {
 		go func() {

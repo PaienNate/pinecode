@@ -365,6 +365,8 @@ func New(d Deps) contract.Handler {
 			return d.configGet()
 		case "config.shells":
 			return d.configShells(in)
+		case "config.browsers":
+			return d.configBrowsers()
 		case "experimental.config.update":
 			return d.experimentalConfigUpdate(in)
 		case "lsp.list":

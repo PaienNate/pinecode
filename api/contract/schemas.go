@@ -183,6 +183,11 @@ type ConfigInfoEncodedWatcher struct {
 	Ignore []string `json:"ignore,omitempty"`
 }
 
+type ConfigInfoEncodedDesktop struct {
+	Browser *string `json:"browser,omitempty"`
+	Enabled bool    `json:"enabled"`
+}
+
 // ConfigInfoEncoded mirrors the contract schema "Config.InfoEncoded".
 type ConfigInfoEncoded struct {
 	Schema       *string                          `json:"$schema,omitempty"`
@@ -191,6 +196,7 @@ type ConfigInfoEncoded struct {
 	Commands     map[string]ConfigCommandEncoded  `json:"commands,omitempty"`
 	Compaction   *ConfigInfoEncodedCompaction     `json:"compaction,omitempty"`
 	DefaultAgent *string                          `json:"default_agent,omitempty"`
+	Desktop      *ConfigInfoEncodedDesktop        `json:"desktop,omitempty"`
 	Enterprise   *ConfigInfoEncodedEnterprise     `json:"enterprise,omitempty"`
 	Experimental *ConfigInfoEncodedExperimental   `json:"experimental,omitempty"`
 	Formatter    any                              `json:"formatter,omitempty"`
@@ -290,11 +296,17 @@ type ConfigPatchAgents struct {
 	Title *ConfigPatchAgentsTitle `json:"title,omitempty"`
 }
 
+type ConfigPatchDesktop struct {
+	Browser *string `json:"browser,omitempty"`
+	Enabled *bool   `json:"enabled,omitempty"`
+}
+
 // ConfigPatch mirrors the contract schema "Config.Patch".
 type ConfigPatch struct {
-	Agents     *ConfigPatchAgents `json:"agents,omitempty"`
-	MaxCostUSD *float64           `json:"max_cost_usd,omitempty"`
-	Shell      *string            `json:"shell,omitempty"`
+	Agents     *ConfigPatchAgents  `json:"agents,omitempty"`
+	Desktop    *ConfigPatchDesktop `json:"desktop,omitempty"`
+	MaxCostUSD *float64            `json:"max_cost_usd,omitempty"`
+	Shell      *string             `json:"shell,omitempty"`
 }
 
 // Config.Provider.Settings mirrors the contract schema "Config.Provider.Settings".
@@ -323,6 +335,12 @@ type ConfigShellOption struct {
 	Acceptable bool   `json:"acceptable"`
 	Name       string `json:"name"`
 	Path       string `json:"path"`
+}
+
+// ConfigBrowserOption describes one detected Chromium-family browser on the host.
+type ConfigBrowserOption struct {
+	Name string `json:"name"`
+	Path string `json:"path"`
 }
 
 // Event.ID mirrors the contract schema "Event.ID".

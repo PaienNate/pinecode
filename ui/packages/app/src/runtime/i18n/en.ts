@@ -2523,6 +2523,19 @@ export const dict = {
   "settings.providers.local.applied": "Filled {{name}} ({{count}} models)",
 
   "settings.general.row.maxCostUSD.title": "Per-session cost limit (USD)",
+  "settings.general.row.desktopMode.title": "Desktop mode",
+  "settings.general.row.desktopMode.description":
+    "Open PineCode from the system tray in a standalone Chromium app window (--app) with an isolated profile",
+  "settings.general.row.desktopMode.saved": "Desktop mode settings saved",
+  "settings.general.row.desktopBrowser.title": "Desktop mode browser",
+  "settings.general.row.desktopBrowser.description":
+    "Choose an auto-detected Chromium-family browser or enter a custom executable path",
+  "settings.general.row.desktopBrowser.noneDetected":
+    "No Chromium-family browser auto-detected. Choose Custom path to enter an executable path manually.",
+  "settings.general.row.desktopBrowser.auto": "Auto (first available)",
+  "settings.general.row.desktopBrowser.autoWithFirst": "Auto ({{name}})",
+  "settings.general.row.desktopBrowser.custom": "Custom path...",
+  "settings.general.row.desktopBrowser.customPlaceholder": "Path to Chrome / Edge / Chromium executable",
   "settings.general.row.maxCostUSD.description":
     "Stop tool execution when a session reaches this estimated spend. Set to 0 or leave blank for unlimited.",
   "settings.general.row.maxCostUSD.placeholder": "0 (unlimited)",

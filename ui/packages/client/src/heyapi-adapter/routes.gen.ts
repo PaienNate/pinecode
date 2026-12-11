@@ -22,6 +22,7 @@ type Operation<D extends Data, R> = keyof FlatInput<D> extends never
 export type RouteKey =
 	| "agent.list"
 	| "command.list"
+	| "config.browsers"
 	| "config.get"
 	| "config.prompts.list"
 	| "config.prompts.save"
@@ -211,6 +212,7 @@ export type Route = {
 export const routes: Record<RouteKey, Route> = {
 	"agent.list": { op: "agentList", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"command.list": { op: "commandList", path: [], query: ["location[directory]"], body: false, unwrap: false },
+	"config.browsers": { op: "configBrowsers", path: [], query: [], body: false, unwrap: false },
 	"config.get": { op: "configGet", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"config.prompts.list": { op: "configPromptsList", path: [], query: [], body: false, unwrap: false },
 	"config.prompts.save": { op: "configPromptsSave", path: ["key"], query: [], body: true, unwrap: false },
@@ -394,6 +396,7 @@ export type ContractApi = {
 		list: Operation<HeyApi.CommandListData, HeyApi.CommandListResponse>;
 	};
 	config: {
+		browsers: Operation<HeyApi.ConfigBrowsersData, HeyApi.ConfigBrowsersResponse>;
 		get: Operation<HeyApi.ConfigGetData, HeyApi.ConfigGetResponse>;
 		prompts: {
 			list: Operation<HeyApi.ConfigPromptsListData, HeyApi.ConfigPromptsListResponse>;

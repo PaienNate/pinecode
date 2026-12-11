@@ -14,3 +14,5 @@ func runPlatformTray(ctx context.Context, _ Options, serve func(context.Context)
 }
 
 func ShowOpenError(error) {}
+
+func syncPlatformDesktopMode(bool) {}

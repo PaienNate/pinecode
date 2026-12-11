@@ -80,8 +80,17 @@ type AppConfig struct {
 	UIOverwrite string `json:"uiOverwrite" yaml:"uiOverwrite"`
 	AutoMigrate bool   `json:"autoMigrate" yaml:"autoMigrate"`
 
-	Log     unilog.Options `json:"log"     mapstructure:"log" yaml:"log"`
+	Log     unilog.Options `json:"log"     mapstructure:"log"     yaml:"log"`
+	Desktop DesktopConfig  `json:"desktop" mapstructure:"desktop" yaml:"desktop"`
 	Captcha CaptchaConfig  `json:"captcha" yaml:"captcha"`
+}
+
+// DesktopConfig controls whether tray/local launches open PineCode in a
+// standalone Chromium-family application window (`--app`) instead of a normal
+// browser tab.
+type DesktopConfig struct {
+	Enabled bool   `json:"enabled" mapstructure:"enabled" yaml:"enabled"`
+	Browser string `json:"browser" mapstructure:"browser" yaml:"browser"`
 }
 
 type CaptchaConfig struct {

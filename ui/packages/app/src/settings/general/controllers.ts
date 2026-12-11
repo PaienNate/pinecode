@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal, onMount, untrack, type Accessor } from "solid-js"
-import type { ConfigEntry, ConfigShellOption } from "@opencode/client/promise"
+import { type ConfigBrowserOption, type ConfigEntry, type ConfigShellOption } from "@opencode/client/promise"
 import type { ColorScheme } from "@opencode/ui/theme/context"
 import { useTheme } from "@opencode/ui/theme/context"
 import {
@@ -181,6 +181,57 @@ export function createServerMaxCostController(server: Accessor<ServerConnection.
   return {
     current: setting.value,
     select: setting.select,
+  }
+}
+
+export type DesktopModeSettingValue = {
+  enabled: boolean
+  browser: string
+}
+
+export function createServerDesktopModeController(server: Accessor<ServerConnection.Any>) {
+  const language = useLanguage()
+
+  const setting = createOptimisticSetting<DesktopModeSettingValue, ConfigBrowserOption[], NonNullable<ReturnType<ReturnType<typeof useServerCtx>>>>({
+    source: useServerCtx(server),
+    initial: { enabled: false, browser: "" },
+    initialMeta: Array.of<ConfigBrowserOption>(),
+    load: async (context) => {
+      const [entries, browsers] = await Promise.all([
+        context.sdk.api.config.get().catch(() => []),
+        context.sdk.api.config.browsers().catch(() => []),
+      ])
+      const desktop = globalConfigDocuments(entries)
+        .flatMap((entry) => (entry.info.desktop !== undefined ? [entry.info.desktop] : []))
+        .at(-1)
+      return {
+        meta: browsers,
+        value: {
+          enabled: desktop?.enabled ?? false,
+          browser: desktop?.browser ?? "",
+        },
+      }
+    },
+    write: async (value, context) => {
+      await context.sdk.api.experimental.config.update({
+        desktop: {
+          enabled: value.enabled,
+          browser: value.browser,
+        },
+      })
+      showToast({
+        variant: "success",
+        title: language.t("settings.general.row.desktopMode.saved"),
+      })
+    },
+    onError: (failure) => notifyServerSettingError(language, failure),
+  })
+
+  return {
+    browsers: setting.meta,
+    current: setting.value,
+    setEnabled: (enabled: boolean) => setting.select({ ...setting.value(), enabled }),
+    setBrowser: (browser: string) => setting.select({ ...setting.value(), browser }),
   }
 }
 

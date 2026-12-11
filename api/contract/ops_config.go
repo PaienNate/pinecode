@@ -19,6 +19,7 @@ func RegisterConfig(api huma.API, h Handler) {
 	registerPrompts(api, h)
 	huma.Register(api, ConfigGetOp, wrap[ConfigGetRequest, ConfigGetResponse]("config.get", h))
 	huma.Register(api, ConfigShellsOp, wrap[ConfigShellsRequest, ConfigShellsResponse]("config.shells", h))
+	huma.Register(api, ConfigBrowsersOp, wrap[ConfigBrowsersRequest, ConfigBrowsersResponse]("config.browsers", h))
 	huma.Register(api, ExperimentalConfigUpdateOp, wrap[ExperimentalConfigUpdateRequest, ExperimentalConfigUpdateResponse]("experimental.config.update", h))
 }
 
@@ -61,6 +62,27 @@ var ConfigShellsOp = huma.Operation{
 	Path:        "/api/config/shell",
 	OperationID: "config.shells",
 	Summary:     "List available shells",
+	Tags:        []string{"config"},
+}
+
+// ConfigBrowsersRequest is the request for GET /api/config/browsers.
+type ConfigBrowsersRequest struct {
+	_ struct{} `json:"-"`
+}
+
+// ConfigBrowsersResponseBody is the 200 body of config.browsers.
+type ConfigBrowsersResponseBody = []ConfigBrowserOption
+
+// ConfigBrowsersResponse is the 200 response for config.browsers.
+type ConfigBrowsersResponse struct {
+	Body ConfigBrowsersResponseBody
+}
+
+var ConfigBrowsersOp = huma.Operation{
+	Method:      http.MethodGet,
+	Path:        "/api/config/browsers",
+	OperationID: "config.browsers",
+	Summary:     "List detected Chromium-family browsers for desktop mode",
 	Tags:        []string{"config"},
 }
 

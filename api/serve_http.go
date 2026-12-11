@@ -10,10 +10,12 @@ import (
 	"path/filepath"
 	"time"
 
-	"auth/internal/platform"
+	"auth/api/contract"
+	"auth/internal/desktop"
 	"auth/internal/servetray"
 	"auth/model"
 	"auth/service/session"
+	"auth/utils"
 )
 
 // noAuthListenAddress forces an unauthenticated server onto a loopback address
@@ -74,13 +76,35 @@ func serveHTTP(ctx context.Context, addr string, handler http.Handler) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	webURL := servetray.BrowserURL(listener.Addr())
-	opts := servetray.Options{URL: webURL, OpenURL: platform.OpenBrowser, Quit: cancel, Log: slog.Default(), NewSession: func(folder string) (string, error) {
-		row, err := session.Create(model.GetDB(), session.CreateInput{Directory: folder})
-		if err != nil {
-			return "", err
-		}
-		return row.ID, nil
-	}}
+	desktopProfileRoot, _ := filepath.Abs(filepath.Join("data", "desktop"))
+	opts := servetray.Options{
+		URL: webURL,
+		OpenURL: func(target string) error {
+			cfg := utils.Current()
+			return desktop.OpenURL(target, cfg.Desktop.Enabled, cfg.Desktop.Browser, desktopProfileRoot)
+		},
+		DesktopMode: func() bool {
+			return utils.Current().Desktop.Enabled
+		},
+		SetDesktopMode: func(enabled bool) error {
+			cfg := utils.Current()
+			cfg.Desktop.Enabled = enabled
+			if err := utils.WriteConfig(cfg); err != nil {
+				return err
+			}
+			contract.PublishTypedEvent("config.updated", map[string]any{})
+			return nil
+		},
+		Quit: cancel,
+		Log:  slog.Default(),
+		NewSession: func(folder string) (string, error) {
+			row, err := session.Create(model.GetDB(), session.CreateInput{Directory: folder})
+			if err != nil {
+				return "", err
+			}
+			return row.ID, nil
+		},
+	}
 	if rows, err := session.List(model.GetDB(), session.Filter{Limit: 100}); err != nil {
 		slog.WarnContext(ctx, "could not load recent tray projects", "error", err) //nolint:sloglint // the process logger is slog's default
 	} else {

@@ -21,7 +21,12 @@ import { formatKeybind } from "@/shell/commands/command"
 import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
 import { createShellOptions } from "./behavior"
-import { createOptimisticSetting, createServerMaxCostController, type ShellSettingsController } from "./controllers"
+import {
+  createOptimisticSetting,
+  createServerDesktopModeController,
+  createServerMaxCostController,
+  type ShellSettingsController,
+} from "./controllers"
 import type { ServerConnection } from "@/runtime/server/registry"
 import { NavigationSettingsSection } from "@/shell/navigation/settings-page"
 import { InterfaceModeSetting } from "./interface-mode"
@@ -93,6 +98,139 @@ const MaxCostUSDSetting: Component<{ server: ServerConnection.Any }> = (props) =
         />
       </div>
     </SettingsRow>
+  )
+}
+
+const DESKTOP_BROWSER_CUSTOM = "__custom__"
+
+type DesktopBrowserChoice = {
+  id: string
+  value: string
+  label: string
+}
+
+const DesktopModeSettings: Component<{ server: ServerConnection.Any }> = (props) => {
+  const language = useLanguage()
+  const controller = createServerDesktopModeController(() => props.server)
+  const [customMode, setCustomMode] = createSignal(false)
+  const [customPath, setCustomPath] = createSignal("")
+
+  const detectedMatch = createMemo(() => {
+    const current = controller.current().browser.trim()
+    if (!current) return undefined
+    return controller.browsers().find((item) => item.path === current)
+  })
+
+  createEffect(() => {
+    const current = controller.current().browser.trim()
+    const matched = detectedMatch()
+    if (current !== "" && !matched) {
+      setCustomMode(true)
+      setCustomPath(current)
+    } else {
+      setCustomPath(current)
+    }
+  })
+
+  const options = createMemo((): DesktopBrowserChoice[] => {
+    const detected = controller.browsers()
+    const first = detected[0]
+    const autoLabel = first
+      ? language.t("settings.general.row.desktopBrowser.autoWithFirst", { name: first.name })
+      : language.t("settings.general.row.desktopBrowser.auto")
+
+    return [
+      { id: "auto", value: "", label: autoLabel },
+      ...detected.map((item) => ({
+        id: item.path,
+        value: item.path,
+        label: item.name,
+      })),
+      {
+        id: DESKTOP_BROWSER_CUSTOM,
+        value: DESKTOP_BROWSER_CUSTOM,
+        label: language.t("settings.general.row.desktopBrowser.custom"),
+      },
+    ]
+  })
+
+  const currentChoice = createMemo(() => {
+    if (customMode()) {
+      return options().find((item) => item.id === DESKTOP_BROWSER_CUSTOM) ?? options()[0]
+    }
+    const current = controller.current().browser.trim()
+    return options().find((item) => item.value === current) ?? options()[0]
+  })
+
+  const commitCustomPath = () => {
+    const next = customPath().trim()
+    if (next === controller.current().browser.trim()) return
+    controller.setBrowser(next)
+    if (next === "") {
+      setCustomMode(false)
+    }
+  }
+
+  return (
+    <>
+      <SettingsRow
+        title={language.t("settings.general.row.desktopMode.title")}
+        description={language.t("settings.general.row.desktopMode.description")}
+      >
+        <div data-action="settings-desktop-mode">
+          <Switch checked={controller.current().enabled} onChange={(checked) => controller.setEnabled(checked)} />
+        </div>
+      </SettingsRow>
+
+      <SettingsRow
+        title={language.t("settings.general.row.desktopBrowser.title")}
+        description={
+          controller.browsers().length > 0
+            ? language.t("settings.general.row.desktopBrowser.description")
+            : language.t("settings.general.row.desktopBrowser.noneDetected")
+        }
+      >
+        <div class="flex flex-col items-end gap-2" data-action="settings-desktop-browser">
+          <Select
+            options={options()}
+            current={currentChoice()}
+            value={(option) => option.id}
+            label={(option) => option.label}
+            placement="bottom-end"
+            gutter={6}
+            onSelect={(option) => {
+              if (!option) return
+              if (option.id === DESKTOP_BROWSER_CUSTOM) {
+                setCustomMode(true)
+                return
+              }
+              setCustomMode(false)
+              setCustomPath(option.value)
+              if (option.value !== controller.current().browser.trim()) {
+                controller.setBrowser(option.value)
+              }
+            }}
+          />
+          <Show when={customMode()}>
+            <TextInput
+              class="!w-72"
+              value={customPath()}
+              placeholder={language.t("settings.general.row.desktopBrowser.customPlaceholder")}
+              onInput={(e) => setCustomPath(e.currentTarget.value)}
+              onBlur={commitCustomPath}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.currentTarget.blur()
+                }
+              }}
+            />
+          </Show>
+          <Show when={!customMode() && detectedMatch()}>
+            {(matched) => <span class="text-11-regular text-v2-text-text-muted max-w-72 truncate">{matched().path}</span>}
+          </Show>
+        </div>
+      </SettingsRow>
+    </>
   )
 }
 
@@ -362,7 +500,14 @@ export const SettingsGeneral: Component<{ server?: ServerConnection.Any }> = (pr
 
         <WorkspaceDestinationSetting />
         <AutoApprovePermissionsSetting />
-        <Show when={props.server}>{(server) => <MaxCostUSDSetting server={server()} />}</Show>
+        <Show when={props.server}>
+          {(server) => (
+            <>
+              <DesktopModeSettings server={server()} />
+              <MaxCostUSDSetting server={server()} />
+            </>
+          )}
+        </Show>
 
         <SettingsRow
           title={language.t("settings.general.row.showCustomAgents.title")}

@@ -95,6 +95,11 @@ export type ConfigAgentEncodedRequest = {
     };
 };
 
+export type ConfigBrowserOption = {
+    name: string;
+    path: string;
+};
+
 export type ConfigCommandEncoded = {
     agent?: string;
     description?: string;
@@ -128,6 +133,7 @@ export type ConfigInfoEncoded = {
     };
     compaction?: ConfigInfoEncodedCompaction;
     default_agent?: string;
+    desktop?: ConfigInfoEncodedDesktop;
     enterprise?: ConfigInfoEncodedEnterprise;
     experimental?: ConfigInfoEncodedExperimental;
     formatter?: unknown;
@@ -168,6 +174,11 @@ export type ConfigInfoEncodedCompaction = {
 
 export type ConfigInfoEncodedCompactionKeep = {
     tokens?: number;
+};
+
+export type ConfigInfoEncodedDesktop = {
+    browser?: string;
+    enabled: boolean;
 };
 
 export type ConfigInfoEncodedEnterprise = {
@@ -298,6 +309,7 @@ export type ConfigModelEncodedVariantsItem = {
 
 export type ConfigPatch = {
     agents?: ConfigPatchAgents;
+    desktop?: ConfigPatchDesktop;
     max_cost_usd?: number;
     shell?: string;
 };
@@ -308,6 +320,11 @@ export type ConfigPatchAgents = {
 
 export type ConfigPatchAgentsTitle = {
     model?: string;
+};
+
+export type ConfigPatchDesktop = {
+    browser?: string;
+    enabled?: boolean;
 };
 
 export type ConfigPromptsListResponseBody = {
@@ -3213,6 +3230,31 @@ export type ConfigGetResponses = {
 };
 
 export type ConfigGetResponse = ConfigGetResponses[keyof ConfigGetResponses];
+
+export type ConfigBrowsersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/config/browsers';
+};
+
+export type ConfigBrowsersErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ConfigBrowsersError = ConfigBrowsersErrors[keyof ConfigBrowsersErrors];
+
+export type ConfigBrowsersResponses = {
+    /**
+     * OK
+     */
+    200: Array<ConfigBrowserOption>;
+};
+
+export type ConfigBrowsersResponse = ConfigBrowsersResponses[keyof ConfigBrowsersResponses];
 
 export type ConfigPromptsListData = {
     body?: never;

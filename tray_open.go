@@ -3,10 +3,14 @@ package main
 import (
 	"errors"
 	"flag"
+	"os"
 	"path/filepath"
 
-	"auth/internal/platform"
+	yamlv3 "gopkg.in/yaml.v3"
+
+	"auth/internal/desktop"
 	"auth/internal/servetray"
+	"auth/utils"
 )
 
 func runTrayOpen(args []string) error {
@@ -23,10 +27,26 @@ func runTrayOpen(args []string) error {
 	}
 	target, err := servetray.OpenProject(*instance, fs.Arg(0))
 	if err == nil {
-		err = platform.OpenBrowser(target)
+		dataDir := filepath.Dir(*instance)
+		desktopCfg := loadDesktopConfigForDataDir(dataDir)
+		err = desktop.OpenURL(target, desktopCfg.Enabled, desktopCfg.Browser, filepath.Join(dataDir, "desktop"))
 	}
 	if err != nil {
 		servetray.ShowOpenError(err)
 	}
 	return err
+}
+
+func loadDesktopConfigForDataDir(dataDir string) utils.DesktopConfig {
+	raw, err := os.ReadFile(filepath.Join(dataDir, "config.yaml")) // #nosec G304 -- derived from PineCode's own tray instance directory
+	if err != nil {
+		return utils.DesktopConfig{}
+	}
+	var parsed struct {
+		Desktop utils.DesktopConfig `yaml:"desktop"`
+	}
+	if err := yamlv3.Unmarshal(raw, &parsed); err != nil {
+		return utils.DesktopConfig{}
+	}
+	return parsed.Desktop
 }

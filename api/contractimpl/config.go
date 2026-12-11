@@ -8,6 +8,8 @@ import (
 
 	"auth/api/contract"
 	"auth/internal/agentconfig"
+	"auth/internal/desktop"
+	"auth/internal/servetray"
 	"auth/utils"
 )
 
@@ -34,6 +36,22 @@ func (d Deps) configShells(in any) (any, error) {
 	out := &contract.ConfigShellsResponse{}
 	out.Body = availableShells()
 
+	return out, nil
+}
+
+// configBrowsers lists detected Chromium-family browsers available for desktop
+// app-window mode on this host.
+func (d Deps) configBrowsers() (any, error) {
+	detected := desktop.DetectBrowsers()
+	out := &contract.ConfigBrowsersResponse{
+		Body: make([]contract.ConfigBrowserOption, 0, len(detected)),
+	}
+	for _, b := range detected {
+		out.Body = append(out.Body, contract.ConfigBrowserOption{
+			Name: b.Name,
+			Path: b.Path,
+		})
+	}
 	return out, nil
 }
 
@@ -109,6 +127,10 @@ func (d Deps) configGet() (any, error) {
 		Skills:       agent.Skills,
 		Instructions: agent.Instructions,
 		Experimental: exp,
+		Desktop: &contract.ConfigInfoEncodedDesktop{
+			Enabled: cfg.Desktop.Enabled,
+			Browser: variantPtr(cfg.Desktop.Browser),
+		},
 	}
 
 	if shell := strings.TrimSpace(agent.Shell.Command); shell != "" {
@@ -238,12 +260,34 @@ func (d Deps) experimentalConfigUpdate(in any) (any, error) {
 		changed = true
 	}
 
+	desktopChanged := false
+	if req.Body.Desktop != nil {
+		if req.Body.Desktop.Browser != nil {
+			browser := strings.TrimSpace(*req.Body.Desktop.Browser)
+			if browser != "" {
+				if _, err := desktop.ResolveBrowser(browser); err != nil {
+					return nil, humaBadRequest("无效的浏览器路径或命令：" + err.Error())
+				}
+			}
+			cfg.Desktop.Browser = browser
+			changed = true
+		}
+		if req.Body.Desktop.Enabled != nil {
+			cfg.Desktop.Enabled = *req.Body.Desktop.Enabled
+			changed = true
+			desktopChanged = true
+		}
+	}
+
 	if !changed {
 		return &contract.ExperimentalConfigUpdateResponse{}, nil
 	}
 
 	if err := utils.WriteConfig(cfg); err != nil {
 		return nil, err
+	}
+	if desktopChanged {
+		servetray.SyncDesktopMode(cfg.Desktop.Enabled)
 	}
 
 	// The write is the whole reload: every reader takes the values from the one

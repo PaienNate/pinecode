@@ -45,6 +45,22 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
   },
   {
     tab: "general",
+    label: "settings.general.row.desktopMode.title",
+    description: "settings.general.row.desktopMode.description",
+    target: "settings-desktop-mode",
+    section: "settings.general.section.general",
+    keywords: "desktop app window tray chrome edge chromium browser",
+  },
+  {
+    tab: "general",
+    label: "settings.general.row.desktopBrowser.title",
+    description: "settings.general.row.desktopBrowser.description",
+    target: "settings-desktop-browser",
+    section: "settings.general.section.general",
+    keywords: "chrome edge brave chromium vivaldi path browser executable",
+  },
+  {
+    tab: "general",
     label: "settings.workspaces.default.title",
     target: "settings-workspace-destination",
     description: "settings.workspaces.default.description",

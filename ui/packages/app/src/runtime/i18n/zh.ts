@@ -2571,6 +2571,19 @@ export const dict = {
   "settings.providers.local.applied": "已填入 {{name}}（{{count}} 个模型）",
 
   "settings.general.row.maxCostUSD.title": "单会话花费上限（USD）",
+  "settings.general.row.desktopMode.title": "桌面模式",
+  "settings.general.row.desktopMode.description":
+    "通过系统托盘或右键菜单打开 PineCode 时，以独立的 Chromium 应用窗口（--app）和隔离配置目录启动",
+  "settings.general.row.desktopMode.saved": "桌面模式设置已保存",
+  "settings.general.row.desktopBrowser.title": "桌面模式浏览器",
+  "settings.general.row.desktopBrowser.description":
+    "从自动探测到的 Chromium 系浏览器中选择，或手动输入浏览器可执行文件路径",
+  "settings.general.row.desktopBrowser.noneDetected":
+    "未在本机自动探测到 Chromium 系浏览器，可选择“自定义路径”手动填写浏览器程序地址。",
+  "settings.general.row.desktopBrowser.auto": "自动选择（默认）",
+  "settings.general.row.desktopBrowser.autoWithFirst": "自动选择（{{name}}）",
+  "settings.general.row.desktopBrowser.custom": "自定义路径…",
+  "settings.general.row.desktopBrowser.customPlaceholder": "输入 Chrome / Edge / Chromium 可执行文件路径",
   "settings.general.row.maxCostUSD.description":
     "当单次会话的估算费用达到此上限时，熔断工具执行防止失控。填 0 或留空表示不限。",
   "settings.general.row.maxCostUSD.placeholder": "0（不限）",

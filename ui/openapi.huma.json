@@ -326,6 +326,22 @@
         },
         "type": "object"
       },
+      "ConfigBrowserOption": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "path"
+        ],
+        "type": "object"
+      },
       "ConfigCommandEncoded": {
         "additionalProperties": false,
         "properties": {
@@ -428,6 +444,9 @@
           },
           "default_agent": {
             "type": "string"
+          },
+          "desktop": {
+            "$ref": "#/components/schemas/ConfigInfoEncodedDesktop"
           },
           "enterprise": {
             "$ref": "#/components/schemas/ConfigInfoEncodedEnterprise"
@@ -561,6 +580,21 @@
             "type": "integer"
           }
         },
+        "type": "object"
+      },
+      "ConfigInfoEncodedDesktop": {
+        "additionalProperties": false,
+        "properties": {
+          "browser": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
         "type": "object"
       },
       "ConfigInfoEncodedEnterprise": {
@@ -981,6 +1015,9 @@
           "agents": {
             "$ref": "#/components/schemas/ConfigPatchAgents"
           },
+          "desktop": {
+            "$ref": "#/components/schemas/ConfigPatchDesktop"
+          },
           "max_cost_usd": {
             "format": "double",
             "type": "number"
@@ -1005,6 +1042,18 @@
         "properties": {
           "model": {
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ConfigPatchDesktop": {
+        "additionalProperties": false,
+        "properties": {
+          "browser": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -12053,6 +12102,40 @@
           }
         },
         "summary": "Get configuration",
+        "tags": [
+          "config"
+        ]
+      }
+    },
+    "/api/config/browsers": {
+      "get": {
+        "operationId": "config.browsers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ConfigBrowserOption"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List detected Chromium-family browsers for desktop mode",
         "tags": [
           "config"
         ]

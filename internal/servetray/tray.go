@@ -28,6 +28,11 @@ type Options struct {
 	RecentFolders []string
 	// OpenURL hands an address to the machine's browser.
 	OpenURL func(string) error
+	// DesktopMode reports whether tray launches should open PineCode in
+	// standalone Chromium app-window mode. Nil hides the tray toggle.
+	DesktopMode func() bool
+	// SetDesktopMode persists a tray toggle of DesktopMode.
+	SetDesktopMode func(bool) error
 	// NewSession creates a chat in a folder and answers its session id. The
 	// tray opens that session's page, which is the workspace the operator
 	// picked.
@@ -69,6 +74,11 @@ func Run(ctx context.Context, opts Options, serve func(context.Context) error) e
 	}
 	return runPlatformTray(ctx, opts, serve)
 }
+
+// SyncDesktopMode updates the live tray checkbox when Desktop Mode is toggled
+// from outside the tray (for example, the Web Settings page). No-op when no
+// tray is active.
+func SyncDesktopMode(enabled bool) { syncPlatformDesktopMode(enabled) }
 
 // BrowserURL returns the HTTP origin for a bound server, using loopback for wildcard listeners.
 func BrowserURL(addr net.Addr) string {
