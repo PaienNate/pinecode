@@ -16,6 +16,20 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+// HideWindow configures cmd so spawning a console program on Windows (such as
+// agy, git, or taskkill) does not flash a visible console window when PineCode
+// runs in tray mode with its own console hidden.
+func HideWindow(cmd *exec.Cmd) {
+	if cmd == nil {
+		return
+	}
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.HideWindow = true
+	cmd.SysProcAttr.CreationFlags |= windows.CREATE_NO_WINDOW
+}
+
 // DetachProcessGroup puts the command in its own console process group so that
 // TerminateProcessGroup can reach the whole tree a shell spawns, not just the
 // shell itself.
@@ -23,9 +37,7 @@ func DetachProcessGroup(cmd *exec.Cmd) {
 	if cmd == nil {
 		return
 	}
-	if cmd.SysProcAttr == nil {
-		cmd.SysProcAttr = &syscall.SysProcAttr{}
-	}
+	HideWindow(cmd)
 	cmd.SysProcAttr.CreationFlags |= syscall.CREATE_NEW_PROCESS_GROUP
 }
 
@@ -79,6 +91,7 @@ func TerminateProcessGroup(cmd *exec.Cmd, grace time.Duration) error {
 	pid := strconv.Itoa(cmd.Process.Pid)
 
 	kill := exec.Command("taskkill", "/T", "/F", "/PID", pid)
+	HideWindow(kill)
 	if err := kill.Start(); err == nil {
 		done := make(chan error, 1)
 		go func() { done <- kill.Wait() }()
@@ -229,6 +242,7 @@ func TerminateProcessGroupByPID(pid int, startedAt time.Time, grace time.Duratio
 	}
 
 	kill := exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(pid))
+	HideWindow(kill)
 	if err := kill.Start(); err != nil {
 		return err
 	}

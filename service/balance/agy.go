@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"strings"
 
+	"auth/internal/platform"
 	"auth/model"
 	"auth/service/provider"
 )
@@ -43,6 +44,7 @@ type agyUsageBucket struct {
 
 func execAGYUsage(ctx context.Context, cmdName string, env []string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, cmdName, "usage", "--json")
+	platform.HideWindow(cmd)
 	cmd.Env = env
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout

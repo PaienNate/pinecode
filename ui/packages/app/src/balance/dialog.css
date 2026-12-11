@@ -45,6 +45,54 @@
   padding: 16px 20px 24px;
 }
 
+.pine-balance-card {
+  position: relative;
+  overflow: hidden;
+  transition: border-color 160ms ease;
+}
+
+.pine-balance-card[data-refreshing="true"] {
+  border-color: var(--v2-border-accent-base, var(--v2-border-border-strong));
+}
+
+.pine-balance-card[data-refreshing="true"]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 2px;
+  width: 40%;
+  background: var(--v2-text-text-accent, currentColor);
+  opacity: 0.75;
+  animation: pine-balance-bar 1.15s ease-in-out infinite;
+}
+
+.pine-balance-spinner {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  flex-shrink: 0;
+  animation: pine-balance-spin 0.7s linear infinite;
+}
+
+@keyframes pine-balance-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes pine-balance-bar {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(280%);
+  }
+}
+
 .pine-stats-toolbar {
   display: flex;
   flex-wrap: wrap;

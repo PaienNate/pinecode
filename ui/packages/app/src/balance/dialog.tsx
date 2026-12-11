@@ -87,6 +87,30 @@ export function BalanceDialog(props: {
     return `${label} · ${win}`
   }
 
+  const cooldownSeconds = (row: ProviderBalance) => {
+    if (!row.nextRefreshAt) return 0
+    const ms = Date.parse(row.nextRefreshAt) - now()
+    if (!Number.isFinite(ms) || ms <= 0) return 0
+    return Math.ceil(ms / 1000)
+  }
+  const isRowPending = (providerID: string) => state().pending.includes(providerID)
+  const refreshableIds = createMemo(() =>
+    state()
+      .rows.filter(
+        (row) => row.state !== "disabled" && !isRowPending(row.providerID) && cooldownSeconds(row) <= 0,
+      )
+      .map((row) => row.providerID),
+  )
+  const minAllCooldown = createMemo(() => {
+    let min = Infinity
+    for (const row of state().rows) {
+      if (row.state === "disabled" || isRowPending(row.providerID)) continue
+      const sec = cooldownSeconds(row)
+      if (sec > 0 && sec < min) min = sec
+    }
+    return Number.isFinite(min) ? min : 0
+  })
+
   return (
     <Dialog size="x-large" containerClass="pine-balance-dialog-container">
       <DialogHeader>
@@ -211,10 +235,15 @@ export function BalanceDialog(props: {
           </Show>
           <div class="flex flex-col gap-3">
             <For each={state().rows}>
-              {(row) => (
+              {(row) => {
+                const pending = () => isRowPending(row.providerID)
+                const cooldown = () => cooldownSeconds(row)
+                return (
                 <section
-                  class="rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base p-3.5"
+                  class="pine-balance-card rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base p-3.5"
+                  data-refreshing={pending() ? "true" : undefined}
                   aria-label={row.name}
+                  aria-busy={pending() ? "true" : undefined}
                 >
                   <div class="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
                     <div class="min-w-0 flex-1">
@@ -236,29 +265,46 @@ export function BalanceDialog(props: {
                     <Button
                       size="small"
                       variant="outline"
-                      class="shrink-0"
-                      disabled={
-                        state().pending.includes(row.providerID) ||
-                        row.state === "disabled" ||
-                        (!!row.nextRefreshAt && Date.parse(row.nextRefreshAt) > now())
-                      }
+                      class="shrink-0 tabular-nums"
+                      disabled={pending() || row.state === "disabled" || cooldown() > 0}
                       onClick={() => controller.refresh([row.providerID])}
                     >
-                      {language.t("balance.refresh")}
+                      <Show
+                        when={pending()}
+                        fallback={
+                          cooldown() > 0
+                            ? language.t("balance.refreshCooldown", { seconds: cooldown() })
+                            : language.t("balance.refresh")
+                        }
+                      >
+                        <span class="inline-flex items-center gap-1.5">
+                          <span class="pine-balance-spinner" aria-hidden="true" />
+                          <span>{language.t("balance.refreshing")}</span>
+                        </span>
+                      </Show>
                     </Button>
                   </div>
                   <p
-                    class="my-1.5 text-12-regular"
+                    class="my-1.5 flex flex-wrap items-center gap-1.5 text-12-regular"
                     classList={{
-                      "text-v2-state-fg-danger": Boolean(row.error),
-                      "text-v2-text-text-muted": !row.error,
+                      "text-v2-state-fg-danger": !pending() && Boolean(row.error),
+                      "text-v2-text-text-muted": pending() || !row.error,
                     }}
-                    role={row.error ? "alert" : undefined}
+                    role={!pending() && row.error ? "alert" : undefined}
                   >
-                    {status(row)}
-                    <Show when={row.state === "stale" && row.lastSuccessAt}>
-                      {" "}
-                      · {language.t("balance.lastSuccess", { time: time(row.lastSuccessAt) })}
+                    <Show
+                      when={pending()}
+                      fallback={
+                        <>
+                          <span>{status(row)}</span>
+                          <Show when={row.state === "stale" && row.lastSuccessAt}>
+                            <span>· {language.t("balance.lastSuccess", { time: time(row.lastSuccessAt) })}</span>
+                          </Show>
+                        </>
+                      }
+                    >
+                      <span class="pine-balance-spinner" aria-hidden="true" />
+                      <span>{language.t("balance.refreshingDetail")}</span>
                     </Show>
                   </p>
                   <Show when={row.available === false}>
@@ -307,13 +353,14 @@ export function BalanceDialog(props: {
                   <Show when={row.warnings.length}>
                     <p class="m-0 mt-1.5 text-12-regular text-v2-state-fg-warning">{language.t("balance.warning")}</p>
                   </Show>
-                  <Show when={row.nextRefreshAt && Date.parse(row.nextRefreshAt) > now()}>
+                  <Show when={!pending() && cooldown() > 0 && row.nextRefreshAt}>
                     <p class="m-0 mt-1 text-11-regular text-v2-text-text-muted">
                       {language.t("balance.wait", { time: time(row.nextRefreshAt) })}
                     </p>
                   </Show>
                 </section>
-              )}
+                )
+              }}
             </For>
           </div>
         </Show>
@@ -327,10 +374,23 @@ export function BalanceDialog(props: {
           </Button>
           <Button
             variant="neutral"
-            disabled={state().phase !== "ready" || !state().rows.length}
-            onClick={() => controller.refresh(state().rows.map((row) => row.providerID))}
+            class="tabular-nums"
+            disabled={state().phase !== "ready" || refreshableIds().length === 0}
+            onClick={() => controller.refresh(refreshableIds())}
           >
-            {language.t("balance.refreshAll")}
+            <Show
+              when={state().pending.length > 0 && refreshableIds().length === 0}
+              fallback={
+                refreshableIds().length === 0 && minAllCooldown() > 0
+                  ? language.t("balance.refreshAllCooldown", { seconds: minAllCooldown() })
+                  : language.t("balance.refreshAll")
+              }
+            >
+              <span class="inline-flex items-center gap-1.5">
+                <span class="pine-balance-spinner" aria-hidden="true" />
+                <span>{language.t("balance.refreshingAll")}</span>
+              </span>
+            </Show>
           </Button>
         </DialogFooter>
       </Show>

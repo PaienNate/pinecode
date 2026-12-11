@@ -9,12 +9,15 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"auth/internal/platform"
 )
 
 func gitRead(ctx context.Context, root string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", root}, args...)...)
+	platform.HideWindow(cmd)
 	cmd.Env = []string{}
 	for _, entry := range os.Environ() {
 		if !strings.HasPrefix(entry, "GIT_") {

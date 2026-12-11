@@ -204,6 +204,10 @@ func StopProcess(pid int, startedAt time.Time, grace time.Duration) error {
 	return nil
 }
 
+// HideWindow is a no-op outside Windows, where spawning a child process does
+// not allocate a visible console window.
+func HideWindow(_ *exec.Cmd) {}
+
 // DetachFromTerminal prepares a command that must outlive the shell that starts
 // it: a new session, so it has no controlling terminal and never receives the
 // SIGHUP or the Ctrl-C meant for the foreground job.
