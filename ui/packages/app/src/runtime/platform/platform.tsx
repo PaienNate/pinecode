@@ -45,7 +45,10 @@ type PlatformBase = {
   /** Open an authentication page, reporting whether the browser could be launched. */
   openBrowser?(url: string): Promise<boolean>
 
-  /** Open a local path in a local app (desktop only) */
+  /** Open a native directory picker on loopback/desktop hosts. */
+  openDirectoryPickerDialog?(opts?: OpenDirectoryPickerOptions): Promise<PickerPaths>
+
+  /** Open a local path in a local app (loopback/desktop only) */
   openPath?(path: string, app?: string): Promise<void>
 
   /** Reveal a local path in the system file manager; false when the path does not exist (desktop only) */
@@ -185,7 +188,7 @@ type PlatformBase = {
 
 export type Platform = PlatformBase &
   (
-    | { platform: "web"; os?: never; windowID?: never }
+    | { platform: "web"; os?: DesktopOS; windowID?: never }
     | {
         platform: "desktop"
         os?: DesktopOS

@@ -27,51 +27,59 @@ export function useDirectoryPicker() {
   const global = useGlobal()
 
   return (input: DirectoryPickerInput) => {
-    if (
-      directoryPickerKind(platform.platform, input.server, servers.ownUrl()) === "native" &&
-      platform.platform === "desktop"
-    ) {
-      void platform.openDirectoryPickerDialog({ title: input.title, multiple: input.multiple }).then(input.onSelect)
+    const openServerPicker = () => {
+      const key = ServerConnection.key(input.server)
+
+      // The picker lists folders through the server's live controller. Without one, as while the server rejects our
+      // credentials, it would open on an empty backdrop, so the pick ends as cancelled.
+      if (!global.serverCtx(key)) return input.onSelect(null)
+
+      let selected = false
+      const id = uuid()
+
+      const onSelect = (result: string | string[] | null) => {
+        selected = result !== null
+        input.onSelect(result)
+      }
+
+      const cancel = () => {
+        if (!selected) input.onSelect(null)
+      }
+
+      // Dialogs render under the caller's owner, so loading the lazy chunk would otherwise suspend the caller's boundary.
+      void dialog.show(
+        () => {
+          // A server that loses its controller while the picker is open closes it, which cancels the pick.
+          createEffect(() => {
+            if (!global.serverCtx(key)) dialog.close(id)
+          })
+
+          return (
+            <ServerProvider conn={input.server}>
+              <Suspense>
+                <DirectoryPickerDialog {...input} onSelect={onSelect} />
+              </Suspense>
+            </ServerProvider>
+          )
+        },
+        cancel,
+        id,
+      )
+    }
+
+    const canUseNative =
+      !!platform.openDirectoryPickerDialog &&
+      (directoryPickerKind(platform.platform, input.server, servers.ownUrl()) === "native" ||
+        ServerConnection.local(input.server, servers.ownUrl()))
+
+    if (canUseNative && platform.openDirectoryPickerDialog) {
+      void platform
+        .openDirectoryPickerDialog({ title: input.title, multiple: input.multiple })
+        .then(input.onSelect, () => openServerPicker())
 
       return
     }
 
-    const key = ServerConnection.key(input.server)
-
-    // The picker lists folders through the server's live controller. Without one, as while the server rejects our
-    // credentials, it would open on an empty backdrop, so the pick ends as cancelled.
-    if (!global.serverCtx(key)) return input.onSelect(null)
-
-    let selected = false
-    const id = uuid()
-
-    const onSelect = (result: string | string[] | null) => {
-      selected = result !== null
-      input.onSelect(result)
-    }
-
-    const cancel = () => {
-      if (!selected) input.onSelect(null)
-    }
-
-    // Dialogs render under the caller's owner, so loading the lazy chunk would otherwise suspend the caller's boundary.
-    void dialog.show(
-      () => {
-        // A server that loses its controller while the picker is open closes it, which cancels the pick.
-        createEffect(() => {
-          if (!global.serverCtx(key)) dialog.close(id)
-        })
-
-        return (
-          <ServerProvider conn={input.server}>
-            <Suspense>
-              <DirectoryPickerDialog {...input} onSelect={onSelect} />
-            </Suspense>
-          </ServerProvider>
-        )
-      },
-      cancel,
-      id,
-    )
+    openServerPicker()
   }
 }

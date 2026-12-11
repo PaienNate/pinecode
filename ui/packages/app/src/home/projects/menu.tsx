@@ -42,9 +42,7 @@ export function ProjectMenuItems(props: {
       </Menu.Item>
       <Show when={props.canRevealProject(props.server)}>
         <Menu.Item onSelect={() => props.onRevealProject(props.server, props.project)}>
-          {language.t(
-            fileManagerApp(platform.platform === "desktop" ? (platform.os ?? "unknown") : "unknown").actionLabel,
-          )}
+          {language.t(fileManagerApp(platform.os ?? "unknown").actionLabel)}
         </Menu.Item>
       </Show>
       <Menu.Item disabled={!props.unread} onSelect={() => props.onClearNotifications(props.server, props.project)}>

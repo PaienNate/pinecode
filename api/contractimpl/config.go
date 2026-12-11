@@ -1,14 +1,25 @@
 package contractimpl
 
 import (
+	"archive/zip"
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
 
 	"auth/api/contract"
 	"auth/internal/agentconfig"
 	"auth/internal/desktop"
+	"auth/internal/platform"
 	"auth/internal/servetray"
 	"auth/utils"
 )
@@ -324,4 +335,142 @@ func (d Deps) locationReload() (any, error) {
 	contract.PublishLocatedEvent("mcp.status.changed", d.Directory, map[string]any{})
 	contract.PublishLocatedEvent("mcp.resources.changed", d.Directory, map[string]any{})
 	return &contract.LocationReloadResponse{}, nil
+}
+
+func (d Deps) locationReveal(req *contract.LocationRevealRequest) (any, error) {
+	if req == nil || strings.TrimSpace(req.Body.Path) == "" {
+		return nil, humaBadRequest("path is required")
+	}
+	revealed, err := platform.RevealPath(req.Body.Path)
+	if err != nil {
+		return nil, humaBadRequest(err.Error())
+	}
+	return &contract.LocationRevealResponse{
+		Body: contract.LocationRevealResponseBody{Revealed: revealed},
+	}, nil
+}
+
+func (d Deps) locationOpenPath(req *contract.LocationOpenPathRequest) (any, error) {
+	if req == nil || strings.TrimSpace(req.Body.Path) == "" {
+		return nil, humaBadRequest("path is required")
+	}
+	if err := platform.OpenPath(req.Body.Path, req.Body.App); err != nil {
+		return nil, humaBadRequest(err.Error())
+	}
+	return &contract.LocationOpenPathResponse{}, nil
+}
+
+func (d Deps) locationPickDirectory(req *contract.LocationPickDirectoryRequest) (any, error) {
+	title := ""
+	if req != nil {
+		title = req.Body.Title
+	}
+	picked, err := platform.PickDirectory(title)
+	if errors.Is(err, platform.ErrPickerUnavailable) {
+		return &contract.LocationPickDirectoryResponse{
+			Body: contract.LocationPickDirectoryResponseBody{Unavailable: true},
+		}, nil
+	}
+	if err != nil {
+		return nil, humaBadRequest(err.Error())
+	}
+	if picked == "" {
+		return &contract.LocationPickDirectoryResponse{
+			Body: contract.LocationPickDirectoryResponseBody{Cancelled: true},
+		}, nil
+	}
+	return &contract.LocationPickDirectoryResponse{
+		Body: contract.LocationPickDirectoryResponseBody{Path: picked},
+	}, nil
+}
+
+const maxExportLogBytes = 20 * 1024 * 1024
+
+func (d Deps) configLogsExport() (any, error) {
+	logDir := strings.TrimSpace(utils.Current().Log.Director)
+	if logDir == "" {
+		logDir = "./data/logs"
+	}
+	raw, err := buildLogsZip(logDir, maxExportLogBytes)
+	if err != nil {
+		return nil, humaBadRequest("导出日志失败：" + err.Error())
+	}
+	filename := fmt.Sprintf("pinecode-logs-%s.zip", time.Now().Format("20060102-150405"))
+	return &contract.FsReadResponse{
+		Body: func(ctx huma.Context) {
+			ctx.SetHeader("Content-Type", "application/zip")
+			ctx.SetHeader("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+			ctx.SetHeader("Cache-Control", "no-store")
+			ctx.SetStatus(http.StatusOK)
+			_, _ = ctx.BodyWriter().Write(raw)
+		},
+	}, nil
+}
+
+func buildLogsZip(logDir string, maxBytes int64) ([]byte, error) {
+	type logFile struct {
+		abs     string
+		rel     string
+		modTime time.Time
+		size    int64
+	}
+	var files []logFile
+	if _, statErr := os.Stat(logDir); statErr == nil {
+		_ = filepath.WalkDir(logDir, func(path string, entry fs.DirEntry, walkErr error) error {
+			if walkErr == nil && !entry.IsDir() {
+				if info, infoErr := entry.Info(); infoErr == nil && info.Mode().IsRegular() {
+					if rel, relErr := filepath.Rel(logDir, path); relErr == nil {
+						files = append(files, logFile{
+							abs:     path,
+							rel:     filepath.ToSlash(rel),
+							modTime: info.ModTime(),
+							size:    info.Size(),
+						})
+					}
+				}
+			}
+			return nil
+		})
+	}
+	// Newest logs first so the size budget always keeps the most recent diagnostics.
+	sort.Slice(files, func(i, j int) bool {
+		return files[i].modTime.After(files[j].modTime)
+	})
+
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	var written int64
+	added := 0
+	for _, item := range files {
+		if maxBytes > 0 && written >= maxBytes {
+			break
+		}
+		f, openErr := os.Open(item.abs) // #nosec G304 -- files walked strictly under configured unilog directory
+		if openErr != nil {
+			continue
+		}
+		remaining := maxBytes - written
+		w, createErr := zw.Create(item.rel)
+		if createErr != nil {
+			_ = f.Close()
+			continue
+		}
+		n, copyErr := io.Copy(w, io.LimitReader(f, remaining))
+		_ = f.Close()
+		if copyErr != nil {
+			_ = zw.Close()
+			return nil, copyErr
+		}
+		written += n
+		added++
+	}
+	if added == 0 {
+		if w, err := zw.Create("README.txt"); err == nil {
+			_, _ = w.Write([]byte("No log files found in " + logDir + "\n"))
+		}
+	}
+	if err := zw.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }

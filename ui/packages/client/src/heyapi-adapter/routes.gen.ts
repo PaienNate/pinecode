@@ -24,6 +24,7 @@ export type RouteKey =
 	| "command.list"
 	| "config.browsers"
 	| "config.get"
+	| "config.logs.export"
 	| "config.prompts.list"
 	| "config.prompts.save"
 	| "config.shells"
@@ -58,7 +59,10 @@ export type RouteKey =
 	| "gateway.qq.qr.create"
 	| "gateway.qq.qr.poll"
 	| "location.get"
+	| "location.open.path"
+	| "location.pick.directory"
 	| "location.reload"
+	| "location.reveal"
 	| "lsp.disable"
 	| "lsp.enable"
 	| "lsp.list"
@@ -214,6 +218,7 @@ export const routes: Record<RouteKey, Route> = {
 	"command.list": { op: "commandList", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"config.browsers": { op: "configBrowsers", path: [], query: [], body: false, unwrap: false },
 	"config.get": { op: "configGet", path: [], query: ["location[directory]"], body: false, unwrap: false },
+	"config.logs.export": { op: "configLogsExport", path: [], query: [], body: false, unwrap: false, binaryOutput: true },
 	"config.prompts.list": { op: "configPromptsList", path: [], query: [], body: false, unwrap: false },
 	"config.prompts.save": { op: "configPromptsSave", path: ["key"], query: [], body: true, unwrap: false },
 	"config.shells": { op: "configShells", path: [], query: [], body: false, unwrap: false },
@@ -248,7 +253,10 @@ export const routes: Record<RouteKey, Route> = {
 	"gateway.qq.qr.create": { op: "gatewayQqQrCreate", path: [], query: [], body: false, unwrap: true },
 	"gateway.qq.qr.poll": { op: "gatewayQqQrPoll", path: ["taskID"], query: [], body: false, unwrap: true },
 	"location.get": { op: "locationGet", path: [], query: ["location[directory]"], body: false, unwrap: false },
+	"location.open.path": { op: "locationOpenPath", path: [], query: [], body: true, unwrap: false },
+	"location.pick.directory": { op: "locationPickDirectory", path: [], query: [], body: true, unwrap: false },
 	"location.reload": { op: "locationReload", path: [], query: [], body: false, unwrap: false },
+	"location.reveal": { op: "locationReveal", path: [], query: [], body: true, unwrap: false },
 	"lsp.disable": { op: "lspDisable", path: ["id"], query: [], body: false, unwrap: false },
 	"lsp.enable": { op: "lspEnable", path: ["id"], query: [], body: false, unwrap: false },
 	"lsp.list": { op: "lspList", path: [], query: ["location[directory]"], body: false, unwrap: false },
@@ -398,6 +406,9 @@ export type ContractApi = {
 	config: {
 		browsers: Operation<HeyApi.ConfigBrowsersData, HeyApi.ConfigBrowsersResponse>;
 		get: Operation<HeyApi.ConfigGetData, HeyApi.ConfigGetResponse>;
+		logs: {
+			export: Operation<HeyApi.ConfigLogsExportData, Uint8Array<ArrayBuffer>>;
+		};
 		prompts: {
 			list: Operation<HeyApi.ConfigPromptsListData, HeyApi.ConfigPromptsListResponse>;
 			save: Operation<HeyApi.ConfigPromptsSaveData, HeyApi.ConfigPromptsSaveResponse>;
@@ -470,7 +481,14 @@ export type ContractApi = {
 	};
 	location: {
 		get: Operation<HeyApi.LocationGetData, HeyApi.LocationGetResponse>;
+		open: {
+			path: Operation<HeyApi.LocationOpenPathData, HeyApi.LocationOpenPathResponse>;
+		};
+		pick: {
+			directory: Operation<HeyApi.LocationPickDirectoryData, HeyApi.LocationPickDirectoryResponse>;
+		};
 		reload: Operation<HeyApi.LocationReloadData, HeyApi.LocationReloadResponse>;
+		reveal: Operation<HeyApi.LocationRevealData, HeyApi.LocationRevealResponse>;
 	};
 	lsp: {
 		disable: Operation<HeyApi.LspDisableData, HeyApi.LspDisableResponse>;

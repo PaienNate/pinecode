@@ -124,6 +124,12 @@ func New(d Deps) contract.Handler {
 		switch opID {
 		case "location.reload":
 			return d.locationReload()
+		case "location.reveal":
+			return d.locationReveal(in.(*contract.LocationRevealRequest))
+		case "location.openPath":
+			return d.locationOpenPath(in.(*contract.LocationOpenPathRequest))
+		case "location.pickDirectory":
+			return d.locationPickDirectory(in.(*contract.LocationPickDirectoryRequest))
 		case "statistics.report":
 			return d.statisticsReport(in.(*contract.StatisticsReportRequest))
 		case "statistics.page":
@@ -367,6 +373,8 @@ func New(d Deps) contract.Handler {
 			return d.configShells(in)
 		case "config.browsers":
 			return d.configBrowsers()
+		case "config.logs.export":
+			return d.configLogsExport()
 		case "experimental.config.update":
 			return d.experimentalConfigUpdate(in)
 		case "lsp.list":

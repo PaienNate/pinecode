@@ -420,7 +420,7 @@ export const ErrorPage: Component<ErrorPageProps> = (props) => {
           <Button size="large" onClick={() => platform.restart()}>
             {language.t(platform.platform === "web" ? "error.page.action.reload" : "error.page.action.restart")}
           </Button>
-          <Show when={platform.platform === "desktop" && !!platform.exportDebugLogs}>
+          <Show when={!!platform.exportDebugLogs}>
             <Button
               size="large"
               variant="ghost"

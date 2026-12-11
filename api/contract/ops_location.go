@@ -18,6 +18,9 @@ import (
 func RegisterLocation(api huma.API, h Handler) {
 	huma.Register(api, LocationGetOp, wrap[LocationGetRequest, LocationGetResponse]("location.get", h))
 	huma.Register(api, LocationReloadOp, wrap[LocationReloadRequest, LocationReloadResponse]("location.reload", h))
+	huma.Register(api, LocationRevealOp, wrap[LocationRevealRequest, LocationRevealResponse]("location.reveal", h))
+	huma.Register(api, LocationOpenPathOp, wrap[LocationOpenPathRequest, LocationOpenPathResponse]("location.openPath", h))
+	huma.Register(api, LocationPickDirectoryOp, wrap[LocationPickDirectoryRequest, LocationPickDirectoryResponse]("location.pickDirectory", h))
 }
 
 // LocationGetRequest is the request for GET /api/location.
@@ -54,5 +57,85 @@ var LocationReloadOp = huma.Operation{
 	Path:        "/api/location/reload",
 	OperationID: "location.reload",
 	Summary:     "Reload configuration",
+	Tags:        []string{"location"},
+}
+
+// LocationRevealRequestBody is the JSON body for POST /api/location/reveal.
+type LocationRevealRequestBody struct {
+	Path string `json:"path"`
+}
+
+// LocationRevealRequest is the request for POST /api/location/reveal.
+type LocationRevealRequest struct {
+	Body LocationRevealRequestBody
+}
+
+// LocationRevealResponseBody is the 200 body of location.reveal.
+type LocationRevealResponseBody struct {
+	Revealed bool `json:"revealed"`
+}
+
+// LocationRevealResponse is the 200 response for location.reveal.
+type LocationRevealResponse struct {
+	Body LocationRevealResponseBody
+}
+
+var LocationRevealOp = huma.Operation{
+	Method:      http.MethodPost,
+	Path:        "/api/location/reveal",
+	OperationID: "location.reveal",
+	Summary:     "Reveal a local file or folder in the host file manager (loopback only)",
+	Tags:        []string{"location"},
+}
+
+// LocationOpenPathRequestBody is the JSON body for POST /api/location/open-path.
+type LocationOpenPathRequestBody struct {
+	App  string `json:"app,omitempty"`
+	Path string `json:"path"`
+}
+
+// LocationOpenPathRequest is the request for POST /api/location/open-path.
+type LocationOpenPathRequest struct {
+	Body LocationOpenPathRequestBody
+}
+
+// LocationOpenPathResponse is the empty 200 response for location.openPath.
+type LocationOpenPathResponse struct{}
+
+var LocationOpenPathOp = huma.Operation{
+	Method:      http.MethodPost,
+	Path:        "/api/location/open-path",
+	OperationID: "location.openPath",
+	Summary:     "Open a local file or directory in an external app (loopback only)",
+	Tags:        []string{"location"},
+}
+
+// LocationPickDirectoryRequestBody is the JSON body for POST /api/location/pick-directory.
+type LocationPickDirectoryRequestBody struct {
+	Title string `json:"title,omitempty"`
+}
+
+// LocationPickDirectoryRequest is the request for POST /api/location/pick-directory.
+type LocationPickDirectoryRequest struct {
+	Body LocationPickDirectoryRequestBody
+}
+
+// LocationPickDirectoryResponseBody is the 200 body of location.pickDirectory.
+type LocationPickDirectoryResponseBody struct {
+	Cancelled   bool   `json:"cancelled"`
+	Path        string `json:"path,omitempty"`
+	Unavailable bool   `json:"unavailable"`
+}
+
+// LocationPickDirectoryResponse is the 200 response for location.pickDirectory.
+type LocationPickDirectoryResponse struct {
+	Body LocationPickDirectoryResponseBody
+}
+
+var LocationPickDirectoryOp = huma.Operation{
+	Method:      http.MethodPost,
+	Path:        "/api/location/pick-directory",
+	OperationID: "location.pickDirectory",
+	Summary:     "Open the host OS native directory picker dialog (loopback only)",
 	Tags:        []string{"location"},
 }

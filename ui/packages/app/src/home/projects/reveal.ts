@@ -11,8 +11,7 @@ export function useRevealProject() {
   const platform = usePlatform()
   const servers = useServers()
 
-  const available = (conn: ServerConnection.Any) =>
-    platform.platform === "desktop" && !!platform.revealPath && servers.local(conn)
+  const available = (conn: ServerConnection.Any) => !!platform.revealPath && servers.local(conn)
 
   return {
     available,

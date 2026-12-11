@@ -20,6 +20,7 @@ func RegisterConfig(api huma.API, h Handler) {
 	huma.Register(api, ConfigGetOp, wrap[ConfigGetRequest, ConfigGetResponse]("config.get", h))
 	huma.Register(api, ConfigShellsOp, wrap[ConfigShellsRequest, ConfigShellsResponse]("config.shells", h))
 	huma.Register(api, ConfigBrowsersOp, wrap[ConfigBrowsersRequest, ConfigBrowsersResponse]("config.browsers", h))
+	huma.Register(api, ConfigLogsExportOp, wrap[ConfigLogsExportRequest, FsReadResponse]("config.logs.export", h))
 	huma.Register(api, ExperimentalConfigUpdateOp, wrap[ExperimentalConfigUpdateRequest, ExperimentalConfigUpdateResponse]("experimental.config.update", h))
 }
 
@@ -83,6 +84,20 @@ var ConfigBrowsersOp = huma.Operation{
 	Path:        "/api/config/browsers",
 	OperationID: "config.browsers",
 	Summary:     "List detected Chromium-family browsers for desktop mode",
+	Tags:        []string{"config"},
+}
+
+// ConfigLogsExportRequest is the request for GET /api/config/logs/export.
+type ConfigLogsExportRequest struct {
+	_ struct{} `json:"-"`
+}
+
+var ConfigLogsExportOp = huma.Operation{
+	Method:      http.MethodGet,
+	Path:        "/api/config/logs/export",
+	Responses:   fileResponses(),
+	OperationID: "config.logs.export",
+	Summary:     "Download recent runtime logs as a ZIP archive",
 	Tags:        []string{"config"},
 }
 

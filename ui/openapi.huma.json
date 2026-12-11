@@ -2813,6 +2813,49 @@
         ],
         "type": "object"
       },
+      "LocationOpenPathRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "LocationPickDirectoryRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "LocationPickDirectoryResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "cancelled": {
+            "type": "boolean"
+          },
+          "path": {
+            "type": "string"
+          },
+          "unavailable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cancelled",
+          "unavailable"
+        ],
+        "type": "object"
+      },
       "LocationPublicInfo": {
         "additionalProperties": false,
         "properties": {
@@ -2858,6 +2901,30 @@
         },
         "required": [
           "directory"
+        ],
+        "type": "object"
+      },
+      "LocationRevealRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "LocationRevealResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "revealed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "revealed"
         ],
         "type": "object"
       },
@@ -12141,6 +12208,39 @@
         ]
       }
     },
+    "/api/config/logs/export": {
+      "get": {
+        "operationId": "config.logs.export",
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "File contents"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Download recent runtime logs as a ZIP archive",
+        "tags": [
+          "config"
+        ]
+      }
+    },
     "/api/config/prompts": {
       "get": {
         "operationId": "config.prompts.list",
@@ -13644,6 +13744,81 @@
         ]
       }
     },
+    "/api/location/open-path": {
+      "post": {
+        "operationId": "location.openPath",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocationOpenPathRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Open a local file or directory in an external app (loopback only)",
+        "tags": [
+          "location"
+        ]
+      }
+    },
+    "/api/location/pick-directory": {
+      "post": {
+        "operationId": "location.pickDirectory",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocationPickDirectoryRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationPickDirectoryResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Open the host OS native directory picker dialog (loopback only)",
+        "tags": [
+          "location"
+        ]
+      }
+    },
     "/api/location/reload": {
       "post": {
         "operationId": "location.reload",
@@ -13663,6 +13838,47 @@
           }
         },
         "summary": "Reload configuration",
+        "tags": [
+          "location"
+        ]
+      }
+    },
+    "/api/location/reveal": {
+      "post": {
+        "operationId": "location.reveal",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocationRevealRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationRevealResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Reveal a local file or folder in the host file manager (loopback only)",
         "tags": [
           "location"
         ]

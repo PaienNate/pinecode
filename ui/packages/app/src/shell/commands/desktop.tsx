@@ -12,7 +12,7 @@ export function DesktopCommands() {
   command.register("desktop", () => {
     const commands: CommandOption[] = []
 
-    if (platform.platform !== "desktop" || !platform.exportDebugLogs) return commands
+    if (!platform.exportDebugLogs) return commands
     commands.push({
       ...exportLogsCommand,
       title: language.t("command.logs.export"),

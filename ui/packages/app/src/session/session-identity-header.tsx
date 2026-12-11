@@ -162,8 +162,7 @@ export function SessionLocation(props: {
   }
 
   // Revealing a path only makes sense on the machine the app runs on.
-  const canReveal = () =>
-    platform.platform === "desktop" && !!platform.revealPath && servers.current(server.conn) && !!props.directory
+  const canReveal = () => !!platform.revealPath && servers.current(server.conn) && !!props.directory
 
   const onOpenChange = (open: boolean) => {
     setStore("open", open)

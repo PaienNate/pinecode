@@ -802,6 +802,21 @@ export type JobVideo = {
     title?: string;
 };
 
+export type LocationOpenPathRequestBody = {
+    app?: string;
+    path: string;
+};
+
+export type LocationPickDirectoryRequestBody = {
+    title?: string;
+};
+
+export type LocationPickDirectoryResponseBody = {
+    cancelled: boolean;
+    path?: string;
+    unavailable: boolean;
+};
+
 export type LocationPublicInfo = {
     directory: string;
     project: LocationPublicInfoProject;
@@ -815,6 +830,14 @@ export type LocationPublicInfoProject = {
 
 export type LocationPublicRef = {
     directory: string;
+};
+
+export type LocationRevealRequestBody = {
+    path: string;
+};
+
+export type LocationRevealResponseBody = {
+    revealed: boolean;
 };
 
 export type LogsPage = {
@@ -3256,6 +3279,31 @@ export type ConfigBrowsersResponses = {
 
 export type ConfigBrowsersResponse = ConfigBrowsersResponses[keyof ConfigBrowsersResponses];
 
+export type ConfigLogsExportData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/config/logs/export';
+};
+
+export type ConfigLogsExportErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ConfigLogsExportError = ConfigLogsExportErrors[keyof ConfigLogsExportErrors];
+
+export type ConfigLogsExportResponses = {
+    /**
+     * File contents
+     */
+    200: Blob | File;
+};
+
+export type ConfigLogsExportResponse = ConfigLogsExportResponses[keyof ConfigLogsExportResponses];
+
 export type ConfigPromptsListData = {
     body?: never;
     path?: never;
@@ -4202,6 +4250,56 @@ export type LocationGetResponses = {
 
 export type LocationGetResponse = LocationGetResponses[keyof LocationGetResponses];
 
+export type LocationOpenPathData = {
+    body: LocationOpenPathRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/location/open-path';
+};
+
+export type LocationOpenPathErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type LocationOpenPathError = LocationOpenPathErrors[keyof LocationOpenPathErrors];
+
+export type LocationOpenPathResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type LocationOpenPathResponse = LocationOpenPathResponses[keyof LocationOpenPathResponses];
+
+export type LocationPickDirectoryData = {
+    body: LocationPickDirectoryRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/location/pick-directory';
+};
+
+export type LocationPickDirectoryErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type LocationPickDirectoryError = LocationPickDirectoryErrors[keyof LocationPickDirectoryErrors];
+
+export type LocationPickDirectoryResponses = {
+    /**
+     * OK
+     */
+    200: LocationPickDirectoryResponseBody;
+};
+
+export type LocationPickDirectoryResponse = LocationPickDirectoryResponses[keyof LocationPickDirectoryResponses];
+
 export type LocationReloadData = {
     body?: never;
     path?: never;
@@ -4226,6 +4324,31 @@ export type LocationReloadResponses = {
 };
 
 export type LocationReloadResponse = LocationReloadResponses[keyof LocationReloadResponses];
+
+export type LocationRevealData = {
+    body: LocationRevealRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/location/reveal';
+};
+
+export type LocationRevealErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type LocationRevealError = LocationRevealErrors[keyof LocationRevealErrors];
+
+export type LocationRevealResponses = {
+    /**
+     * OK
+     */
+    200: LocationRevealResponseBody;
+};
+
+export type LocationRevealResponse = LocationRevealResponses[keyof LocationRevealResponses];
 
 export type LspListData = {
     body?: never;

@@ -27,6 +27,18 @@ func ProtectWorkbench(api huma.API, noAuth bool) {
 			next(ctx)
 			return
 		}
+		// Local desktop OS actions (file manager reveal, external app launch, native
+		// folder picker) interact with the host GUI, so restrict them to loopback
+		// clients even when authenticated over LAN.
+		switch op.OperationID {
+		case "location.reveal", "location.openPath", "location.pickDirectory":
+			if !isLoopbackPeer(humagin.Unwrap(ctx).Request) {
+				ctx.SetStatus(http.StatusForbidden)
+				ctx.SetHeader("Content-Type", "application/json")
+				_, _ = ctx.BodyWriter().Write([]byte(`{"detail":"this operation is only available from loopback"}`))
+				return
+			}
+		}
 		if noAuth {
 			if !noAuthRequestAllowed(humagin.Unwrap(ctx).Request) {
 				rejectNoAuthRequest(ctx)
@@ -48,7 +60,7 @@ func ProtectWorkbench(api huma.API, noAuth bool) {
 	})
 }
 
-func noAuthRequestAllowed(r *http.Request) bool {
+func isLoopbackPeer(r *http.Request) bool {
 	if r == nil {
 		return false
 	}
@@ -57,7 +69,11 @@ func noAuthRequestAllowed(r *http.Request) bool {
 		peerHost = strings.TrimSpace(r.RemoteAddr)
 	}
 	peerIP, err := netip.ParseAddr(strings.Trim(peerHost, "[]"))
-	if err != nil || !peerIP.Unmap().IsLoopback() {
+	return err == nil && peerIP.Unmap().IsLoopback()
+}
+
+func noAuthRequestAllowed(r *http.Request) bool {
+	if !isLoopbackPeer(r) {
 		return false
 	}
 	if !isLoopbackHostHeader(r.Host) {
