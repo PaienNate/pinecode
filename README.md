@@ -5,7 +5,7 @@ PineCode 是一个基于 **Go + SolidJS** 构建的自托管 Web 编码代理（
 
 ## 核心特性
 
-- **开箱即用的单二进制部署**：前端通过 `//go:embed` 打包进 Go 二进制，默认使用纯 Go SQLite 驱动（无需 CGO），也支持 MySQL / PostgreSQL 与 Docker 部署。
+- **开箱即用的单二进制部署**：前端通过 `//go:embed` 打包进 Go 二进制，内置纯 Go SQLite（无需 CGO）与嵌入式持久化 KV/TTL 缓存，支持 Docker 部署。
 - **多模型供应商与 ACP 协议**：内置 OpenAI、Anthropic、OpenAI Responses 等模型接入、供应商仿真客户端预设与账户余额/配额查询，并支持通过 ACP（Agent Client Protocol）对接外部代理。
 - **现代化 Web 编码工作台**：基于 SolidJS 的流式会话界面，支持代码差异审阅、工作区文件与个人文件管理、Canvas 预览、Git Worktree、全局搜索与跨会话跳转高亮。
 - **完整代理工具生态**：内置文件编辑（含 hashline 锚定编辑）、Shell、Web 搜索、MCP 服务器管理、LSP 代码智能、Skill、Plan / Prewalk / Goal 执行模式及细粒度权限控制。

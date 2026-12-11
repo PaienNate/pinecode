@@ -141,7 +141,7 @@ cd ui/packages/<pkg> && ./node_modules/.bin/tsc --noEmit
 ├── .golangci.toml          # Go 静态检查与格式化配置（golangci-lint v2）
 ├── api/                    # HTTP 服务、路由绑定、Huma API 契约与实现
 ├── internal/               # 仅本仓库内部使用的核心引擎与基础设施
-├── model/                  # GORM 数据模型、SQLite/MySQL/Postgres 初始化与持久化存储
+├── model/                  # GORM 数据模型、SQLite 初始化、Redka KV/TTL 与持久化存储
 ├── service/                # 领域服务层（会话、项目、供应商、余额、用户、验证码等）
 ├── utils/                  # 应用配置（AppConfig/koanf）与通用工具
 ├── deploy/                 # 部署模板（docker-compose.yml）

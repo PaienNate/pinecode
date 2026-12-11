@@ -9,8 +9,6 @@ import (
 	_ "github.com/ncruces/go-sqlite3/embed" // 加载 SQLite WASM 二进制
 	"github.com/ncruces/go-sqlite3/gormlite"
 	"go.uber.org/zap"
-	"gorm.io/driver/mysql"
-	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
@@ -21,7 +19,7 @@ var (
 	// db 是写连接：单连接、immediate 事务，避免写锁升级死锁。
 	db *gorm.DB
 	// rdb 是读连接：多连接、deferred 事务，读不会与写争锁。
-	// 非 SQLite 与内存库时它等于 db。
+	// 内存库时它等于 db。
 	rdb *gorm.DB
 )
 
@@ -32,25 +30,25 @@ type StringPKBaseModel struct {
 	DeletedAt gorm.DeletedAt `gorm:"index" json:"deletedAt"`
 }
 
-// DBInit 初始化数据库连接
+// DBInit 初始化 SQLite 数据库连接
 func DBInit(config *utils.AppConfig) error {
+	if !isSQLiteDSN(config.DSN) {
+		return fmt.Errorf("仅支持 SQLite 数据库，不支持外部数据库 DSN: %s", DatabaseLocation(config.DSN))
+	}
+
 	var err error
-	if isSQLiteDSN(config.DSN) {
-		db, rdb, err = openSQLiteHandles(sqlitePath(config.DSN), func(dsn string) (*gorm.DB, error) {
-			return newGorm(gormlite.Open(dsn), config.DBLogLevel)
-		})
-		if err != nil {
-			return fmt.Errorf("连接数据库失败: %w", err)
-		}
-		if err := applySQLiteFilePragmas(db); err != nil {
-			return err
-		}
-	} else {
-		db, err = openDB(config.DSN, config.DBLogLevel)
-		if err != nil {
-			return fmt.Errorf("连接数据库失败: %w", err)
-		}
-		rdb = db
+	db, rdb, err = openSQLiteHandles(sqlitePath(config.DSN), func(dsn string) (*gorm.DB, error) {
+		return newGorm(gormlite.Open(dsn), config.DBLogLevel)
+	})
+	if err != nil {
+		return fmt.Errorf("连接数据库失败: %w", err)
+	}
+	if err := applySQLiteFilePragmas(db); err != nil {
+		return err
+	}
+	if err := initRedka(db, rdb); err != nil {
+		DBClose()
+		return err
 	}
 
 	if config.AutoMigrate {
@@ -60,23 +58,6 @@ func DBInit(config *utils.AppConfig) error {
 	}
 
 	return nil
-}
-
-// openDB 根据 DSN 选择非 SQLite 数据库驱动（SQLite 由 DBInit 走 openSQLiteHandles）。
-func openDB(dsn string, logLevel int) (*gorm.DB, error) {
-	var dialector gorm.Dialector
-
-	switch {
-	case strings.HasPrefix(dsn, "postgres://") || strings.HasPrefix(dsn, "postgresql://"):
-		dialector = postgres.Open(dsn)
-	case strings.HasPrefix(dsn, "mysql://") || strings.Contains(dsn, "@tcp("):
-		dsn = strings.TrimPrefix(dsn, "mysql://")
-		dialector = mysql.Open(dsn)
-	default:
-		return nil, fmt.Errorf("无法识别的数据库类型: %s", dsn)
-	}
-
-	return newGorm(dialector, logLevel)
 }
 
 type gormLogWriter struct{}
@@ -101,8 +82,9 @@ func newGorm(dialector gorm.Dialector, logLevel int) (*gorm.DB, error) {
 	})
 }
 
-// isSQLiteDSN mirrors the detection openDB uses, so DBInit can route a SQLite
-// database to the tuned read/write pair before opening anything.
+// isSQLiteDSN rejects external database URLs (such as postgres:// or mysql://)
+// so misconfigured DSNs fail loudly instead of creating a local file named after
+// a URL containing credentials.
 func isSQLiteDSN(dsn string) bool {
 	switch {
 	case strings.HasPrefix(dsn, "postgres://"), strings.HasPrefix(dsn, "postgresql://"):
@@ -116,16 +98,10 @@ func isSQLiteDSN(dsn string) bool {
 	return !strings.Contains(dsn, "://")
 }
 
-// DatabaseLocation describes the database without printing connection credentials.
+// DatabaseLocation describes the SQLite database without printing credentials.
 func DatabaseLocation(dsn string) string {
 	if !isSQLiteDSN(dsn) {
-		if strings.HasPrefix(dsn, "postgres") {
-			return "PostgreSQL"
-		}
-		if strings.HasPrefix(dsn, "mysql://") || strings.Contains(dsn, "@tcp(") {
-			return "MySQL"
-		}
-		return "外部数据库"
+		return "不支持的外部数据库"
 	}
 	path := sqlitePath(dsn)
 	if isMemoryPath(path) || strings.Contains(dsn, "mode=memory") {
@@ -180,8 +156,17 @@ func GetReadDB() *gorm.DB {
 	return db
 }
 
-// DBClose 关闭数据库连接
+// DBClose 关闭数据库连接与 Redka 后台清理任务
 func DBClose() {
+	// Redka.Close stops its background expiration ticker and closes the shared
+	// rw/ro *sql.DB pools. Only fall back to closing GORM pools directly when
+	// Redka was never initialized.
+	if kvDB != nil {
+		_ = kvDB.Close()
+		kvDB, kvStore = nil, nil
+		db, rdb = nil, nil
+		return
+	}
 	handles := []*gorm.DB{db}
 	if rdb != nil && rdb != db {
 		handles = append(handles, rdb)

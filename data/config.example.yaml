@@ -3,10 +3,7 @@
 # 服务监听地址
 serveAt: ":4007"
 
-# 数据库配置 (支持多种数据库)
-# SQLite (默认): ./data/auth.db
-# PostgreSQL: postgres://user:password@localhost:5432/auth
-# MySQL: user:password@tcp(localhost:3306)/auth
+# SQLite 数据库路径（默认 ./data/auth.db）
 dsn: "./data/auth.db"
 
 # 数据库日志级别: 1=Silent, 2=Error, 3=Warn, 4=Info

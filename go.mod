@@ -27,8 +27,6 @@ require (
 	golang.org/x/sys v0.41.0
 	golang.org/x/text v0.34.0
 	gopkg.in/yaml.v3 v3.0.1
-	gorm.io/driver/mysql v1.5.7
-	gorm.io/driver/postgres v1.5.7
 	gorm.io/gorm v1.31.1
 )
 
@@ -40,6 +38,7 @@ require (
 	github.com/klauspost/compress v1.20.5
 	github.com/larksuite/oapi-sdk-go/v3 v3.14.0
 	github.com/lestrrat-go/file-rotatelogs v2.4.0+incompatible
+	github.com/nalgeon/redka v1.0.1
 	github.com/odvcencio/gotreesitter v0.59.0
 	github.com/open-dingtalk/dingtalk-stream-sdk-go v0.9.1
 	github.com/sealdice/botgo v0.0.0-20261021133756-7994a476e417
@@ -104,16 +103,11 @@ require (
 	github.com/go-playground/locales v0.14.1 // indirect
 	github.com/go-playground/universal-translator v0.18.1 // indirect
 	github.com/go-playground/validator/v10 v10.30.1 // indirect
-	github.com/go-sql-driver/mysql v1.7.0 // indirect
 	github.com/go-stack/stack v1.8.0 // indirect
 	github.com/go-viper/mapstructure/v2 v2.2.1 // indirect
 	github.com/goccy/go-json v0.10.5 // indirect
 	github.com/goccy/go-yaml v1.19.2 // indirect
 	github.com/google/jsonschema-go v0.4.3 // indirect
-	github.com/jackc/pgpassfile v1.0.0 // indirect
-	github.com/jackc/pgservicefile v0.0.0-20231201235250-de7065d80cb9 // indirect
-	github.com/jackc/pgx/v5 v5.5.5 // indirect
-	github.com/jackc/puddle/v2 v2.2.1 // indirect
 	github.com/jinzhu/inflection v1.0.0 // indirect
 	github.com/jinzhu/now v1.1.5 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
