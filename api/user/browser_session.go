@@ -11,7 +11,6 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humagin"
 
 	"auth/api/h"
-	"auth/service/audit"
 	userService "auth/service/user"
 )
 
@@ -86,7 +85,6 @@ func browserBootstrap(ctx context.Context, input *bootstrapInput) (*browserSessi
 	if err != nil {
 		return nil, humanaError(http.StatusInternalServerError, "生成 token 失败")
 	}
-	audit.LogSuccess(created.ID, created.Username, audit.ActionAdminUserCreate, "user", created.ID, h.GetClientIP(ctx), h.GetUserAgent(ctx), map[string]string{"bootstrap": "true"})
 	return browserSessionResponse(ctx, token, "初始化成功"), nil
 }
 

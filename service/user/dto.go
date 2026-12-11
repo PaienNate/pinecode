@@ -47,15 +47,3 @@ func ToUserDTO(user *model.UserModel) *UserDTO {
 		IsAdmin:       user.IsAdmin,
 	}
 }
-
-// ToUserDTOs 批量转换用户列表
-func ToUserDTOs(users []*model.UserModel) []*UserDTO {
-	if len(users) == 0 {
-		return []*UserDTO{}
-	}
-	result := make([]*UserDTO, len(users))
-	for i, user := range users {
-		result[i] = ToUserDTO(user)
-	}
-	return result
-}

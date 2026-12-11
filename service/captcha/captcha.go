@@ -187,33 +187,12 @@ func (m *Manager) IsLoginEnabled() bool {
 	return m.config.Enabled && m.config.LoginEnabled
 }
 
-// IsRegisterEnabled 检查注册验证码是否启用
-func (m *Manager) IsRegisterEnabled() bool {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	return m.config.Enabled && m.config.RegisterEnabled
-}
-
 // GetConfig 获取当前配置
 func (m *Manager) GetConfig() *Config {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	cfg := *m.config
 	return &cfg
-}
-
-// UpdateConfig 更新配置
-func (m *Manager) UpdateConfig(cfg *Config) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if cfg == nil {
-		cfg = DefaultConfig()
-	}
-	if cfg.Provider == "" {
-		cfg.Provider = "image"
-	}
-	m.config = cfg
-	m.providers["image"] = NewImageProvider(m.store, cfg)
 }
 
 func (m *Manager) startCleanup() {

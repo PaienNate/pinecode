@@ -333,15 +333,6 @@ func UserDelete(userID string) error {
 		if err := revokeAllUserTokensTx(tx, userID); err != nil {
 			return err
 		}
-		if err := tx.Unscoped().Where("user_id = ?", userID).Delete(&model.OAuthBindingModel{}).Error; err != nil {
-			return err
-		}
-		if err := tx.Unscoped().Where("user_id = ?", userID).Delete(&model.OAuthConsentModel{}).Error; err != nil {
-			return err
-		}
-		if err := tx.Unscoped().Where("user_id = ?", userID).Delete(&model.PasswordResetTokenModel{}).Error; err != nil {
-			return err
-		}
 
 		// Release unique username and email_key before soft-deleting so the name/email
 		// can be re-created cleanly without colliding with the soft-deleted row.
@@ -512,32 +503,8 @@ func UserBindEmail(userID, email string) (*model.UserModel, error) {
 	return &user, nil
 }
 
-// UserGetByEmail 通过邮箱获取用户
-func UserGetByEmail(email string) (*model.UserModel, error) {
-	db := model.GetDB()
-	email = NormalizeEmail(email)
-
-	var user model.UserModel
-	if err := db.Where("email_key = ? OR LOWER(email) = ?", email, email).First(&user).Error; err != nil {
-		return nil, ErrUserNotFound
-	}
-	return &user, nil
-}
-
 func revokeAllUserTokensTx(db *gorm.DB, userID string) error {
-	if err := db.Where("user_id = ?", userID).Delete(&model.AccessTokenModel{}).Error; err != nil {
-		return err
-	}
-
-	if err := db.Where("user_id = ?", userID).Delete(&model.OAuthAccessTokenModel{}).Error; err != nil {
-		return err
-	}
-
-	if err := db.Model(&model.OAuthRefreshTokenModel{}).Where("user_id = ?", userID).Update("revoked", true).Error; err != nil {
-		return err
-	}
-
-	return nil
+	return db.Where("user_id = ?", userID).Delete(&model.AccessTokenModel{}).Error
 }
 
 // isUniqueConstraintError 检查是否为唯一约束错误

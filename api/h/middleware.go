@@ -8,12 +8,10 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
-	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humagin"
 	"github.com/gin-gonic/gin"
-	"go.uber.org/zap"
 
 	"auth/model"
 	userService "auth/service/user"
@@ -187,40 +185,6 @@ func GetToken(ctx context.Context) string {
 	return token
 }
 
-// NewHumaLoggerMiddleware 创建 Huma 请求日志中间件。
-func NewHumaLoggerMiddleware(logger *zap.Logger) func(ctx huma.Context, next func(huma.Context)) {
-	if logger == nil {
-		logger = zap.NewNop()
-	}
-
-	return func(ctx huma.Context, next func(huma.Context)) {
-		start := time.Now()
-		next(ctx)
-		cost := time.Since(start)
-
-		url := ctx.URL()
-		fields := []zap.Field{
-			zap.String("method", ctx.Method()),
-			zap.String("path", url.Path),
-			zap.Int("status", ctx.Status()),
-			zap.Duration("cost", cost),
-		}
-
-		if op := ctx.Operation(); op != nil && op.OperationID != "" {
-			fields = append(fields, zap.String("operationId", op.OperationID))
-		}
-
-		switch {
-		case ctx.Status() >= 500:
-			logger.Error("http request", fields...)
-		case ctx.Status() >= 400:
-			logger.Warn("http request", fields...)
-		default:
-			logger.Info("http request", fields...)
-		}
-	}
-}
-
 func matchAdminToken(adminTokens []string, token string) bool {
 	matched := 0
 	for _, adminToken := range adminTokens {
@@ -229,33 +193,6 @@ func matchAdminToken(adminTokens []string, token string) bool {
 		}
 	}
 	return matched == 1
-}
-
-// AdminTokenMiddleware 管理员 Token 验证中间件。
-func AdminTokenMiddleware(adminTokens []string) func(huma.Context, func(huma.Context)) {
-	return func(ctx huma.Context, next func(huma.Context)) {
-		if !protectCookieWrite(ctx) {
-			return
-		}
-		ginCtx := humagin.Unwrap(ctx)
-		token := getToken(ginCtx)
-
-		if token == "" {
-			ctx.SetStatus(http.StatusUnauthorized)
-			ctx.SetHeader("Content-Type", "application/json")
-			_, _ = ctx.BodyWriter().Write([]byte(`{"code":"MISSING_TOKEN","message":"无权限"}`))
-			return
-		}
-
-		if matchAdminToken(adminTokens, token) {
-			next(ctx)
-			return
-		}
-
-		ctx.SetStatus(http.StatusUnauthorized)
-		ctx.SetHeader("Content-Type", "application/json")
-		_, _ = ctx.BodyWriter().Write([]byte(`{"code":"UNAUTHORIZED","message":"无权限"}`))
-	}
 }
 
 // AdminOrUserTokenMiddleware 允许任意已登录用户或有效的静态管理员 Token 访问。

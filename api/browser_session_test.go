@@ -34,7 +34,7 @@ func TestBrowserSessionLifecycle(t *testing.T) {
 	}
 	captcha.Init(&captcha.Config{})
 	router := gin.New()
-	api, _ := h.NewAPI(router, cfg)
+	api := h.NewAPI(router, cfg)
 	account.Register(api, cfg)
 
 	account.RegisterAdmin(api, cfg)
@@ -173,7 +173,7 @@ func TestBootstrapAndOpenAPIProtection(t *testing.T) {
 
 	router := gin.New()
 	h.ProtectOpenAPIDocs(router, cfg.DocsPath, cfg.AdminTokens, false)
-	api, _ := h.NewAPI(router, cfg)
+	api := h.NewAPI(router, cfg)
 	account.Register(api, cfg)
 
 	// Unauthenticated access to OpenAPI spec and docs must be blocked when auth is enabled.
@@ -237,7 +237,7 @@ func TestWorkbenchEventStreamStopsAfterRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	router := gin.New()
-	api, _ := h.NewAPI(router, cfg)
+	api := h.NewAPI(router, cfg)
 	h.ProtectWorkbench(api, false)
 	contract.RegisterEvent(api, nil)
 	server := httptest.NewServer(router)

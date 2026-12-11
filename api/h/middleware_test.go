@@ -40,7 +40,7 @@ func TestAdminTokenMiddlewareBase64UTF8Token(t *testing.T) {
 	huma.Register(api, huma.Operation{
 		Method:      http.MethodGet,
 		Path:        "/admin-check",
-		Middlewares: huma.Middlewares{AdminTokenMiddleware([]string{utf8Token, asciiToken})},
+		Middlewares: huma.Middlewares{AdminOrUserTokenMiddleware([]string{utf8Token, asciiToken})},
 	}, func(ctx context.Context, _ *struct{}) (*struct{}, error) {
 		return &struct{}{}, nil
 	})
@@ -123,7 +123,7 @@ func TestClientMetaMiddlewareTrustedProxies(t *testing.T) {
 func TestNewAPIOpenAPIDocsToggle(t *testing.T) {
 	newApp := func(enabled bool) *gin.Engine {
 		app := gin.New()
-		api, _ := NewAPI(app, &utils.AppConfig{
+		api := NewAPI(app, &utils.AppConfig{
 			OpenAPIEnabled: enabled,
 			DocsPath:       "/docs",
 		})

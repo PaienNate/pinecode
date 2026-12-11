@@ -1,13 +1,14 @@
 package utils
 
-import (
-	gonanoid "github.com/matoous/go-nanoid/v2"
-	"github.com/samber/lo"
-)
+import gonanoid "github.com/matoous/go-nanoid/v2"
 
 var defaultAlphabet = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 func NewID() string {
 	// 62 ** 22 > 64 ** 21
-	return lo.Must1(gonanoid.Generate(defaultAlphabet, 22))
+	id, err := gonanoid.Generate(defaultAlphabet, 22)
+	if err != nil {
+		panic(err)
+	}
+	return id
 }

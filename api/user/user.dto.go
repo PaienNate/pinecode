@@ -16,17 +16,6 @@ type UserChangePasswordRequest struct {
 	PasswordNew string `json:"passwordNew" minLength:"8" maxLength:"100" doc:"新密码"`
 }
 
-// UserPasswordResetRequest 申请密码重置请求
-type UserPasswordResetRequest struct {
-	Email string `json:"email" minLength:"5" maxLength:"100" doc:"邮箱"`
-}
-
-// UserPasswordResetConfirmRequest 确认密码重置请求
-type UserPasswordResetConfirmRequest struct {
-	Token    string `json:"token" minLength:"10" maxLength:"120" doc:"重置令牌"`
-	Password string `json:"password" minLength:"8" maxLength:"100" doc:"新密码"`
-}
-
 // UserInfoUpdateRequest 更新用户信息请求
 type UserInfoUpdateRequest struct {
 	Nickname string `json:"nickname,omitempty" maxLength:"50" doc:"昵称"`
@@ -42,7 +31,6 @@ type UserResponse struct {
 type AuthResponse struct {
 	Message string `json:"message"`
 	Token   string `json:"token"`
-	UserId  string `json:"userId,omitempty"`
 }
 
 // UserInfoResponse 用户信息响应

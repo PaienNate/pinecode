@@ -20,11 +20,3 @@ type UserModel struct {
 func (*UserModel) TableName() string {
 	return "auth_users"
 }
-
-func (u *UserModel) SaveAvatar() {
-	db.Model(u).Update("avatar", u.Avatar)
-}
-
-func (u *UserModel) SaveInfo() {
-	db.Model(u).Select("nickname").Updates(u)
-}

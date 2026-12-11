@@ -93,7 +93,7 @@ func sqliteReadPoolSize() int {
 // One writer is deliberate: SQLite allows a single writer anyway, and a pool of
 // write connections only produces lock contention. Readers are the concurrent
 // path under WAL.
-func openSQLiteHandles(path string, logLevel int, open func(dsn string) (*gorm.DB, error)) (*gorm.DB, *gorm.DB, error) {
+func openSQLiteHandles(path string, open func(dsn string) (*gorm.DB, error)) (*gorm.DB, *gorm.DB, error) {
 	write, err := open(sqliteDSN(path, "immediate"))
 	if err != nil {
 		return nil, nil, fmt.Errorf("打开 SQLite 写连接失败: %w", err)

@@ -28,11 +28,11 @@ func NewConfig(title, version string) huma.Config {
 	return cfg
 }
 
-// NewAPI 会基于 Fiber 实例构建 Huma API，并按约定创建 /api/v1 分组。
-func NewAPI(router *gin.Engine, cfg *utils.AppConfig) (huma.API, *huma.Group) {
+// NewAPI 基于 Gin 实例构建 Huma API。
+func NewAPI(router *gin.Engine, cfg *utils.AppConfig) huma.API {
 	title := cfg.APITitle
 	if title == "" {
-		title = "Auth Service API"
+		title = "PineCode API"
 	}
 
 	version := cfg.APIVersion
@@ -54,7 +54,7 @@ func NewAPI(router *gin.Engine, cfg *utils.AppConfig) (huma.API, *huma.Group) {
 		apiConfig.DocsPath = cfg.DocsPath
 	}
 
-	// 让 Fiber 的 request logger 能拿到 Huma 的错误详情（否则只能看到 500 / "-"）。
+	// 让 Gin 的 request logger 能拿到 Huma 的错误详情（否则只能看到 500 / "-"）。
 	// 这里只记录 5xx，避免 4xx 过多刷屏。
 	apiConfig.Transformers = append(apiConfig.Transformers, func(ctx huma.Context, status string, v any) (any, error) {
 		if status != "" && status[0] == '5' {
@@ -93,9 +93,8 @@ func NewAPI(router *gin.Engine, cfg *utils.AppConfig) (huma.API, *huma.Group) {
 
 	api := humagin.New(router, apiConfig)
 	api.UseMiddleware(ClientMetaMiddleware(cfg.TrustedProxies))
-	group := huma.NewGroup(api, "/api/v1")
 
-	return api, group
+	return api
 }
 
 // HumaRegister 简化 huma.Register 调用
