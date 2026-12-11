@@ -19,6 +19,7 @@ import (
 	"auth/internal/mcp"
 	"auth/internal/prewalk"
 	"auth/internal/routegen"
+	"auth/internal/servetray"
 	"auth/model"
 	"auth/utils"
 	"auth/utils/unilog"
@@ -45,6 +46,8 @@ func run() error {
 	}
 	var opts struct {
 		NoAuth      bool   `long:"no-auth" description:"仅在回环地址禁用工作台登录（本地测试）"`
+		Multi       bool   `short:"m" long:"multi" description:"允许同时运行多个 PineCode 实例（跳过重复运行提示）"`
+		HideUI      bool   `long:"hide-ui" description:"启动时不自动打开界面（常用于开机自启动）"`
 		Install     bool   `short:"i" long:"install" description:"安装为系统服务"`
 		Uninstall   bool   `long:"uninstall" description:"删除系统服务"`
 		DumpOpenAPI bool   `long:"dump-openapi" description:"导出服务端实际服务的 OpenAPI 文档到 ui/openapi.huma.json 后退出"`
@@ -89,6 +92,14 @@ func run() error {
 	if opts.GenAdapter {
 		return routegen.Run(routegen.DefaultDoc, routegen.DefaultTypes, routegen.DefaultOut)
 	}
+
+	if err := servetray.CheckTempDir(); err != nil {
+		return err
+	}
+	if !opts.Multi && servetray.CheckAlreadyRunning() {
+		return nil
+	}
+	servetray.SetHideUI(opts.HideUI)
 
 	config, err := utils.ReadConfig()
 	if err != nil {

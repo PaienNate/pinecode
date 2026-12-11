@@ -8,17 +8,21 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/fy0/systray"
 	"github.com/kardianos/service"
 	"github.com/lxn/win"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
+
+	"auth/internal/platform"
 )
 
 // The mark of the serve tray: blue ground, white 派恩.
@@ -26,12 +30,7 @@ import (
 //go:embed assets/pine-tray.ico
 var trayIcon []byte
 
-const (
-	bifReturnOnlyFSDirs = 0x00000001
-	bifEditBox          = 0x00000010
-	bifNewDialogStyle   = 0x00000040
-	maxRecentFolders    = 6
-)
+const maxRecentFolders = 6
 
 func recentFolders(folders []string) []string {
 	out := make([]string, 0, maxRecentFolders)
@@ -144,6 +143,7 @@ func runPlatformTray(ctx context.Context, opts Options, serve func(context.Conte
 
 	systray.Run(t.readyTray, func() {
 		setDesktopModeMenuItem(nil)
+		releaseSingleInstanceMutex()
 	})
 
 	// A tray that never became ready failed to initialise. The server is
@@ -169,11 +169,23 @@ func logger(l *slog.Logger) *slog.Logger {
 	return slog.New(slog.DiscardHandler)
 }
 
+func (t *serveTray) tooltipText() string {
+	label := "PineCode"
+	if v := strings.TrimSpace(t.opts.Version); v != "" {
+		label += " " + v
+	}
+	if u, err := url.Parse(strings.TrimSpace(t.opts.URL)); err == nil && u.Port() != "" {
+		return fmt.Sprintf("%s (端口 %s)", label, u.Port())
+	}
+	return label + " 后台服务"
+}
+
 func (t *serveTray) ready() {
 	systray.SetIcon(trayIcon)
-	systray.SetTooltip("PineCode 后台服务")
+	systray.SetTooltip(t.tooltipText())
 
 	openPage := systray.AddMenuItem("打开页面", "在浏览器或桌面窗口中打开 PineCode")
+	openAppDir := systray.AddMenuItem("打开程序目录", "在资源管理器中打开 PineCode 所在目录")
 	var desktopMode *systray.MenuItem
 	if t.opts.DesktopMode != nil && t.opts.SetDesktopMode != nil {
 		desktopMode = systray.AddMenuItemCheckbox(
@@ -198,6 +210,7 @@ func (t *serveTray) ready() {
 			contextMenuEnabled(t.opts.Home),
 		)
 	}
+	autoStart := systray.AddMenuItemCheckbox("开机自启动", "登录 Windows 时自动在后台启动 PineCode", autostartEnabled())
 	var showConsole *systray.MenuItem
 	if setConsoleVisible(false) {
 		showConsole = systray.AddMenuItemCheckbox("显示终端窗口", "显示或隐藏终端窗口", false)
@@ -208,6 +221,15 @@ func (t *serveTray) ready() {
 	go func() {
 		for range openPage.ClickedCh {
 			t.open(t.opts.URL)
+		}
+	}()
+	go func() {
+		for range openAppDir.ClickedCh {
+			if exe, err := os.Executable(); err == nil {
+				if _, revErr := platform.RevealPath(filepath.Dir(exe)); revErr != nil {
+					t.fail("无法打开程序目录", revErr)
+				}
+			}
 		}
 	}()
 	if desktopMode != nil {
@@ -243,6 +265,20 @@ func (t *serveTray) ready() {
 			}
 		}()
 	}
+	go func() {
+		for range autoStart.ClickedCh {
+			enable := !autoStart.Checked()
+			if err := setAutostart(enable); err != nil {
+				t.fail("开机自启动设置失败", err)
+				continue
+			}
+			if enable {
+				autoStart.Check()
+			} else {
+				autoStart.Uncheck()
+			}
+		}
+	}()
 	if showConsole != nil {
 		go func() {
 			for range showConsole.ClickedCh {
@@ -262,7 +298,30 @@ func (t *serveTray) ready() {
 			return
 		}
 	}()
+	if t.opts.AutoOpenUI {
+		go t.autoOpenWhenReady()
+	}
 	t.log.Info("serve tray ready", "recent_workspaces", len(recent))
+}
+
+func (t *serveTray) autoOpenWhenReady() {
+	client := &http.Client{Timeout: time.Second}
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, t.opts.URL, nil)
+		if err != nil {
+			return
+		}
+		resp, err := client.Do(req)
+		if err == nil {
+			_ = resp.Body.Close()
+			if resp.StatusCode < http.StatusInternalServerError {
+				t.open(t.opts.URL)
+				return
+			}
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
 }
 
 func (t *serveTray) loopProject(item *systray.MenuItem, folder string) {
@@ -278,7 +337,7 @@ func (t *serveTray) openProject(folder string) {
 	folder = strings.TrimSpace(folder)
 	if folder == "" {
 		var err error
-		folder, err = pickFolder()
+		folder, err = platform.PickDirectory("选择项目目录")
 		if err != nil {
 			t.fail("选择项目目录失败", err)
 			return
@@ -438,42 +497,6 @@ func setContextMenu(enable bool, home string) error {
 		}
 	}
 	return nil
-}
-
-// pickFolder is the system folder chooser. SHBrowseForFolder is the dialog
-// Windows has always had for "choose a directory"; it can type a path, browse
-// drives and create a folder without PineCode drawing a dialog of its own.
-func pickFolder() (string, error) {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
-	hr := win.OleInitialize()
-	if hr != 0 && hr != 1 { // S_OK or S_FALSE: already initialised on this thread
-		//nolint:gosec // G115: an HRESULT is a 32-bit code, printed as unsigned hex on purpose.
-		return "", fmt.Errorf("OleInitialize: %#x", uint32(hr))
-	}
-
-	defer win.OleUninitialize()
-	display := make([]uint16, win.MAX_PATH)
-	title, err := windows.UTF16PtrFromString("选择项目目录")
-	if err != nil {
-		return "", err
-	}
-	info := win.BROWSEINFO{
-		PszDisplayName: &display[0],
-		LpszTitle:      title,
-		UlFlags:        bifReturnOnlyFSDirs | bifEditBox | bifNewDialogStyle,
-	}
-	pidl := win.SHBrowseForFolder(&info)
-	if pidl == 0 {
-		return "", nil // cancelled
-	}
-	defer win.CoTaskMemFree(pidl)
-
-	path := make([]uint16, win.MAX_PATH)
-	if !win.SHGetPathFromIDList(pidl, &path[0]) {
-		return "", errors.New("the folder chooser returned no path")
-	}
-	return strings.TrimSpace(win.UTF16PtrToString(&path[0])), nil
 }
 
 func setConsoleVisible(visible bool) bool {

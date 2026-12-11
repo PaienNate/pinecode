@@ -20,6 +20,11 @@ import (
 type Options struct {
 	// URL is the web UI's root, for example http://127.0.0.1:12345/.
 	URL string
+	// Version is shown in the tray tooltip when non-empty.
+	Version string
+	// AutoOpenUI opens URL automatically once the server starts listening
+	// (suppressed when launched with --hide-ui, such as at Windows login).
+	AutoOpenUI bool
 	// Home is the agent home the context-menu command must carry when the
 	// server was started with --home. Empty means the default home.
 	Home string
