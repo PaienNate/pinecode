@@ -21,6 +21,7 @@ import { SettingsTeams } from "./teams/teams"
 import { SettingsPrewalk } from "./prewalk/prewalk"
 import { SettingsMigration } from "./migration/migration"
 import { SettingsWebSearch } from "./websearch/websearch"
+import { SettingsGateway } from "./gateway/gateway"
 import { SettingsServerGeneral, SettingsServerList } from "./servers/servers"
 import { SettingsServerSwitcher } from "./servers/switcher"
 import { SettingsServerUnavailable } from "./servers/unavailable"
@@ -58,12 +59,14 @@ const serverTabs = [
   { value: "prompts", icon: pageIcons.prompts, label: "settings.prompts.title" },
   { value: "prewalk", icon: pageIcons.prewalk, label: "settings.prewalk.title" },
   { value: "websearch", icon: pageIcons.websearch, label: "settings.websearch.title" },
+  { value: "gateway", icon: pageIcons.gateway, label: "settings.gateway.title" },
   { value: "migration", icon: pageIcons.migration, label: "settings.migration.title" },
 ] as const
 
 // The heading of each per-server page, which its unreachable state keeps.
 const serverPages = {
   websearch: { title: "settings.websearch.title", description: "settings.websearch.description" },
+  gateway: { title: "settings.gateway.title", description: "settings.gateway.description" },
   prewalk: { title: "settings.prewalk.title", description: "settings.prewalk.description" },
   migration: { title: "settings.migration.title", description: "settings.migration.description" },
   providers: { title: "settings.providers.title", description: "settings.providers.description" },
@@ -315,6 +318,11 @@ function RootSettings() {
             <SettingsPanel value="websearch">
               <Show when={surface.view().tab === "websearch"}>
                 <SettingsWebSearch headerAction={<SettingsServerSwitcher />} />
+              </Show>
+            </SettingsPanel>
+            <SettingsPanel value="gateway">
+              <Show when={surface.view().tab === "gateway"}>
+                <SettingsGateway headerAction={<SettingsServerSwitcher />} />
               </Show>
             </SettingsPanel>
             <SettingsPanel value="prewalk">

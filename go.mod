@@ -44,8 +44,12 @@ require (
 
 require (
 	github.com/earthboundkid/versioninfo/v2 v2.24.1
+	github.com/fy0/bluge v0.10.0
 	github.com/klauspost/compress v1.20.5
+	github.com/larksuite/oapi-sdk-go/v3 v3.14.0
 	github.com/odvcencio/gotreesitter v0.59.0
+	github.com/open-dingtalk/dingtalk-stream-sdk-go v0.9.1
+	github.com/sealdice/botgo v0.0.0-20261021133756-7994a476e417
 )
 
 require (
@@ -60,12 +64,19 @@ require (
 	github.com/blevesearch/snowballstem v0.9.0 // indirect
 	github.com/blevesearch/vellum v1.2.0 // indirect
 	github.com/caio/go-tdigest/v4 v4.1.0 // indirect
+	github.com/cenkalti/backoff/v4 v4.3.0 // indirect
 	github.com/dgryski/go-metro v0.0.0-20250106013310-edb8663e5e33 // indirect
 	github.com/ebitengine/purego v0.10.1 // indirect
-	github.com/fy0/bluge v0.10.0 // indirect
+	github.com/go-resty/resty/v2 v2.6.0 // indirect
+	github.com/gogo/protobuf v1.3.2 // indirect
 	github.com/golang/snappy v1.0.0 // indirect
+	github.com/google/uuid v1.6.0 // indirect
+	github.com/gorilla/websocket v1.5.0 // indirect
+	github.com/jellydator/ttlcache/v3 v3.1.0 // indirect
 	github.com/kamstrup/intmap v0.5.2 // indirect
+	github.com/lxzan/gws v1.10.2 // indirect
 	github.com/mschoch/smat v0.2.0 // indirect
+	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e // indirect
 )
 
 require (
@@ -146,7 +157,7 @@ require (
 	go.uber.org/multierr v1.10.0 // indirect
 	golang.org/x/arch v0.22.0 // indirect
 	golang.org/x/exp v0.0.0-20220303212507-bbda1eaf7a17 // indirect
-	golang.org/x/oauth2 v0.35.0 // indirect
+	golang.org/x/oauth2 v0.35.0
 	golang.org/x/sync v0.20.0 // indirect
 	golang.org/x/term v0.40.0
 	golang.org/x/time v0.15.0 // indirect

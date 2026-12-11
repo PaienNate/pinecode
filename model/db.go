@@ -189,6 +189,8 @@ func autoMigrate() error {
 		&PermissionSavedModel{},
 		&MCPServerStateModel{},
 		&MCPTrustModel{},
+		&GatewayChannelModel{},
+		&GatewayBindingModel{},
 	}
 
 	for _, item := range models {

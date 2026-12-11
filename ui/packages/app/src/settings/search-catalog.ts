@@ -358,6 +358,7 @@ export const serverSettings: Entry<SettingsServerTab | "servers">[] = [
   { tab: "projects", label: "settings.tab.projects" },
   { tab: "workspaces", label: "settings.tab.workspaces", keywords: "workspaces disk usage cleanup delete" },
   { tab: "websearch", label: "settings.websearch.title", keywords: "web search engine provider test searxng" },
+  { tab: "gateway", label: "settings.gateway.title", keywords: "im gateway bot feishu lark dingtalk qq qqbot chat webhook" },
   { tab: "prewalk", label: "settings.prewalk.title", keywords: "prewalk handoff judge cheap model plan" },
   { tab: "migration", label: "settings.migration.title", keywords: "migration import coddy sessions history" },
   { tab: "providers", label: "settings.providers.title", keywords: "connect api key credentials" },

@@ -8,6 +8,7 @@ import (
 	"html"
 	"io"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"strings"
@@ -27,6 +28,8 @@ import (
 	"auth/api/oauth"
 	oauthServerAPI "auth/api/oauth_server"
 	"auth/api/user"
+	"auth/internal/gateway"
+	gatewayplatform "auth/internal/gateway/platform"
 	"auth/internal/llm/models"
 	"auth/internal/prewalk"
 	"auth/internal/search"
@@ -211,8 +214,7 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 		searchMgr.NotifyEntryAppended()
 	})
 
-	h.ProtectWorkbench(api, noAuth)
-	contract.RegisterAll(api, contractimpl.New(contractimpl.Deps{
+	deps := contractimpl.PrepareDeps(contractimpl.Deps{
 		Lifetime:       ctx,
 		Statistics:     statistics.New("./data"),
 		WebSearch:      web.NewSearchStore("./data/websearch.json"),
@@ -221,7 +223,29 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 		PrewalkStartup: startup,
 		// The build's own version, not the OpenAPI document version (config.APIVersion).
 		Version: version.Short(),
-	}))
+	})
+	gwRegistry := gateway.NewRegistry()
+	gatewayplatform.RegisterAll(gwRegistry)
+	gwMgr := gateway.NewManager(gwRegistry, model.NewGatewayStore(nil, nil), contractimpl.NewGatewayBackend(deps), slog.Default())
+	if err := gwMgr.Start(ctx); err != nil {
+		log.Printf("im gateway startup warning: %v", err)
+	}
+	defer gwMgr.Stop()
+	deps.Gateway = gwMgr
+
+	// QQ 官方机器人 Webhook 回调入口：绕过工作台登录中间件，由 botgo 独立进行 Ed25519 签名校验与 OpCode 13 握手。
+	router.POST("/api/gateway/webhook/qqbot/:channelID", func(c *gin.Context) {
+		if err := gwMgr.HandleWebhook(c.Param("channelID"), c.Writer, c.Request); err != nil {
+			if errors.Is(err, gateway.ErrChannelNotFound) {
+				c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+				return
+			}
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		}
+	})
+
+	h.ProtectWorkbench(api, noAuth)
+	contract.RegisterAll(api, contractimpl.New(deps))
 
 	// 配置接口
 	router.GET("/api/v1/config", func(c *gin.Context) {

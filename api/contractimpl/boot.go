@@ -22,6 +22,8 @@ import (
 
 	"auth/api/contract"
 	"auth/internal/doctor"
+	"auth/internal/gateway"
+	"auth/internal/gateway/platform/qqbot"
 	"auth/internal/llm"
 	"auth/internal/lsp"
 	"auth/internal/mcp"
@@ -63,6 +65,8 @@ type Deps struct {
 	ProviderAuth   *providerAuthRegistry
 	WebSearch      *web.SearchStore
 	Search         *search.Manager
+	Gateway        *gateway.Manager
+	QQQRBind       *qqbot.QRBindManager
 	PrewalkStartup prewalk.StartupOptions
 }
 
@@ -71,15 +75,9 @@ var (
 	acpCommandsHookOnce sync.Once
 )
 
-// New returns the dispatcher for the implemented operations. An operation it
-// does not handle returns nil, which the contract layer turns into the zero
-// value of that operation's response.
-func New(d Deps) contract.Handler {
-	acpCommandsHookOnce.Do(func() {
-		llm.SetACPCommandsChangedHook(func() {
-			contract.PublishTypedEvent("command.updated", map[string]any{})
-		})
-	})
+// PrepareDeps initializes process-wide shared registries on d so multiple callers
+// (the HTTP dispatcher and the IM gateway backend) share the exact same live state.
+func PrepareDeps(d Deps) Deps {
 	if d.Balances == nil {
 		d.Balances = balance.NewManager()
 	}
@@ -92,6 +90,9 @@ func New(d Deps) contract.Handler {
 	if d.ProviderAuth == nil {
 		d.ProviderAuth = newProviderAuthRegistry()
 	}
+	if d.QQQRBind == nil {
+		d.QQQRBind = qqbot.NewQRBindManager()
+	}
 	if d.Search != nil {
 		setActiveSearchManager(d.Search)
 	}
@@ -100,6 +101,19 @@ func New(d Deps) contract.Handler {
 			d.Directory = wd
 		}
 	}
+	return d
+}
+
+// New returns the dispatcher for the implemented operations. An operation it
+// does not handle returns nil, which the contract layer turns into the zero
+// value of that operation's response.
+func New(d Deps) contract.Handler {
+	acpCommandsHookOnce.Do(func() {
+		llm.SetACPCommandsChangedHook(func() {
+			contract.PublishTypedEvent("command.updated", map[string]any{})
+		})
+	})
+	d = PrepareDeps(d)
 
 	return func(ctx context.Context, opID string, in any) (any, error) {
 		switch opID {
@@ -187,6 +201,30 @@ func New(d Deps) contract.Handler {
 			return d.searchIndexClear()
 		case "search.messages":
 			return d.searchMessages(ctx, in.(*contract.SearchMessagesRequest))
+		case "gateway.channel.list":
+			return d.gatewayChannelList()
+		case "gateway.channel.create":
+			return d.gatewayChannelCreate(in.(*contract.GatewayChannelCreateRequest))
+		case "gateway.channel.update":
+			return d.gatewayChannelUpdate(in.(*contract.GatewayChannelUpdateRequest))
+		case "gateway.channel.delete":
+			return d.gatewayChannelDelete(in.(*contract.GatewayChannelDeleteRequest))
+		case "gateway.channel.start":
+			return d.gatewayChannelStart(in.(*contract.GatewayChannelActionRequest))
+		case "gateway.channel.stop":
+			return d.gatewayChannelStop(in.(*contract.GatewayChannelActionRequest))
+		case "gateway.channel.test":
+			return d.gatewayChannelTest(ctx, in.(*contract.GatewayChannelTestRequest))
+		case "gateway.channel.share":
+			return d.gatewayChannelShare(ctx, in.(*contract.GatewayChannelActionRequest))
+		case "gateway.qq.qr.create":
+			return d.gatewayQQQRCreate(ctx)
+		case "gateway.qq.qr.poll":
+			return d.gatewayQQQRPoll(ctx, in.(*contract.GatewayQQQRPollRequest))
+		case "gateway.binding.list":
+			return d.gatewayBindingList(in.(*contract.GatewayBindingListRequest))
+		case "gateway.binding.delete":
+			return d.gatewayBindingDelete(in.(*contract.GatewayBindingDeleteRequest))
 		case "websearch.settings.update":
 			return d.webSearchUpdate(in.(*contract.WebSearchUpdateRequest))
 		case "websearch.test":

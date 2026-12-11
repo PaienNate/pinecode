@@ -11,6 +11,7 @@ export type SettingsRootTab =
   | "workspaces"
   | "providers"
   | "websearch"
+  | "gateway"
   | "models"
   | "prompts"
   | "teams"
@@ -25,7 +26,7 @@ declare const pluginTab: unique symbol
 export type SettingsPluginTab = string & { readonly [pluginTab]: true }
 
 /** Root pages that show one server's settings: the selected server, or the default one. */
-export type SettingsServerTab = "projects" | "workspaces" | "providers" | "models" | "teams" | "prompts" | "extensions" | "websearch" | "prewalk" | "migration"
+export type SettingsServerTab = "projects" | "workspaces" | "providers" | "models" | "teams" | "prompts" | "extensions" | "websearch" | "gateway" | "prewalk" | "migration"
 
 export type SettingsProjectTab = "general" | "workspaces" | "extensions"
 
@@ -59,6 +60,7 @@ const rootTabs: Record<SettingsRootTab, true> = {
   workspaces: true,
   providers: true,
   websearch: true,
+  gateway: true,
   prewalk: true,
   migration: true,
   models: true,
