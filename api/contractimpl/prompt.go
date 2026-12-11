@@ -43,13 +43,19 @@ import (
 // replayLimit bounds how much history a prompt replays into the agent.
 const replayLimit = 2000
 
-func promptWithCatalog(base string, loadout []piagent.AgentTool, skillCatalog string) string {
-	if len(loadout) == 0 && skillCatalog == "" {
+func promptWithCatalog(base string, loadout []piagent.AgentTool, skillCatalog string, profile models.ModelProfile, toolset string, hasCustomBase bool) string {
+	guidance := prompts.ProfileGuidance(profile, profile.EffectiveEditStyle(toolset), prewalkToolNames(loadout), hasCustomBase)
+	if len(loadout) == 0 && skillCatalog == "" && guidance == "" {
 		return base
 	}
 
 	var prompt strings.Builder
 	prompt.WriteString(strings.TrimRight(base, "\n"))
+
+	if guidance != "" {
+		prompt.WriteString("\n\n")
+		prompt.WriteString(guidance)
+	}
 
 	if skillCatalog != "" {
 		prompt.WriteString("\n\n<skills>\n")
@@ -59,24 +65,52 @@ func promptWithCatalog(base string, loadout []piagent.AgentTool, skillCatalog st
 
 	// Tools travel with their descriptions and schemas, in the reference prompt's
 	// own layout, so a model reads what each tool is for before it reads the wire
-	// declaration the provider carries beside it.
+	// declaration the provider carries beside it. On compact context windows the
+	// full JSON schemas (already sent in the API tools field) are omitted from the
+	// prompt prose to preserve working context.
 	if len(loadout) > 0 {
 		prompt.WriteString("\n\n# Tools\n")
-		for _, tool := range loadout {
-			prompt.WriteString("\n## ")
-			prompt.WriteString(tool.Name())
-			prompt.WriteString("\n\n")
-			if description := strings.TrimSpace(tool.Description()); description != "" {
-				prompt.WriteString(description)
-				prompt.WriteString("\n\n")
+		if profile.PromptTier == models.PromptTierCompact {
+			for _, tool := range loadout {
+				prompt.WriteString("\n- `")
+				prompt.WriteString(tool.Name())
+				prompt.WriteString("`")
+				if summary := firstSentence(tool.Description()); summary != "" {
+					prompt.WriteString(": ")
+					prompt.WriteString(summary)
+				}
 			}
-			prompt.WriteString("```json\n")
-			prompt.WriteString(toolDeclaration(tool))
-			prompt.WriteString("\n```")
+		} else {
+			for _, tool := range loadout {
+				prompt.WriteString("\n## ")
+				prompt.WriteString(tool.Name())
+				prompt.WriteString("\n\n")
+				if description := strings.TrimSpace(tool.Description()); description != "" {
+					prompt.WriteString(description)
+					prompt.WriteString("\n\n")
+				}
+				prompt.WriteString("```json\n")
+				prompt.WriteString(toolDeclaration(tool))
+				prompt.WriteString("\n```")
+			}
 		}
 	}
 
 	return strings.TrimRight(prompt.String(), "\n")
+}
+
+func firstSentence(text string) string {
+	s := strings.TrimSpace(text)
+	if s == "" {
+		return ""
+	}
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = strings.TrimSpace(s[:i])
+	}
+	if i := strings.Index(s, ". "); i >= 0 {
+		return s[:i+1]
+	}
+	return s
 }
 
 const (
@@ -474,6 +508,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 			streamProvider = outcome.escalatedProvider
 			escSettings, _ := agentConfig().ModelSettingsFor(modelReference(providerRow, modelID))
 			escSettings = applyThinkingOverride(escSettings, currentThinking)
+			modelSettings = escSettings
 			contextWindow, _ = effectiveWindow(escSettings, providerRow, modelID)
 			resolver = newModelResolver(providers, outcome.escalatedEncoded)
 			resolver.setOnFallback(func(from, to string, fbErr error) {
@@ -510,8 +545,11 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	if w.kind == "wrapup" {
 		loadout = nil
 	}
+	_, hasCustomAgentPrompt := templates.Overrides["agent"]
 	renderTurnPrompt := func(activeTools []piagent.AgentTool) (string, error) {
-		prompt := promptWithCatalog(base, activeTools, skillCatalog)
+		effectiveTools := toolsForModel(currentModel, activeTools)
+		profile := models.ProfileFor(modelID).WithContextWindow(contextWindow)
+		prompt := promptWithCatalog(base, effectiveTools, skillCatalog, profile, modelSettings.Toolset, hasCustomAgentPrompt)
 		prompt = appendMCPInstructions(prompt, mcpInstructions)
 		if turnTeam != nil {
 			var teamErr error
@@ -1017,7 +1055,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		InitialState: &piagent.AgentInitialState{
 			SystemPrompt: turnPrompt,
 			Model:        currentModel,
-			Tools:        loadout,
+			Tools:        toolsForModel(currentModel, loadout),
 			Messages:     replayed,
 		},
 	})
@@ -1364,6 +1402,18 @@ func catalogModelID(providerID, modelID string) string {
 
 // stepCostUSD estimates the USD cost of one assistant step from the embedded
 // model price table without double-counting cached input or reasoning tokens.
+// toolsForModel drops the tool list when the model's profile explicitly marks
+// it as not supporting tool calls (preventing upstream HTTP 400).
+func toolsForModel(ref piagent.ModelRef, loadout []piagent.AgentTool) []piagent.AgentTool {
+	if ref.API == "acp" || len(loadout) == 0 {
+		return loadout
+	}
+	if !models.ProfileFor(ref.ID).ToolsSupported {
+		return nil
+	}
+	return loadout
+}
+
 func stepCostUSD(modelID string, usage piagent.Usage) float64 {
 	price, ok := models.LookupPrice(modelID)
 	if !ok {
@@ -1374,11 +1424,20 @@ func stepCostUSD(modelID string, usage piagent.Usage) float64 {
 	if price.Cached != nil {
 		cachedPrice = *price.Cached
 	}
+	cacheWritePrice := price.Input
+	if price.CacheWrite != nil {
+		cacheWritePrice = *price.CacheWrite
+	}
+	reasoningPrice := price.Output
+	if price.Reasoning != nil {
+		reasoningPrice = *price.Reasoning
+	}
 	input, output, reasoning, cacheRead, cacheWrite := disjointUsage(usage)
 	cost := (float64(input)/perMillion)*price.Input +
-		(float64(output+reasoning)/perMillion)*price.Output +
+		(float64(output)/perMillion)*price.Output +
+		(float64(reasoning)/perMillion)*reasoningPrice +
 		(float64(cacheRead)/perMillion)*cachedPrice +
-		(float64(cacheWrite)/perMillion)*price.Input
+		(float64(cacheWrite)/perMillion)*cacheWritePrice
 	if cost < 0 {
 		return 0
 	}

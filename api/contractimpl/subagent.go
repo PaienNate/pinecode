@@ -17,6 +17,7 @@ import (
 	"auth/internal/agentconfig"
 	"auth/internal/hashline"
 	"auth/internal/llm"
+	"auth/internal/llm/models"
 	"auth/internal/mcp"
 	"auth/internal/permission"
 	"auth/internal/piagent"
@@ -368,8 +369,14 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 		}
 		pool.Flush(ctx, in.directory)
 	}
-	loadout := tools.Loadout(toolEnv, face)
-	systemPrompt = promptWithCatalog(systemPrompt, loadout, skills.Catalog(available))
+	loadout := toolsForModel(currentModel, tools.Loadout(toolEnv, face))
+	childWindow, _ := effectiveWindow(settings, in.providerRow, in.apiModel)
+	if in.contextWindowOverride > 0 {
+		childWindow = in.contextWindowOverride
+	}
+	_, hasCustomStaffPrompt := templates.Overrides[prompts.RoleStaff]
+	childProfile := models.ProfileFor(in.apiModel).WithContextWindow(childWindow)
+	systemPrompt = promptWithCatalog(systemPrompt, loadout, skills.Catalog(available), childProfile, settings.Toolset, hasCustomStaffPrompt)
 	if len(picks) > 0 {
 		pool := in.mcpPool
 		if pool == nil {

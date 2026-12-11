@@ -5,7 +5,7 @@ PineCode builds upon and incorporates ideas, UI components, runtime libraries, a
 ## OpenCode
 - **Repository**: https://github.com/anomalyco/opencode
 - **License**: MIT License ([`licenses/OPENCODE-MIT.txt`](./licenses/OPENCODE-MIT.txt))
-- **Usage**: Web workbench UI architecture, SolidJS components, session timeline, and client primitives.
+- **Usage**: Web workbench UI architecture, SolidJS components, session timeline, client primitives, and model-family system prompt optimization patterns (`internal/prompts/families/`).
 
 ## Coddy Agent
 - **License**: MIT License ([`licenses/CODDY-AGENT-MIT.txt`](./licenses/CODDY-AGENT-MIT.txt))
