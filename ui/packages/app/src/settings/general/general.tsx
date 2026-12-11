@@ -6,7 +6,6 @@ import { TextInput } from "@opencode/ui/text-input"
 import { Icon } from "@opencode/ui/icon"
 import { TimelineDetailControl } from "@/settings/timeline-detail"
 import { useLanguage } from "@/runtime/i18n/language"
-import { usePlatform } from "@/runtime/platform/platform"
 import { ExternalLink } from "@/runtime/platform/external-link"
 import { PluginSettingsSections } from "@/runtime/plugin/settings-page-view"
 import {
@@ -22,7 +21,6 @@ import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
 import { createShellOptions } from "./behavior"
 import {
-  createOptimisticSetting,
   createServerDesktopModeController,
   createServerMaxCostController,
   type ShellSettingsController,
@@ -450,43 +448,8 @@ const LanguageSetting = () => {
 
 export const SettingsGeneral: Component<{ server?: ServerConnection.Any }> = (props) => {
   const language = useLanguage()
-  const platform = usePlatform()
   const settings = useSettings()
   const mobile = createMediaQuery("(max-width: 767px)")
-  const desktop = createMemo(() => platform.platform === "desktop")
-  const linux = createMemo(() => platform.platform === "desktop" && platform.os === "linux")
-
-  const pinchZoom = createOptimisticSetting({
-    source: () => (desktop() && "getPinchZoomEnabled" in platform) || undefined,
-    initial: false,
-    initialMeta: undefined,
-    load: async () => ({ value: (await platform.getPinchZoomEnabled?.()) ?? false, meta: undefined }),
-    write: (checked) => platform.setPinchZoomEnabled?.(checked),
-  })
-
-  const spellcheck = createOptimisticSetting({
-    source: () => (desktop() && "getSpellcheckEnabled" in platform) || undefined,
-    initial: true,
-    initialMeta: undefined,
-    load: async () => ({ value: (await platform.getSpellcheckEnabled?.()) ?? true, meta: undefined }),
-    write: (checked) => platform.setSpellcheckEnabled?.(checked),
-  })
-
-  const smoothScrolling = createOptimisticSetting({
-    source: () => (linux() && "getSmoothScrollingEnabled" in platform) || undefined,
-    initial: true,
-    initialMeta: undefined,
-    load: async () => ({ value: (await platform.getSmoothScrollingEnabled?.()) ?? true, meta: undefined }),
-    write: (checked) => platform.setSmoothScrollingEnabled?.(checked),
-  })
-
-  const keepServiceRunning = createOptimisticSetting({
-    source: () => (desktop() && "getKeepServiceRunning" in platform) || undefined,
-    initial: true,
-    initialMeta: undefined,
-    load: async () => ({ value: (await platform.getKeepServiceRunning?.()) ?? true, meta: undefined }),
-    write: (checked) => platform.setKeepServiceRunning?.(checked),
-  })
 
   const GeneralSection = () => (
     <div class="settings-section">
@@ -536,44 +499,6 @@ export const SettingsGeneral: Component<{ server?: ServerConnection.Any }> = (pr
         </SettingsRow>
 
         <QuestionSubmitKeySetting />
-
-        <Show when={desktop()}>
-          <SettingsRow
-            title={language.t("settings.general.row.pinchZoom.title")}
-            description={language.t("settings.general.row.pinchZoom.description")}
-          >
-            <div data-action="settings-pinch-zoom">
-              <Switch checked={pinchZoom.value()} onChange={pinchZoom.select} />
-            </div>
-          </SettingsRow>
-          <SettingsRow
-            title={language.t("settings.general.row.spellcheck.title")}
-            description={language.t("settings.general.row.spellcheck.description")}
-          >
-            <div data-action="settings-spellcheck">
-              <Switch checked={spellcheck.value()} onChange={spellcheck.select} />
-            </div>
-          </SettingsRow>
-          <SettingsRow
-            title={language.t("settings.general.row.keepServiceRunning.title")}
-            description={language.t("settings.general.row.keepServiceRunning.description")}
-          >
-            <div data-action="settings-keep-service-running">
-              <Switch checked={keepServiceRunning.value()} onChange={keepServiceRunning.select} />
-            </div>
-          </SettingsRow>
-        </Show>
-
-        <Show when={linux()}>
-          <SettingsRow
-            title={language.t("settings.general.row.smoothScrolling.title")}
-            description={language.t("settings.general.row.smoothScrolling.description")}
-          >
-            <div data-action="settings-smooth-scrolling">
-              <Switch checked={smoothScrolling.value()} onChange={smoothScrolling.select} />
-            </div>
-          </SettingsRow>
-        </Show>
 
         <PluginSettingsSections page="general" section="general" />
 

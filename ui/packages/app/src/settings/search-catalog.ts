@@ -87,33 +87,6 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
   },
   {
     tab: "general",
-    label: "settings.general.row.pinchZoom.title",
-    target: "settings-pinch-zoom",
-    available: "desktop",
-  },
-  {
-    tab: "general",
-    label: "settings.general.row.spellcheck.title",
-    target: "settings-spellcheck",
-    keywords: "spelling spell check dictionary",
-    available: "desktop",
-  },
-  {
-    tab: "general",
-    label: "settings.general.row.smoothScrolling.title",
-    target: "settings-smooth-scrolling",
-    keywords: "scroll wheel mouse animation smooth",
-    available: "linux",
-  },
-  {
-    tab: "general",
-    label: "settings.general.row.keepServiceRunning.title",
-    target: "settings-keep-service-running",
-    keywords: "background service server quit exit close tray stop",
-    available: "desktop",
-  },
-  {
-    tab: "general",
     label: "settings.general.row.mobileTitlebarBottom.title",
     target: "settings-mobile-titlebar-bottom",
     available: "mobile",
