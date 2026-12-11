@@ -142,6 +142,8 @@ export type ProviderCapabilities = {
   hasACP: boolean
   /** Whether user_agent selector is shown (openai, anthropic). */
   hasUserAgent: boolean
+  /** Whether the simulated client fingerprint picker is shown (openai, deepseek). */
+  hasClientPreset: boolean
   /** Whether wireAPI and custom HTTP headers are shown (openai). */
   hasWireAPI: boolean
   /** Whether balance fields are shown (openai, deepseek). */
@@ -185,6 +187,7 @@ export function providerCapabilities(type: string, mode?: string): ProviderCapab
     hasKimiVariant: normalizedType === "kimi",
     hasACP: normalizedType === "acp",
     hasUserAgent: normalizedType === "openai" || normalizedType === "anthropic",
+    hasClientPreset: normalizedType === "openai" || normalizedType === "deepseek",
     hasWireAPI: normalizedType === "openai",
     hasBalance: normalizedType === "openai" || normalizedType === "deepseek" || normalizedType === "acp",
     hasHTTPTimeout: normalizedType !== "acp",

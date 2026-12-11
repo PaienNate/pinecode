@@ -107,6 +107,7 @@ export const SettingsProviders: Component<{
         hasAPIKey: Boolean(row.hasAPIKey || row.apiKey),
         apiKeyCommand: row.apiKeyCommand ?? "",
         userAgent: row.userAgent ?? "",
+        clientPreset: row.clientPreset ?? "",
         proxy: row.proxy ?? "",
         timeoutMS: row.timeoutMS,
         acp: row.acp,

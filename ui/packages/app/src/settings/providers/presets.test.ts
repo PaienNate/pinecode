@@ -83,6 +83,15 @@ describe("providerCapabilities", () => {
     expect(anth.hasWireAPI).toBe(false)
     expect(anth.hasBalance).toBe(false)
   })
+
+  test("clientPreset picker is offered on the two rows that reach the original endpoint", () => {
+    expect(providerCapabilities("openai").hasClientPreset).toBe(true)
+    expect(providerCapabilities("deepseek").hasClientPreset).toBe(true)
+    // anthropic has its own user_agent switch and no preset; the rest never read it.
+    expect(providerCapabilities("anthropic").hasClientPreset).toBe(false)
+    expect(providerCapabilities("codex").hasClientPreset).toBe(false)
+    expect(providerCapabilities("neuraldeep").hasClientPreset).toBe(false)
+  })
 })
 
 describe("provider preset & serialization helpers", () => {

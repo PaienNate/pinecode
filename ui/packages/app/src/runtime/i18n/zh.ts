@@ -1094,6 +1094,13 @@ export const dict = {
   "settings.providers.userAgent.openai": "SDK 默认（OpenAI/Go）",
   "settings.providers.userAgent.anthropic": "SDK 默认（Anthropic/Go）",
   "settings.providers.userAgent.coddy": "Coddy",
+  "settings.providers.clientPreset.label": "仿真客户端",
+  "settings.providers.clientPreset.hint": "让本行每一次请求都带上某个真实客户端的请求头。只仿真请求头：请求体、协议和端点都保持原样。",
+  "settings.providers.clientPreset.none": "不仿真",
+  "settings.providers.clientPreset.disclaimer": "因为我们是自研的客户端，部分请求不被中转站信任，使用时纯粹依赖原版 openai 端点，仅进行请求头仿真，不参与任何其他功能。",
+  "settings.providers.clientPreset.source": "取自",
+  "settings.providers.clientPreset.ownsUserAgent": "User-Agent 由仿真客户端决定：{{value}}",
+  "settings.providers.clientPreset.ownsUserAgentGeneric": "User-Agent 由仿真客户端决定，选中时上面的开关不生效。",
   "settings.providers.timeoutMS.label": "请求超时（毫秒）",
   "settings.providers.timeoutMS.hint": "单次 HTTP 请求（含流式响应体）的最大耗时；0 表示不设客户端超时。",
 

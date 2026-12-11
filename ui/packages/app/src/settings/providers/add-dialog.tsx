@@ -9,7 +9,7 @@
 // pressed, or when it is typed in by hand. Only the user's list feeds the model
 // picker.
 
-import { For, Show, createMemo, createSignal, onCleanup, untrack, type Component } from "solid-js"
+import { For, Show, createMemo, createSignal, onCleanup, onMount, untrack, type Component } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Button } from "@opencode/ui/button"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
@@ -25,6 +25,7 @@ import type {
   ProviderAcpConfig,
   ProviderAcpModeOption,
   ProviderBalanceConfig,
+  ProviderClientPreset,
   ProviderLocalServer,
 } from "@opencode/client/heyapi"
 import { useServerSDK } from "@/runtime/server/client"
@@ -79,6 +80,8 @@ export type ProviderDraft = {
   hasAPIKey?: boolean
   apiKeyCommand?: string
   userAgent?: string
+  /** clientPreset is the simulated client fingerprint of an openai/deepseek row. */
+  clientPreset?: string
   proxy?: string
   timeoutMS?: number
   acp?: ProviderAcpConfig
@@ -102,6 +105,7 @@ type Store = {
   apiKey: string
   apiKeyCommand: string
   userAgent: string
+  clientPreset: string
   proxy: string
   timeoutMS: string
   defaultModel: string
@@ -171,6 +175,16 @@ export const AddProviderDialog: Component<{
   const [localScanned, setLocalScanned] = createSignal(false)
   const [localServers, setLocalServers] = createSignal<ProviderLocalServer[]>([])
   const [modelQuery, setModelQuery] = createSignal("")
+  // The simulated client fingerprints are server data (internal/clientpreset):
+  // fetched once when the dialog opens, never hard-coded here, so adding a
+  // preset in Go is enough to make it appear in the picker.
+  const [clientPresets, setClientPresets] = createSignal<ProviderClientPreset[]>([])
+  onMount(() => {
+    void api.provider.client
+      .presets()
+      .then((body) => setClientPresets(body?.data ?? []))
+      .catch(() => {})
+  })
   const fetching = () => probe().type === "running"
   const candidates = () => {
     const current = probe()
@@ -193,6 +207,7 @@ export const AddProviderDialog: Component<{
     Boolean(
       initial?.apiKeyCommand ||
         initial?.userAgent ||
+        initial?.clientPreset ||
         initial?.proxy ||
         initial?.timeoutMS ||
         (initial?.wireAPI && initial.wireAPI !== "chat") ||
@@ -215,6 +230,7 @@ export const AddProviderDialog: Component<{
     apiKey: "",
     apiKeyCommand: initial?.apiKeyCommand ?? "",
     userAgent: initial?.userAgent ?? "",
+    clientPreset: initial?.clientPreset ?? "",
     proxy: initial?.proxy ?? "",
     timeoutMS: initial?.timeoutMS ? String(initial.timeoutMS) : "",
     defaultModel: initial?.defaultModel ?? "",
@@ -399,6 +415,7 @@ export const AddProviderDialog: Component<{
       apiKey: c.hasAPIKey ? draft.apiKey.trim() || undefined : undefined,
       apiKeyCommand: c.hasAPIKey ? draft.apiKeyCommand.trim() : "",
       userAgent: c.hasUserAgent ? draft.userAgent : "",
+      clientPreset: c.hasClientPreset ? draft.clientPreset : "",
       proxy: draft.proxy.trim(),
       timeoutMS: c.hasHTTPTimeout ? parsedTimeoutMS() : 0,
       acp: c.hasACP ? acpPayloadFromDraft(acp) : undefined,
@@ -433,6 +450,7 @@ export const AddProviderDialog: Component<{
       baseURL: common.baseURL || undefined,
       apiKeyCommand: common.apiKeyCommand || undefined,
       userAgent: common.userAgent || undefined,
+      clientPreset: common.clientPreset || undefined,
       proxy: common.proxy || undefined,
       timeoutMS: common.timeoutMS || undefined,
       defaultModel: draft.defaultModel.trim() || undefined,
@@ -468,6 +486,7 @@ export const AddProviderDialog: Component<{
           apiKey: common.apiKey,
           apiKeyCommand: common.apiKeyCommand || undefined,
           userAgent: common.userAgent || undefined,
+          clientPreset: common.clientPreset || undefined,
           proxy: common.proxy || undefined,
           timeoutMS: common.timeoutMS || undefined,
           acp: common.acp,
@@ -584,8 +603,27 @@ export const AddProviderDialog: Component<{
     { value: "coddy", label: language.t("settings.providers.userAgent.coddy") },
   ])
 
-  const apiKeyPlaceholder = createMemo(() => {
-    if (props.provider?.hasAPIKey) return language.t("settings.providers.custom.keyUnchanged")
+  const clientPresetOptions = createMemo(() => [
+    { value: "", label: language.t("settings.providers.clientPreset.none") },
+    ...clientPresets().map((preset) => ({
+      value: preset.id,
+      label: preset.family ? `${preset.label} · ${preset.family}` : preset.label,
+    })),
+  ])
+
+  const selectedClientPreset = createMemo(() =>
+    clientPresets().find((preset) => preset.id === draft.clientPreset),
+  )
+
+  // A preset's whole point is the identity headers, its User-Agent included, so
+  // it owns that header: the user_agent switch below only decides the SDK
+  // banner and is therefore locked while a preset is selected. The backend
+  // applies the preset after user_agent for the same reason.
+  const presetUserAgent = createMemo(() =>
+    selectedClientPreset()?.headers.find((header) => header.name.toLowerCase() === "user-agent")?.value,
+  )
+
+  const apiKeyPlaceholder = createMemo(() => {    if (props.provider?.hasAPIKey) return language.t("settings.providers.custom.keyUnchanged")
     const envName = providerAPIKeyEnvVar(effectiveSlug())
     if (envName) return language.t("settings.providers.custom.apiKeyEnvPlaceholder", { env: envName })
     return language.t("settings.providers.custom.apiKeyPlaceholder")
@@ -964,12 +1002,50 @@ export const AddProviderDialog: Component<{
                     <Select
                       class="!w-full min-w-0"
                       appearance="base"
+                      disabled={Boolean(draft.clientPreset)}
                       options={userAgentOptions()}
                       current={userAgentOptions().find((o) => o.value === (draft.userAgent === "coddy" ? "coddy" : "")) ?? userAgentOptions()[0]}
                       value={(o) => o.value}
                       label={(o) => o.label}
                       onSelect={(o) => o && setDraft("userAgent", o.value)}
                     />
+                    <Show when={draft.clientPreset}>
+                      <p class="m-0 text-11-regular text-v2-text-text-muted">
+                        {presetUserAgent()
+                          ? language.t("settings.providers.clientPreset.ownsUserAgent", { value: presetUserAgent()! })
+                          : language.t("settings.providers.clientPreset.ownsUserAgentGeneric")}
+                      </p>
+                    </Show>
+                  </Field>
+                </Show>
+
+                <Show when={caps().hasClientPreset}>
+                  <Field>
+                    <Field.Label tooltip={language.t("settings.providers.clientPreset.hint")}>
+                      {language.t("settings.providers.clientPreset.label")}
+                    </Field.Label>
+                    <Select
+                      class="!w-full min-w-0"
+                      appearance="base"
+                      options={clientPresetOptions()}
+                      current={
+                        clientPresetOptions().find((o) => o.value === draft.clientPreset) ??
+                        clientPresetOptions()[0]
+                      }
+                      value={(o) => o.value}
+                      label={(o) => o.label}
+                      onSelect={(o) => o && setDraft("clientPreset", o.value)}
+                    />
+                    <p class="m-0 text-11-regular text-v2-text-text-muted">
+                      {language.t("settings.providers.clientPreset.disclaimer")}
+                    </p>
+                    <Show when={selectedClientPreset()}>
+                      {(preset) => (
+                        <p class="m-0 text-11-regular text-v2-text-text-muted">
+                          {preset().note} · {language.t("settings.providers.clientPreset.source")} {preset().source}
+                        </p>
+                      )}
+                    </Show>
                   </Field>
                 </Show>
 
