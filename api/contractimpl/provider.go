@@ -10,6 +10,7 @@ import (
 
 	"auth/api/contract"
 	"auth/internal/agentconfig"
+	"auth/internal/clientpreset"
 	"auth/internal/config"
 	"auth/internal/llm"
 	"auth/internal/llm/models"
@@ -41,6 +42,38 @@ func (d Deps) providerList(in any) (any, error) {
 	}
 	for _, row := range rows {
 		out.Body.Data = append(out.Body.Data, providerDTO(row))
+	}
+	return out, nil
+}
+
+// providerClientPresets answers the settings screen with the client
+// fingerprints an openai or deepseek row may wear.
+//
+// Static data from the binary, not a stored row: the screen only needs the ids
+// and labels to offer, and the headers are shown so a user can see what the row
+// will send before saving it.
+func (d Deps) providerClientPresets() (any, error) {
+	catalogue := clientpreset.Describe()
+	out := &contract.ProviderClientPresetsResponse{}
+	out.Body.Source = catalogue.Source
+	out.Body.Note = catalogue.Note
+	out.Body.Data = make([]contract.ProviderClientPreset, 0, len(catalogue.Clients))
+	for _, client := range catalogue.Clients {
+		preset := contract.ProviderClientPreset{
+			ID:      client.ID,
+			Label:   client.Label,
+			Family:  client.Family,
+			Note:    client.Note,
+			Source:  client.Source,
+			Headers: make([]contract.ProviderClientPresetHeader, 0, len(client.Headers)),
+		}
+		for _, header := range client.Headers {
+			preset.Headers = append(preset.Headers, contract.ProviderClientPresetHeader{
+				Name:  header.Name,
+				Value: header.Value,
+			})
+		}
+		out.Body.Data = append(out.Body.Data, preset)
 	}
 	return out, nil
 }
@@ -167,6 +200,10 @@ func providerDTO(row model.ProviderModel) contract.ProviderInfo {
 	if row.UserAgent != "" {
 		ua := row.UserAgent
 		info.UserAgent = &ua
+	}
+	if row.ClientPreset != "" {
+		preset := row.ClientPreset
+		info.ClientPreset = &preset
 	}
 	if row.Proxy != "" {
 		proxy := row.Proxy
@@ -455,6 +492,7 @@ func (d Deps) providerCreate(ctx context.Context, in any) (any, error) {
 		APIKeyCommand:  derefString(req.Body.APIKeyCommand),
 		BaseURL:        derefString(req.Body.BaseURL),
 		UserAgent:      derefString(req.Body.UserAgent),
+		ClientPreset:   derefString(req.Body.ClientPreset),
 		Proxy:          derefString(req.Body.Proxy),
 		TimeoutMS:      req.Body.TimeoutMS,
 		ACP:            acpFromContract(req.Body.ACP),
@@ -508,6 +546,8 @@ func (d Deps) providerUpdate(ctx context.Context, in any) (any, error) {
 		BaseURLPtr:       req.Body.BaseURL,
 		UserAgent:        derefString(req.Body.UserAgent),
 		UserAgentPtr:     req.Body.UserAgent,
+		ClientPreset:     derefString(req.Body.ClientPreset),
+		ClientPresetPtr:  req.Body.ClientPreset,
 		Proxy:            derefString(req.Body.Proxy),
 		ProxyPtr:         req.Body.Proxy,
 		TimeoutMS:        req.Body.TimeoutMS,
@@ -598,6 +638,7 @@ func (d Deps) providerProbe(ctx context.Context, in any) (any, error) {
 		APIKeyCommand:    derefString(body.APIKeyCommand),
 		APIKeyCommandPtr: body.APIKeyCommand,
 		UserAgent:        derefString(body.UserAgent),
+		ClientPreset:     derefString(body.ClientPreset),
 		Proxy:            derefString(body.Proxy),
 		TimeoutMS:        body.TimeoutMS,
 		ACP:              acpFromContract(body.ACP),
@@ -695,6 +736,7 @@ func providerInputFromRow(row model.ProviderModel, modelID string, settings agen
 		APIKey:              provider.EffectiveAPIKey(context.Background(), row),
 		BaseURL:             row.BaseURL,
 		UserAgent:           row.UserAgent,
+		ClientPreset:        row.ClientPreset,
 		ProxyURL:            row.Proxy,
 		AuthPath:            provider.AuthPath(row),
 		Timeout:             time.Duration(row.TimeoutMS) * time.Millisecond,

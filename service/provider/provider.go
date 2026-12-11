@@ -20,6 +20,7 @@ import (
 	"gorm.io/gorm"
 
 	"auth/internal/agentconfig"
+	"auth/internal/clientpreset"
 	"auth/internal/config"
 	"auth/internal/llm"
 	"auth/internal/llm/models"
@@ -67,12 +68,17 @@ type Input struct {
 	BaseURLPtr       *string
 	UserAgent        string
 	UserAgentPtr     *string
-	Proxy            string
-	ProxyPtr         *string
-	TimeoutMS        *int
-	ACP              *config.ACPProviderConfig
-	DefaultModel     string
-	DefaultModelPtr  *string
+	// ClientPreset names a client fingerprint (internal/clientpreset) whose
+	// request headers are simulated on every request of the row. An empty value
+	// on Update leaves the stored one alone; ClientPresetPtr clears it.
+	ClientPreset    string
+	ClientPresetPtr *string
+	Proxy           string
+	ProxyPtr        *string
+	TimeoutMS       *int
+	ACP             *config.ACPProviderConfig
+	DefaultModel    string
+	DefaultModelPtr *string
 	// WireAPI selects the wire protocol of an openai row: empty or "chat" for
 	// /chat/completions, "responses" for the Responses API. An empty value on
 	// Update leaves the stored one alone.
@@ -133,6 +139,7 @@ func Create(ctx context.Context, db *gorm.DB, in Input) (*model.ProviderModel, e
 		APIKeyCommand: strings.TrimSpace(in.APIKeyCommand),
 		BaseURL:       strings.TrimSpace(in.BaseURL),
 		UserAgent:     strings.TrimSpace(in.UserAgent),
+		ClientPreset:  strings.TrimSpace(in.ClientPreset),
 		Proxy:         normalizeProxy(in.Proxy),
 		TimeoutMS:     timeoutMS,
 		ACPConfig:     encodeACP(in.ACP),
@@ -302,6 +309,11 @@ func Update(db *gorm.DB, id string, in Input) (*model.ProviderModel, error) {
 	} else if in.UserAgent != "" {
 		updates["user_agent"] = strings.TrimSpace(in.UserAgent)
 	}
+	if in.ClientPresetPtr != nil {
+		updates["client_preset"] = strings.TrimSpace(*in.ClientPresetPtr)
+	} else if in.ClientPreset != "" {
+		updates["client_preset"] = strings.TrimSpace(in.ClientPreset)
+	}
 	if in.ProxyPtr != nil {
 		updates["proxy"] = normalizeProxy(*in.ProxyPtr)
 	} else if in.Proxy != "" {
@@ -358,6 +370,9 @@ func Update(db *gorm.DB, id string, in Input) (*model.ProviderModel, error) {
 	if v, ok := updates["user_agent"].(string); ok {
 		candidate.UserAgent = v
 	}
+	if v, ok := updates["client_preset"].(string); ok {
+		candidate.ClientPreset = v
+	}
 	if v, ok := updates["proxy"].(string); ok {
 		candidate.Proxy = v
 	}
@@ -379,6 +394,7 @@ func Update(db *gorm.DB, id string, in Input) (*model.ProviderModel, error) {
 	updates["api_key_command"] = candidate.APIKeyCommand
 	updates["base_url"] = candidate.BaseURL
 	updates["user_agent"] = candidate.UserAgent
+	updates["client_preset"] = candidate.ClientPreset
 	updates["proxy"] = candidate.Proxy
 	updates["acp_config"] = candidate.ACPConfig
 
@@ -427,6 +443,7 @@ func draftRow(in Input, stored *model.ProviderModel) (*model.ProviderModel, erro
 		APIKeyCommand: strings.TrimSpace(in.APIKeyCommand),
 		BaseURL:       strings.TrimSpace(in.BaseURL),
 		UserAgent:     strings.TrimSpace(in.UserAgent),
+		ClientPreset:  strings.TrimSpace(in.ClientPreset),
 		Proxy:         normalizeProxy(in.Proxy),
 		TimeoutMS:     timeoutMS,
 		ACPConfig:     encodeACP(in.ACP),
@@ -456,6 +473,9 @@ func draftRow(in Input, stored *model.ProviderModel) (*model.ProviderModel, erro
 		}
 		if row.WireAPI == "" {
 			row.WireAPI = stored.WireAPI
+		}
+		if row.ClientPreset == "" && in.ClientPresetPtr == nil {
+			row.ClientPreset = stored.ClientPreset
 		}
 		if in.HTTPHeaders == nil {
 			row.HTTPHeaders = stored.HTTPHeaders
@@ -613,6 +633,7 @@ func listModels(ctx context.Context, row *model.ProviderModel) ([]Model, error) 
 		APIKey:       EffectiveAPIKey(ctx, *row),
 		BaseURL:      row.BaseURL,
 		UserAgent:    row.UserAgent,
+		ClientPreset: row.ClientPreset,
 		ProxyURL:     row.Proxy,
 		AuthPath:     AuthPath(*row),
 		Timeout:      time.Duration(row.TimeoutMS) * time.Millisecond,
@@ -912,6 +933,7 @@ func ConfigFromRow(row model.ProviderModel) config.ProviderConfig {
 		KimiIdentity:  strings.TrimSpace(row.KimiIdentity),
 		APIBase:       strings.TrimSpace(row.BaseURL),
 		UserAgent:     strings.TrimSpace(row.UserAgent),
+		ClientPreset:  strings.TrimSpace(row.ClientPreset),
 		APIKey:        strings.TrimSpace(row.APIKey),
 		APIKeyCommand: strings.TrimSpace(row.APIKeyCommand),
 		Proxy:         normalizeProxy(row.Proxy),
@@ -965,6 +987,12 @@ func sanitizeRowForType(row *model.ProviderModel) {
 	if row.Type != "openai" && row.Type != "anthropic" {
 		row.UserAgent = ""
 	}
+	if row.Type != "openai" && row.Type != "deepseek" {
+		// A client fingerprint is only read on the two rows that talk to the
+		// original OpenAI-shaped endpoint; another type would store it and
+		// never send it.
+		row.ClientPreset = ""
+	}
 	if row.Type != "kimi" {
 		row.Mode = ""
 		row.Region = ""
@@ -998,6 +1026,14 @@ func validateRow(row *model.ProviderModel) error {
 	}
 	if row.UserAgent != "" && row.UserAgent != "openai" && row.UserAgent != "anthropic" && row.UserAgent != "coddy" {
 		return errors.New("user_agent must be openai, anthropic or coddy")
+	}
+	if row.ClientPreset != "" {
+		if row.Type != "openai" && row.Type != "deepseek" {
+			return errors.New("client_preset is only allowed for openai and deepseek")
+		}
+		if !clientpreset.Has(row.ClientPreset) {
+			return fmt.Errorf("unknown client_preset %q", row.ClientPreset)
+		}
 	}
 	if row.Type == "kimi" {
 		switch row.Mode {

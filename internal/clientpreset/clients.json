@@ -1,0 +1,115 @@
+{
+  "version": 2,
+  "source": "https://github.com/yanstd888/9routerx",
+  "note": "客户端请求头仿真预设，只收录国产客户端（腾讯、MiniMax、阿里、字节、智谱）与 Codex CLI。每一条都是一组上游看得懂的客户端身份头，逐字取自 9routerx 的伪装客户端实现（internal/providers/client_identity.go、internal/providers/providers.go 的 StaticHeaders、internal/proxy 各转发器），只做请求头仿真，不改请求体、不改协议、不参与任何其他功能。",
+  "placeholder": "{{version}} 会被替换成当前 PineCode 版本号。",
+  "clients": [
+    {
+      "id": "codex-cli",
+      "label": "Codex CLI",
+      "family": "codex_cli_rs",
+      "source": "internal/providers/client_identity.go",
+      "note": "codex_cli_rs/0.159.0，originator 与 version 成对出现，缺 version 会被后端把新模型判成不可用。",
+      "headers": [
+        { "name": "User-Agent", "value": "codex_cli_rs/0.159.0" },
+        { "name": "originator", "value": "codex_cli_rs" },
+        { "name": "version", "value": "0.159.0" }
+      ]
+    },
+    {
+      "id": "codebuddy",
+      "label": "CodeBuddy (intl)",
+      "family": "codebuddy",
+      "source": "internal/providers/client_identity.go (CodebuddyIntlUserAgent)",
+      "note": "腾讯 CodeBuddy 国际版：CLI/2.175.0 CodeBuddy/2.175.0，X-IDE-* 与 x-codebuddy-request 必须齐全。",
+      "headers": [
+        { "name": "User-Agent", "value": "CLI/2.175.0 CodeBuddy/2.175.0" },
+        { "name": "X-Product", "value": "SaaS" },
+        { "name": "X-IDE-Type", "value": "CLI" },
+        { "name": "X-IDE-Name", "value": "CLI" },
+        { "name": "X-IDE-Version", "value": "2.175.0" },
+        { "name": "x-requested-with", "value": "XMLHttpRequest" },
+        { "name": "x-codebuddy-request", "value": "1" }
+      ]
+    },
+    {
+      "id": "codebuddy-cn",
+      "label": "CodeBuddy (CN)",
+      "family": "codebuddy",
+      "source": "internal/providers/providers.go (registry codebuddy-cn)",
+      "note": "腾讯 CodeBuddy 国内站：CLI/2.133.1，版本与 X-Domain 都是 CN 自己的一套。",
+      "headers": [
+        { "name": "User-Agent", "value": "CLI/2.133.1 CodeBuddy/2.133.1" },
+        { "name": "X-Product", "value": "SaaS" },
+        { "name": "X-IDE-Type", "value": "CLI" },
+        { "name": "X-IDE-Name", "value": "CLI" },
+        { "name": "X-IDE-Version", "value": "2.133.1" },
+        { "name": "X-Domain", "value": "www.codebuddy.cn" },
+        { "name": "x-requested-with", "value": "XMLHttpRequest" },
+        { "name": "x-codebuddy-request", "value": "1" }
+      ]
+    },
+    {
+      "id": "workbuddy",
+      "label": "WorkBuddy",
+      "family": "workbuddy",
+      "source": "internal/providers/providers.go (registry workbuddy)",
+      "note": "腾讯 WorkBuddy：WorkBuddy/5.5.6 全量客户端画像，网关每条路由都要求这一组。",
+      "headers": [
+        { "name": "User-Agent", "value": "WorkBuddy/5.5.6" },
+        { "name": "X-Product", "value": "SaaS" },
+        { "name": "X-IDE-Type", "value": "WorkBuddy" },
+        { "name": "X-IDE-Name", "value": "WorkBuddy" },
+        { "name": "X-IDE-Version", "value": "5.5.6" },
+        { "name": "X-Requested-With", "value": "XMLHttpRequest" },
+        { "name": "X-Domain", "value": "www.workbuddy.ai" }
+      ]
+    },
+    {
+      "id": "minimax-agent",
+      "label": "MiniMax Agent",
+      "family": "minimax-code",
+      "source": "internal/providers/providers.go (registry minimax-code)",
+      "note": "MiniMax Agent：MiniMaxAgent + X-Mavis-Agent-Id: main；MiniMax 的 Messages 端点还要 anthropic-version。",
+      "headers": [
+        { "name": "User-Agent", "value": "MiniMaxAgent" },
+        { "name": "X-Mavis-Agent-Id", "value": "main" },
+        { "name": "anthropic-version", "value": "2023-06-01" }
+      ]
+    },
+    {
+      "id": "qoder-cli",
+      "label": "Qoder CLI",
+      "family": "qoder",
+      "source": "internal/proxy/executor/qoder_credentials.go",
+      "note": "阿里 Qoder：qodercli/1.0.0 + Cosy-* 头；Qoder 的 WAF 对默认 Go UA 直接 403。",
+      "headers": [
+        { "name": "User-Agent", "value": "qodercli/1.0.0" },
+        { "name": "Cosy-Version", "value": "1.0.0" },
+        { "name": "Cosy-ClientType", "value": "5" }
+      ]
+    },
+    {
+      "id": "trae",
+      "label": "Trae",
+      "family": "trae",
+      "source": "internal/handlers/oauth/trae.go",
+      "note": "字节 Trae：Trae/1.0.0 身份。",
+      "headers": [
+        { "name": "User-Agent", "value": "Trae/1.0.0" }
+      ]
+    },
+    {
+      "id": "zcode",
+      "label": "ZCode (Z.ai)",
+      "family": "zcode",
+      "source": "internal/proxy/executor/zcode_identity_system.json",
+      "note": "智谱 Z.ai 的 ZCode：ZCode/3.16.3 ai-sdk 身份，含 anthropic-beta。",
+      "headers": [
+        { "name": "User-Agent", "value": "ZCode/3.16.3 ai-sdk/provider-utils/4.0.27 runtime/node.js/24" },
+        { "name": "anthropic-version", "value": "2023-06-01" },
+        { "name": "anthropic-beta", "value": "mid-conversation-system-2026-04-07" }
+      ]
+    }
+  ]
+}

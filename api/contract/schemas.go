@@ -1670,9 +1670,13 @@ type ProviderInfo struct {
 	Region          *string                `json:"region,omitempty"`
 	KimiIdentity    *string                `json:"kimiIdentity,omitempty"`
 	UserAgent       *string                `json:"userAgent,omitempty"`
-	Proxy           *string                `json:"proxy,omitempty"`
-	TimeoutMS       *int                   `json:"timeoutMS,omitempty"`
-	ACP             *ProviderACPConfig     `json:"acp,omitempty"`
+	// ClientPreset is the simulated client fingerprint of an openai/deepseek
+	// row: an id from internal/clientpreset/clients.json. Empty (absent) means
+	// no simulation.
+	ClientPreset *string            `json:"clientPreset,omitempty"`
+	Proxy        *string            `json:"proxy,omitempty"`
+	TimeoutMS    *int               `json:"timeoutMS,omitempty"`
+	ACP          *ProviderACPConfig `json:"acp,omitempty"`
 	// WireAPI is the wire protocol an openai row speaks: "chat" (or absent) for
 	// /chat/completions, "responses" for the Responses API.
 	WireAPI *string `json:"wireAPI,omitempty"`

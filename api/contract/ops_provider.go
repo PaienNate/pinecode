@@ -20,6 +20,7 @@ func RegisterProvider(api huma.API, h Handler) {
 	registerProviderAuth(api, h)
 	huma.Register(api, ProviderCreateOp, wrap[ProviderCreateRequest, ProviderCreateResponse]("provider.create", h))
 	huma.Register(api, ProviderListOp, wrap[ProviderListRequest, ProviderListResponse]("provider.list", h))
+	huma.Register(api, ProviderClientPresetsOp, wrap[ProviderClientPresetsRequest, ProviderClientPresetsResponse]("provider.clientPresets", h))
 	huma.Register(api, ProviderModelsOp, wrap[ProviderModelsRequest, ProviderModelsResponse]("provider.models", h))
 	huma.Register(api, ProviderProbeOp, wrap[ProviderProbeRequest, ProviderProbeResponse]("provider.probe", h))
 	huma.Register(api, ProviderRemoveOp, wrap[ProviderRemoveRequest, ProviderRemoveResponse]("provider.remove", h))
@@ -44,6 +45,7 @@ type ProviderCreateRequestBody struct {
 	Region        *string                `json:"region,omitempty"`
 	KimiIdentity  *string                `json:"kimiIdentity,omitempty"`
 	UserAgent     *string                `json:"userAgent,omitempty"`
+	ClientPreset  *string                `json:"clientPreset,omitempty"`
 	Proxy         *string                `json:"proxy,omitempty"`
 	TimeoutMS     *int                   `json:"timeoutMS,omitempty"`
 	ACP           *ProviderACPConfig     `json:"acp,omitempty"`
@@ -121,6 +123,7 @@ type ProviderProbeRequest struct {
 		APIKeyCommand *string            `json:"apiKeyCommand,omitempty"`
 		BaseURL       *string            `json:"baseURL,omitempty"`
 		UserAgent     *string            `json:"userAgent,omitempty"`
+		ClientPreset  *string            `json:"clientPreset,omitempty"`
 		Proxy         *string            `json:"proxy,omitempty"`
 		TimeoutMS     *int               `json:"timeoutMS,omitempty"`
 		ACP           *ProviderACPConfig `json:"acp,omitempty"`
@@ -174,6 +177,7 @@ type ProviderUpdateRequestBody struct {
 	Region        *string                `json:"region,omitempty"`
 	KimiIdentity  *string                `json:"kimiIdentity,omitempty"`
 	UserAgent     *string                `json:"userAgent,omitempty"`
+	ClientPreset  *string                `json:"clientPreset,omitempty"`
 	Proxy         *string                `json:"proxy,omitempty"`
 	TimeoutMS     *int                   `json:"timeoutMS,omitempty"`
 	ACP           *ProviderACPConfig     `json:"acp,omitempty"`
@@ -198,5 +202,55 @@ var ProviderUpdateOp = huma.Operation{
 	Path:        "/api/provider/{providerID}",
 	OperationID: "provider.update",
 	Summary:     "Update provider",
+	Tags:        []string{"provider"},
+}
+
+// ProviderClientPresetHeader is one request header of a preset.
+type ProviderClientPresetHeader struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+// ProviderClientPreset is one simulated client fingerprint the settings screen
+// offers for an openai or deepseek row.
+//
+// The list is static data served by the binary (internal/clientpreset), not a
+// stored row: picking one only writes its id onto the row as clientPreset.
+type ProviderClientPreset struct {
+	ID     string `json:"id"`
+	Label  string `json:"label"`
+	Family string `json:"family"`
+	// Note says what the fingerprint is and why it exists.
+	Note string `json:"note"`
+	// Source names the reference file the headers were taken from.
+	Source  string                       `json:"source"`
+	Headers []ProviderClientPresetHeader `json:"headers"`
+}
+
+// ProviderClientPresetsRequest is the request for GET /api/provider/client-presets.
+type ProviderClientPresetsRequest struct{}
+
+// ProviderClientPresetsResponseBody is the 200 body of provider.clientPresets.
+//
+// `data` holds the presets and keeps the envelope (a list), while source and
+// note describe the catalogue as a whole.
+type ProviderClientPresetsResponseBody struct {
+	Data []ProviderClientPreset `json:"data"`
+	// Source is where the fingerprints were measured.
+	Source string `json:"source"`
+	// Note is the catalogue's own description.
+	Note string `json:"note"`
+}
+
+// ProviderClientPresetsResponse is the 200 response for provider.clientPresets.
+type ProviderClientPresetsResponse struct {
+	Body ProviderClientPresetsResponseBody
+}
+
+var ProviderClientPresetsOp = huma.Operation{
+	Method:      http.MethodGet,
+	Path:        "/api/provider/client-presets",
+	OperationID: "provider.clientPresets",
+	Summary:     "List simulated client fingerprints",
 	Tags:        []string{"provider"},
 }

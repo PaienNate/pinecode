@@ -157,7 +157,13 @@ func ListModels(ctx context.Context, in ProviderInput) ([]ModelEntry, error) {
 		// A relay's listing endpoint wants the same headers its completions
 		// endpoint does; without them the picker stays empty on exactly the
 		// endpoints this setting exists for.
-		applyRowHeaders(req, in.HTTPHeaders)
+		applyRowHeaders(req, presetHeaders(in.ClientPreset, in.HTTPHeaders))
+	}
+	if in.Type == "deepseek" {
+		// The listing goes through the same simulated client as the calls, so a
+		// relay that gates on the fingerprint does not answer one and refuse
+		// the other.
+		applyRowHeaders(req, presetHeaders(in.ClientPreset, in.HTTPHeaders))
 	}
 	if in.Type == "anthropic" {
 		if in.APIKey != "" {

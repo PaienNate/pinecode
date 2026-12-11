@@ -337,6 +337,12 @@ type ProviderInput struct {
 	// User-Agent. Only the Responses path applies them today.
 	HTTPHeaders map[string]string
 	UserAgent   string
+	// ClientPreset names a client fingerprint (internal/clientpreset) whose
+	// request headers are written onto every request of this row, so an
+	// upstream that only trusts a known client sees one. Read only by the
+	// openai and deepseek paths; HTTPHeaders still win over it, and the preset
+	// changes nothing but headers.
+	ClientPreset string
 	// ProxyURL is the row's providers[].proxy setting as written: empty or
 	// "inherit" follows the environment's proxy, "none" connects directly,
 	// and a proxy URL goes through that proxy (config.ParseProxySetting).
@@ -490,7 +496,7 @@ func NewProvider(p ProviderInput) (Provider, error) {
 			inner = newOpenAIResponsesProvider(p, hc)
 			break
 		}
-		op := newOpenAIProvider(p.Model, p.APIKey, providerBaseURL(p.Type, p.BaseURL), hc, p.MaxTokens, p.Temperature, p.ReasoningEffort, p.UserAgent, p.HTTPHeaders)
+		op := newOpenAIProvider(p.Model, p.APIKey, providerBaseURL(p.Type, p.BaseURL), hc, p.MaxTokens, p.Temperature, p.ReasoningEffort, p.UserAgent, p.ClientPreset, p.HTTPHeaders)
 		op.tempSet = p.TemperatureSet
 		op.topP = p.TopP
 		if ServiceTierSupported(p.Type, p.BaseURL) {
@@ -499,7 +505,7 @@ func NewProvider(p ProviderInput) (Provider, error) {
 		op.modelParams = p.SupportedParameters
 		inner = op
 	case "deepseek":
-		op := newOpenAIProvider(p.Model, p.APIKey, providerBaseURL(p.Type, p.BaseURL), hc, p.MaxTokens, p.Temperature, p.ReasoningEffort, p.UserAgent, p.HTTPHeaders)
+		op := newOpenAIProvider(p.Model, p.APIKey, providerBaseURL(p.Type, p.BaseURL), hc, p.MaxTokens, p.Temperature, p.ReasoningEffort, p.UserAgent, p.ClientPreset, p.HTTPHeaders)
 		op.tempSet = p.TemperatureSet
 		op.topP = p.TopP
 		op.modelParams = p.SupportedParameters
@@ -511,7 +517,7 @@ func NewProvider(p ProviderInput) (Provider, error) {
 		ap.blocking = p.DisableStream
 		inner = ap
 	case "neuraldeep":
-		op := newOpenAIProvider(p.Model, neuralDeepEffectiveKey(p.APIKey, p.AuthPath), providerBaseURL(p.Type, p.BaseURL), hc, p.MaxTokens, p.Temperature, p.ReasoningEffort, "", p.HTTPHeaders)
+		op := newOpenAIProvider(p.Model, neuralDeepEffectiveKey(p.APIKey, p.AuthPath), providerBaseURL(p.Type, p.BaseURL), hc, p.MaxTokens, p.Temperature, p.ReasoningEffort, "", p.ClientPreset, p.HTTPHeaders)
 		op.tempSet = p.TemperatureSet
 		op.modelParams = p.SupportedParameters
 		inner = op

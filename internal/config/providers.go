@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"auth/internal/clientpreset"
 	"auth/internal/platform"
 )
 
@@ -49,7 +50,13 @@ type ProviderConfig struct {
 	// UserAgent selects the SDK identity (empty, openai, anthropic) or Coddy.
 	// Only OpenAI-compatible and Anthropic-compatible providers use it.
 	UserAgent string `yaml:"user_agent,omitempty"`
-	APIKey    string `yaml:"api_key"`
+	// ClientPreset names a client fingerprint of internal/clientpreset whose
+	// request headers ride on every request of this row, so an upstream that
+	// only trusts a known client sees one. Read only on rows of type openai and
+	// deepseek: those are the rows that reach the original endpoint, and the
+	// preset changes nothing but headers. Empty means no simulation.
+	ClientPreset string `yaml:"client_preset,omitempty"`
+	APIKey       string `yaml:"api_key"`
 	// APIKeyCommand is an optional credential-helper command. When api_key is empty,
 	// the command is run via the shell and its trimmed stdout is used as the key
 	// (akin to git/docker credential helpers or AWS credential_process). This lets a
@@ -339,6 +346,7 @@ func (p *ProviderConfig) Normalize() {
 	p.Region = strings.TrimSpace(p.Region)
 	p.APIBase = strings.TrimSpace(p.APIBase)
 	p.UserAgent = strings.TrimSpace(p.UserAgent)
+	p.ClientPreset = strings.TrimSpace(p.ClientPreset)
 	p.APIKey = strings.TrimSpace(p.APIKey)
 	p.APIKeyCommand = strings.TrimSpace(p.APIKeyCommand)
 	p.Proxy = normalizeProxySetting(p.Proxy)
@@ -396,6 +404,14 @@ func (p *ProviderConfig) Validate() error {
 	}
 	if p.UserAgent != "" && p.UserAgent != "openai" && p.UserAgent != "anthropic" && p.UserAgent != "coddy" {
 		return fmt.Errorf("providers[%s]: user_agent must be openai, anthropic or coddy", p.Name)
+	}
+	if p.ClientPreset != "" {
+		if p.Type != "openai" && p.Type != "deepseek" {
+			return fmt.Errorf("providers[%s]: client_preset is only allowed for openai and deepseek", p.Name)
+		}
+		if !clientpreset.Has(p.ClientPreset) {
+			return fmt.Errorf("providers[%s]: unknown client_preset %q (see internal/clientpreset/clients.json)", p.Name, p.ClientPreset)
+		}
 	}
 	if err := validateProxySetting(p.Proxy); err != nil {
 		// The message opens with "proxy:", so the path it names is the key

@@ -347,6 +347,8 @@ func New(d Deps) contract.Handler {
 			return d.modelCatalogReset()
 		case "provider.list":
 			return d.providerList(in)
+		case "provider.clientPresets":
+			return d.providerClientPresets()
 		case "provider.create":
 			return d.providerCreate(ctx, in)
 		case "provider.update":

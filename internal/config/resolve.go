@@ -20,6 +20,10 @@ type ResolvedLLM struct {
 	APIKey       string
 	BaseURL      string
 	UserAgent    string
+	// ClientPreset is providers[].client_preset: the client fingerprint whose
+	// request headers ride on every request of this row (openai and deepseek
+	// only); it travels into llm.ProviderInput.ClientPreset.
+	ClientPreset string
 	// ProxyURL is providers[].proxy as written: a keyword (inherit, none) or
 	// a proxy URL; see ParseProxySetting.
 	ProxyURL string
@@ -263,6 +267,7 @@ func (c *Config) ResolveLLM(modelRef string) (*ResolvedLLM, error) {
 		APIKey:       prov.EffectiveAPIKey(),
 		BaseURL:      prov.APIBase,
 		UserAgent:    prov.UserAgent,
+		ClientPreset: prov.ClientPreset,
 		ProxyURL:     prov.Proxy,
 		AuthPath:     ProviderConfigAuthPath(c.Paths.Home, *prov),
 		NoCLILogin:   !c.ProviderMayUseCLILogin(prov.Name, prov.Type),

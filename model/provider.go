@@ -28,6 +28,10 @@ type ProviderModel struct {
 	BaseURL       string `gorm:"column:base_url;type:text"`
 	// UserAgent selects the client identity for openai/anthropic: "", "openai", "anthropic", or "coddy".
 	UserAgent string `gorm:"column:user_agent;type:text"`
+	// ClientPreset names a client fingerprint (internal/clientpreset) whose
+	// request headers are simulated on every request of this row. Only rows of
+	// type openai and deepseek read it; empty means no simulation.
+	ClientPreset string `gorm:"column:client_preset;type:text"`
 	// Proxy routes every request of this provider: "", "inherit", "none", or proxy URL.
 	Proxy string `gorm:"column:proxy;type:text"`
 	// TimeoutMS bounds each HTTP request in milliseconds; 0 disables client timeout.

@@ -79,6 +79,11 @@
             "default": "",
             "description": "Client identity for types openai and anthropic. Empty (the default), openai or anthropic keeps the current provider SDK identity (OpenAI/Go or Anthropic/Go); coddy sends Coddy/<running version>. Applies to completions and model listing. Ignored for other provider types."
           },
+          "client_preset": {
+            "type": "string",
+            "default": "",
+            "description": "Simulated client fingerprint for types openai and deepseek: the id of an entry in internal/clientpreset/clients.json. Only domestic clients and the Codex CLI are catalogued (codex-cli, codebuddy, codebuddy-cn, workbuddy, minimax-agent, qoder-cli, trae, zcode). Every request of the row then carries that real client's request headers, so an upstream or relay that only trusts a known client sees one. Header simulation only: the body, the wire protocol, the auth scheme and every other behaviour stay as they are, and the row keeps talking to the plain original endpoint. The preset owns the User-Agent, so it wins over user_agent; the row's own http_headers win over the preset. Empty means no simulation. Ignored for other provider types."
+          },
           "api_key": {
             "type": "string",
             "description": "Provider secret. A literal key, a \"${ENV}\" reference expanded at load time, or empty to read NAME_API_KEY at LLM call time. Resolution order: api_key -> api_key_command stdout -> NAME_API_KEY. For type \"devin\" it is a Devin session token and, when set, wins over the browser login and the Devin CLI login. For type \"opencode\" an explicit key wins over the login `coddy providers login opencode` stored. For type \"kimi\", Platform uses a Platform API key; subscription rejects api_key and does not use NAME_API_KEY. Ignored for type \"codex\", which signs in with ChatGPT, and for type \"acp\", whose agent signs in on its own."

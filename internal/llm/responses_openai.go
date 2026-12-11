@@ -92,11 +92,11 @@ func newOpenAIResponsesProvider(in ProviderInput, hc *http.Client) *openAIRespon
 	if hc != nil {
 		opts = append(opts, option.WithHTTPClient(hc))
 	}
-	// The row's own headers go last, so they can override everything above
-	// including Authorization: a relay with its own auth scheme is the reason
-	// the field exists, and one that wants a second header next to the key
-	// still gets the key.
-	for name, value := range in.HTTPHeaders {
+	// The simulated client fingerprint, then the row's own headers on top of
+	// it, so they can override everything above including Authorization: a
+	// relay with its own auth scheme is the reason the field exists, and one
+	// that wants a second header next to the key still gets the key.
+	for name, value := range presetHeaders(in.ClientPreset, in.HTTPHeaders) {
 		if !validRowHeader(name, value) {
 			continue
 		}

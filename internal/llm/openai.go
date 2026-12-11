@@ -39,7 +39,7 @@ type openAIProvider struct {
 	modelParams []string
 }
 
-func newOpenAIProvider(model, apiKey, baseURL string, httpClient *http.Client, maxTokens int, temp float64, reasoningEffort string, userAgent string, headers map[string]string) *openAIProvider {
+func newOpenAIProvider(model, apiKey, baseURL string, httpClient *http.Client, maxTokens int, temp float64, reasoningEffort string, userAgent string, clientPreset string, headers map[string]string) *openAIProvider {
 	opts := []option.RequestOption{option.WithMaxRetries(0)}
 	if userAgent == "coddy" {
 		opts = append(opts, option.WithHeader("User-Agent", "Coddy/"+version.Token()))
@@ -59,9 +59,12 @@ func newOpenAIProvider(model, apiKey, baseURL string, httpClient *http.Client, m
 	if httpClient != nil {
 		opts = append(opts, option.WithHTTPClient(httpClient))
 	}
-	// The row's own headers go last, so a relay can override the key's bearer
-	// credentials or the SDK's identity - the same order the Responses path uses.
-	for name, value := range headers {
+	// The simulated client identity, then the row's own headers on top of it:
+	// a preset that names a real client's User-Agent wins over the SDK identity
+	// above, while an operator who wrote the header by hand still wins over
+	// both. Nothing but headers is affected - the body, the protocol and the
+	// endpoint stay the plain OpenAI ones.
+	for name, value := range presetHeaders(clientPreset, headers) {
 		if !validRowHeader(name, value) {
 			continue
 		}
