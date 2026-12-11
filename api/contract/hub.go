@@ -95,6 +95,13 @@ func SubscribeEvents() (<-chan map[string]any, func()) {
 	return events, cancel
 }
 
+// SubscriberCount reports the number of currently connected SSE event streams.
+func SubscriberCount() int {
+	hubMu.Lock()
+	defer hubMu.Unlock()
+	return len(hubSubs)
+}
+
 // PublishEvent hands one event to every connected stream.
 //
 // Disconnect a full subscriber so it can resync rather than project across a gap. A slow

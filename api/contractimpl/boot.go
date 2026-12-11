@@ -30,6 +30,7 @@ import (
 	"auth/internal/prewalk"
 	"auth/internal/search"
 	"auth/internal/statistics"
+	"auth/internal/sysmon"
 	"auth/internal/tools/web"
 	"auth/model"
 	"auth/service/balance"
@@ -67,6 +68,7 @@ type Deps struct {
 	Search         *search.Manager
 	Gateway        *gateway.Manager
 	QQQRBind       *qqbot.QRBindManager
+	Sysmon         *sysmon.Monitor
 	PrewalkStartup prewalk.StartupOptions
 }
 
@@ -99,6 +101,26 @@ func PrepareDeps(d Deps) Deps {
 	if d.Directory == "" {
 		if wd, err := os.Getwd(); err == nil {
 			d.Directory = wd
+		}
+	}
+	if d.Sysmon == nil {
+		cfg := utils.Current()
+		dbPath := strings.TrimSpace(cfg.DSN)
+		if dbPath == "" || strings.Contains(dbPath, "://") {
+			dbPath = "./data/auth.db"
+		}
+		logDir := strings.TrimSpace(cfg.Log.Director)
+		if logDir == "" {
+			logDir = "./data/logs"
+		}
+		d.Sysmon = sysmon.New(sysmon.Config{
+			StartedAt: d.StartedAt,
+			DataDir:   "./data",
+			DBPath:    dbPath,
+			LogDir:    logDir,
+		})
+		if d.Lifetime != nil {
+			d.Sysmon.Start(d.Lifetime)
 		}
 	}
 	return d
@@ -245,6 +267,12 @@ func New(d Deps) contract.Handler {
 			return d.webSearchProviders(in.(*contract.WebsearchProvidersRequest))
 		case "server.info":
 			return d.serverInfo()
+		case "server.metrics":
+			return d.serverMetrics()
+		case "server.gc":
+			return d.serverGC()
+		case "server.goroutines":
+			return d.serverGoroutines()
 		case "location.get":
 			return d.locationGet(in)
 		case "vcs.init":

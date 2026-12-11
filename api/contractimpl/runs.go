@@ -431,3 +431,19 @@ func (r *runRegistry) snapshot() map[string]contract.JSONValue {
 	}
 	return active
 }
+
+func (r *runRegistry) runtimeCounts() (activeSessions, runningShells, activeWorkers int) {
+	if r == nil {
+		return 0, 0, 0
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	activeSessions = len(r.runs)
+	activeWorkers = len(r.workers)
+	for _, sh := range r.shells {
+		if sh != nil && sh.info.Status == "running" {
+			runningShells++
+		}
+	}
+	return activeSessions, runningShells, activeWorkers
+}
