@@ -15,15 +15,24 @@ import (
 // reports, "<providerID>/<modelID>": the same string the settings screen holds
 // when a model is opened, so nothing has to be translated on the way through.
 
+func catalogMultimodal(modelID string) bool {
+	limits, ok := models.Lookup(modelID)
+	if !ok {
+		limits, _ = models.Estimate(modelID)
+	}
+	return limits.Multimodal
+}
+
 // modelConfigOf projects a stored entry, or an empty one that only names the
-// reference, onto the wire.
-func modelConfigOf(ref string, stored agentconfig.ModelSettings, found bool, reported int) contract.ModelConfig {
+// reference, onto the wire. When the catalog already marks a model as
+// multimodal, the switch reflects that default instead of showing false.
+func modelConfigOf(ref string, stored agentconfig.ModelSettings, found bool, reported int, defaultMultimodal bool) contract.ModelConfig {
 	params := contract.ModelParams{Model: ref}
 	if found {
 		allowOff := stored.AllowReasoningOff
 		maxContext := int64(stored.MaxContextTokens)
 		maxTokens := int64(stored.MaxTokens)
-		multimodal := stored.Multimodal
+		multimodal := stored.Multimodal || defaultMultimodal
 		temperature := stored.Temperature
 		defaultLevel := stored.ReasoningDefault
 		toolset := stored.Toolset
@@ -37,6 +46,9 @@ func modelConfigOf(ref string, stored agentconfig.ModelSettings, found bool, rep
 		params.ReasoningLevels = stored.ReasoningLevels
 		params.Stream = stored.Stream
 		params.Toolset = &toolset
+	} else if defaultMultimodal {
+		multimodal := true
+		params.Multimodal = &multimodal
 	}
 
 	return contract.ModelConfig{Params: params, ReportedContextWindow: int64(reported)}
@@ -70,7 +82,7 @@ func (d Deps) modelConfigList(in any) (any, error) {
 			ref := row.ID + "/" + entry.ID
 			stored, found := agent.ModelSettingsFor(ref)
 
-			data = append(data, modelConfigOf(ref, stored, found, provider.Window(row, entry.ID)))
+			data = append(data, modelConfigOf(ref, stored, found, provider.Window(row, entry.ID), catalogMultimodal(entry.ID)))
 		}
 	}
 

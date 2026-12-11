@@ -75,6 +75,24 @@ export function ModelDetails(props: {
                 </dt>
                 <dd class="shrink-0">{props.model.limit.context.toLocaleString(language.intl())}</dd>
               </div>
+              <Show when={props.model.limit.output > 0}>
+                <div class="flex h-6 min-w-0 items-center gap-2 px-2">
+                  <dt class="min-w-0 flex-1 truncate font-[530] text-v2-text-text-faint">
+                    {language.t("model.tooltip.output.label")}
+                  </dt>
+                  <dd class="shrink-0">{props.model.limit.output.toLocaleString(language.intl())}</dd>
+                </div>
+              </Show>
+              <Show when={props.model.knowledge}>
+                {(cutoff) => (
+                  <div class="flex h-6 min-w-0 items-center gap-2 px-2">
+                    <dt class="min-w-0 flex-1 truncate font-[530] text-v2-text-text-faint">
+                      {language.t("model.tooltip.knowledge.label")}
+                    </dt>
+                    <dd class="shrink-0">{cutoff()}</dd>
+                  </div>
+                )}
+              </Show>
             </dl>
             <Show when={props.usage}>
               {(usage) => (

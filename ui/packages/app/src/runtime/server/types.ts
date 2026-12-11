@@ -103,6 +103,7 @@ type Model = {
   options: Record<string, unknown>
   headers: Record<string, string>
   release_date: string
+  knowledge?: string
   defaultVariant?: string
   variants?: Record<string, Record<string, unknown>>
   /** Set on a model that is another model (`base`) served faster or slower, such as "gpt-5.5-fast". */

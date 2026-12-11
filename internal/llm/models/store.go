@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -28,20 +29,15 @@ const (
 	syncPollInterval = 6 * time.Hour
 
 	// syncHTTPTimeout bounds a single models.dev HTTP fetch.
-	syncHTTPTimeout = 25 * time.Second
+	syncHTTPTimeout = 60 * time.Second
 
 	// maxCatalogBodyBytes guards against unexpectedly huge downloads/imports.
 	maxCatalogBodyBytes = 32 << 20
 )
 
-// CatalogModel is the portable representation of one model's limits and
-// optional pricing used in cached and exported JSON documents.
-type CatalogModel struct {
-	ContextWindow int    `json:"context_window"`
-	MaxTokens     int    `json:"max_tokens,omitempty"`
-	Multimodal    bool   `json:"multimodal,omitempty"`
-	Price         *Price `json:"price,omitempty"`
-}
+// CatalogModel is the portable representation of one model's full capabilities
+// and optional pricing used in cached and exported JSON documents.
+type CatalogModel = ModelSpec
 
 // CatalogDocument is the portable import/export and disk cache envelope.
 type CatalogDocument struct {
@@ -63,14 +59,13 @@ type CatalogStatus struct {
 }
 
 type runtimeStore struct {
-	mu            sync.RWMutex
-	cachePath     string
-	overlayLimits map[string]entry
-	overlayPrices map[string]Price
-	source        string
-	updatedAt     int64
-	syncing       bool
-	lastError     string
+	mu        sync.RWMutex
+	cachePath string
+	overlay   map[string]ModelSpec
+	source    string
+	updatedAt int64
+	syncing   bool
+	lastError string
 }
 
 var store = &runtimeStore{
@@ -79,22 +74,15 @@ var store = &runtimeStore{
 
 func ensureEmbeddedLoaded() {
 	loadOnce.Do(func() {
-		if err := json.Unmarshal(snapshot, &table); err != nil {
-			panic("models: embedded models.json: " + err.Error())
-		}
-	})
-	priceOnce.Do(func() {
-		if err := json.Unmarshal(priceSnapshot, &priceTable); err != nil {
-			panic("models: embedded prices.json: " + err.Error())
-		}
+		table = decodeEmbeddedCatalog()
 	})
 }
 
-func lookupMergedEntry(id string) (entry, bool) {
+func lookupMergedSpec(id string) (ModelSpec, bool) {
 	ensureEmbeddedLoaded()
 	store.mu.RLock()
-	if store.overlayLimits != nil {
-		if v, ok := store.overlayLimits[id]; ok {
+	if store.overlay != nil {
+		if v, ok := store.overlay[id]; ok {
 			store.mu.RUnlock()
 			return v, true
 		}
@@ -104,31 +92,16 @@ func lookupMergedEntry(id string) (entry, bool) {
 	return v, ok
 }
 
-func lookupMergedPrice(id string) (Price, bool) {
-	ensureEmbeddedLoaded()
-	store.mu.RLock()
-	if store.overlayPrices != nil {
-		if p, ok := store.overlayPrices[id]; ok {
-			store.mu.RUnlock()
-			return p, true
-		}
-	}
-	store.mu.RUnlock()
-	p, ok := priceTable[id]
-	return p, ok
-}
-
 // ConfigureStore sets the disk path for the cached/imported catalog and loads
 // any existing cache file. A missing or unreadable cache file is ignored so
-// offline startup always succeeds with the embedded snapshot.
+// offline startup always succeeds with the embedded models.dev snapshot.
 func ConfigureStore(cachePath string) error {
 	ensureEmbeddedLoaded()
 	cachePath = strings.TrimSpace(cachePath)
 
 	store.mu.Lock()
 	store.cachePath = cachePath
-	store.overlayLimits = nil
-	store.overlayPrices = nil
+	store.overlay = nil
 	store.source = "embedded"
 	store.updatedAt = 0
 	store.lastError = ""
@@ -158,73 +131,88 @@ func Status() CatalogStatus {
 	store.mu.RLock()
 	defer store.mu.RUnlock()
 
-	total := len(table)
-	for id := range store.overlayLimits {
-		if _, exists := table[id]; !exists {
-			total++
+	mergedCount := len(table)
+	if len(store.overlay) > 0 {
+		seen := make(map[string]struct{}, len(table)+len(store.overlay))
+		for k := range table {
+			seen[k] = struct{}{}
 		}
+		for k := range store.overlay {
+			seen[k] = struct{}{}
+		}
+		mergedCount = len(seen)
 	}
-	src := store.source
-	if src == "" {
-		src = "embedded"
-	}
+
 	return CatalogStatus{
-		Source:        src,
-		ModelCount:    total,
+		Source:        store.source,
+		ModelCount:    mergedCount,
 		EmbeddedCount: len(table),
-		OverrideCount: len(store.overlayLimits),
+		OverrideCount: len(store.overlay),
 		UpdatedAt:     store.updatedAt,
 		Syncing:       store.syncing,
 		LastError:     store.lastError,
 	}
 }
 
-// Export returns the full merged catalog (embedded baseline overlaid with
-// synced/imported entries) in the portable JSON format.
+// Export returns a portable CatalogDocument containing the complete effective
+// model catalog (embedded models.dev baseline merged with any active overlay).
 func Export() CatalogDocument {
 	ensureEmbeddedLoaded()
 	store.mu.RLock()
 	defer store.mu.RUnlock()
 
-	out := make(map[string]CatalogModel, len(table)+len(store.overlayLimits))
-	for id, v := range table {
-		cm := CatalogModel{
-			ContextWindow: v[0],
-			MaxTokens:     v[1],
-			Multimodal:    v[2] == 1,
-		}
-		if p, ok := priceTable[id]; ok {
-			cp := p
-			cm.Price = &cp
-		}
-		out[id] = cm
+	merged := make(map[string]CatalogModel, len(table)+len(store.overlay))
+	for id, spec := range table {
+		merged[id] = cloneSpec(spec)
 	}
-	for id, v := range store.overlayLimits {
-		cm := CatalogModel{
-			ContextWindow: v[0],
-			MaxTokens:     v[1],
-			Multimodal:    v[2] == 1,
-		}
-		if p, ok := store.overlayPrices[id]; ok {
-			cp := p
-			cm.Price = &cp
-		} else if p, ok := priceTable[id]; ok {
-			cp := p
-			cm.Price = &cp
-		}
-		out[id] = cm
+	for id, spec := range store.overlay {
+		merged[id] = cloneSpec(spec)
 	}
 
-	src := store.source
-	if src == "" {
-		src = "embedded"
-	}
 	return CatalogDocument{
 		Version:   CatalogFormatVersion,
-		Source:    src,
+		Source:    store.source,
 		UpdatedAt: store.updatedAt,
-		Models:    out,
+		Models:    merged,
 	}
+}
+
+func cloneSpec(spec ModelSpec) ModelSpec {
+	out := spec
+	if len(spec.InputModalities) > 0 {
+		out.InputModalities = append([]string(nil), spec.InputModalities...)
+	}
+	if len(spec.OutputModalities) > 0 {
+		out.OutputModalities = append([]string(nil), spec.OutputModalities...)
+	}
+	if len(spec.ReasoningEfforts) > 0 {
+		out.ReasoningEfforts = append([]string(nil), spec.ReasoningEfforts...)
+	}
+	if spec.ToolCall != nil {
+		v := *spec.ToolCall
+		out.ToolCall = &v
+	}
+	if spec.Temperature != nil {
+		v := *spec.Temperature
+		out.Temperature = &v
+	}
+	if spec.Price != nil {
+		cp := *spec.Price
+		if spec.Price.Reasoning != nil {
+			v := *spec.Price.Reasoning
+			cp.Reasoning = &v
+		}
+		if spec.Price.Cached != nil {
+			v := *spec.Price.Cached
+			cp.Cached = &v
+		}
+		if spec.Price.CacheWrite != nil {
+			v := *spec.Price.CacheWrite
+			cp.CacheWrite = &v
+		}
+		out.Price = &cp
+	}
+	return out
 }
 
 // Import loads model specs from JSON bytes into the runtime overlay and writes
@@ -232,11 +220,11 @@ func Export() CatalogDocument {
 //
 // Supported input formats:
 //   - PineCode exported CatalogDocument ({"version":1,"models":{...}})
-//   - Raw models.dev/api.json (provider -> models -> limit/cost)
-//   - Compact models.json ({"id": [context_window, max_tokens, multimodal]})
+//   - Raw models.dev/api.json (provider -> models -> limit/modalities/cost)
+//   - Legacy compact JSON ({"id": [context_window, max_tokens, multimodal]})
 //
 // mode is "merge" (default, merges onto current overlay) or "replace" (replaces
-// the runtime overlay while keeping the embedded snapshot as base fallback).
+// the runtime overlay while keeping the embedded models.dev snapshot as base fallback).
 func Import(raw []byte, mode string) (CatalogStatus, error) {
 	ensureEmbeddedLoaded()
 	if len(raw) == 0 {
@@ -271,13 +259,12 @@ func Import(raw []byte, mode string) (CatalogStatus, error) {
 }
 
 // ResetCache clears any synced or imported overlay and removes the disk cache
-// file, reverting cleanly to the embedded catalog.
+// file, reverting cleanly to the embedded models.dev catalog.
 func ResetCache() (CatalogStatus, error) {
 	ensureEmbeddedLoaded()
 	store.mu.Lock()
 	path := store.cachePath
-	store.overlayLimits = nil
-	store.overlayPrices = nil
+	store.overlay = nil
 	store.source = "embedded"
 	store.updatedAt = 0
 	store.lastError = ""
@@ -292,9 +279,9 @@ func ResetCache() (CatalogStatus, error) {
 }
 
 // SyncNow fetches the remote models.dev API JSON (or custom sourceURL), parses
-// all providers' model limits and prices, persists the cache to disk, and
-// hot-swaps the runtime overlay. On failure, existing cached/embedded data is
-// preserved untouched (offline fallback).
+// all providers' full model specs, persists the cache to disk, and hot-swaps
+// the runtime overlay. On failure, existing cached/embedded data is preserved
+// untouched (offline fallback).
 func SyncNow(ctx context.Context, sourceURL string) (CatalogStatus, error) {
 	ensureEmbeddedLoaded()
 	target := strings.TrimSpace(sourceURL)
@@ -352,13 +339,8 @@ func SyncNow(ctx context.Context, sourceURL string) (CatalogStatus, error) {
 		return Status(), err
 	}
 
-	parsed, err := parseAnyImportFormat(body)
+	specs, err := extractModelsDev(body)
 	if err != nil {
-		recordSyncError(err)
-		return Status(), err
-	}
-	if len(parsed.Models) == 0 {
-		err = errors.New("remote catalog returned no models with a context window")
 		recordSyncError(err)
 		return Status(), err
 	}
@@ -367,55 +349,53 @@ func SyncNow(ctx context.Context, sourceURL string) (CatalogStatus, error) {
 		Version:   CatalogFormatVersion,
 		Source:    "models.dev",
 		UpdatedAt: time.Now().UnixMilli(),
-		Models:    parsed.Models,
+		Models:    specs,
 	}
-	applyOverlay(doc, false)
-	if err := saveOverlayToDisk(doc); err != nil {
+
+	saved := applyOverlay(doc, false)
+	if err := saveOverlayToDisk(saved); err != nil {
 		recordSyncError(err)
 		return Status(), err
 	}
 	return Status(), nil
 }
 
-// StartBackgroundSync launches a non-blocking goroutine that keeps the local
+// StartBackgroundSync spawns a non-blocking goroutine that keeps the local
 // models.dev cache fresh when cfgFn reports auto-sync is enabled. Offline
-// errors are recorded in Status().LastError and never fail startup.
+// startups and fetch failures are silently absorbed while the embedded
+// models.dev snapshot continues serving every lookup.
 func StartBackgroundSync(ctx context.Context, cfgFn func() (enabled bool, sourceURL string), onUpdated func()) {
 	if ctx == nil || cfgFn == nil {
 		return
 	}
-	trySync := func() {
-		enabled, sourceURL := cfgFn()
-		if !enabled {
-			return
-		}
-		st := Status()
-		if st.Syncing {
-			return
-		}
-		// Never silently overwrite a fresh manual import on startup; only
-		// auto-refresh when missing or stale (>24h) and not manually imported.
-		if st.Source == "imported" {
-			return
-		}
-		if st.Source == "models.dev" && st.UpdatedAt > 0 && time.Since(time.UnixMilli(st.UpdatedAt)) < syncRefreshInterval {
-			return
-		}
-		if _, err := SyncNow(ctx, sourceURL); err == nil && onUpdated != nil {
-			onUpdated()
-		}
-	}
-
 	go func() {
-		// Run shortly after startup so server listening is never delayed.
-		timer := time.NewTimer(2 * time.Second)
-		defer timer.Stop()
+		trySync := func() {
+			enabled, sourceURL := cfgFn()
+			if !enabled {
+				return
+			}
+			st := Status()
+			if st.Syncing {
+				return
+			}
+			if st.Source == "models.dev" && st.UpdatedAt > 0 && time.Since(time.UnixMilli(st.UpdatedAt)) < syncRefreshInterval {
+				return
+			}
+			if _, err := SyncNow(ctx, sourceURL); err == nil && onUpdated != nil {
+				onUpdated()
+			}
+		}
+
+		// Delay slightly after boot so initial UI loads and DB startup are never
+		// contended by the background catalog sync.
+		initTimer := time.NewTimer(3 * time.Second)
 		select {
 		case <-ctx.Done():
+			initTimer.Stop()
 			return
-		case <-timer.C:
-			trySync()
+		case <-initTimer.C:
 		}
+		trySync()
 
 		ticker := time.NewTicker(syncPollInterval)
 		defer ticker.Stop()
@@ -459,55 +439,54 @@ func recordSyncError(err error) {
 	store.mu.Unlock()
 }
 
+func normalizeImportedSpec(id string, m ModelSpec) (ModelSpec, bool) {
+	id = strings.TrimSpace(id)
+	if id == "" || m.ContextWindow <= 0 {
+		return ModelSpec{}, false
+	}
+	out := cloneSpec(m)
+	out.ID = id
+	out.MaxTokens = max(out.MaxTokens, 0)
+	out.InputLimit = max(out.InputLimit, 0)
+	out.InputModalities = cleanModalities(out.InputModalities)
+	out.OutputModalities = cleanModalities(out.OutputModalities)
+	if out.Multimodal && len(out.InputModalities) == 0 {
+		out.InputModalities = []string{"text", "image"}
+	} else if slices.Contains(out.InputModalities, "image") {
+		out.Multimodal = true
+	}
+	if out.Price != nil && (out.Price.Input < 0 || out.Price.Output < 0) {
+		out.Price = nil
+	}
+	return out, true
+}
+
 func applyOverlay(doc CatalogDocument, merge bool) CatalogDocument {
 	store.mu.Lock()
 	defer store.mu.Unlock()
 
-	limits := make(map[string]entry, len(doc.Models))
-	prices := make(map[string]Price)
+	next := make(map[string]ModelSpec, len(doc.Models))
 	if merge {
-		for k, v := range store.overlayLimits {
-			limits[k] = v
-		}
-		for k, p := range store.overlayPrices {
-			prices[k] = p
+		for k, v := range store.overlay {
+			next[k] = cloneSpec(v)
 		}
 	}
 	for id, m := range doc.Models {
-		id = strings.TrimSpace(id)
-		if id == "" || m.ContextWindow <= 0 {
-			continue
-		}
-		mm := 0
-		if m.Multimodal {
-			mm = 1
-		}
-		limits[id] = entry{m.ContextWindow, max(m.MaxTokens, 0), mm}
-		if m.Price != nil && m.Price.Input >= 0 && m.Price.Output >= 0 {
-			prices[id] = *m.Price
+		if normalized, ok := normalizeImportedSpec(id, m); ok {
+			next[normalized.ID] = normalized
 		}
 	}
 
-	store.overlayLimits = limits
-	store.overlayPrices = prices
+	store.overlay = next
 	if doc.Source != "" {
 		store.source = doc.Source
 	}
 	store.updatedAt = doc.UpdatedAt
 	store.lastError = ""
 
-	savedModels := make(map[string]CatalogModel, len(limits))
-	for id, v := range limits {
-		cm := CatalogModel{
-			ContextWindow: v[0],
-			MaxTokens:     v[1],
-			Multimodal:    v[2] == 1,
-		}
-		if p, ok := prices[id]; ok {
-			cp := p
-			cm.Price = &cp
-		}
-		savedModels[id] = cm
+	savedModels := make(map[string]CatalogModel, len(next))
+	for id, spec := range next {
+		savedModels[id] = cloneSpec(spec)
 	}
 	return CatalogDocument{
 		Version:   CatalogFormatVersion,
@@ -527,7 +506,7 @@ func saveOverlayToDisk(doc CatalogDocument) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return fmt.Errorf("create catalog cache dir: %w", err)
 	}
-	data, err := json.MarshalIndent(doc, "", "  ")
+	data, err := json.Marshal(doc)
 	if err != nil {
 		return fmt.Errorf("encode catalog cache: %w", err)
 	}
@@ -554,41 +533,47 @@ func parseCatalogDocument(raw []byte) (CatalogDocument, error) {
 	return doc, nil
 }
 
-// parseAnyImportFormat detects and parses:
-//  1. PineCode CatalogDocument ({"version":1,"models":{"id":{"context_window":...}}})
-//  2. Compact models.json ({"id": [contextWindow, maxTokens, multimodal]})
-//  3. Raw models.dev/api.json ({"provider": {"models": {"id": {"limit": ...}}}})
+// parseAnyImportFormat auto-detects and normalizes three JSON schemas:
+//  1. CatalogDocument ({"version":1,"models":{...}})
+//  2. Legacy compact JSON ({"id": [contextWindow, maxTokens, multimodal]})
+//  3. Raw models.dev/api.json (provider -> models -> limit/modalities/cost)
 func parseAnyImportFormat(raw []byte) (CatalogDocument, error) {
 	// Format 1: CatalogDocument
-	var doc CatalogDocument
-	if err := json.Unmarshal(raw, &doc); err == nil && len(doc.Models) > 0 {
-		valid := make(map[string]CatalogModel, len(doc.Models))
-		for id, m := range doc.Models {
-			id = strings.TrimSpace(id)
-			if id == "" || m.ContextWindow <= 0 {
-				continue
+	var envelope struct {
+		Version int                     `json:"version"`
+		Models  map[string]CatalogModel `json:"models"`
+	}
+	if err := json.Unmarshal(raw, &envelope); err == nil && len(envelope.Models) > 0 {
+		out := make(map[string]CatalogModel, len(envelope.Models))
+		for id, m := range envelope.Models {
+			if normalized, ok := normalizeImportedSpec(id, m); ok {
+				out[normalized.ID] = normalized
 			}
-			valid[id] = m
 		}
-		if len(valid) > 0 {
-			doc.Models = valid
-			return doc, nil
+		if len(out) > 0 {
+			return CatalogDocument{Version: CatalogFormatVersion, Models: out}, nil
 		}
 	}
 
-	// Format 2: Compact models.json ({"id": [window, maxTokens, multimodal]})
-	var compact map[string]entry
+	// Format 2: Legacy compact JSON ({"id": [window, maxTokens, multimodal]})
+	var compact map[string][3]int
 	if err := json.Unmarshal(raw, &compact); err == nil && len(compact) > 0 {
 		out := make(map[string]CatalogModel, len(compact))
-		for id, v := range compact {
-			id = strings.TrimSpace(id)
-			if id == "" || v[0] <= 0 {
+		for id, e := range compact {
+			if strings.TrimSpace(id) == "" || e[0] <= 0 {
 				continue
 			}
-			out[id] = CatalogModel{
-				ContextWindow: v[0],
-				MaxTokens:     max(v[1], 0),
-				Multimodal:    v[2] == 1,
+			inMods := []string{"text"}
+			if e[2] == 1 {
+				inMods = append(inMods, "image")
+			}
+			out[strings.TrimSpace(id)] = CatalogModel{
+				ID:               strings.TrimSpace(id),
+				ContextWindow:    e[0],
+				MaxTokens:        max(e[1], 0),
+				InputModalities:  inMods,
+				OutputModalities: []string{"text"},
+				Multimodal:       e[2] == 1,
 			}
 		}
 		if len(out) > 0 {
@@ -597,22 +582,10 @@ func parseAnyImportFormat(raw []byte) (CatalogDocument, error) {
 	}
 
 	// Format 3: Raw models.dev/api.json
-	limits, prices, err := extractModelsDev(raw)
-	if err != nil {
-		return CatalogDocument{}, fmt.Errorf("unrecognized model catalog JSON format: %w", err)
+	specs, err := extractModelsDev(raw)
+	if err == nil && len(specs) > 0 {
+		return CatalogDocument{Version: CatalogFormatVersion, Models: specs}, nil
 	}
-	out := make(map[string]CatalogModel, len(limits))
-	for id, v := range limits {
-		cm := CatalogModel{
-			ContextWindow: v[0],
-			MaxTokens:     v[1],
-			Multimodal:    v[2] == 1,
-		}
-		if p, ok := prices[id]; ok {
-			cp := p
-			cm.Price = &cp
-		}
-		out[id] = cm
-	}
-	return CatalogDocument{Version: CatalogFormatVersion, Models: out}, nil
+
+	return CatalogDocument{}, errors.New("unrecognized model catalog JSON (expected PineCode export or models.dev api.json)")
 }

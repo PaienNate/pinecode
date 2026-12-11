@@ -707,6 +707,8 @@ export const dict = {
   "model.input.pdf": "pdf",
   "model.tooltip.allows": "Allows: {{inputs}}",
   "model.tooltip.context.label": "Context",
+  "model.tooltip.output.label": "Max output",
+  "model.tooltip.knowledge.label": "Knowledge",
   "model.tooltip.inputs": "Inputs",
   "model.tooltip.model": "Model",
   "model.tooltip.provider": "Provider",
@@ -2440,6 +2442,7 @@ export const dict = {
   "settings.models.params.temperature.label": "Temperature",
   "settings.models.params.temperature.description":
     "Sampling temperature: 0 is deterministic, higher is more random.",
+  "settings.models.params.temperature.unsupported": "Not supported by this model; omitted automatically.",
   "settings.models.params.multimodal.label": "Multimodal",
   "settings.models.params.multimodal.description": "The model accepts image and file inputs besides text.",
   "settings.models.params.stream.label": "Stream responses",

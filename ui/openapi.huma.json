@@ -4501,6 +4501,9 @@
           "id": {
             "type": "string"
           },
+          "knowledge": {
+            "type": "string"
+          },
           "limit": {
             "$ref": "#/components/schemas/ModelInfoLimit"
           },

@@ -66,19 +66,37 @@ var variantSuffixes = []string{
 	"-it",
 }
 
-// Lookup returns the limits of a model using the authoritative catalog
-// (runtime synced/imported overlay + embedded snapshot), with explicit capacity
-// tag parsing and smart ID normalization (vendor prefix stripping, dot/hyphen
-// version normalization, and relay/effort suffix stripping).
+// LookupSpec returns the full models.dev specification of a model using the
+// authoritative catalog (runtime synced/imported overlay + embedded models.dev
+// snapshot), with explicit capacity tag parsing and smart ID normalization.
 //
 // It does NOT apply family heuristics; callers that want heuristic fallback
-// with an "estimated" marker should call Estimate when Lookup returns false.
-func Lookup(id string) (Limits, bool) {
-	limits, kind, ok := resolveInTable(id, lookupMergedEntry)
+// with an "estimated" marker should call Estimate when LookupSpec returns false.
+func LookupSpec(id string) (ModelSpec, bool) {
+	spec, kind, ok := resolveSpecInTable(id, lookupMergedSpec)
 	if !ok || kind == MatchHeuristic {
+		return ModelSpec{}, false
+	}
+	return spec, true
+}
+
+// Lookup returns the compact limits of a model using LookupSpec.
+func Lookup(id string) (Limits, bool) {
+	spec, ok := LookupSpec(id)
+	if !ok {
 		return Limits{}, false
 	}
-	return limits, true
+	return spec.Limits(), true
+}
+
+// LookupPrice reads the merged catalog's list price with the same smart ID
+// normalization as LookupSpec, without any network access.
+func LookupPrice(id string) (Price, bool) {
+	spec, ok := LookupSpec(id)
+	if !ok || spec.Price == nil {
+		return Price{}, false
+	}
+	return *spec.Price, true
 }
 
 // Estimate returns a best-effort family heuristic context window for modern
@@ -100,61 +118,91 @@ func Estimate(id string) (Limits, bool) {
 	return matchFamilyHeuristic(s)
 }
 
-func resolveInTable(rawID string, lookup func(string) (entry, bool)) (Limits, MatchKind, bool) {
+func resolveSpecInTable(rawID string, lookup func(string) (ModelSpec, bool)) (ModelSpec, MatchKind, bool) {
 	id := strings.TrimSpace(rawID)
 	if id == "" {
-		return Limits{}, MatchNone, false
+		return ModelSpec{}, MatchNone, false
 	}
 
 	// 1. Explicit bracketed override like "claude-sonnet-4-5[1m]".
 	if w, base := parseBracketedWindow(id); w > 0 {
-		out := Limits{ContextWindow: w}
-		if baseLimits, _, ok := resolveNormalized(base, lookup); ok {
-			out.MaxTokens = baseLimits.MaxTokens
-			out.Multimodal = baseLimits.Multimodal
+		out := ModelSpec{ID: id, ContextWindow: w}
+		if baseSpec, _, ok := resolveNormalizedSpec(base, lookup); ok {
+			out = baseSpec
+			out.ContextWindow = w
 		}
 		return out, MatchExplicitTag, true
 	}
 
-	// 2. Exact match.
+	// 2. Exact match (if a non-official gateway entry matched, check whether a
+	// normalized first-party vendor entry exists so official specs take precedence).
 	if v, ok := lookup(id); ok {
-		return entryToLimits(v), MatchExact, true
+		if v.official {
+			return v, MatchExact, true
+		}
+		if officialSpec, ok := resolveOfficialNormalizedSpec(id, lookup); ok {
+			return officialSpec, MatchNormalized, true
+		}
+		return v, MatchExact, true
 	}
 
 	// 3. Normalized match against the catalog.
-	if limits, ok := resolveNormalizedEntry(id, lookup); ok {
-		return limits, MatchNormalized, true
+	if spec, ok := resolveNormalizedSpecEntry(id, lookup); ok {
+		return spec, MatchNormalized, true
 	}
 
 	// 4. Trailing explicit capacity tag (e.g. "my-model-256k", "custom-1m").
 	if w := parseSuffixWindow(strings.ToLower(id)); w > 0 {
-		return Limits{ContextWindow: w}, MatchExplicitTag, true
+		return ModelSpec{ID: id, ContextWindow: w}, MatchExplicitTag, true
 	}
 
-	return Limits{}, MatchNone, false
+	return ModelSpec{}, MatchNone, false
 }
 
-func resolveNormalized(id string, lookup func(string) (entry, bool)) (Limits, MatchKind, bool) {
+func resolveNormalizedSpec(id string, lookup func(string) (ModelSpec, bool)) (ModelSpec, MatchKind, bool) {
 	id = strings.TrimSpace(id)
 	if id == "" {
-		return Limits{}, MatchNone, false
+		return ModelSpec{}, MatchNone, false
 	}
 	if v, ok := lookup(id); ok {
-		return entryToLimits(v), MatchExact, true
+		if v.official {
+			return v, MatchExact, true
+		}
+		if officialSpec, ok := resolveOfficialNormalizedSpec(id, lookup); ok {
+			return officialSpec, MatchNormalized, true
+		}
+		return v, MatchExact, true
 	}
-	if limits, ok := resolveNormalizedEntry(id, lookup); ok {
-		return limits, MatchNormalized, true
+	if spec, ok := resolveNormalizedSpecEntry(id, lookup); ok {
+		return spec, MatchNormalized, true
 	}
-	return Limits{}, MatchNone, false
+	return ModelSpec{}, MatchNone, false
 }
 
-func resolveNormalizedEntry(id string, lookup func(string) (entry, bool)) (Limits, bool) {
+func resolveOfficialNormalizedSpec(id string, lookup func(string) (ModelSpec, bool)) (ModelSpec, bool) {
 	for _, cand := range normalizedCandidates(id) {
-		if v, ok := lookup(cand); ok {
-			return entryToLimits(v), true
+		if v, ok := lookup(cand); ok && v.official {
+			return v, true
 		}
 	}
-	return Limits{}, false
+	return ModelSpec{}, false
+}
+
+func resolveNormalizedSpecEntry(id string, lookup func(string) (ModelSpec, bool)) (ModelSpec, bool) {
+	var first ModelSpec
+	var hasFirst bool
+	for _, cand := range normalizedCandidates(id) {
+		if v, ok := lookup(cand); ok {
+			if v.official {
+				return v, true
+			}
+			if !hasFirst {
+				first = v
+				hasFirst = true
+			}
+		}
+	}
+	return first, hasFirst
 }
 
 // normalizedCandidates produces progressively normalized lookup keys for a
@@ -302,10 +350,6 @@ func scaleTokenSpec(numStr, unit string) int {
 	return n
 }
 
-func entryToLimits(v entry) Limits {
-	return Limits{ContextWindow: v[0], MaxTokens: v[1], Multimodal: v[2] == 1}
-}
-
 // matchFamilyHeuristic infers a sensible context window for recognizable model
 // families whose exact variant ID is not yet in models.dev (for example brand
 // new ACP/preview models such as gemini-4-neon or hy4-flash-free).
@@ -362,7 +406,9 @@ func matchFamilyHeuristic(id string) (Limits, bool) {
 		return Limits{ContextWindow: 128_000, MaxTokens: 16_384, Multimodal: true}, true
 
 	// DeepSeek
-	case strings.HasPrefix(d, "deepseek-v4"), strings.HasPrefix(d, "deepseek-flash"):
+	case strings.HasPrefix(d, "deepseek-v4-flash"), strings.HasPrefix(d, "deepseek-v4-1-flash"), strings.HasPrefix(d, "deepseek-flash"):
+		return Limits{ContextWindow: 1_000_000, MaxTokens: 65_536, Multimodal: true}, true
+	case strings.HasPrefix(d, "deepseek-v4"):
 		return Limits{ContextWindow: 1_000_000, MaxTokens: 65_536}, true
 	case strings.HasPrefix(d, "deepseek-v3"), strings.HasPrefix(d, "deepseek-r1"),
 		strings.HasPrefix(d, "deepseek-chat"), strings.HasPrefix(d, "deepseek-reasoner"):

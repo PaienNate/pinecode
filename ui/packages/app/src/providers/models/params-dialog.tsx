@@ -83,6 +83,8 @@ export const DialogModelParams: Component<{
   const [view, setView] = createSignal<ParamsView>({ status: "loading" })
   const [draft, setDraft] = createStore<Draft>(emptyDraft())
   const [reported, setReported] = createSignal(0)
+  const [reportedOutput, setReportedOutput] = createSignal(0)
+  const [temperatureSupported, setTemperatureSupported] = createSignal(true)
   const [loadedModels, setLoadedModels] = createSignal<FallbackModelOption[]>(untrack(() => props.availableModels ?? []))
   const [doctorReport, setDoctorReport] = createSignal<ModelDoctorReport | undefined>(untrack(() => props.initialDoctor))
   const [doctorRunning, setDoctorRunning] = createSignal(false)
@@ -165,27 +167,27 @@ export const DialogModelParams: Component<{
     const doctorReq = props.initialDoctor
       ? Promise.resolve(undefined)
       : serverSdk.api.model.doctor.list().catch(() => undefined)
-    const modelsReq =
-      props.availableModels && props.availableModels.length > 0
-        ? Promise.resolve(undefined)
-        : Promise.all([
-            serverSdk.api.model.list().catch(() => undefined),
-            serverSdk.api.provider.list().catch(() => undefined),
-          ])
+    const needAvailable = !(props.availableModels && props.availableModels.length > 0)
+    const modelListReq = serverSdk.api.model.list().catch(() => undefined)
+    const providerListReq = needAvailable ? serverSdk.api.provider.list().catch(() => undefined) : Promise.resolve(undefined)
 
-    void Promise.all([configReq, doctorReq, modelsReq])
-      .then(([body, docList, modBundle]) => {
+    void Promise.all([configReq, doctorReq, modelListReq, providerListReq])
+      .then(([body, docList, modRes, prvRes]) => {
         if (docList?.data) {
           const hit = docList.data.find((rep) => rep.model === props.model)
           if (hit) setDoctorReport(hit)
         }
-        if (modBundle) {
-          const [modRes, prvRes] = modBundle
+        const currentInfo = (modRes?.data ?? []).find((m) => m.id === props.model)
+        if (currentInfo) {
+          if (currentInfo.limit.output > 0) setReportedOutput(currentInfo.limit.output)
+          if (currentInfo.capabilities.temperature === false) setTemperatureSupported(false)
+        }
+        if (needAvailable && modRes) {
           const providerNames = new Map<string, string>()
           for (const p of prvRes?.data ?? []) {
             providerNames.set(p.id, p.name || p.id)
           }
-          const options: FallbackModelOption[] = (modRes?.data ?? []).map((m) => ({
+          const options: FallbackModelOption[] = (modRes.data ?? []).map((m) => ({
             id: m.id,
             name: m.name || m.modelID,
             providerName: providerNames.get(m.providerID) ?? m.providerID,
@@ -335,6 +337,7 @@ export const DialogModelParams: Component<{
                     numeric
                     inputMode="numeric"
                     disabled={busy()}
+                    placeholder={reportedOutput() > 0 ? String(reportedOutput()) : undefined}
                     value={draft.maxTokens}
                     onInput={(e) => setDraft("maxTokens", e.currentTarget.value)}
                   />
@@ -348,10 +351,15 @@ export const DialogModelParams: Component<{
                     class="!w-full min-w-0"
                     numeric
                     inputMode="decimal"
-                    disabled={busy()}
+                    disabled={busy() || !temperatureSupported()}
                     value={draft.temperature}
                     onInput={(e) => setDraft("temperature", e.currentTarget.value)}
                   />
+                  <Show when={!temperatureSupported()}>
+                    <span class="text-11-regular text-v2-text-text-muted">
+                      {language.t("settings.models.params.temperature.unsupported")}
+                    </span>
+                  </Show>
                 </Field>
               </div>
 

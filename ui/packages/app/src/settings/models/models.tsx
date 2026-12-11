@@ -228,15 +228,80 @@ export const SettingsModels: Component<{
             return (
               <SettingsRow title={item.name} description="">
                 <div class="settings-model-controls">
+                  <div class="inline-flex shrink-0 items-center gap-1 text-v2-icon-icon-muted" data-testid="model-capability-icons">
+                    <Show when={item.capabilities?.input?.image}>
+                      <span
+                        class="inline-flex items-center"
+                        title={language.t("model.details.input.image")}
+                        aria-label={language.t("model.details.input.image")}
+                      >
+                        <Icon name="outline-photo" size="small" />
+                      </span>
+                    </Show>
+                    <Show when={item.capabilities?.input?.pdf}>
+                      <span
+                        class="inline-flex items-center"
+                        title={language.t("model.details.input.pdf")}
+                        aria-label={language.t("model.details.input.pdf")}
+                      >
+                        <Icon name="file-document" size="small" />
+                      </span>
+                    </Show>
+                    <Show when={item.capabilities?.input?.audio}>
+                      <span
+                        class="inline-flex items-center"
+                        title={language.t("model.details.input.audio")}
+                        aria-label={language.t("model.details.input.audio")}
+                      >
+                        <Icon name="outline-audio" size="small" />
+                      </span>
+                    </Show>
+                    <Show when={item.capabilities?.input?.video}>
+                      <span
+                        class="inline-flex items-center"
+                        title={language.t("model.details.input.video")}
+                        aria-label={language.t("model.details.input.video")}
+                      >
+                        <Icon name="outline-video" size="small" />
+                      </span>
+                    </Show>
+                    <Show when={item.capabilities?.reasoning}>
+                      <span
+                        class="inline-flex items-center"
+                        title={language.t("model.tooltip.reasoning.allowed")}
+                        aria-label={language.t("model.tooltip.reasoning.allowed")}
+                      >
+                        <Icon name="outline-brain" size="small" />
+                      </span>
+                    </Show>
+                    <Show when={item.capabilities?.toolcall}>
+                      <span
+                        class="inline-flex items-center"
+                        title={language.t("model.details.tools")}
+                        aria-label={language.t("model.details.tools")}
+                      >
+                        <Icon name="terminal" size="small" />
+                      </span>
+                    </Show>
+                  </div>
                   <Show when={item.limit?.context > 0}>
                     <span
                       class="inline-flex shrink-0 items-center rounded bg-v2-overlay-simple-overlay-hover px-1.5 py-0.5 font-mono text-11-medium text-v2-text-text-muted"
-                      title={language.t(
-                        item.limit.estimated
-                          ? "settings.models.context.estimatedTooltip"
-                          : "settings.models.context.exactTooltip",
-                        { tokens: item.limit.context.toLocaleString(language.intl()) },
-                      )}
+                      title={
+                        item.limit.output > 0
+                          ? `${language.t(
+                              item.limit.estimated
+                                ? "settings.models.context.estimatedTooltip"
+                                : "settings.models.context.exactTooltip",
+                              { tokens: item.limit.context.toLocaleString(language.intl()) },
+                            )} · ${language.t("model.tooltip.output.label")}: ${item.limit.output.toLocaleString(language.intl())}`
+                          : language.t(
+                              item.limit.estimated
+                                ? "settings.models.context.estimatedTooltip"
+                                : "settings.models.context.exactTooltip",
+                              { tokens: item.limit.context.toLocaleString(language.intl()) },
+                            )
+                      }
                       data-testid="model-context-badge"
                     >
                       {item.limit.estimated ? "~" : ""}

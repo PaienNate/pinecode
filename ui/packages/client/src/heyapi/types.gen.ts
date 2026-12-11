@@ -1240,6 +1240,7 @@ export type ModelInfo = {
         [key: string]: string;
     };
     id: string;
+    knowledge?: string;
     limit: ModelInfoLimit;
     modelID: string;
     name: string;

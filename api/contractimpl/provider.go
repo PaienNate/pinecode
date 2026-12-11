@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -275,29 +276,97 @@ func modelDTO(row model.ProviderModel, entry provider.Model, settings agentconfi
 		}
 	}
 	variants, defaultVariant := modelVariantsAndDefault(row, meta, settings)
-	inputs := []string{"text"}
-	limits, ok := models.Lookup(entry.ID)
-	if !ok {
+	spec, specFound := models.LookupSpec(entry.ID)
+	limits := spec.Limits()
+	if !specFound {
 		limits, _ = models.Estimate(entry.ID)
 	}
-	if settings.Multimodal || limits.Multimodal {
+
+	inputs := make([]string, 0, max(len(spec.InputModalities), 2))
+	for _, mod := range spec.InputModalities {
+		if !slices.Contains(inputs, mod) {
+			inputs = append(inputs, mod)
+		}
+	}
+	if !slices.Contains(inputs, "text") {
+		inputs = append([]string{"text"}, inputs...)
+	}
+	if (settings.Multimodal || limits.Multimodal) && !slices.Contains(inputs, "image") {
 		inputs = append(inputs, "image")
+	}
+
+	outputs := make([]string, 0, max(len(spec.OutputModalities), 1))
+	for _, mod := range spec.OutputModalities {
+		if !slices.Contains(outputs, mod) {
+			outputs = append(outputs, mod)
+		}
+	}
+	if len(outputs) == 0 {
+		outputs = []string{"text"}
+	}
+
+	toolsSupported := true
+	if spec.ToolCall != nil {
+		toolsSupported = *spec.ToolCall
+	}
+
+	outputLimit := settings.MaxTokens
+	if outputLimit <= 0 {
+		outputLimit = spec.MaxTokens
+	}
+	if outputLimit <= 0 {
+		outputLimit = limits.MaxTokens
+	}
+	limitInfo := contract.ModelInfoLimit{
+		Context:   int64(window),
+		Output:    int64(outputLimit),
+		Estimated: estimated,
+	}
+	if spec.InputLimit > 0 {
+		inLimit := int64(spec.InputLimit)
+		limitInfo.Input = &inLimit
 	}
 
 	cost := []contract.ModelCost{}
 	if price, ok := models.LookupPrice(entry.ID); ok && (price.Input > 0 || price.Output > 0) {
-		cached := price.Input
+		cachedRead := price.Input
 		if price.Cached != nil {
-			cached = *price.Cached
+			cachedRead = *price.Cached
+		}
+		cachedWrite := price.Input
+		if price.CacheWrite != nil {
+			cachedWrite = *price.CacheWrite
 		}
 		cost = append(cost, contract.ModelCost{
 			Input:  contract.MoneyUSDPerMillionTokens(price.Input),
 			Output: contract.MoneyUSDPerMillionTokens(price.Output),
 			Cache: contract.ModelCostCache{
-				Read:  contract.MoneyUSDPerMillionTokens(cached),
-				Write: contract.MoneyUSDPerMillionTokens(price.Input),
+				Read:  contract.MoneyUSDPerMillionTokens(cachedRead),
+				Write: contract.MoneyUSDPerMillionTokens(cachedWrite),
 			},
 		})
+	}
+
+	var family *string
+	if spec.Family != "" {
+		f := spec.Family
+		family = &f
+	}
+	var knowledge *string
+	if spec.Knowledge != "" {
+		k := spec.Knowledge
+		knowledge = &k
+	}
+	var released float64
+	if spec.ReleaseDate != "" {
+		if parsed, err := time.Parse("2006-01-02", spec.ReleaseDate); err == nil {
+			released = float64(parsed.UTC().UnixMilli())
+		}
+	}
+	reasoningExplicitlyOff := settings.ReasoningLevels != nil && len(settings.ReasoningLevels) == 0 && strings.TrimSpace(settings.ReasoningDefault) == ""
+	var compat *contract.ModelCompatibility
+	if !reasoningExplicitlyOff {
+		compat = modelCompatibilityFor(variants, spec)
 	}
 
 	return contract.ModelInfo{
@@ -305,19 +374,23 @@ func modelDTO(row model.ProviderModel, entry provider.Model, settings agentconfi
 		ID:         row.ID + "/" + entry.ID,
 		ModelID:    entry.ID,
 		Name:       name,
+		Family:     family,
+		Knowledge:  knowledge,
 		ProviderID: contract.ProviderID(row.ID),
 		Enabled:    true,
 		Status:     "active",
 		Capabilities: contract.ModelCapabilities{
-			Input:  inputs,
-			Output: []string{"text"},
-			Tools:  true,
+			Input:       inputs,
+			Output:      outputs,
+			Temperature: spec.Temperature,
+			Tools:       toolsSupported,
 		},
-		Limit:          contract.ModelInfoLimit{Context: int64(window), Estimated: estimated},
+		Limit:          limitInfo,
+		Time:           contract.ModelInfoTime{Released: released},
 		Cost:           cost,
 		DefaultVariant: variantPtr(defaultVariant),
 		Variants:       variants,
-		Compatibility:  modelCompatibility(variants),
+		Compatibility:  compat,
 	}
 }
 
@@ -355,7 +428,18 @@ func modelVariantsAndDefault(row model.ProviderModel, entry provider.Model, sett
 				effective.ReasoningDefault = strings.TrimSpace(entry.DefaultReasoning)
 			}
 		} else if row.Type != "acp" {
-			effective.ReasoningLevels = config.ReasoningLevelsForProviderType(&config.ModelEntry{Model: entryRef}, row.Type)
+			if spec, ok := models.LookupSpec(entry.ID); ok && len(spec.ReasoningEfforts) > 0 {
+				efforts := append([]string(nil), spec.ReasoningEfforts...)
+				effective.ReasoningLevels = config.ReasoningLevelsForProviderType(&config.ModelEntry{
+					Model:           entryRef,
+					ReasoningLevels: &efforts,
+				}, row.Type)
+				if spec.ReasoningToggle {
+					effective.AllowReasoningOff = true
+				}
+			} else {
+				effective.ReasoningLevels = config.ReasoningLevelsForProviderType(&config.ModelEntry{Model: entryRef}, row.Type)
+			}
 		}
 	} else {
 		if effective.ReasoningLevels == nil && len(entry.ReasoningLevels) > 0 {
@@ -427,6 +511,18 @@ func modelCompatibility(variants []contract.ModelVariant) *contract.ModelCompati
 	}
 
 	field := contract.ModelReasoningField("reasoning")
+	return &contract.ModelCompatibility{ReasoningField: &field}
+}
+
+func modelCompatibilityFor(variants []contract.ModelVariant, spec models.ModelSpec) *contract.ModelCompatibility {
+	if len(variants) == 0 && !spec.Reasoning {
+		return nil
+	}
+	name := "reasoning"
+	if spec.InterleavedField != "" {
+		name = spec.InterleavedField
+	}
+	field := contract.ModelReasoningField(name)
 	return &contract.ModelCompatibility{ReasoningField: &field}
 }
 
@@ -760,6 +856,18 @@ func providerInputFromRow(row model.ProviderModel, modelID string, settings agen
 	}
 	if settings.Stream != nil && !*settings.Stream {
 		input.DisableStream = true
+	}
+	profile := models.ProfileFor(modelID)
+	// Never send temperature to models that models.dev explicitly marks as
+	// rejecting the parameter (e.g. o-series / reasoning-only models).
+	if !profile.TemperatureSupported {
+		input.Temperature = 0
+		input.TemperatureSet = false
+	}
+	// Clamp an explicit max_tokens override to the model's declared output
+	// ceiling so misconfigured caps do not trigger upstream HTTP 400 errors.
+	if profile.MaxOutputTokens > 0 && input.MaxTokens > profile.MaxOutputTokens {
+		input.MaxTokens = profile.MaxOutputTokens
 	}
 	return input
 }

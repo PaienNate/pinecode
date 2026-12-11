@@ -31,6 +31,7 @@ func TestLookupNormalizationAndExplicitTags(t *testing.T) {
 		{"claude-opus-5-5", 1_000_000, true, true},
 		{"claude-opus-5.5", 1_000_000, true, true},
 		{"anthropic/claude-opus-5.5", 1_000_000, true, true},
+		{"deepseek-v4-flash", 1_048_576, true, true},
 		{"deepseek-v4.1-flash-Uncensored", 1_000_000, true, true},
 		{"deepseek-v4.1-flash-uncensored", 1_000_000, true, true},
 		{"openrouter/deepseek/deepseek-v4.1-flash:free", 1_000_000, true, true},
@@ -54,6 +55,29 @@ func TestLookupNormalizationAndExplicitTags(t *testing.T) {
 		if got.Multimodal != tc.wantMult {
 			t.Errorf("Lookup(%q).Multimodal = %v, want %v", tc.id, got.Multimodal, tc.wantMult)
 		}
+	}
+}
+
+func TestLookupSpecFullCapabilities(t *testing.T) {
+	resetStoreForTest(t)
+
+	ds, ok := LookupSpec("deepseek-v4-flash")
+	if !ok {
+		t.Fatal("missing deepseek-v4-flash in embedded models.dev catalog")
+	}
+	if ds.ContextWindow != 1_048_576 || ds.MaxTokens <= 0 || !ds.Multimodal || !ds.Reasoning || ds.Family == "" || ds.ReleaseDate == "" {
+		t.Fatalf("unexpected deepseek-v4-flash spec: %+v", ds)
+	}
+	if ds.ToolCall == nil || !*ds.ToolCall {
+		t.Fatalf("expected deepseek-v4-flash tool_call=true, got %+v", ds.ToolCall)
+	}
+
+	claude, ok := LookupSpec("claude-sonnet-4-6")
+	if !ok {
+		t.Fatal("missing claude-sonnet-4-6 in embedded models.dev catalog")
+	}
+	if claude.ContextWindow != 1_000_000 || !claude.Multimodal || !claude.Reasoning || claude.Price == nil || claude.Price.CacheWrite == nil {
+		t.Fatalf("unexpected claude-sonnet-4-6 spec: %+v", claude)
 	}
 }
 

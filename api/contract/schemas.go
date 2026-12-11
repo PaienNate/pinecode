@@ -864,6 +864,7 @@ type ModelInfo struct {
 	Family         *string                `json:"family,omitempty"`
 	Headers        map[string]string      `json:"headers,omitempty"`
 	ID             string                 `json:"id"`
+	Knowledge      *string                `json:"knowledge,omitempty"`
 	Limit          ModelInfoLimit         `json:"limit"`
 	ModelID        string                 `json:"modelID"`
 	Name           string                 `json:"name"`
