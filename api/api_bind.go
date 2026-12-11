@@ -138,9 +138,15 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 		// The build's own version, not the OpenAPI document version (config.APIVersion).
 		Version: version.Short(),
 	})
+	if kv := model.GetKV(); kv != nil {
+		deps.Balances.SetCacheStore(kv)
+	}
 	gwRegistry := gateway.NewRegistry()
 	gatewayplatform.RegisterAll(gwRegistry)
 	gwMgr := gateway.NewManager(gwRegistry, model.NewGatewayStore(nil, nil), contractimpl.NewGatewayBackend(deps), slog.Default())
+	if kv := model.GetKV(); kv != nil {
+		gwMgr.SetDedupStore(kv)
+	}
 	if err := gwMgr.Start(ctx); err != nil {
 		log.Printf("im gateway startup warning: %v", err)
 	}

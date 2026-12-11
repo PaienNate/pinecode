@@ -20,7 +20,9 @@ import (
 	"auth/internal/prewalk"
 	"auth/internal/routegen"
 	"auth/internal/servetray"
+	"auth/internal/tools/web"
 	"auth/model"
+	userService "auth/service/user"
 	"auth/utils"
 	"auth/utils/unilog"
 )
@@ -128,6 +130,10 @@ func run() error {
 	// database. Wiring it here is what keeps the MCP package free of a database
 	// dependency: this is the one place that owns both.
 	mcp.SetStore(model.NewMCPStore())
+	if kv := model.GetKV(); kv != nil {
+		web.SetCacheStore(kv)
+		userService.SetSigninThrottleStore(kv)
+	}
 	if imported, err := mcp.ImportExternal(agentconfig.Home(), ""); err != nil {
 		slog.Default().Warn("导入外部 MCP 配置失败", "error", err)
 	} else if imported > 0 {

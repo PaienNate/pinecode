@@ -3,17 +3,23 @@ package web
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"auth/internal/kvstore"
 )
 
 // cacheMaxEntries bounds the shared cache. Search answers are small and a
 // session asks a bounded number of distinct questions, so the ceiling exists to
 // keep a long-running serve process from growing without limit rather than to
 // ration anything.
-const cacheMaxEntries = 256
+const (
+	cacheMaxEntries   = 256
+	webCacheKeyPrefix = "websearch:"
+)
 
 // engineCache remembers what one engine answered for one query. A model that
 // reaches for the same search twice - the second call a page further down, or
@@ -28,6 +34,7 @@ const cacheMaxEntries = 256
 type engineCache struct {
 	mu      sync.Mutex
 	entries map[string]cacheEntry
+	kv      kvstore.Store
 }
 
 type cacheEntry struct {
@@ -36,7 +43,29 @@ type cacheEntry struct {
 	expires time.Time
 }
 
+type persistedSearchEntry struct {
+	Rows      []Result  `json:"rows"`
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
 var searchCache = &engineCache{entries: make(map[string]cacheEntry)}
+
+// SetCacheStore injects a persistent KV/TTL store backing the shared WebSearch
+// cache so successful answers survive restarts. Pass nil to revert to memory-only.
+func SetCacheStore(store kvstore.Store) {
+	searchCache.setStore(store)
+}
+
+func (c *engineCache) setStore(store kvstore.Store) {
+	c.mu.Lock()
+	c.kv = store
+	c.mu.Unlock()
+}
+
+func persistentSearchKey(key string) string {
+	digest := sha256.Sum256([]byte(key))
+	return webCacheKeyPrefix + hex.EncodeToString(digest[:])
+}
 
 // Failures are remembered far more briefly than answers, and the two kinds of
 // failure differently. A challenge page is sticky: the engine serves it to the
@@ -85,18 +114,54 @@ func cacheKey(engine string, q Query, s Settings) string {
 // get returns a remembered answer when one is still fresh. The rows are copied
 // out: the caller merges and rewrites them, and handing every caller the same
 // backing array would let one search corrupt the next.
+func loadPersistedSearch(store kvstore.Store, key string) ([]Result, time.Time, bool) {
+	if store == nil {
+		return nil, time.Time{}, false
+	}
+	raw, found, err := store.Get(persistentSearchKey(key))
+	if err != nil || !found {
+		return nil, time.Time{}, false
+	}
+	var saved persistedSearchEntry
+	if unmarshalErr := json.Unmarshal(raw, &saved); unmarshalErr != nil {
+		return nil, time.Time{}, false
+	}
+	if !saved.ExpiresAt.IsZero() && time.Now().After(saved.ExpiresAt) {
+		return nil, time.Time{}, false
+	}
+	return saved.Rows, saved.ExpiresAt, true
+}
+
 func (c *engineCache) get(key string) ([]Result, error, bool) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	e, ok := c.entries[key]
-	if !ok {
+	store := c.kv
+	if ok {
+		if time.Now().After(e.expires) {
+			delete(c.entries, key)
+		} else {
+			rows := append([]Result(nil), e.rows...)
+			err := e.err
+			c.mu.Unlock()
+			return rows, err, true
+		}
+	}
+	c.mu.Unlock()
+
+	rows, expiresAt, found := loadPersistedSearch(store, key)
+	if !found {
 		return nil, nil, false
 	}
-	if time.Now().After(e.expires) {
-		delete(c.entries, key)
-		return nil, nil, false
+	c.mu.Lock()
+	if len(c.entries) >= cacheMaxEntries {
+		c.entries = make(map[string]cacheEntry, cacheMaxEntries)
 	}
-	return append([]Result(nil), e.rows...), e.err, true
+	c.entries[key] = cacheEntry{
+		rows:    append([]Result(nil), rows...),
+		expires: expiresAt,
+	}
+	c.mu.Unlock()
+	return append([]Result(nil), rows...), nil, true
 }
 
 // put remembers one engine's answer, failures included but only briefly - see
@@ -115,8 +180,8 @@ func (c *engineCache) put(key string, rows []Result, err error, ttl time.Duratio
 			ttl = limit
 		}
 	}
+	expires := time.Now().Add(ttl)
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	if len(c.entries) >= cacheMaxEntries {
 		// Nothing here is worth an eviction policy: the entries expire on
 		// their own, and dropping the whole map on overflow costs one extra
@@ -126,7 +191,20 @@ func (c *engineCache) put(key string, rows []Result, err error, ttl time.Duratio
 	c.entries[key] = cacheEntry{
 		rows:    append([]Result(nil), rows...),
 		err:     err,
-		expires: time.Now().Add(ttl),
+		expires: expires,
+	}
+	store := c.kv
+	c.mu.Unlock()
+
+	// Persist only successful search answers across restarts so transient
+	// network errors or challenge pages retry cleanly after a restart.
+	if err == nil && store != nil {
+		if raw, mErr := json.Marshal(persistedSearchEntry{
+			Rows:      rows,
+			ExpiresAt: expires,
+		}); mErr == nil {
+			_ = store.Set(persistentSearchKey(key), raw, ttl)
+		}
 	}
 }
 

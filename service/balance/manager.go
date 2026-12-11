@@ -3,14 +3,26 @@ package balance
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"sync"
 	"time"
 
+	"auth/internal/kvstore"
 	"auth/model"
 	"auth/service/provider"
 )
+
+const (
+	balanceCachePrefix = "balance:"
+	balanceCacheTTL    = 10 * time.Minute
+)
+
+type persistedBalance struct {
+	Identity string   `json:"identity"`
+	Value    Snapshot `json:"value"`
+}
 
 type Snapshot struct {
 	State         string
@@ -28,6 +40,7 @@ type cached struct {
 type Manager struct {
 	mu      sync.Mutex
 	entries map[string]*cached
+	kv      kvstore.Store
 	slots   chan struct{}
 	now     func() time.Time
 	query   func(context.Context, model.ProviderModel, provider.BalanceConfig) (Reading, error)
@@ -36,6 +49,58 @@ type Manager struct {
 func NewManager() *Manager {
 	c := newClient()
 	return &Manager{entries: map[string]*cached{}, slots: make(chan struct{}, 4), now: time.Now, query: c.query}
+}
+
+// SetCacheStore attaches a persistent KV/TTL store so balance readings survive
+// restarts and avoid redundant upstream balance probes.
+func (m *Manager) SetCacheStore(store kvstore.Store) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.kv = store
+	m.mu.Unlock()
+}
+
+func (m *Manager) loadPersisted(id string, hash [32]byte) (*cached, bool) {
+	m.mu.Lock()
+	store := m.kv
+	m.mu.Unlock()
+	if store == nil {
+		return nil, false
+	}
+	raw, ok, err := store.Get(balanceCachePrefix + id)
+	if err != nil || !ok {
+		return nil, false
+	}
+	var saved persistedBalance
+	if err := json.Unmarshal(raw, &saved); err != nil {
+		return nil, false
+	}
+	if saved.Identity != hex.EncodeToString(hash[:]) {
+		return nil, false
+	}
+	return &cached{identity: hash, value: saved.Value}, true
+}
+
+func (m *Manager) savePersisted(id string, hash [32]byte, value Snapshot, ttl time.Duration) {
+	m.mu.Lock()
+	store := m.kv
+	m.mu.Unlock()
+	if store == nil {
+		return
+	}
+	if ttl < balanceCacheTTL {
+		ttl = balanceCacheTTL
+	}
+	raw, err := json.Marshal(persistedBalance{
+		Identity: hex.EncodeToString(hash[:]),
+		Value:    value,
+	})
+	if err != nil {
+		return
+	}
+	_ = store.Set(balanceCachePrefix+id, raw, ttl)
 }
 func identity(row model.ProviderModel) [32]byte {
 	data, _ := json.Marshal([]string{row.BalanceConfig, row.APIKey, row.APIKeyCommand, row.BalanceToken, row.ACPConfig, row.Proxy})
@@ -68,15 +133,41 @@ func (m *Manager) Snapshot(row model.ProviderModel) Snapshot {
 	if init.State != "unqueried" {
 		return init
 	}
+	hash := identity(row)
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	e := m.entries[row.ID]
-	if e == nil || e.identity != identity(row) {
-		return init
+	if e != nil && e.identity == hash {
+		s := copySnapshot(e.value, m.now())
+		m.mu.Unlock()
+		return s
 	}
-	return copySnapshot(e.value, m.now())
+	m.mu.Unlock()
+
+	if hydrated, ok := m.loadPersisted(row.ID, hash); ok {
+		m.mu.Lock()
+		if cur := m.entries[row.ID]; cur == nil || cur.identity != hash {
+			m.entries[row.ID] = hydrated
+			e = hydrated
+		} else {
+			e = cur
+		}
+		s := copySnapshot(e.value, m.now())
+		m.mu.Unlock()
+		return s
+	}
+	return init
 }
-func (m *Manager) Invalidate(id string) { m.mu.Lock(); delete(m.entries, id); m.mu.Unlock() }
+
+func (m *Manager) Invalidate(id string) {
+	m.mu.Lock()
+	delete(m.entries, id)
+	store := m.kv
+	m.mu.Unlock()
+	if store != nil {
+		_ = store.Del(balanceCachePrefix + id)
+	}
+}
+
 func (m *Manager) Refresh(ctx context.Context, row model.ProviderModel) Snapshot {
 	init, cfg := initial(row)
 	if init.State != "unqueried" {
@@ -85,6 +176,21 @@ func (m *Manager) Refresh(ctx context.Context, row model.ProviderModel) Snapshot
 	hash := identity(row)
 	m.mu.Lock()
 	e := m.entries[row.ID]
+	needHydrate := e == nil || e.identity != hash
+	m.mu.Unlock()
+
+	if needHydrate {
+		if hydrated, ok := m.loadPersisted(row.ID, hash); ok {
+			m.mu.Lock()
+			if cur := m.entries[row.ID]; cur == nil || cur.identity != hash {
+				m.entries[row.ID] = hydrated
+			}
+			m.mu.Unlock()
+		}
+	}
+
+	m.mu.Lock()
+	e = m.entries[row.ID]
 	if e == nil || e.identity != hash {
 		e = &cached{identity: hash, value: init}
 		m.entries[row.ID] = e
@@ -120,9 +226,11 @@ func (m *Manager) fetch(row model.ProviderModel, cfg provider.BalanceConfig, e *
 		err = failure("unavailable")
 	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	defer func() { close(e.done); e.done = nil }()
 	if m.entries[row.ID] != e {
+		done := e.done
+		e.done = nil
+		m.mu.Unlock()
+		close(done)
 		return
 	}
 	now := m.now()
@@ -134,6 +242,17 @@ func (m *Manager) fetch(row model.ProviderModel, cfg provider.BalanceConfig, e *
 		e.value.Reading = reading
 		e.value.LastSuccessAt = &now
 		e.value.Error = ""
+		snap := copySnapshot(e.value, now)
+		hash := e.identity
+		done := e.done
+		m.mu.Unlock()
+		m.savePersisted(row.ID, hash, snap, next.Sub(now))
+		m.mu.Lock()
+		if e.done == done {
+			e.done = nil
+		}
+		m.mu.Unlock()
+		close(done)
 		return
 	}
 	code := "unavailable"
@@ -142,6 +261,7 @@ func (m *Manager) fetch(row model.ProviderModel, cfg provider.BalanceConfig, e *
 		code = q.Code
 		if q.RetryAfter > 0 {
 			next = now.Add(q.RetryAfter)
+			e.value.NextRefreshAt = &next
 		}
 	}
 	e.value.Error = code
@@ -154,4 +274,15 @@ func (m *Manager) fetch(row model.ProviderModel, cfg provider.BalanceConfig, e *
 	} else {
 		e.value.Reading = Reading{Entries: []Entry{}}
 	}
+	snap := copySnapshot(e.value, now)
+	hash := e.identity
+	done := e.done
+	m.mu.Unlock()
+	m.savePersisted(row.ID, hash, snap, next.Sub(now))
+	m.mu.Lock()
+	if e.done == done {
+		e.done = nil
+	}
+	m.mu.Unlock()
+	close(done)
 }

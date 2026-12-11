@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/alexedwards/argon2id"
+
+	"auth/internal/kvstore"
 )
 
 func NormalizeEmail(email string) string {
@@ -17,6 +19,7 @@ const (
 	signinThrottleMaxIPFailures = 30
 	signinThrottleTTL           = 15 * time.Minute
 	signinThrottleMaxEntries    = 20000
+	signinThrottleKeyPrefix     = "auth:throttle:"
 )
 
 type signinAttempt struct {
@@ -28,21 +31,58 @@ var signinThrottleStore struct {
 	sync.Mutex
 	items       map[string]*signinAttempt
 	nextCleanup time.Time
+	kv          kvstore.Store
 }
 
-func init() {
-	signinThrottleStore.items = make(map[string]*signinAttempt)
-	signinThrottleStore.nextCleanup = time.Now().Add(signinThrottleTTL)
+// SetSigninThrottleStore injects a persistent KV/TTL store (e.g. Redka) so
+// login brute-force counters survive process restarts. Pass nil for memory-only.
+func SetSigninThrottleStore(store kvstore.Store) {
+	signinThrottleStore.Lock()
+	signinThrottleStore.kv = store
+	signinThrottleStore.Unlock()
+}
+
+func ensureSigninThrottleItemsLocked(now time.Time) {
+	if signinThrottleStore.items == nil {
+		signinThrottleStore.items = make(map[string]*signinAttempt)
+		signinThrottleStore.nextCleanup = now.Add(signinThrottleTTL)
+	}
+}
+
+func getSigninThrottleKV() kvstore.Store {
+	signinThrottleStore.Lock()
+	store := signinThrottleStore.kv
+	signinThrottleStore.Unlock()
+	return store
 }
 
 func CheckSigninAllowed(username, ip string) error {
+	accountKey := signinThrottleAccountKey(username, ip)
+	if store := getSigninThrottleKV(); store != nil {
+		if count, ok, err := store.GetInt(signinThrottleKeyPrefix + accountKey); err == nil {
+			if ok && count >= signinThrottleMaxFailures {
+				return ErrTooManyRequests
+			}
+			if ip == "" {
+				return nil
+			}
+			if ipCount, ipOK, ipErr := store.GetInt(signinThrottleKeyPrefix + "ip:" + ip); ipErr == nil {
+				if ipOK && ipCount >= signinThrottleMaxIPFailures {
+					return ErrTooManyRequests
+				}
+				return nil
+			}
+		}
+	}
+
 	now := time.Now()
 
 	signinThrottleStore.Lock()
 	defer signinThrottleStore.Unlock()
+	ensureSigninThrottleItemsLocked(now)
 	cleanupSigninAttempts(now)
 
-	if signinThrottled(signinThrottleAccountKey(username, ip), signinThrottleMaxFailures, now) ||
+	if signinThrottled(accountKey, signinThrottleMaxFailures, now) ||
 		(ip != "" && signinThrottled("ip:"+ip, signinThrottleMaxIPFailures, now)) {
 		return ErrTooManyRequests
 	}
@@ -55,12 +95,25 @@ func signinThrottled(key string, limit int, now time.Time) bool {
 }
 
 func RecordSigninFailure(username, ip string) {
+	accountKey := signinThrottleAccountKey(username, ip)
+	if store := getSigninThrottleKV(); store != nil {
+		_, errAcct := store.Incr(signinThrottleKeyPrefix+accountKey, 1, signinThrottleTTL)
+		var errIP error
+		if ip != "" {
+			_, errIP = store.Incr(signinThrottleKeyPrefix+"ip:"+ip, 1, signinThrottleTTL)
+		}
+		if errAcct == nil && errIP == nil {
+			return
+		}
+	}
+
 	now := time.Now()
 
 	signinThrottleStore.Lock()
 	defer signinThrottleStore.Unlock()
+	ensureSigninThrottleItemsLocked(now)
 
-	recordSigninFailure(signinThrottleAccountKey(username, ip), now)
+	recordSigninFailure(accountKey, now)
 	if ip != "" {
 		recordSigninFailure("ip:"+ip, now)
 	}
@@ -117,6 +170,9 @@ func cleanupSigninAttempts(now time.Time) {
 
 func RecordSigninSuccess(username, ip string) {
 	key := signinThrottleAccountKey(username, ip)
+	if store := getSigninThrottleKV(); store != nil {
+		_ = store.Del(signinThrottleKeyPrefix + key)
+	}
 	signinThrottleStore.Lock()
 	defer signinThrottleStore.Unlock()
 	delete(signinThrottleStore.items, key)

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"auth/internal/kvstore"
 )
 
 func TestSigninThrottle(t *testing.T) {
@@ -43,5 +45,35 @@ func TestSigninThrottle(t *testing.T) {
 	}
 	if err := CheckSigninAllowed("victim-2", attackerIP); !errors.Is(err, ErrTooManyRequests) {
 		t.Fatalf("IP throttle error = %v, want ErrTooManyRequests", err)
+	}
+}
+
+func TestSigninThrottleWithKVStore(t *testing.T) {
+	store := kvstore.NewMemoryStore()
+	SetSigninThrottleStore(store)
+	defer SetSigninThrottleStore(nil)
+
+	const ip = "203.0.113.42"
+	for range signinThrottleMaxFailures {
+		if err := CheckSigninAllowed("Bob", ip); err != nil {
+			t.Fatalf("unexpected early throttle: %v", err)
+		}
+		RecordSigninFailure("bob", ip)
+	}
+	if err := CheckSigninAllowed("bob", ip); !errors.Is(err, ErrTooManyRequests) {
+		t.Fatalf("expected ErrTooManyRequests from KV store, got %v", err)
+	}
+
+	// Clearing local memory map simulates a restart: KV store must still block.
+	signinThrottleStore.Lock()
+	signinThrottleStore.items = make(map[string]*signinAttempt)
+	signinThrottleStore.Unlock()
+	if err := CheckSigninAllowed("bob", ip); !errors.Is(err, ErrTooManyRequests) {
+		t.Fatalf("throttle lost after memory clear: got %v", err)
+	}
+
+	RecordSigninSuccess("bob", ip)
+	if err := CheckSigninAllowed("bob", ip); err != nil {
+		t.Fatalf("successful login did not clear KV throttle: %v", err)
 	}
 }

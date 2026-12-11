@@ -11,20 +11,30 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"auth/internal/kvstore"
 )
 
 const (
-	dedupTTL      = 10 * time.Minute
-	maxDedupItems = 4096
+	dedupTTL       = 10 * time.Minute
+	maxDedupItems  = 4096
+	dedupKeyPrefix = "gw:dedup:"
 )
 
 type dedupCache struct {
 	mu    sync.Mutex
 	items map[string]time.Time
+	kv    kvstore.Store
 }
 
 func newDedupCache() *dedupCache {
 	return &dedupCache{items: make(map[string]time.Time)}
+}
+
+func (d *dedupCache) SetStore(store kvstore.Store) {
+	d.mu.Lock()
+	d.kv = store
+	d.mu.Unlock()
 }
 
 // SeenOrMark returns true if key was seen within dedupTTL, otherwise records it.
@@ -32,6 +42,16 @@ func (d *dedupCache) SeenOrMark(key string) bool {
 	if key == "" {
 		return false
 	}
+	d.mu.Lock()
+	store := d.kv
+	d.mu.Unlock()
+
+	if store != nil {
+		if created, err := store.SetNX(dedupKeyPrefix+key, []byte("1"), dedupTTL); err == nil {
+			return !created
+		}
+	}
+
 	now := time.Now()
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -117,6 +137,15 @@ func NewManager(registry *Registry, store Store, backend Backend, logger *slog.L
 	}
 	m.bridge = newEventBridge(m, logger)
 	return m
+}
+
+// SetDedupStore injects a persistent KV/TTL store for cross-restart message
+// deduplication. When nil, dedup stays purely in-memory.
+func (m *Manager) SetDedupStore(store kvstore.Store) {
+	if m == nil || m.dedup == nil {
+		return
+	}
+	m.dedup.SetStore(store)
 }
 
 // Start initializes the event bridge and starts every enabled channel persisted in Store.
