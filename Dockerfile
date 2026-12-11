@@ -41,8 +41,8 @@ RUN apk update --no-cache && apk add --no-cache ca-certificates tzdata && \
 ENV TZ=Asia/Shanghai
 ENV PINECODE_NO_AUTH=false
 
-# 环境变量在运行时通过 docker -e 或 Nomad/Vault 传入
-# DB_HOST, DB_NAME, DB_USER, DB_PASSWORD, DB_PORT, LOG_FILE, PINECODE_NO_AUTH
+# 环境变量在运行时通过 docker -e 传入
+# DSN (或 DATABASE_URL), PINECODE_NO_AUTH
 
 EXPOSE 4007
 

@@ -1,248 +1,269 @@
 # AGENTS.md
 
-给后来者的现场笔记。这里写的都是踩过的坑和验证过的做法，不是理想设计。
+本文件面向在 PineCode 仓库中协作的开发者与 AI 代理，约定构建命令、目录结构、代码规范及常见排坑要点。
 
-## 这个项目是什么
+> 前端组件、状态机、Suspense、字体、滚动条与时间线性能等细则另见 [`ui/packages/app/AGENTS.md`](ui/packages/app/AGENTS.md)（其中关于 i18n 仅写英文的上游条款已被本文件「国际化」规则覆盖）。
 
-PineCode：Go 后端 + Solid 前端的 Web 编码代理。**只保留 Web 面** —— 桌面壳、TUI、浏览器插件、主题包都已删除，不要再往回加。
+---
 
-- 后端：Go，`api/contract` 是接口契约的唯一权威
-- 前端：`ui/packages/*`，pnpm workspace，Solid + Vite
-- 10 个包：`app client gui-plugins patchmark plugin protocol schema session-ui ui util`
+## 1. 项目定位
 
-## 环境：必须用 zsh
+PineCode 是基于 **Go 后端 + SolidJS 前端** 的自托管 Web 编码代理（Web Coding Agent）：
 
-**这是最容易浪费半小时的坑。**
+- **只保留 Web 面**：桌面壳、TUI、浏览器插件、独立主题包均已移除，**不要重新引入**。
+- **单二进制分发**：前端构建产物通过 `//go:embed all:dist` 打包进 Go 二进制；SQLite 驱动使用纯 Go 的 `ncruces/go-sqlite3`（`CGO_ENABLED=0` 可跨平台编译）。
+- **契约单向驱动**：`api/contract/*.go` 是接口契约的唯一权威，OpenAPI 文档与前端 TypeScript 客户端均由其单向生成。
+- **版本唯一来源**：版本信息由 `internal/version` 通过 `github.com/earthboundkid/versioninfo/v2` 读取 Go build info，**不使用 `-ldflags` 注入版本号**。
 
-```bash
-bash -c 'node -v'   # v18 —— 跑 pnpm/vite 会炸
-zsh -lic 'node -v'  # v24.14.0 —— 正确
-```
+---
 
-bash 下 node 是 v18，`rolldown` 需要 `node:util styleText`，会直接失败。所有构建、安装、类型检查一律：
+## 2. 环境要求
 
-```bash
-zsh -lic 'cd ui/packages/app && pnpm build'
-```
+| 工具 | 要求版本 | 说明 |
+| --- | --- | --- |
+| Go | `1.25.x` | `go.mod` 声明 `module auth`、`go 1.25.0` |
+| Node.js | `>= 24.14.0` | `rolldown` 依赖 Node 24 的 `node:util` `styleText`；Web 工作区不需要 Bun |
+| pnpm | `10.27.0` | 前端 monorepo 包管理 |
+| golangci-lint | `v2` | 对应根目录 `.golangci.toml`（`version = '2'`） |
 
-使用 Node 24 和 pnpm 10.27.0；Web 工作区不需要安装 Bun。前端全量测试：`zsh -lic 'cd ui && pnpm test'`。
+> **Shell 陷阱**：部分开发机的非登录 `bash` 默认命中旧版 Node（如 v18），执行 pnpm/vite 会直接报错。如遇到 Node 版本不对，请通过登录 shell（如 `zsh -lic '...'`）运行前端命令，并先用 `node -v` 确认版本 `>= 24.14.0`。
 
-## 跑起来
+---
 
-后端（改了 Go 必须重启）：
+## 3. 构建、测试与开发命令
 
-```bash
-cd /home/pinenut/GolandProjects/pinecode
-make backend          # → bin/pinecode（未编前端时只带占位，UI 由 make ui 生成）
-# 改了前端要一起发：make build = ui → embed → backend
-# 找到旧 pid 再 kill，不要用 pkill -f 匹配自己（见下）
-PID=$(ss -ltnp | grep ':4007' | grep -oE 'pid=[0-9]+' | cut -d= -f2); kill $PID
-cd /tmp/pinecode-run && setsid nohup /home/pinenut/GolandProjects/pinecode/bin/pinecode >> server.log 2>&1 < /dev/null &
-```
+### 3.1 完整构建与 Make 目标
 
-`make` 的目标：`ui`（pnpm 构建 dist）、`embed`（dist → `ui/dist`，`UI_EMBED_DIR` 可改道）、
-`backend`、`build`（三步串联）、`clean`。二进制通过 `//go:embed all:dist all:pages` 自带 UI，
-所以部署只需要一个可执行文件；`uiOverwrite` 仍可在运行时指向别的目录覆盖它。
-
-版本只有一个来源：`github.com/earthboundkid/versioninfo/v2` 读 Go 写进二进制的 build info。
-`/api/info.version`、关于页（服务端注入的 `<meta name="pinecode-version">`）、LLM/MCP/ACP 的
-`User-Agent` 全部由 `internal/version` 的 `Short()` / `Token()` 派生，**没有 ldflags 注入**。
-
-前端（**改了前端不用重启**，HMR 会推）：
+根目录 [`Makefile`](Makefile) 拆分了前端构建、嵌入暂存与后端编译（可通过 `GO` / `ZSH` / `PNPM` / `BINARY` / `UI_DIST` / `UI_EMBED_DIR` 覆盖变量）：
 
 ```bash
-zsh -lic 'cd ui/packages/app && \
-VITE_OPENCODE_SERVER_HOST=172.21.4.31 VITE_OPENCODE_SERVER_PORT=3000 \
-PINECODE_BACKEND=http://127.0.0.1:4007 \
-setsid nohup ./node_modules/.bin/vite >> /tmp/vite-dev.log 2>&1 &'
+make ui        # 构建前端到 ui/packages/app/dist
+make embed     # 将前端产物同步到 ui/dist（移除 *.map，保留 .gitkeep）
+make backend   # 仅编译 Go 二进制到 bin/pinecode（未构建前端时携带占位目录）
+make build     # 串联执行 ui -> embed -> backend（默认目标）
+make clean     # 清理构建产物，保留 ui/dist/.gitkeep 占位文件
 ```
 
-- 前端 `:3000`，通过 Vite 代理转发 `/api` 到后端 `:4007`
-- 后端日志在 `/tmp/pinecode-run/server.log`，每个请求一行状态码与耗时
+按需裁剪内置 IM 网关平台（默认全部编入）：
 
-## 契约链路：不要加中间商
-
+```bash
+go build -trimpath -tags "no_feishu,no_dingtalk,no_qqbot" -o bin/pinecode .
 ```
-api/contract/*.go        ← 权威，手写
-   ↓ go run . --dump-openapi
+
+Docker 多阶段镜像构建（内含前端构建与单二进制打包）：
+
+```bash
+docker build -t pinecode .
+```
+
+### 3.2 本地开发启动
+
+- **后端**（修改 Go 代码后必须重新编译并重启，默认监听 `:4007`）：
+
+```bash
+go run . --no-auth        # 本地开发快捷启动（仅回环禁用工作台登录）
+# 或编译运行：
+make backend && ./bin/pinecode
+```
+
+- **前端**（支持 HMR，修改前端代码无需重启；默认监听 `127.0.0.1:3000`，通过 Vite 代理将 `/api` 转发到 `PINECODE_BACKEND`，默认 `http://127.0.0.1:4007`）：
+
+```bash
+cd ui && pnpm install --frozen-lockfile
+PINECODE_BACKEND=http://127.0.0.1:4007 pnpm -C ui dev
+```
+
+> 运行时也可在 `data/config.yaml` 中设置 `uiOverwrite` 指向外部静态目录以覆盖内嵌 UI。
+
+### 3.3 契约与客户端代码生成
+
+契约链路为严格单向：
+
+```text
+api/contract/*.go                 （唯一权威，手写）
+   │  go run . --dump-openapi
+   ▼
 ui/openapi.huma.json
-   ↓ heyapi
+   │  @hey-api/openapi-ts
+   ▼
 ui/packages/client/src/heyapi/{types.gen.ts,sdk.gen.ts}
-   ↓ go run . --gen-adapter
+   │  go run . --gen-adapter
+   ▼
 ui/packages/client/src/heyapi-adapter/routes.gen.ts
 ```
 
-一条命令跑完三步：
+修改 `api/contract` 后，执行一条命令跑完上述三步：
 
 ```bash
-zsh -lic 'cd ui && pnpm generate'
+pnpm -C ui generate
 ```
 
-**不要**恢复 `cmd/gencontract` 那套「UI 的 openapi.json → 生成 Go DTO」的反向生成器，已删除且不再维护。
+也可分步执行：`pnpm -C ui generate:contract`、`pnpm -C ui generate:api`、`pnpm -C ui generate:adapter`。**禁止**手改生成文件，也不要恢复从前端 OpenAPI 反向生成 Go DTO 的工具。
 
-## 调试方法论（这套把定位时间从小时降到分钟）
-
-### 1. 先拿真实数据，不要猜
+### 3.4 检查与测试
 
 ```bash
-curl -s http://127.0.0.1:4007/api/session | head -c 400
-curl -s -X POST http://127.0.0.1:4007/api/session/<sid>/prompt \
-  -H 'content-type: application/json' -d '{"text":"hi"}'
+# Go 检查与测试（首次无前端构建产物时，需确保 ui/dist/.gitkeep 存在）
+go vet ./...
+go test ./...
+golangci-lint run ./...
+
+# 前端类型检查、Lint 与单测
+pnpm -C ui typecheck       # 全 workspace 递归类型检查
+pnpm -C ui lint            # ESLint（含 typescript-eslint 类型检查与 solid 规则）
+pnpm -C ui lint:fix        # 自动修复可修复的 Lint 问题
+pnpm -C ui check           # typecheck + lint
+pnpm -C ui test            # Vitest 全量测试
+pnpm -C ui test:watch      # Vitest 监听模式
 ```
 
-看真实响应的**形状**，再和代码期望的形状逐字段对。本项目绝大多数 bug 是「服务端给 A，客户端读 B」。
-
-### 2. 抓 SSE 事件流
-
-前端的时间线完全由事件流驱动，不抓就看不见真相：
+单包类型检查示例：
 
 ```bash
-cd /tmp && rm -f sse.log
-curl -N -s "http://127.0.0.1:4007/api/event" > sse.log 2>&1 & CPID=$!
-sleep 2
-curl -s -X POST "http://127.0.0.1:4007/api/session/<sid>/prompt" \
-  -H 'content-type: application/json' -d '{"text":"测试"}'
-sleep 12; kill $CPID
-python3 -c "
-import json,collections
-c=collections.Counter()
-for l in open('/tmp/sse.log'):
-    if l.startswith('data:'):
-        try: c[json.loads(l[5:])['type']]+=1
-        except: pass
-print(c.most_common())"
+cd ui/packages/<pkg> && ./node_modules/.bin/tsc --noEmit
 ```
 
-一次真实的流式回合应该看到这个顺序：
+---
 
-```
-session.inbox.enqueued → inbox.delivered → execution.started
-→ step.started → step.first-token → text.started → text.delta…
-→ reasoning.* → tool.* → text.ended → step.streamed → step.ended
-→ message.updated → execution.succeeded
-```
+## 4. 目录约定
 
-缺任何一段，UI 就会「没反应」或「不实时」。
+### 4.1 仓库顶层结构
 
-### 3. 用真浏览器验证（效率最高的一招）
-
-`agent-browser` 不一定装了，但 Playwright 的 Chromium 通常在本机：
-
-```bash
-ls ~/.cache/ms-playwright/                     # chromium-1228/chrome-linux64/chrome
-~/.cache/ms-playwright/chromium-1228/chrome-linux64/chrome \
-  --headless=new --remote-debugging-port=9222 --remote-debugging-address=127.0.0.1 \
-  --user-data-dir=/tmp/cdp-profile --no-sandbox --disable-gpu about:blank &
-```
-
-然后用 **node v24 内置的 `WebSocket`** 直接走 CDP，不需要装任何依赖：
-
-```js
-const targets = await (await fetch("http://127.0.0.1:9222/json/list")).json()
-const page = targets.find((t) => t.type === "page")
-const ws = new WebSocket(page.webSocketDebuggerUrl)
-// 常用命令：Runtime.enable / Page.enable / Page.navigate
-//          Runtime.evaluate  (returnByValue, awaitPromise)
-//          Input.insertText / Input.dispatchKeyEvent
+```text
+.
+├── main.go                 # 进程入口、CLI 标志与子命令分发（user / open / import-coddy / import-opencode）
+├── cli_import.go           # Coddy Agent / OpenCode 历史会话导入子命令
+├── local_account.go        # 本地管理员创建（user create-admin）
+├── install.go              # 系统服务安装/卸载（--install / --uninstall）
+├── tray_open.go            # Windows 服务托盘快速打开项目子命令（open）
+├── Makefile                # 构建编排（ui / embed / backend / build / clean）
+├── Dockerfile              # 多阶段容器构建（Node 24 -> Go 1.25 -> Alpine 3.21）
+├── .golangci.toml          # Go 静态检查与格式化配置（golangci-lint v2）
+├── api/                    # HTTP 服务、路由绑定、Huma API 契约与实现
+├── internal/               # 仅本仓库内部使用的核心引擎与基础设施
+├── model/                  # GORM 数据模型、SQLite/MySQL/Postgres 初始化与持久化存储
+├── service/                # 领域服务层（会话、项目、供应商、余额、用户、验证码等）
+├── utils/                  # 应用配置（AppConfig/koanf）与通用工具
+├── deploy/                 # 部署模板（docker-compose.yml）
+├── licenses/               # 第三方开源许可证文本（配合 THIRD_PARTY_NOTICES.md）
+└── ui/                     # SolidJS 前端 pnpm monorepo 及 Go embed 入口
 ```
 
-能拿到的东西：
+### 4.2 后端目录职责
 
-- **toast 原文**：`[...document.querySelectorAll('[data-sonner-toast]')].map(n => n.innerText)`
-- **未捕获异常**：监听 `Runtime.exceptionThrown`
-- **逐帧采样**：每 120ms 读一次 `document.querySelector('[data-scrollable]').innerText`，能看到回复是不是**真的在增长**（流式验证的唯一硬证据）
+- **`api/`**
+  - `api/api_bind.go`、`serve_http.go`、`middleware_gin.go`、`pprof.go`：Gin 路由、SPA 静态托管、中间件与可选回环 pprof。
+  - `api/h/`：Huma v2 实例构造（`huma.go`）、统一响应封装与工作台鉴权中间件。
+  - `api/contract/`：**API 契约权威定义**（`ops_*.go`、`schemas.go`、`unions.go`、`sse.go`、`hub.go`、`features.go`）。
+  - `api/contractimpl/`：契约对应的 HTTP/SSE 处理实现。
+  - `api/{user,captcha,compress}/`：工作台账号认证、验证码与请求/响应压缩中间件。
+- **`internal/`**（按能力分包，避免跨层循环依赖）
+  - **Agent 与执行编排**：`agent/`、`agentconfig/`、`piagent/`、`piagentcoddy/`、`planmode/`、`prewalk/`、`goal/`、`judge/`、`hooks/`、`permission/`、`prompts/`、`skills/`
+  - **LLM 与外部协议**：`llm/`（OpenAI / Anthropic / Responses / ACP / 凭证与重试）、`clientpreset/`（仿真客户端预设）、`mcp/`（MCP 客户端与池）、`lsp/`（语言服务器管理）
+  - **工具与工作区能力**：`tooling/`、`tools/`（`fs` / `shell` / `lsp` / `web` / `plan` / `question` / `skills` / `subagent` / `todo` / `canvastool`）、`hashline/`、`canvas/`、`webfs/`、`search/`、`textenc/`
+  - **集成与运维**：`gateway/`（IM 渠道网关：`feishu` / `dingtalk` / `qqbot`）、`coddyimport/`、`opencodeimport/`、`statistics/`、`doctor/`、`servetray/`、`platform/`、`version/`、`apidump/`、`routegen/`、`config/`、`form/`
+- **`model/`**：数据库初始化与各表结构（会话、消息条目、收件箱、供应商、权限、MCP 状态、网关、工作树与账号令牌等）；运行时默认在 `./data/auth.db` 建库。
+- **`service/`**：业务服务封装，隔离 HTTP 契约层与数据访问层。
 
-两个必踩的坑：
+### 4.3 前端目录职责（`ui/`）
 
-- **不要用 `pkill -f "chrome-linux64/chrome"`**，它会匹配到你自己的 shell 命令行，把自己杀掉（表现为 `command failed: signal: terminated`）。用 `ss -ltnp` 找端口上的 pid，或者存 pid 变量再 kill。
-- 页面默认停在首页，**必须先点进会话**才出现输入框：
+- `ui/embed.go`：`//go:embed all:dist` 嵌入前端构建产物。
+- `ui/dist/`：嵌入暂存目录，仅跟踪 `.gitkeep`，**严禁提交构建产物**。
+- `ui/openapi.huma.json`：后端导出的 OpenAPI 契约快照。
+- `ui/patches/`：pnpm 依赖补丁（如 `@pierre/trees`）。
+- `ui/packages/`（10 个工作区包 + 测试辅助目录）：
+  - `app` (`@opencode/app`)：Web 工作台主应用（路由、会话、输入器、设置、搜索、余额、用量、工作区、个人文件、i18n）
+  - `client` (`@opencode/client`)：heyapi 生成客户端、扁平适配器（`heyapi-adapter`）与 Solid 响应式数据层
+  - `session-ui` (`@opencode/session-ui`)：会话时间线投影、消息渲染与组件（含 `src/lab/` 活代码 fixtures）
+  - `ui` (`@opencode/ui`)：基础 UI 组件库、图标与共享样式（如 `scrollbar.css`）
+  - `gui-plugins` (`@opencode/gui-plugins`)：Web GUI 插件渲染器与宿主适配
+  - `plugin` (`@opencode/plugin`)：插件接口与类型定义
+  - `protocol` (`@opencode/protocol`)：前后端协议辅助类型
+  - `schema` (`@opencode/schema`)：事件与数据结构 schema
+  - `patchmark` (`@opencode/patchmark`)：差异与标记处理工具
+  - `util` (`@opencode/util`)：跨包通用工具（含非安全上下文兼容的 `uuid()`、回合耗时计算等）
+  - `test-support`：前端测试公共辅助工具（非发布包）
 
-```js
-[...document.querySelectorAll('*')].filter(n => !n.children.length && n.textContent.trim() === '第一个对话')
-```
+---
 
-输入框是 `contenteditable` 的 `DIV`，先 `focus()` 再 `Input.insertText`，最后 `Input.dispatchKeyEvent` 发 Enter。
+## 5. 代码规范
 
-### 4. 读错误原文，别数错误个数
+### 5.1 接口契约与服务端事件规范
 
-`tsc` 的输出里那条被你跳过的 TS2739，往往就是用户在 toast 里看到的那句话。按**类别**收敛，不要只盯计数。
+1. **命名空间由 `operationId` 派生**：例如 `SessionMessageList` 对应前端 `session.message.list`。修改或新增接口时遵循既有命名层次。
+2. **信封解包规则**：
+   - `{data: 非数组}` 单值响应 → `unwrap: true`，薄层直接返回 `data`。
+   - `{data: 数组}` 列表/分页响应 → `unwrap: false`，保留外层信封以读取 `.data` 与 `.cursor`，不要强行解包。
+3. **数组非空与判别器**：
+   - 保持 `api/h/huma.go` 中 `huma.DefaultArrayNullable = false` 与 `cfg.CreateHooks = nil`，避免生成可空数组或多余 `$schema` 字段。
+   - 联合类型判别字段必须带 `enum:"..."` Go tag，确保 heyapi 生成精确字面量类型。
+4. **扁平入参**：前端薄层调用接收扁平对象，由 `heyapi-adapter/call.ts` 按 `routes.gen.ts` 拆分 `path` / `query` / `body`。手写 `*Input` 别名时须同时合并 `path` 与 `body`（如 `SessionPromptData["path"] & SessionPromptRequestBody`）。
+5. **流式事件与落库一致性**：
+   - 每回合必须先发 `session.step.started`，客户端据此创建 assistant 行；缺失会导致后续 `session.text.delta` 被静默丢弃。
+   - 落库消息 ID 必须复用流式阶段生成的 ID，避免刷新后出现重复消息行。
+   - 必须持久化回合边界（`idle` 标记），且完整记录 `time.firstToken`、`time.streamed`、`time.completed` 与 `tokens`，否则前端回合耗时与 tok/s 计算会失真。
+   - 一次正常流式回合的事件顺序参考：`session.inbox.enqueued` → `inbox.delivered` → `execution.started` → `step.started` → `step.first-token` → `text.started` → `text.delta…` → `reasoning.*` / `tool.*` → `text.ended` → `step.streamed` → `step.ended` → `message.updated` → `execution.succeeded`。
+   - `internal/piagent/loop.go` 仅在 `event.Partial != nil` 时转发更新；补齐 partial 应在转发侧处理，不要反向侵入 provider 实现。
 
-## 本项目已知的坑
+### 5.2 Go 代码规范
 
-### 契约与客户端
+仓库通过 [`.golangci.toml`](.golangci.toml)（golangci-lint v2）实施统一静态检查：
 
-- **operationId 派生命名空间**：`SessionMessageList` → `session.message.list`。契约里没有顶层 `message`，写成 `api().message.list(...)` 运行时就是 `undefined`。
-- **信封解包只看单值**：`{data: 非数组}` → `unwrap: true`，薄层返回 `ResponseBody["data"]`；`{data: 数组}`（列表/分页）→ `unwrap: false`，**必须保留信封**读 `.data` 和 `.cursor`。不要顺手把列表也解了。
-- **数组可空性**：`api/h/huma.go` 里 `huma.DefaultArrayNullable = false`。删掉它，每个数组都会变成 `["array","null"]`。
-- **判别器靠 Go tag**：字段要有 `enum:"user"` 这类标签，heyapi 才生成字面量类型，TS 才能窄化。
-- **扁平入参**：UI 每个调用传一个扁平对象，`heyapi-adapter/call.ts` 的 `split()` 按路由表把它拆成 path/query/body。所以 `*Input` 别名必须同时包含 path 和 body：
+- **格式化与导入分组**：提交前执行 `gofmt -w` / `goimports`。导入严格分为三组：标准库 → 第三方库 → 本地模块（`auth/...`）。
+- **禁止 `init()`**：启用了 `gochecknoinits`，所有初始化须在调用点显式完成（如 `main.go` 装配依赖）。
+- **错误处理**：
+  - 启用 `errcheck`、`errorlint`、`errname`、`nilerr`、`nilnesserr`、`nilnil`。
+  - 哨兵错误以 `Err` 开头，自定义错误类型以 `Error` 结尾；使用 `errors.Is` / `errors.As` 和 `%w` 包装错误。
+- **资源与并发安全**：
+  - 所有 HTTP 响应必须关闭 `resp.Body`（`bodyclose`）。
+  - 避免在循环内嵌套创建 `context`（`fatcontext`）；使用 `t.Parallel()` 遵循 `tparallel` 规范。
+- **风格与安全**：
+  - 遵循 `govet`、`staticcheck`、`revive`、`gocritic`、`gosec`、`sloglint`、`loggercheck`、`tagalign`（结构体 tag 对齐）、`decorder`（声明顺序）、`exhaustive` / `gochecksumtype`。
+  - 确需抑制检查时必须带具体 linter 名称与理由注释（`nolintlint`）。
+- **模块解耦**：核心 `internal/` 包不直接依赖数据库层，需要持久化时通过接口由上层注入（参见 `main.go` 中 `mcp.SetStore(model.NewMCPStore())`）。
+- **依赖约定**：不要引入需要 CGO 的依赖，保持纯 Go 跨平台编译能力。
 
-```ts
-export type SessionPromptInput = SessionPromptData["path"] & SessionPromptRequestBody
-```
+### 5.3 前端代码规范（TypeScript / SolidJS）
 
-  只取 body 会得到一片 `Property 'sessionID' does not exist`。
+仓库通过 [`ui/eslint.config.js`](ui/eslint.config.js) 与 [`ui/packages/app/AGENTS.md`](ui/packages/app/AGENTS.md) 约束前端质量：
 
-### 服务端事件
+- **TypeScript 与 ESLint 门禁**：
+  - 强制内联类型导入：`import { type Foo } from "..."`（`consistent-type-imports`）。
+  - 禁止悬空 Promise 与误用异步回调（`no-floating-promises`、`no-misused-promises`）。
+  - 刻意未使用的变量或参数统一使用 `_` 前缀（`no-unused-vars`）；使用 `const`/`let`，禁止 `var`。
+  - Solid 组件遵循 `eslint-plugin-solid` 响应式规则，优先使用 `createStore` 管理复合状态。
+  - 生成目录（`packages/client/src/heyapi/**`、`packages/client/src/heyapi-adapter/*.gen.ts`）豁免 Lint，切勿手改。
+- **国际化（强制覆盖上游规则）**：
+  - 禁止在生产组件中硬编码用户可见文案，统一走 `language.t(...)` / `language.plural(...)`。
+  - **新增或修改界面文案时，必须同时更新 `ui/packages/app/src/runtime/i18n/en.ts` 与 `zh.ts`**（产品面向中文界面，不可只加英文）。
+- **非安全上下文兼容（局域网 HTTP）**：
+  - 严禁在浏览器代码直接调用 `crypto.randomUUID()`，一律使用 `@opencode/util/uuid` 的 `uuid()`；其他 `[SecureContext]` API（如 `navigator.clipboard`）需提供降级处理。
+- **架构与渲染稳定性**（详见 `ui/packages/app/AGENTS.md`）：
+  - 复杂生命周期（加载、提交、重试、队列等）使用纯函数状态机（`machine.ts`）驱动，避免分散布尔标志。
+  - 渲染期读取 async resource 前必须检查 `resource.state === "ready" || resource.state === "refreshing"`，防止无意触发 Suspense 闪烁。
+  - 禁止硬编码字体族名、禁止随意设置 `scrollbar-width: thin/auto`；时间线虚拟列表注意焦点保护与滚动读写分离。
+- **保留依赖与活代码**：
+  - 勿删除 `ui/packages/session-ui` 的 `vite` devDependency（支撑 `vite/client` 的 `?raw` 与 `import.meta.glob` 类型）。
+  - 勿删除 `ui/packages/session-ui/src/lab/` 下的 fixtures/scenarios。
+  - 保持 `ui/packages/app` 为单入口标准 Solid + Vite 应用，不叠加 PWA 或多余构建插件。
 
-- **每回合必须先发 `session.step.started`**，客户端靠它建 assistant 行。没有它，后面所有 `session.text.delta` 都会被 `editAssistant` 静默丢弃（行不存在）。
-- **落库 id 必须复用流式那条 id**。用 `newMessageID()` 另造一个，刷新后同一回合会变成两行。
-- **回合边界（idle 标记）必须持久化**。客户端 `SessionTurn.duration` 靠往回走遇到 `idle` 才停；历史里没有边界，耗时会一路退回到会话第一条消息（表现为 `311 分钟`）。
-- **`time.firstToken` / `time.streamed` / `time.completed` 三件套**缺一不可：缺 `completed` 时长算不出，缺 `firstToken`/`streamed` 算不出 tok/s，缺 `tokens` 分子是 0。
-- **delta 转发**：`internal/piagent/loop.go` 只在 `event.Partial != nil` 时转发更新，而 provider 只在 `start` 带 Partial。修法是把当前 partial 挂上去再转发，不要反过来改 provider。
+---
 
-### 前端
+## 6. 调试与验证要求
 
-- **`session-ui` 的 `vite` devDependency 不能删**，`tsconfig` 里 `vite/client` 类型支撑 `?raw` 和 `import.meta.glob`。
-- **不要删 `session-ui/src/lab/` 的 fixtures/scenarios**，那是活代码；只有 `index.ts` + `current-session-lab.tsx` 可能是孤儿。
-- **Vite 是单入口普通 Solid 项目**：不要 PWA、不要自定义图标插件、不要多份配置文件叠加。
-- **字体/颜色/滚动条**都有集中规则，见 `ui/packages/app/AGENTS.md`（那份是英文的，讲 Solid 状态机、Suspense、滚动、字体、时间线稳定性）。
-- **新增界面文案必须同时写 `en.ts` 和 `zh.ts`**。`ui/packages/app/AGENTS.md` 里那条「只加英文，翻译另行处理」是 opencode 上游的规矩，不符合本项目：产品界面就是中文的，只加英文等于交付一个中英混排的页面。
+改动完成后须达到「跑起来可验证」，而不仅是编译通过：
 
-## 参考项目
+1. **后端改动**：重新编译并重启服务，验证接口响应（如 `curl -s http://127.0.0.1:4007/api/info` 返回 200），并运行 `go test ./...` 与 `golangci-lint run ./...`。
+2. **契约改动**：运行 `pnpm -C ui generate`，并确认 `pnpm -C ui check` 通过。
+3. **前端改动**：运行 `pnpm -C ui check` 与 `pnpm -C ui test`，并在真实浏览器确认渲染、控制台无未捕获异常、无错误 toast。
+4. **流式 / 时间线改动**：必须实抓 `GET /api/event` SSE 事件流核对事件类型与顺序，并在浏览器验证内容确实流式递增、刷新后不重复且耗时/速率显示准确。
+5. **定位原则**：先 `curl` 核对真实响应 JSON 与代码期望字段，再动手修；读 `tsc` 错误原文按错误类别收敛，而非只看报错总数。
+6. **进程管理坑**：停止后台服务或无头浏览器时，**不要使用 `pkill -f`**（易误匹配自身 shell 命令行导致任务被杀），应通过 `ss -ltnp` 查端口 PID 或保存 `$!` 精准终止。
 
-本项目的 UI 客户端、事件模型、时间线投影大量来自 **OpenCode**；后端 agent 循环参考 **coddy-agent**。
+---
 
-```
-/home/pinenut/GolandProjects/opencode       # 原版，TypeScript
-/home/pinenut/GolandProjects/coddy-agent    # Go 版参考实现
-```
+## 7. Git 提交约定
 
-对照方式（别整目录读，按符号定位）：
-
-```bash
-# 事件发布与字段形状
-grep -rn "Step.Streamed\|Step.FirstToken" --include="*.ts" packages/core/src
-sed -n '130,180p' packages/core/src/session/runner/publish-stream-event.ts
-
-# 事件 schema（字段类型和语义都在注释里）
-sed -n '340,370p' packages/schema/src/session-event.ts
-
-# 回合测量
-cat packages/util/src/session-turn.ts
-```
-
-经验：**opencode 的注释比代码值钱**，比如 `Step.Streamed` 那条写的是「响应体边界，与工具结算无关」，这正是我们第一次实现时搞错的地方（把 `streamed` 当成 `completed`）。
-
-引用时注意版本差异：opencode 的事件是 durable event store + projector，我们是 `PublishTypedEvent` 直推内存总线 + SQLite 条目。**照语义抄，不要照架构抄。**
-
-## 验证要求
-
-改完不算完，必须**跑起来看到**：
-
-1. Go 改动 → 重新编译 → 重启 `:4007` → `curl /api/info` 200
-2. 前端改动 → 不用重启，靠 HMR，但要用真浏览器确认渲染
-3. 类型检查（各包都有本地 tsc）：
-
-```bash
-zsh -lic 'cd ui/packages/<pkg> && ./node_modules/.bin/tsc --noEmit > /tmp/x.txt 2>&1; grep -c "error TS" /tmp/x.txt'
-```
-
-4. 流式/时间线相关改动 → **必须**抓 SSE 并逐帧采样页面，不接受「构建通过」
-
-## 提交约定
-
-- 按功能点拆分，一个提交一件事，不要 `git add -A`
-- 格式：`type(scope): 中文描述`，例如 `fix(api): 持久化回合边界标记`
-- 提交前对改动的 Go 文件跑 `gofmt -w`
-- 不提交 `/tmp/pinecode-run`、`ui/packages/app/dist`、`node_modules`
+- **单一职责**：按功能点拆分提交，不要无脑 `git add -A`。
+- **提交信息格式**：`type(scope): 中文描述`（如 `feat(gateway): 新增 IM 渠道网关接入与管理设置页`、`fix(api): 持久化回合边界标记`、`chore(contract): 重新生成 OpenAPI 与前端客户端`）。
+- **提交前自检**：对修改的 Go 文件执行 `gofmt -w`，确认契约生成文件同步，不提交 `bin/`、`ui/dist/*`（除 `.gitkeep`）、`ui/packages/app/dist/`、`node_modules/`、`data/*.db` 与本地日志文件。

@@ -1,38 +1,18 @@
-version: "3.7"
-
 services:
-  postgres-auth:
-    image: bitnami/postgresql:14
-    ports:
-      - "15433:5432"
-    environment:
-      - POSTGRES_USER=auth-service-user
-      - POSTGRES_PASSWORD=secret
-      - POSTGRES_DB=auth-service
-    networks:
-      - intranet
-
-  auth:
-    image: ghcr.io/fy0/auth:master
-    links:
-      - postgres-auth:postgres-auth
+  pinecode:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: pinecode:latest
+    container_name: pinecode
+    restart: unless-stopped
     ports:
       - "4007:4007"
     environment:
-      - DB_HOST=postgres-auth
+      - TZ=Asia/Shanghai
+      - PINECODE_NO_AUTH=false
     volumes:
-      - type: bind
-        source: ./auth
-        target: /work
-    depends_on:
-      - postgres-auth
-    networks:
-      - intranet
+      - pinecode-data:/work/data
 
 volumes:
-  node-modules:
-
-networks:
-  intranet:
-  hostnetwork:
-    driver: bridge
+  pinecode-data:
