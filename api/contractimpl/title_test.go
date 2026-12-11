@@ -46,6 +46,8 @@ func TestSessionTitleRegenerationUsesModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	appendMessage(t, db, "msg_seed", piagent.UserMessage{Content: piagent.UserText("诊断编译失败")})
+	events, unsubscribe := contract.SubscribeEvents()
+	defer unsubscribe()
 	empty := ""
 	req := &contract.SessionUpdateRequest{SessionID: "ses_test", Body: contract.SessionUpdateRequestBody{Title: &empty}}
 	if _, err := New(Deps{DB: db})(context.Background(), "session.update", req); err != nil {
@@ -57,6 +59,33 @@ func TestSessionTitleRegenerationUsesModel(t *testing.T) {
 	}
 	if row.Title != "编译失败诊断" || calls.Load() != 1 {
 		t.Fatalf("title=%q calls=%d", row.Title, calls.Load())
+	}
+	var renamedTitle string
+	for found := false; !found; {
+		select {
+		case evt := <-events:
+			if evt["type"] != "session.renamed" {
+				continue
+			}
+			raw, err := json.Marshal(evt["data"])
+			if err != nil {
+				t.Fatal(err)
+			}
+			var payload struct {
+				SessionID string `json:"sessionID"`
+				Title     string `json:"title"`
+			}
+			if err := json.Unmarshal(raw, &payload); err != nil {
+				t.Fatalf("session.renamed data did not decode as string title: %s (%v)", string(raw), err)
+			}
+			renamedTitle = payload.Title
+			found = true
+		case <-time.After(time.Second):
+			t.Fatal("missing session.renamed event")
+		}
+	}
+	if renamedTitle != "编译失败诊断" {
+		t.Fatalf("renamed event title=%q, want %q", renamedTitle, "编译失败诊断")
 	}
 }
 
@@ -147,6 +176,8 @@ func TestSessionRenameUsesModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	appendMessage(t, db, "msg_seed", piagent.UserMessage{Content: piagent.UserText("诊断编译失败")})
+	events, unsubscribe := contract.SubscribeEvents()
+	defer unsubscribe()
 	empty := ""
 	req := &contract.SessionUpdateRequest{SessionID: "ses_test", Body: contract.SessionUpdateRequestBody{Title: &empty}}
 	if _, err := New(Deps{DB: db})(context.Background(), "session.update", req); err != nil {
@@ -158,6 +189,33 @@ func TestSessionRenameUsesModel(t *testing.T) {
 	}
 	if row.Title != "编译失败诊断" || calls.Load() != 1 {
 		t.Fatalf("title=%q calls=%d", row.Title, calls.Load())
+	}
+	var renamedTitle string
+	for found := false; !found; {
+		select {
+		case evt := <-events:
+			if evt["type"] != "session.renamed" {
+				continue
+			}
+			raw, err := json.Marshal(evt["data"])
+			if err != nil {
+				t.Fatal(err)
+			}
+			var payload struct {
+				SessionID string `json:"sessionID"`
+				Title     string `json:"title"`
+			}
+			if err := json.Unmarshal(raw, &payload); err != nil {
+				t.Fatalf("session.renamed data did not decode as string title: %s (%v)", string(raw), err)
+			}
+			renamedTitle = payload.Title
+			found = true
+		case <-time.After(time.Second):
+			t.Fatal("missing session.renamed event")
+		}
+	}
+	if renamedTitle != "编译失败诊断" {
+		t.Fatalf("renamed event title=%q, want %q", renamedTitle, "编译失败诊断")
 	}
 }
 

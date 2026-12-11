@@ -1005,7 +1005,7 @@ function handleEvent(event: OpenCodeEvent) {
             ? result.session.sync(event.data.sessionID, { children: true })
             : Promise.resolve()
           return Promise.all([result.session.sync(event.data.sessionID), family]).then(() => {
-            if (store.session.info[event.data.sessionID])
+            if (store.session.info[event.data.sessionID] && typeof event.data.title === "string")
               setStore("session", "info", event.data.sessionID, "title", event.data.title)
           })
         })

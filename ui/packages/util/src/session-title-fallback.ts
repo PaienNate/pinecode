@@ -17,13 +17,13 @@ export function withTimestampedFallback(info: Info) {
 
 /** Supplies a compact human label and collapses historical timestamped fallbacks. */
 export function displayLabel(info: Pick<Info, "title" | "parentID">) {
-  if (!info.title) return info.parentID ? "Child session" : "New session"
+  if (typeof info.title !== "string" || !info.title) return info.parentID ? "Child session" : "New session"
   return info.title.match(pattern)?.[1] ?? info.title
 }
 
 /** Recognizes missing and historical root or child fallback titles. */
 export function isFallbackTitle(title?: string) {
-  return title === undefined || pattern.test(title)
+  return typeof title !== "string" || pattern.test(title)
 }
 
 /** Recognizes a missing title or the exact root fallback for this session. */

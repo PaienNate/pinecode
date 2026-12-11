@@ -8,7 +8,7 @@ export function sessionLabel(session: Pick<SessionInfo, "title" | "parentID">) {
 }
 
 export function sessionTitle(title?: string) {
-  if (!title) return title
+  if (typeof title !== "string" || !title) return undefined
   const match = title.match(pattern)
 
   return match?.[1] ?? title

@@ -895,7 +895,7 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
         const current = info[key]
 
         const next = {
-          title: session.title,
+          title: typeof session.title === "string" ? session.title : undefined,
           directory: session.location.directory,
           prompted: current?.prompted === true || prompted,
         }

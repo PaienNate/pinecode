@@ -123,13 +123,14 @@ func generateSessionTitle(parent context.Context, db *gorm.DB, row model.Session
 	if len(title) == 0 {
 		return errors.New("标题为空")
 	}
-	q := db.WithContext(ctx).Model(&model.SessionModel{}).Where("id = ? AND title = ?", row.ID, row.Title).Updates(map[string]any{"title": string(title), "time_updated": time.Now().UnixMilli()})
+	finalTitle := string(title)
+	q := db.WithContext(ctx).Model(&model.SessionModel{}).Where("id = ? AND title = ?", row.ID, row.Title).Updates(map[string]any{"title": finalTitle, "time_updated": time.Now().UnixMilli()})
 	if q.Error != nil {
 		return q.Error
 	}
 	if q.RowsAffected > 0 {
 		notifyGlobalSearchTitleChanged(row.ID)
-		contract.PublishTypedEvent("session.renamed", map[string]any{"sessionID": row.ID, "title": title})
+		contract.PublishTypedEvent("session.renamed", map[string]any{"sessionID": row.ID, "title": finalTitle})
 	}
 	return nil
 }
