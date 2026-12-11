@@ -15,19 +15,73 @@ import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
 import { showToast } from "@/shell/notifications/toast"
 
+type MigrationSource = "coddy" | "opencode"
 type ConflictMode = "skip" | "update" | "overwrite"
+
+type UnifiedCandidate = {
+  path: string
+  sessionCount: number
+}
+
+type UnifiedProject = {
+  cwd: string
+  sessionCount: number
+  subagentCount: number
+  alreadyImported: number
+  updatable: number
+  messageCount: number
+}
+
+type UnifiedScanResult = {
+  sourcePath: string
+  candidates: UnifiedCandidate[]
+  totalSessions: number
+  subagentSessions: number
+  archivedSessions: number
+  schedulerSkipped: number
+  alreadyImported: number
+  updatable: number
+  totalMessages: number
+  projects: UnifiedProject[]
+  sourceModels: string[]
+}
+
+type UnifiedError = {
+  sourceId: string
+  title?: string
+  error: string
+}
+
+type UnifiedRunResult = {
+  sourcePath: string
+  imported: number
+  updated: number
+  skipped: number
+  failed: number
+  entriesWritten: number
+  mediaSaved: number
+  projectsResolved: number
+  errors: UnifiedError[]
+}
+
+type UnifiedJobState = {
+  status: "idle" | "running" | "completed" | "failed"
+  sourcePath?: string
+  done: number
+  total: number
+  currentTitle?: string
+  error?: string
+  result?: UnifiedRunResult
+}
 
 export function SettingsMigration(props: { headerAction?: JSX.Element }) {
   const language = useLanguage()
   const sdk = useServerSDK()
   const data = useData()
   const queryClient = useQueryClient()
-  const api = sdk.api.migration.coddy
 
-  type ScanResult = Awaited<ReturnType<typeof api.scan>>
-  type JobState = Awaited<ReturnType<typeof api.status>>
-
-  const [sourceDir, setSourceDir] = createSignal("")
+  const [source, setSource] = createSignal<MigrationSource>("coddy")
+  const [sourcePath, setSourcePath] = createSignal("")
   const [includeSubagents, setIncludeSubagents] = createSignal(true)
   const [includeArchived, setIncludeArchived] = createSignal(true)
   const [includeScheduler, setIncludeScheduler] = createSignal(false)
@@ -35,8 +89,8 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
 
   const [scanning, setScanning] = createSignal(false)
   const [starting, setStarting] = createSignal(false)
-  const [scanResult, setScanResult] = createSignal<ScanResult>()
-  const [job, setJob] = createSignal<JobState>({ status: "idle", done: 0, total: 0 })
+  const [scanResult, setScanResult] = createSignal<UnifiedScanResult>()
+  const [job, setJob] = createSignal<UnifiedJobState>({ status: "idle", done: 0, total: 0 })
   const [error, setError] = createSignal<string>()
   const [selectedCWDs, setSelectedCWDs] = createSignal<Set<string>>(new Set())
   const [projectFilter, setProjectFilter] = createSignal("")
@@ -44,6 +98,8 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
   const controller = new AbortController()
   let pollTimer: number | undefined
   let pollGeneration = 0
+  let scanGeneration = 0
+
   const stopPolling = () => {
     pollGeneration += 1
     if (pollTimer !== undefined) {
@@ -58,44 +114,134 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
 
   const importing = () => starting() || job().status === "running"
 
-  const scan = async (overrideDir?: string) => {
-    if (scanning() || importing()) return
-    const target = overrideDir !== undefined ? overrideDir : sourceDir()
-    setScanning(true)
-    setError(undefined)
-    try {
-      const res = await api.scan(
-        {
-          sourceDir: target.trim() || undefined,
-          includeSubagents: includeSubagents(),
-          includeArchived: includeArchived(),
-          includeScheduler: includeScheduler(),
-        },
-        { signal: controller.signal },
-      )
-      setScanResult(res)
-      if (!target.trim() && res.sourceDir) {
-        setSourceDir(res.sourceDir)
+  const fetchStatus = async (src: MigrationSource): Promise<UnifiedJobState> => {
+    if (src === "opencode") {
+      const s = await sdk.api.migration.opencode.status(undefined, { signal: controller.signal })
+      return {
+        status: s.status,
+        sourcePath: s.sourcePath,
+        done: s.done,
+        total: s.total,
+        currentTitle: s.currentTitle,
+        error: s.error,
+        result: s.result
+          ? {
+              sourcePath: s.result.sourcePath,
+              imported: s.result.imported,
+              updated: s.result.updated,
+              skipped: s.result.skipped,
+              failed: s.result.failed,
+              entriesWritten: s.result.entriesWritten,
+              mediaSaved: s.result.mediaSaved,
+              projectsResolved: s.result.projectsResolved,
+              errors: s.result.errors,
+            }
+          : undefined,
       }
-      setSelectedCWDs(new Set(res.projects.map((p) => p.cwd)))
-    } catch (err) {
-      if (!controller.signal.aborted) {
-        setError(formatServerError(err, language.t))
-      }
-    } finally {
-      if (!controller.signal.aborted) setScanning(false)
+    }
+    const s = await sdk.api.migration.coddy.status(undefined, { signal: controller.signal })
+    return {
+      status: s.status,
+      sourcePath: s.sourceDir,
+      done: s.done,
+      total: s.total,
+      currentTitle: s.currentTitle,
+      error: s.error,
+      result: s.result
+        ? {
+            sourcePath: s.result.sourceDir,
+            imported: s.result.imported,
+            updated: s.result.updated,
+            skipped: s.result.skipped,
+            failed: s.result.failed,
+            entriesWritten: s.result.entriesWritten,
+            mediaSaved: s.result.mediaSaved,
+            projectsResolved: s.result.projectsResolved,
+            errors: s.result.errors,
+          }
+        : undefined,
     }
   }
 
-  const startPolling = (dir: string) => {
+  const scan = async (overridePath?: string, overrideSource?: MigrationSource) => {
+    if (importing()) return
+    const src = overrideSource ?? source()
+    const target = overridePath !== undefined ? overridePath : sourcePath()
+    const gen = ++scanGeneration
+    setScanning(true)
+    setError(undefined)
+    try {
+      let res: UnifiedScanResult
+      if (src === "opencode") {
+        const raw = await sdk.api.migration.opencode.scan(
+          {
+            sourcePath: target.trim() || undefined,
+            includeSubagents: includeSubagents(),
+            includeArchived: includeArchived(),
+          },
+          { signal: controller.signal },
+        )
+        res = {
+          sourcePath: raw.sourcePath,
+          candidates: raw.candidates,
+          totalSessions: raw.totalSessions,
+          subagentSessions: raw.subagentSessions,
+          archivedSessions: raw.archivedSessions,
+          schedulerSkipped: 0,
+          alreadyImported: raw.alreadyImported,
+          updatable: raw.updatable,
+          totalMessages: raw.totalMessages,
+          projects: raw.projects,
+          sourceModels: raw.sourceModels,
+        }
+      } else {
+        const raw = await sdk.api.migration.coddy.scan(
+          {
+            sourceDir: target.trim() || undefined,
+            includeSubagents: includeSubagents(),
+            includeArchived: includeArchived(),
+            includeScheduler: includeScheduler(),
+          },
+          { signal: controller.signal },
+        )
+        res = {
+          sourcePath: raw.sourceDir,
+          candidates: raw.candidates,
+          totalSessions: raw.totalSessions,
+          subagentSessions: raw.subagentSessions,
+          archivedSessions: raw.archivedSessions,
+          schedulerSkipped: raw.schedulerSkipped,
+          alreadyImported: raw.alreadyImported,
+          updatable: raw.updatable,
+          totalMessages: raw.totalMessages,
+          projects: raw.projects,
+          sourceModels: raw.sourceModels,
+        }
+      }
+      if (controller.signal.aborted || gen !== scanGeneration || src !== source()) return
+      setScanResult(res)
+      if (!target.trim() && res.sourcePath) {
+        setSourcePath(res.sourcePath)
+      }
+      setSelectedCWDs(new Set(res.projects.map((p) => p.cwd)))
+    } catch (err) {
+      if (!controller.signal.aborted && gen === scanGeneration && src === source()) {
+        setError(formatServerError(err, language.t))
+      }
+    } finally {
+      if (!controller.signal.aborted && gen === scanGeneration) setScanning(false)
+    }
+  }
+
+  const startPolling = (src: MigrationSource, path: string) => {
     stopPolling()
     const gen = pollGeneration
     let failures = 0
     const poll = async () => {
-      if (controller.signal.aborted || gen !== pollGeneration) return
+      if (controller.signal.aborted || gen !== pollGeneration || src !== source()) return
       try {
-        const next = await api.status(undefined, { signal: controller.signal })
-        if (controller.signal.aborted || gen !== pollGeneration) return
+        const next = await fetchStatus(src)
+        if (controller.signal.aborted || gen !== pollGeneration || src !== source()) return
         failures = 0
         setJob(next)
         if (next.status === "running") {
@@ -114,14 +260,14 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
           })
           void data.project.sync().catch(() => undefined)
           void queryClient.invalidateQueries().catch(() => undefined)
-          void scan(dir)
+          void scan(path, src)
         } else if (next.status === "failed") {
           const msg = next.error || language.t("common.requestFailed")
           setError(msg)
           showToast({ variant: "error", title: msg })
         }
       } catch (err) {
-        if (controller.signal.aborted || gen !== pollGeneration) return
+        if (controller.signal.aborted || gen !== pollGeneration || src !== source()) return
         failures += 1
         if (failures < 5) {
           pollTimer = window.setTimeout(() => void poll(), 500 * failures)
@@ -137,27 +283,62 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
     pollTimer = window.setTimeout(() => void poll(), 500)
   }
 
-  onMount(() => {
-    void api
-      .status(undefined, { signal: controller.signal })
+  const switchSource = (nextSource: MigrationSource) => {
+    if (nextSource === source() || importing()) return
+    stopPolling()
+    scanGeneration += 1
+    setSource(nextSource)
+    setSourcePath("")
+    setScanResult(undefined)
+    setSelectedCWDs(new Set<string>())
+    setProjectFilter("")
+    setError(undefined)
+    setJob({ status: "idle", done: 0, total: 0 })
+
+    void fetchStatus(nextSource)
       .then((current) => {
-        if (controller.signal.aborted) return
+        if (controller.signal.aborted || source() !== nextSource) return
         setJob(current)
         if (current.status === "running") {
-          startPolling(current.sourceDir || sourceDir())
+          if (current.sourcePath) setSourcePath(current.sourcePath)
+          startPolling(nextSource, current.sourcePath || "")
         } else {
-          void scan()
+          void scan("", nextSource)
         }
       })
       .catch(() => {
-        if (!controller.signal.aborted) void scan()
+        if (!controller.signal.aborted && source() === nextSource) void scan("", nextSource)
       })
+  }
+
+  onMount(() => {
+    void Promise.all([
+      fetchStatus("coddy").catch((): UnifiedJobState => ({ status: "idle", done: 0, total: 0 })),
+      fetchStatus("opencode").catch((): UnifiedJobState => ({ status: "idle", done: 0, total: 0 })),
+    ]).then(([coddyJob, opencodeJob]) => {
+      if (controller.signal.aborted) return
+      if (opencodeJob.status === "running") {
+        setSource("opencode")
+        setJob(opencodeJob)
+        if (opencodeJob.sourcePath) setSourcePath(opencodeJob.sourcePath)
+        startPolling("opencode", opencodeJob.sourcePath || "")
+        return
+      }
+      setJob(coddyJob)
+      if (coddyJob.status === "running") {
+        if (coddyJob.sourcePath) setSourcePath(coddyJob.sourcePath)
+        startPolling("coddy", coddyJob.sourcePath || "")
+      } else {
+        void scan("", "coddy")
+      }
+    })
   })
 
   const runImport = async () => {
+    const src = source()
     const current = scanResult()
-    const dir = sourceDir().trim() || current?.sourceDir || ""
-    if (!dir || importing() || scanning()) return
+    const path = sourcePath().trim() || current?.sourcePath || ""
+    if (!path || importing() || scanning()) return
     const chosen = Array.from(selectedCWDs())
     if (current && current.projects.length > 0 && chosen.length === 0) return
 
@@ -165,20 +346,50 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
     setError(undefined)
     try {
       const allSelected = !!current && chosen.length === current.projects.length
-      const started = await api.run(
-        {
-          sourceDir: dir,
-          cwds: allSelected ? undefined : chosen,
-          includeSubagents: includeSubagents(),
-          includeArchived: includeArchived(),
-          includeScheduler: includeScheduler(),
-          mode: mode(),
-        },
-        { signal: controller.signal },
-      )
+      let started: UnifiedJobState
+      if (src === "opencode") {
+        const raw = await sdk.api.migration.opencode.run(
+          {
+            sourcePath: path,
+            cwds: allSelected ? undefined : chosen,
+            includeSubagents: includeSubagents(),
+            includeArchived: includeArchived(),
+            mode: mode(),
+          },
+          { signal: controller.signal },
+        )
+        started = {
+          status: raw.status,
+          sourcePath: raw.sourcePath,
+          done: raw.done,
+          total: raw.total,
+          currentTitle: raw.currentTitle,
+          error: raw.error,
+        }
+      } else {
+        const raw = await sdk.api.migration.coddy.run(
+          {
+            sourceDir: path,
+            cwds: allSelected ? undefined : chosen,
+            includeSubagents: includeSubagents(),
+            includeArchived: includeArchived(),
+            includeScheduler: includeScheduler(),
+            mode: mode(),
+          },
+          { signal: controller.signal },
+        )
+        started = {
+          status: raw.status,
+          sourcePath: raw.sourceDir,
+          done: raw.done,
+          total: raw.total,
+          currentTitle: raw.currentTitle,
+          error: raw.error,
+        }
+      }
       setJob(started)
       if (started.status === "running") {
-        startPolling(dir)
+        startPolling(src, path)
       }
     } catch (err) {
       if (!controller.signal.aborted) {
@@ -248,7 +459,7 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
             <Button
               size="small"
               variant="submit"
-              disabled={importing() || scanning() || !sourceDir().trim() || selectedSessionTotal() === 0}
+              disabled={importing() || scanning() || !sourcePath().trim() || selectedSessionTotal() === 0}
               onClick={() => void runImport()}
             >
               {importing()
@@ -341,14 +552,40 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
           <section class="settings-section">
             <h3 class="settings-section-title">{t("settings.migration.section.source")}</h3>
             <SettingsList>
+              <SettingsRow
+                title={t("settings.migration.source.label")}
+                description={source() === "opencode" ? t("settings.migration.source.opencodeHint") : undefined}
+              >
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <Button
+                    size="small"
+                    variant={source() === "coddy" ? "neutral" : "ghost-muted"}
+                    disabled={importing()}
+                    onClick={() => switchSource("coddy")}
+                  >
+                    {t("settings.migration.source.coddy")}
+                  </Button>
+                  <Button
+                    size="small"
+                    variant={source() === "opencode" ? "neutral" : "ghost-muted"}
+                    disabled={importing()}
+                    onClick={() => switchSource("opencode")}
+                  >
+                    {t("settings.migration.source.opencode")}
+                  </Button>
+                </div>
+              </SettingsRow>
+
               <div class="flex flex-col gap-2.5 border-b-[0.5px] border-v2-border-border-base py-3">
                 <div class="flex flex-wrap items-center gap-2">
                   <TextInput
                     class="!w-full min-w-0 flex-1"
                     disabled={scanning() || importing()}
-                    placeholder="/opt/coddy/home/sessions"
-                    value={sourceDir()}
-                    onInput={(e) => setSourceDir(e.currentTarget.value)}
+                    placeholder={
+                      source() === "opencode" ? "~/.local/share/opencode/opencode.db" : "/opt/coddy/home/sessions"
+                    }
+                    value={sourcePath()}
+                    onInput={(e) => setSourcePath(e.currentTarget.value)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") {
                         e.preventDefault()
@@ -365,10 +602,10 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
                         <Button
                           size="small"
                           class="max-w-full"
-                          variant={sourceDir() === cand.path ? "neutral" : "ghost-muted"}
+                          variant={sourcePath() === cand.path ? "neutral" : "ghost-muted"}
                           disabled={scanning() || importing()}
                           onClick={() => {
-                            setSourceDir(cand.path)
+                            setSourcePath(cand.path)
                             void scan(cand.path)
                           }}
                         >
@@ -431,22 +668,24 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
                 </Switch>
               </SettingsRow>
 
-              <SettingsRow
-                title={t("settings.migration.includeScheduler")}
-                description={t("settings.migration.includeScheduler.description")}
-              >
-                <Switch
-                  hideLabel
-                  checked={includeScheduler()}
-                  disabled={scanning() || importing()}
-                  onChange={(checked) => {
-                    setIncludeScheduler(checked)
-                    void scan()
-                  }}
+              <Show when={source() === "coddy"}>
+                <SettingsRow
+                  title={t("settings.migration.includeScheduler")}
+                  description={t("settings.migration.includeScheduler.description")}
                 >
-                  {t("settings.migration.includeScheduler")}
-                </Switch>
-              </SettingsRow>
+                  <Switch
+                    hideLabel
+                    checked={includeScheduler()}
+                    disabled={scanning() || importing()}
+                    onChange={(checked) => {
+                      setIncludeScheduler(checked)
+                      void scan()
+                    }}
+                  >
+                    {t("settings.migration.includeScheduler")}
+                  </Switch>
+                </SettingsRow>
+              </Show>
             </SettingsList>
           </section>
 
@@ -462,7 +701,7 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
               <section class="settings-section">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <h3 class="settings-section-title">{t("settings.migration.section.preview")}</h3>
-                  <Show when={scanData().schedulerSkipped > 0}>
+                  <Show when={source() === "coddy" && scanData().schedulerSkipped > 0}>
                     <span class="text-11-regular text-v2-text-text-muted">
                       {t("settings.migration.schedulerSkipped", { count: scanData().schedulerSkipped })}
                     </span>
@@ -506,7 +745,9 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
                   fallback={
                     <SettingsList>
                       <div class="py-5 text-13-regular text-v2-text-text-muted">
-                        {t("settings.migration.empty")}
+                        {source() === "opencode"
+                          ? t("settings.migration.emptyOpenCode")
+                          : t("settings.migration.empty")}
                       </div>
                     </SettingsList>
                   }

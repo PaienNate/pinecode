@@ -39,6 +39,9 @@ func run() error {
 	if len(os.Args) > 1 && os.Args[1] == "import-coddy" {
 		return runImportCoddy(os.Args[2:])
 	}
+	if len(os.Args) > 1 && os.Args[1] == "import-opencode" {
+		return runImportOpenCode(os.Args[2:])
+	}
 	var opts struct {
 		NoAuth      bool   `long:"no-auth" description:"仅在回环地址禁用工作台登录（本地测试）"`
 		Install     bool   `short:"i" long:"install" description:"安装为系统服务"`

@@ -191,6 +191,12 @@ func New(d Deps) contract.Handler {
 			return d.migrationCoddyRun(in.(*contract.MigrationCoddyRunRequest))
 		case "migration.coddy.status":
 			return d.migrationCoddyStatus()
+		case "migration.opencode.scan":
+			return d.migrationOpenCodeScan(in.(*contract.MigrationOpenCodeScanRequest))
+		case "migration.opencode.run":
+			return d.migrationOpenCodeRun(in.(*contract.MigrationOpenCodeRunRequest))
+		case "migration.opencode.status":
+			return d.migrationOpenCodeStatus()
 		case "search.status":
 			return d.searchStatus()
 		case "search.settings.update":
