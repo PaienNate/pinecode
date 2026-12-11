@@ -20,7 +20,18 @@ import { useServer } from "@/runtime/server/current"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { Timeline } from "@opencode/session-ui/timeline/projection"
 import { createSessionTimelineRowRenderer } from "@opencode/session-ui/timeline/row"
-import { createNextTimelineRowRenderer, laneGap, StatusLane, timelineStatus } from "@opencode/session-ui/timeline-next"
+import {
+  advanceLiveRate,
+  createLiveRateState,
+  createNextTimelineRowRenderer,
+  deriveLiveActivity,
+  estimateAssistantStreamTokens,
+  formatLiveElapsed,
+  laneGap,
+  StatusLane,
+  timelineStatus,
+  type LiveRateState,
+} from "@opencode/session-ui/timeline-next"
 import { getReadyMarkdown, preloadMarkdown } from "@opencode/session-ui/markdown-cache"
 import { createTimelineController, type TimelineController, type TimelineSessionSource } from "./controller"
 import type { TimelineFollow } from "./follow"
@@ -497,6 +508,47 @@ function MessageTimelineView(
     })
   })
 
+  const isBusy = createMemo(() => sessionStatus().type === "busy")
+
+  const activeAssistant = createMemo(() => {
+    const active = projection.activeMessageID()
+    if (!active) return
+    return projection.assistantMessagesByParent().get(active)?.at(-1)
+  })
+
+  const activeTurnCreatedAt = createMemo(() => {
+    const active = projection.activeMessageID()
+    if (!active) return
+    return messageByID().get(active)?.time.created
+  })
+
+  const [liveNow, setLiveNow] = createSignal(Date.now())
+  createEffect(() => {
+    if (!isBusy()) return
+    setLiveNow(Date.now())
+    const timer = window.setInterval(() => setLiveNow(Date.now()), 1_000)
+    onCleanup(() => window.clearInterval(timer))
+  })
+
+  const [rateState, setRateState] = createSignal<LiveRateState>(createLiveRateState())
+  createEffect(() => {
+    if (!isBusy()) {
+      setRateState(createLiveRateState())
+      return
+    }
+    const assistant = activeAssistant()
+    const tokens = estimateAssistantStreamTokens(assistant)
+    const now = Date.now()
+    setRateState((prev) =>
+      advanceLiveRate(prev, {
+        stepID: assistant?.id ?? projection.activeMessageID(),
+        tokens,
+        now,
+        stepCreatedAt: assistant?.time.created ?? activeTurnCreatedAt(),
+      }),
+    )
+  })
+
   // In the New timeline, the status line is the one live indicator: it stays below the turn while it works and says
   // the most useful thing happening, in place of each group showing its own.
   const nextStatus = createMemo(() => {
@@ -504,7 +556,7 @@ function MessageTimelineView(
     const id = sessionID()
     const active = projection.activeMessageID()
 
-    if (!id || !active || sessionStatus().type !== "busy") return
+    if (!id || !active || !isBusy()) return
 
     return timelineStatus({
       blocked: data.session.permission.list(id)?.length
@@ -512,7 +564,25 @@ function MessageTimelineView(
         : data.session.form.list(id)?.length
           ? "answer"
           : undefined,
-      content: projection.assistantMessagesByParent().get(active)?.at(-1)?.content ?? [],
+      content: activeAssistant()?.content ?? [],
+    })
+  })
+
+  const liveActivity = createMemo(() => {
+    const id = sessionID()
+    const active = projection.activeMessageID()
+    if (!id || !active || !isBusy()) return
+
+    return deriveLiveActivity({
+      blocked: data.session.permission.list(id)?.length
+        ? "approval"
+        : data.session.form.list(id)?.length
+          ? "answer"
+          : undefined,
+      assistant: activeAssistant(),
+      turnStartedAt: activeTurnCreatedAt(),
+      rateState: rateState(),
+      now: liveNow(),
     })
   })
 
@@ -525,11 +595,66 @@ function MessageTimelineView(
     return projection.rows().some((row) => Predicate.isTagged(row, "Thinking") && row.userMessageID === active)
   })
 
+  const liveStatusDisplay = createMemo(() => {
+    const current = liveActivity()
+    if (!current) return
+
+    let label: string | undefined
+    switch (current.phase) {
+      case "waitingApproval":
+        label = language.t("session.timeline.status.waitingApproval")
+        break
+      case "waitingAnswer":
+        label = language.t("session.timeline.status.waitingAnswer")
+        break
+      case "waitingShell":
+        label = language.t("session.timeline.status.waitingShell")
+        break
+      case "retrying":
+        label = language.t("session.timeline.status.retrying", { attempt: current.retryAttempt ?? 1 })
+        break
+      case "runningTool":
+        label = language.t("session.timeline.status.runningTool", { tool: current.toolName ?? "tool" })
+        break
+      case "streamingTool":
+        label = language.t("session.timeline.status.streamingTool", { tool: current.toolName ?? "tool" })
+        break
+      case "thinking":
+        label = liveThought() ? undefined : language.t("session.timeline.status.thinking")
+        break
+      case "responding":
+        label = language.t("session.timeline.status.responding")
+        break
+      case "waitingFirstToken":
+        label = language.t("session.timeline.status.waitingFirstToken")
+        break
+      case "stalled":
+        label = language.t("session.timeline.status.stalled", { seconds: current.silentSeconds })
+        break
+      case "working":
+        label = language.t("session.timeline.status.working")
+        break
+    }
+
+    const metrics: string[] = []
+    if (!current.stalled && current.elapsedSeconds >= 1) {
+      metrics.push(formatLiveElapsed(current.elapsedSeconds))
+    }
+    if (!current.stalled && current.tokensPerSecond !== undefined) {
+      metrics.push(language.t("session.timeline.status.rate", { rate: current.tokensPerSecond }))
+    }
+
+    const detail = metrics.length > 0 ? metrics.join(" · ") : undefined
+    if (!label && !detail) return
+    return { label, detail, stalled: current.stalled }
+  })
+
   const working = () => {
     if (!props.next) return showWorking()
     const status = nextStatus()
-
-    return !!status && (status !== "working" || !liveThought())
+    if (!status) return false
+    const display = liveStatusDisplay()
+    return !!display && (status !== "working" || !liveThought() || !!display.detail || display.stalled)
   }
 
   // Undelivered input waits below the work the model has seen, so live status moves into the row above it.
@@ -566,8 +691,21 @@ function MessageTimelineView(
         fallback={
           <div class={`flex h-9 items-center gap-2 pt-3 text-[13px] font-[530] leading-text-compact ${turnPadding()}`}>
             <Show when={live() && showWorking()}>
-              <div data-component="session-working" role="status">
-                <TextShimmer text={language.t("session.timeline.working")} active />
+              <div
+                data-component="session-working"
+                data-stalled={liveStatusDisplay()?.stalled ? "" : undefined}
+                role="status"
+                class="inline-flex items-center gap-1.5"
+              >
+                <TextShimmer
+                  text={liveStatusDisplay()?.label ?? language.t("session.timeline.working")}
+                  active={!liveStatusDisplay()?.stalled}
+                />
+                <Show when={liveStatusDisplay()?.detail}>
+                  {(detail) => (
+                    <span class="text-12-regular text-text-weak tabular-nums">· {detail()}</span>
+                  )}
+                </Show>
               </div>
             </Show>
             {hint(live)}
@@ -580,7 +718,9 @@ function MessageTimelineView(
           class={turnPadding()}
           spacing={laneSpacing()}
           inRow={inRow}
-          label={live() && working() ? language.t(`session.timeline.status.${nextStatus() ?? "working"}`) : undefined}
+          label={live() && working() ? liveStatusDisplay()?.label : undefined}
+          detail={live() && working() ? liveStatusDisplay()?.detail : undefined}
+          stalled={live() && working() ? liveStatusDisplay()?.stalled : false}
           collapsed={live() && liveThought() && !working() && !backgroundHintPresence.present()}
         >
           {hint(live)}

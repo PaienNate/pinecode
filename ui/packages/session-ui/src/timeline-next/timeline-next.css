@@ -631,6 +631,13 @@
     overflow: hidden;
   }
 
+  [data-component="session-working"] {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
   [data-slot="timeline-status-label"] {
     font-family: var(--v2-font-family-sans);
     font-size: 13px;
@@ -638,6 +645,21 @@
     line-height: var(--line-height-compact);
     letter-spacing: -0.04px;
     color: var(--v2-text-text-muted);
+  }
+
+  [data-component="session-working"][data-stalled] [data-slot="timeline-status-label"] {
+    color: var(--v2-text-warning, var(--text-warning-base));
+  }
+
+  [data-slot="timeline-status-sep"],
+  [data-slot="timeline-status-detail"] {
+    font-family: var(--v2-font-family-sans);
+    font-size: 12px;
+    font-weight: 440;
+    line-height: var(--line-height-compact);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: var(--v2-text-text-subtle, var(--text-weak));
   }
 }
 
