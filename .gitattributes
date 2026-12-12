@@ -1,0 +1,11 @@
+# Generated contract & client artifacts (excluded from GitHub language stats and auto-collapsed in diffs)
+ui/openapi.huma.json linguist-generated=true
+ui/packages/client/src/heyapi/** linguist-generated=true
+ui/packages/client/src/heyapi-adapter/*.gen.ts linguist-generated=true
+*.gen.ts linguist-generated=true
+ui/pnpm-lock.yaml linguist-generated=true
+
+# Bundled reference skills, dependency patches, and one-off asset scripts
+internal/skills/bundled/** linguist-vendored=true
+ui/patches/** linguist-vendored=true
+ui/packages/app/script/** linguist-vendored=true
