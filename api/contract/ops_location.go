@@ -20,6 +20,7 @@ func RegisterLocation(api huma.API, h Handler) {
 	huma.Register(api, LocationReloadOp, wrap[LocationReloadRequest, LocationReloadResponse]("location.reload", h))
 	huma.Register(api, LocationRevealOp, wrap[LocationRevealRequest, LocationRevealResponse]("location.reveal", h))
 	huma.Register(api, LocationOpenPathOp, wrap[LocationOpenPathRequest, LocationOpenPathResponse]("location.openPath", h))
+	huma.Register(api, LocationOpenEditorOp, wrap[LocationOpenEditorRequest, LocationOpenEditorResponse]("location.openEditor", h))
 	huma.Register(api, LocationPickDirectoryOp, wrap[LocationPickDirectoryRequest, LocationPickDirectoryResponse]("location.pickDirectory", h))
 }
 
@@ -107,6 +108,36 @@ var LocationOpenPathOp = huma.Operation{
 	Path:        "/api/location/open-path",
 	OperationID: "location.openPath",
 	Summary:     "Open a local file or directory in an external app (loopback only)",
+	Tags:        []string{"location"},
+}
+
+// LocationOpenEditorRequestBody is the JSON body for POST /api/location/open-editor.
+type LocationOpenEditorRequestBody struct {
+	Editor        string `json:"editor,omitempty"`
+	CustomCommand string `json:"customCommand,omitempty"`
+	Path          string `json:"path"`
+}
+
+// LocationOpenEditorRequest is the request for POST /api/location/open-editor.
+type LocationOpenEditorRequest struct {
+	Body LocationOpenEditorRequestBody
+}
+
+// LocationOpenEditorResponseBody is the 200 body of location.openEditor.
+type LocationOpenEditorResponseBody struct {
+	Opened bool `json:"opened"`
+}
+
+// LocationOpenEditorResponse is the 200 response for location.openEditor.
+type LocationOpenEditorResponse struct {
+	Body LocationOpenEditorResponseBody
+}
+
+var LocationOpenEditorOp = huma.Operation{
+	Method:      http.MethodPost,
+	Path:        "/api/location/open-editor",
+	OperationID: "location.openEditor",
+	Summary:     "Open a local file or workspace directory in a detected or custom IDE (loopback only)",
 	Tags:        []string{"location"},
 }
 

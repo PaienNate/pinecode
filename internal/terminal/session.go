@@ -60,6 +60,7 @@ type Event struct {
 type Snapshot struct {
 	ID         string
 	Directory  string
+	CurrentCWD string
 	Title      string
 	Shell      string
 	ShellPath  string
@@ -101,20 +102,22 @@ type Session struct {
 	scrollbackLimit int
 	onUpdate        func(Snapshot)
 
-	mu         sync.Mutex
-	title      string
-	status     Status
-	cols       int
-	rows       int
-	pid        int
-	exitCode   int
-	createdAt  time.Time
-	lastActive time.Time
-	endedAt    time.Time
-	pty        xpty.Pty
-	cmd        *exec.Cmd
-	cancel     context.CancelFunc
-	closed     bool
+	mu                 sync.Mutex
+	title              string
+	currentCWD         string
+	status             Status
+	cols               int
+	rows               int
+	pid                int
+	exitCode           int
+	createdAt          time.Time
+	lastActive         time.Time
+	endedAt            time.Time
+	pty                xpty.Pty
+	cmd                *exec.Cmd
+	cancel             context.CancelFunc
+	integrationCleanup func()
+	closed             bool
 
 	scrollMu       sync.Mutex
 	scrollback     [][]byte
@@ -161,6 +164,7 @@ func NewSession(opt StartOptions) *Session {
 		scrollbackLimit: limit,
 		onUpdate:        opt.OnUpdate,
 		title:           title,
+		currentCWD:      opt.Directory,
 		status:          StatusStarting,
 		cols:            cols,
 		rows:            rows,
@@ -185,7 +189,8 @@ func (s *Session) Start(ctx context.Context, resolved platform.Shell, extraEnv [
 		return fmt.Errorf("create pty: %w", err)
 	}
 
-	exe, argv := interactiveShellArgv(resolved)
+	baseEnv := os.Environ()
+	exe, argv, integEnv, integCleanup := prepareShellIntegration(resolved, baseEnv)
 	sessionCtx, cancel := context.WithCancel(ctx)
 	cmd := exec.Command(exe, argv...) // #nosec G204 -- controlled interactive shell resolved via platform.ResolveShell
 	if strings.TrimSpace(s.directory) != "" {
@@ -193,14 +198,17 @@ func (s *Session) Start(ctx context.Context, resolved platform.Shell, extraEnv [
 	}
 	configurePTYCommand(cmd)
 
-	baseEnv := os.Environ()
-	env := make([]string, 0, len(baseEnv)+len(extraEnv)+3)
+	env := make([]string, 0, len(baseEnv)+len(extraEnv)+len(integEnv)+3)
 	env = append(env, baseEnv...)
 	env = append(env, extraEnv...)
+	env = append(env, integEnv...)
 	env = ensureTerminalEnv(env)
 	cmd.Env = platform.ApplyShellEnv(env, resolved)
 
 	if err := ptyDev.Start(cmd); err != nil {
+		if integCleanup != nil {
+			integCleanup()
+		}
 		cancel()
 		_ = ptyDev.Close()
 		s.mu.Lock()
@@ -221,6 +229,7 @@ func (s *Session) Start(ctx context.Context, resolved platform.Shell, extraEnv [
 	s.pty = ptyDev
 	s.cmd = cmd
 	s.cancel = cancel
+	s.integrationCleanup = integCleanup
 	s.pid = pid
 	s.status = StatusRunning
 	s.lastActive = time.Now()
@@ -273,6 +282,9 @@ func (s *Session) readLoop(ptyDev xpty.Pty) {
 		if n > 0 {
 			chunk := normalizeTerminalBytes(buf[:n])
 			s.touch()
+			if cwd, ok := parseOSCWorkingDir(chunk); ok {
+				s.updateCurrentCWD(cwd)
+			}
 			s.appendScrollback(chunk)
 			s.broadcast(Event{Kind: EventData, Data: chunk})
 		}
@@ -309,11 +321,16 @@ func (s *Session) waitLoop(ctx context.Context, cmd *exec.Cmd, ptyDev xpty.Pty) 
 	}
 	s.closed = true
 	cancel := s.cancel
+	integCleanup := s.integrationCleanup
+	s.integrationCleanup = nil
 	snap := s.snapshotLocked()
 	s.mu.Unlock()
 
 	if cancel != nil {
 		cancel()
+	}
+	if integCleanup != nil {
+		integCleanup()
 	}
 
 	s.broadcast(Event{Kind: EventExit, ExitCode: exitCode, Err: err})
@@ -481,9 +498,14 @@ func (s *Session) Scrollback() [][]byte {
 }
 
 func (s *Session) snapshotLocked() Snapshot {
+	cwd := s.currentCWD
+	if cwd == "" {
+		cwd = s.directory
+	}
 	return Snapshot{
 		ID:         s.id,
 		Directory:  s.directory,
+		CurrentCWD: cwd,
 		Title:      s.title,
 		Shell:      s.shellName,
 		ShellPath:  s.shellPath,
@@ -496,6 +518,22 @@ func (s *Session) snapshotLocked() Snapshot {
 		LastActive: s.lastActive,
 		EndedAt:    s.endedAt,
 	}
+}
+
+func (s *Session) updateCurrentCWD(cwd string) {
+	cwd = strings.TrimSpace(cwd)
+	if cwd == "" {
+		return
+	}
+	s.mu.Lock()
+	if s.currentCWD == cwd {
+		s.mu.Unlock()
+		return
+	}
+	s.currentCWD = cwd
+	snap := s.snapshotLocked()
+	s.mu.Unlock()
+	s.emitUpdate(snap)
 }
 
 func (s *Session) touch() {

@@ -61,7 +61,7 @@ func ProtectWorkbench(api huma.API, noAuth bool) {
 		// folder picker) interact with the host GUI, so restrict them to loopback
 		// clients even when authenticated over LAN.
 		switch op.OperationID {
-		case "location.reveal", "location.openPath", "location.pickDirectory":
+		case "location.reveal", "location.openPath", "location.openEditor", "location.pickDirectory":
 			if !isLoopbackPeer(humagin.Unwrap(ctx).Request) {
 				ctx.SetStatus(http.StatusForbidden)
 				ctx.SetHeader("Content-Type", "application/json")

@@ -138,7 +138,7 @@ func PrepareDeps(d Deps) Deps {
 		d.Jobs = newJobManager(d)
 	}
 	if d.Terminals == nil {
-		d.Terminals = newTerminalManager()
+		d.Terminals = newTerminalManager(d)
 	}
 	if d.Egress == nil {
 		d.Egress = newEgressService(d)
@@ -176,6 +176,8 @@ func New(d Deps) contract.Handler {
 			return d.locationReveal(in.(*contract.LocationRevealRequest))
 		case "location.openPath":
 			return d.locationOpenPath(in.(*contract.LocationOpenPathRequest))
+		case "location.openEditor":
+			return d.locationOpenEditor(in.(*contract.LocationOpenEditorRequest))
 		case "location.pickDirectory":
 			return d.locationPickDirectory(in.(*contract.LocationPickDirectoryRequest))
 		case "statistics.report":
@@ -294,7 +296,7 @@ func New(d Deps) contract.Handler {
 		case "server.info":
 			return d.serverInfo()
 		case "server.metrics":
-			return d.serverMetrics()
+			return d.serverMetrics(ctx)
 		case "server.gc":
 			return d.serverGC()
 		case "server.goroutines":
@@ -375,6 +377,12 @@ func New(d Deps) contract.Handler {
 			return d.terminalUpdate(in.(*contract.TerminalUpdateRequest))
 		case "terminal.delete":
 			return d.terminalDelete(in.(*contract.TerminalDeleteRequest))
+		case "terminal.restore.list":
+			return d.terminalRestoreList(ctx, in.(*contract.TerminalRestoreListRequest))
+		case "terminal.restore.apply":
+			return d.terminalRestoreApply(ctx, in.(*contract.TerminalRestoreApplyRequest))
+		case "terminal.restore.clear":
+			return d.terminalRestoreClear(ctx, in.(*contract.TerminalRestoreClearRequest))
 		case "session.command":
 			return d.sessionCommand(ctx, in)
 		case "command.list":
@@ -437,6 +445,12 @@ func New(d Deps) contract.Handler {
 			return d.configShellTest(ctx, in.(*contract.ConfigShellTestRequest))
 		case "config.browsers":
 			return d.configBrowsers()
+		case "config.editors":
+			return d.configEditors()
+		case "config.backup.export":
+			return d.configBackupExport(ctx)
+		case "config.backup.import":
+			return d.configBackupImport(ctx, in.(*contract.ConfigBackupImportRequest))
 		case "config.egress.get":
 			return d.configEgressGet()
 		case "config.egress.update":

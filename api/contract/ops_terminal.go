@@ -12,6 +12,9 @@ func RegisterTerminal(api huma.API, h Handler) {
 	huma.Register(api, TerminalCreateOp, wrap[TerminalCreateRequest, TerminalCreateResponse]("terminal.create", h))
 	huma.Register(api, TerminalUpdateOp, wrap[TerminalUpdateRequest, TerminalUpdateResponse]("terminal.update", h))
 	huma.Register(api, TerminalDeleteOp, wrap[TerminalDeleteRequest, TerminalDeleteResponse]("terminal.delete", h))
+	huma.Register(api, TerminalRestoreListOp, wrap[TerminalRestoreListRequest, TerminalRestoreListResponse]("terminal.restore.list", h))
+	huma.Register(api, TerminalRestoreApplyOp, wrap[TerminalRestoreApplyRequest, TerminalRestoreApplyResponse]("terminal.restore.apply", h))
+	huma.Register(api, TerminalRestoreClearOp, wrap[TerminalRestoreClearRequest, TerminalRestoreClearResponse]("terminal.restore.clear", h))
 }
 
 // TerminalStatus lists the lifecycle states of an interactive PTY terminal.
@@ -33,17 +36,18 @@ type TerminalSessionTime struct {
 
 // TerminalSession describes one live or recently exited interactive PTY terminal.
 type TerminalSession struct {
-	ID        string              `json:"id"`
-	Directory string              `json:"directory"`
-	Title     string              `json:"title"`
-	Shell     string              `json:"shell"`
-	ShellPath string              `json:"shellPath"`
-	Status    TerminalStatus      `json:"status" enum:"starting,running,exited,closed"`
-	Cols      int                 `json:"cols"`
-	Rows      int                 `json:"rows"`
-	PID       int                 `json:"pid"`
-	ExitCode  int                 `json:"exitCode"`
-	Time      TerminalSessionTime `json:"time"`
+	ID         string              `json:"id"`
+	Directory  string              `json:"directory"`
+	CurrentCWD string              `json:"currentCwd,omitempty"`
+	Title      string              `json:"title"`
+	Shell      string              `json:"shell"`
+	ShellPath  string              `json:"shellPath"`
+	Status     TerminalStatus      `json:"status" enum:"starting,running,exited,closed"`
+	Cols       int                 `json:"cols"`
+	Rows       int                 `json:"rows"`
+	PID        int                 `json:"pid"`
+	ExitCode   int                 `json:"exitCode"`
+	Time       TerminalSessionTime `json:"time"`
 }
 
 // TerminalListRequest is the request for GET /api/terminal.
@@ -143,5 +147,84 @@ var TerminalDeleteOp = huma.Operation{
 	Path:        "/api/terminal/{id}",
 	OperationID: "terminal.delete",
 	Summary:     "Close and delete an interactive PTY terminal",
+	Tags:        []string{"terminal"},
+}
+
+// TerminalRestoreEntry describes a saved terminal tab persisted across restarts.
+type TerminalRestoreEntry struct {
+	ID         string  `json:"id"`
+	Directory  string  `json:"directory"`
+	CurrentCWD string  `json:"currentCwd"`
+	Title      string  `json:"title"`
+	Shell      string  `json:"shell"`
+	Cols       int     `json:"cols"`
+	Rows       int     `json:"rows"`
+	UpdatedAt  float64 `json:"updatedAt"`
+}
+
+// TerminalRestoreListRequest is the request for GET /api/terminal/restore.
+type TerminalRestoreListRequest struct {
+	Directory string `query:"directory"`
+}
+
+// TerminalRestoreListResponseBody is the 200 body for terminal.restore.list.
+type TerminalRestoreListResponseBody struct {
+	Data []TerminalRestoreEntry `json:"data"`
+}
+
+// TerminalRestoreListResponse is the 200 response for terminal.restore.list.
+type TerminalRestoreListResponse struct {
+	Body TerminalRestoreListResponseBody
+}
+
+var TerminalRestoreListOp = huma.Operation{
+	Method:      http.MethodGet,
+	Path:        "/api/terminal/restore",
+	OperationID: "terminal.restore.list",
+	Summary:     "List persisted terminal tabs saved before restart",
+	Tags:        []string{"terminal"},
+}
+
+// TerminalRestoreApplyRequestBody is the JSON body for POST /api/terminal/restore.
+type TerminalRestoreApplyRequestBody struct {
+	Directory string `json:"directory,omitempty"`
+}
+
+// TerminalRestoreApplyRequest is the request for POST /api/terminal/restore.
+type TerminalRestoreApplyRequest struct {
+	Body TerminalRestoreApplyRequestBody
+}
+
+// TerminalRestoreApplyResponseBody is the 200 body for terminal.restore.apply.
+type TerminalRestoreApplyResponseBody struct {
+	Data []TerminalSession `json:"data"`
+}
+
+// TerminalRestoreApplyResponse is the 200 response for terminal.restore.apply.
+type TerminalRestoreApplyResponse struct {
+	Body TerminalRestoreApplyResponseBody
+}
+
+var TerminalRestoreApplyOp = huma.Operation{
+	Method:      http.MethodPost,
+	Path:        "/api/terminal/restore",
+	OperationID: "terminal.restore.apply",
+	Summary:     "Restore persisted terminal tabs in their saved directories",
+	Tags:        []string{"terminal"},
+}
+
+// TerminalRestoreClearRequest is the request for DELETE /api/terminal/restore.
+type TerminalRestoreClearRequest struct {
+	Directory string `query:"directory"`
+}
+
+// TerminalRestoreClearResponse is the empty terminal.restore.clear response.
+type TerminalRestoreClearResponse struct{}
+
+var TerminalRestoreClearOp = huma.Operation{
+	Method:      http.MethodDelete,
+	Path:        "/api/terminal/restore",
+	OperationID: "terminal.restore.clear",
+	Summary:     "Discard saved terminal restore snapshots",
 	Tags:        []string{"terminal"},
 }

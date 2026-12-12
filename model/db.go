@@ -131,6 +131,7 @@ func autoMigrate() error {
 		&MCPTrustModel{},
 		&GatewayChannelModel{},
 		&GatewayBindingModel{},
+		&TerminalRestoreModel{},
 	}
 
 	for _, item := range models {

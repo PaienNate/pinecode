@@ -21,8 +21,11 @@ func RegisterConfig(api huma.API, h Handler) {
 	huma.Register(api, ConfigShellsOp, wrap[ConfigShellsRequest, ConfigShellsResponse]("config.shells", h))
 	huma.Register(api, ConfigShellTestOp, wrap[ConfigShellTestRequest, ConfigShellTestResponse]("config.shell.test", h))
 	huma.Register(api, ConfigBrowsersOp, wrap[ConfigBrowsersRequest, ConfigBrowsersResponse]("config.browsers", h))
+	huma.Register(api, ConfigEditorsOp, wrap[ConfigEditorsRequest, ConfigEditorsResponse]("config.editors", h))
 	huma.Register(api, ConfigEgressGetOp, wrap[ConfigEgressGetRequest, ConfigEgressGetResponse]("config.egress.get", h))
 	huma.Register(api, ConfigEgressUpdateOp, wrap[ConfigEgressUpdateRequest, ConfigEgressUpdateResponse]("config.egress.update", h))
+	huma.Register(api, ConfigBackupExportOp, wrap[ConfigBackupExportRequest, ConfigBackupExportResponse]("config.backup.export", h))
+	huma.Register(api, ConfigBackupImportOp, wrap[ConfigBackupImportRequest, ConfigBackupImportResponse]("config.backup.import", h))
 	huma.Register(api, ConfigLogsExportOp, wrap[ConfigLogsExportRequest, FsReadResponse]("config.logs.export", h))
 	huma.Register(api, ExperimentalConfigUpdateOp, wrap[ExperimentalConfigUpdateRequest, ExperimentalConfigUpdateResponse]("experimental.config.update", h))
 }
@@ -105,6 +108,92 @@ var ConfigBrowsersOp = huma.Operation{
 	Path:        "/api/config/browsers",
 	OperationID: "config.browsers",
 	Summary:     "List detected Chromium-family browsers for desktop mode",
+	Tags:        []string{"config"},
+}
+
+// ConfigEditorOption describes one detected local IDE.
+type ConfigEditorOption struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Path string `json:"path"`
+}
+
+// ConfigEditorsRequest is the request for GET /api/config/editors.
+type ConfigEditorsRequest struct {
+	_ struct{} `json:"-"`
+}
+
+// ConfigEditorsResponse is the 200 response for config.editors.
+type ConfigEditorsResponse struct {
+	Body []ConfigEditorOption
+}
+
+var ConfigEditorsOp = huma.Operation{
+	Method:      http.MethodGet,
+	Path:        "/api/config/editors",
+	OperationID: "config.editors",
+	Summary:     "List locally detected IDEs/editors for one-click open",
+	Tags:        []string{"config"},
+}
+
+// ConfigBackupBundle is a sanitized settings backup snapshot (secrets omitted).
+type ConfigBackupBundle struct {
+	Version    int               `json:"version"`
+	ExportedAt int64             `json:"exportedAt"`
+	Sections   []string          `json:"sections"`
+	Agent      map[string]any    `json:"agent,omitempty"`
+	Egress     map[string]any    `json:"egress,omitempty"`
+	Prompts    map[string]string `json:"prompts,omitempty"`
+}
+
+// ConfigBackupExportRequest is the request for GET /api/config/backup/export.
+type ConfigBackupExportRequest struct {
+	_ struct{} `json:"-"`
+}
+
+// ConfigBackupExportResponse is the 200 response for config.backup.export.
+type ConfigBackupExportResponse struct {
+	Body ConfigBackupBundle
+}
+
+var ConfigBackupExportOp = huma.Operation{
+	Method:      http.MethodGet,
+	Path:        "/api/config/backup/export",
+	OperationID: "config.backup.export",
+	Summary:     "Export sanitized PineCode settings backup JSON (secrets excluded)",
+	Tags:        []string{"config"},
+}
+
+// ConfigBackupImportRequestBody is the request body for POST /api/config/backup/import.
+type ConfigBackupImportRequestBody struct {
+	DryRun   bool               `json:"dryRun,omitempty"`
+	Sections []string           `json:"sections,omitempty"`
+	Bundle   ConfigBackupBundle `json:"bundle"`
+}
+
+// ConfigBackupImportRequest is the request for POST /api/config/backup/import.
+type ConfigBackupImportRequest struct {
+	Body ConfigBackupImportRequestBody
+}
+
+// ConfigBackupImportResult summarizes a dry-run preview or completed selective import.
+type ConfigBackupImportResult struct {
+	Applied         bool     `json:"applied"`
+	PlannedSections []string `json:"plannedSections"`
+	AppliedSections []string `json:"appliedSections"`
+	Warnings        []string `json:"warnings,omitempty"`
+}
+
+// ConfigBackupImportResponse is the 200 response for config.backup.import.
+type ConfigBackupImportResponse struct {
+	Body ConfigBackupImportResult
+}
+
+var ConfigBackupImportOp = huma.Operation{
+	Method:      http.MethodPost,
+	Path:        "/api/config/backup/import",
+	OperationID: "config.backup.import",
+	Summary:     "Preview (dryRun) or selectively import a PineCode settings backup JSON",
 	Tags:        []string{"config"},
 }
 

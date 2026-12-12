@@ -100,8 +100,15 @@ func run() error {
 		return err
 	}
 	platform.HardenProcess()
-	if !opts.Multi && servetray.CheckAlreadyRunning() {
-		return nil
+	if !opts.Multi {
+		if servetray.CheckAlreadyRunning() {
+			return nil
+		}
+		appLock, lockErr := platform.AcquireAppLock("./data/app.lock")
+		if lockErr != nil {
+			return fmt.Errorf("实例锁获取失败（如确实需要多开请使用 --multi）: %w", lockErr)
+		}
+		defer appLock.Release()
 	}
 	servetray.SetHideUI(opts.HideUI)
 

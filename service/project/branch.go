@@ -7,18 +7,34 @@ import (
 	"strings"
 )
 
+type branchResult struct {
+	current       string
+	defaultBranch string
+}
+
 func Branch(ctx context.Context, dir string) (current, defaultBranch string, err error) {
-	out, err := gitRead(ctx, dir, "symbolic-ref", "--quiet", "--short", "HEAD")
-	var exit *exec.ExitError
-	if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
+	key := dir + "|branch"
+	val, err := defaultGitCoordinator.Do(ctx, key, func(runCtx context.Context) (any, error) {
+		out, err := gitRead(runCtx, dir, "symbolic-ref", "--quiet", "--short", "HEAD")
+		var exit *exec.ExitError
+		if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
+			return nil, err
+		}
+		cur := strings.TrimSpace(string(out))
+		out, err = gitRead(runCtx, dir, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
+		if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
+			return nil, err
+		}
+		return branchResult{
+			current:       cur,
+			defaultBranch: strings.TrimPrefix(strings.TrimSpace(string(out)), "origin/"),
+		}, nil
+	})
+	if err != nil {
 		return "", "", err
 	}
-	current = strings.TrimSpace(string(out))
-	out, err = gitRead(ctx, dir, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
-	if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
-		return "", "", err
-	}
-	return current, strings.TrimPrefix(strings.TrimSpace(string(out)), "origin/"), nil
+	res := val.(branchResult)
+	return res.current, res.defaultBranch, nil
 }
 
 func Branches(ctx context.Context, dir, search string, limit int) ([]string, error) {

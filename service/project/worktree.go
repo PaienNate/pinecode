@@ -2,6 +2,7 @@ package project
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -12,6 +13,31 @@ import (
 
 	"auth/internal/platform"
 )
+
+// WorktreeOwnerRecord encodes worktree ownership together with process identity
+// (PID + process start timestamp) to guard against PID reuse when diagnosing or
+// cleaning up orphaned worktrees.
+type WorktreeOwnerRecord struct {
+	Token            string `json:"token"`
+	PID              int    `json:"pid"`
+	ProcessStartedAt int64  `json:"processStartedAt"`
+}
+
+var processStartedAtUnixMilli = time.Now().UnixMilli()
+
+// EncodeWorktreeOwner formats a worktree ownership marker containing token,
+// current PID, and process start timestamp.
+func EncodeWorktreeOwner(token string) string {
+	raw, err := json.Marshal(WorktreeOwnerRecord{
+		Token:            token,
+		PID:              os.Getpid(),
+		ProcessStartedAt: processStartedAtUnixMilli,
+	})
+	if err != nil {
+		return token
+	}
+	return string(raw)
+}
 
 func gitRead(ctx context.Context, root string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -88,11 +114,22 @@ func WorktreeOwned(ctx context.Context, root, dir, token string) bool {
 		return false
 	}
 	info, err := os.Lstat(marker)
-	if err != nil || !info.Mode().IsRegular() || info.Size() != int64(len(token)) {
+	if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > 4096 {
 		return false
 	}
 	raw, err := os.ReadFile(marker)
-	return err == nil && string(raw) == token
+	if err != nil {
+		return false
+	}
+	text := strings.TrimSpace(string(raw))
+	if text == token {
+		return true
+	}
+	var rec WorktreeOwnerRecord
+	if json.Unmarshal([]byte(text), &rec) == nil && rec.Token == token {
+		return true
+	}
+	return false
 }
 
 func AddWorktree(ctx context.Context, root, from, dir, ref string) error {

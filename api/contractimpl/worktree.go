@@ -174,7 +174,7 @@ func (d Deps) worktreeCreate(ctx context.Context, in *contract.WorktreeCreateReq
 
 	marker, err := project.WorktreeMarker(ctx, row.Worktree, dir)
 	if err == nil {
-		err = os.WriteFile(marker, []byte(token), 0600) //nolint:gosec // marker is built from the checked worktree dir
+		err = os.WriteFile(marker, []byte(project.EncodeWorktreeOwner(token)), 0o600) //nolint:gosec // marker is built from the checked worktree dir
 	}
 	if err != nil {
 		return nil, rollback(err)

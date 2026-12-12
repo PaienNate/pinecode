@@ -127,12 +127,30 @@ type ServerMetricSample struct {
 	LastGCPauseMS  float64 `json:"lastGCPauseMs"`
 }
 
+// ServerSQLiteHealth reports live SQLite write-lock responsiveness, WAL/SHM sizes,
+// freelist pages, and connection-pool wait statistics.
+type ServerSQLiteHealth struct {
+	OK               bool    `json:"ok"`
+	WriteLockMs      float64 `json:"writeLockMs"`
+	DBBytes          int64   `json:"dbBytes"`
+	WALBytes         int64   `json:"walBytes"`
+	SHMBytes         int64   `json:"shmBytes"`
+	FreelistPages    int64   `json:"freelistPages"`
+	PageSize         int64   `json:"pageSize"`
+	OpenConnections  int     `json:"openConnections"`
+	InUseConnections int     `json:"inUseConnections"`
+	PoolWaitCount    int64   `json:"poolWaitCount"`
+	PoolWaitMs       float64 `json:"poolWaitMs"`
+	Error            string  `json:"error,omitempty"`
+}
+
 // ServerMetrics is the payload of GET /api/server/metrics.
 type ServerMetrics struct {
 	Timestamp int64                `json:"timestamp"`
 	Host      ServerHostMetrics    `json:"host"`
 	Process   ServerProcessMetrics `json:"process"`
 	Storage   ServerStorageMetrics `json:"storage"`
+	SQLite    *ServerSQLiteHealth  `json:"sqlite,omitempty"`
 	Runtime   ServerRuntimeMetrics `json:"runtime"`
 	History   []ServerMetricSample `json:"history"`
 }

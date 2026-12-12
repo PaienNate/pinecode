@@ -2,6 +2,7 @@ package contractimpl
 
 import (
 	"bytes"
+	"context"
 	"runtime"
 	"runtime/pprof"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"auth/api/contract"
 	"auth/internal/mcp"
 	"auth/internal/sysmon"
+	"auth/model"
 )
 
 func (d Deps) sysmonMonitor() *sysmon.Monitor {
@@ -18,8 +20,27 @@ func (d Deps) sysmonMonitor() *sysmon.Monitor {
 	return sysmon.New(sysmon.Config{StartedAt: d.StartedAt})
 }
 
-func (d Deps) serverMetrics() (any, error) {
+func (d Deps) serverMetrics(ctx context.Context) (any, error) {
 	snap := d.sysmonMonitor().Snapshot()
+
+	var sqliteHealth *contract.ServerSQLiteHealth
+	if db, err := d.db(); err == nil && db != nil {
+		rep := model.ProbeDBHealth(ctx, db, snap.Storage.DBPath)
+		sqliteHealth = &contract.ServerSQLiteHealth{
+			OK:               rep.OK,
+			WriteLockMs:      rep.WriteLockMs,
+			DBBytes:          rep.DBBytes,
+			WALBytes:         rep.WALBytes,
+			SHMBytes:         rep.SHMBytes,
+			FreelistPages:    rep.FreelistPages,
+			PageSize:         rep.PageSize,
+			OpenConnections:  rep.OpenConnections,
+			InUseConnections: rep.InUseConnections,
+			PoolWaitCount:    rep.PoolWaitCount,
+			PoolWaitMs:       rep.PoolWaitMs,
+			Error:            rep.Error,
+		}
+	}
 
 	activeSessions, runningShells, activeWorkers := d.Runs.runtimeCounts()
 
@@ -111,6 +132,7 @@ func (d Deps) serverMetrics() (any, error) {
 				LogDir:   snap.Storage.LogDir,
 				LogBytes: snap.Storage.LogBytes,
 			},
+			SQLite: sqliteHealth,
 			Runtime: contract.ServerRuntimeMetrics{
 				ActiveSessions: activeSessions,
 				SSEClients:     contract.SubscriberCount(),

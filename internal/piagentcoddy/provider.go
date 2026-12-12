@@ -329,13 +329,78 @@ func newStream(parent context.Context, provider llm.Provider, model piagent.Mode
 	return s
 }
 
+// sigIncompatibleRoutes learns (provider, baseURL, model) routes that reject
+// replayed reasoning/thinking signatures (HTTP 400 invalid signature) so future
+// requests automatically omit opaque signatures on those routes.
+var (
+	sigCompatMu           sync.RWMutex
+	sigIncompatibleRoutes = map[string]bool{}
+)
+
+func routeSignatureKey(model piagent.ModelRef) string {
+	return model.Provider + "|" + strings.TrimSpace(model.BaseURL) + "|" + model.ID
+}
+
+func isSignatureIncompatible(model piagent.ModelRef) bool {
+	sigCompatMu.RLock()
+	bad := sigIncompatibleRoutes[routeSignatureKey(model)]
+	sigCompatMu.RUnlock()
+	return bad
+}
+
+func markSignatureIncompatible(model piagent.ModelRef) {
+	sigCompatMu.Lock()
+	sigIncompatibleRoutes[routeSignatureKey(model)] = true
+	sigCompatMu.Unlock()
+}
+
+func isSignatureRejectionError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return (strings.Contains(msg, "signature") && (strings.Contains(msg, "thinking") || strings.Contains(msg, "thought") || strings.Contains(msg, "reasoning") || strings.Contains(msg, "invalid"))) ||
+		strings.Contains(msg, "thought_signature") ||
+		strings.Contains(msg, "thinking_signature")
+}
+
+func stripReasoningSignatures(messages []llm.Message) ([]llm.Message, bool) {
+	hasSig := false
+	for _, m := range messages {
+		if m.ReasoningSignature != "" {
+			hasSig = true
+			break
+		}
+	}
+	if !hasSig {
+		return messages, false
+	}
+	out := make([]llm.Message, len(messages))
+	for i, m := range messages {
+		m.ReasoningSignature = ""
+		out[i] = m
+	}
+	return out, true
+}
+
 // run drives coddy's Stream and translates what it reports.
 func (s *stream) run(provider llm.Provider, model piagent.ModelRef, messages []llm.Message, tools []llm.ToolDefinition, opts piagent.StreamOptions) {
 	defer close(s.items)
 
+	if isSignatureIncompatible(model) {
+		messages, _ = stripReasoningSignatures(messages)
+	}
+
 	builder := newBuilder(model, s.send)
 
 	response, err := provider.Stream(s.ctx, messages, tools, builder.chunk)
+	if err != nil && !builder.started && isSignatureRejectionError(err) {
+		if stripped, changed := stripReasoningSignatures(messages); changed {
+			markSignatureIncompatible(model)
+			builder = newBuilder(model, s.send)
+			response, err = provider.Stream(s.ctx, stripped, tools, builder.chunk)
+		}
+	}
 	if err != nil {
 		s.send(item{err: overflowError{err: err}})
 		return

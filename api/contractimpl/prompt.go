@@ -664,6 +664,8 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	// the reader closed the tab; with it, the hook gets to say "not finished" once
 	// and the loop then honours the model.
 	stopHookContinued := false
+	emptyStopRecovered := false
+	pendingEmptyStopNudge := false
 
 	// SessionStart is observational: it runs before the first tool call and its
 	// answer is not consulted, which is what a deployment uses it for (recording
@@ -787,6 +789,17 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 					}
 				}
 				update.Context = &ctxCopy
+			}
+
+			if pendingEmptyStopNudge {
+				pendingEmptyStopNudge = false
+				if update == nil {
+					update = &piagent.AgentLoopTurnUpdate{}
+				}
+				update.Messages = append(update.Messages, piagent.UserMessage{
+					Content:   piagent.UserText(agent.WrapSystemReminder("Your previous response stopped with no visible output or tool calls. Continue and provide a concise answer or execute the next required step.")),
+					Ephemeral: true,
+				})
 			}
 
 			if !compactionEnabled {
@@ -1046,6 +1059,26 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 						activeRun.agent.SetTools(restored)
 					}
 					return &piagent.AgentTurnDecision{End: false}, nil
+				}
+			}
+
+			// Unexpected empty-stop recovery: if the model ended cleanly with zero
+			// visible text and zero tool calls (transient empty completion), issue
+			// at most one gentle continuation nudge before accepting stop.
+			if !emptyStopRecovered && ctx.Err() == nil && len(turn.ToolResults) == 0 {
+				if asst, ok := turn.Message.(piagent.AssistantMessage); ok && asst.StopReason == piagent.StopStop {
+					hasVisibleText := false
+					for _, blk := range asst.Content {
+						if tc, ok := blk.(piagent.TextContent); ok && strings.TrimSpace(tc.Text) != "" {
+							hasVisibleText = true
+							break
+						}
+					}
+					if !hasVisibleText && len(asst.ToolCalls()) == 0 {
+						emptyStopRecovered = true
+						pendingEmptyStopNudge = true
+						return &piagent.AgentTurnDecision{End: false}, nil
+					}
 				}
 			}
 
