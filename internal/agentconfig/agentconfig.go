@@ -32,13 +32,9 @@ type Config struct {
 	// Agents describes extra agents by name.
 	Agents map[string]Agent `yaml:"agents" json:"agents"`
 
-	// Skills and Instructions are extra roots, beyond the bundled and home ones.
+	// Skills and Instructions are extra roots/files, beyond the bundled and home ones.
 	Skills       []string `yaml:"skills" json:"skills"`
 	Instructions []string `yaml:"instructions" json:"instructions"`
-
-	// Providers describes providers by name. Credentials do not belong here:
-	// they live where the provider's login put them.
-	Providers map[string]Provider `yaml:"providers" json:"providers"`
 
 	// PlanMode is the read-only planning phase.
 	PlanMode PlanMode `yaml:"plan_mode" json:"plan_mode" mapstructure:"plan_mode"`
@@ -246,12 +242,6 @@ type Agent struct {
 	Description string `yaml:"description,omitempty" json:"description,omitempty"`
 	Model       string `yaml:"model,omitempty" json:"model,omitempty"`
 	Prompt      string `yaml:"prompt,omitempty" json:"prompt,omitempty"`
-}
-
-// Provider describes one provider.
-type Provider struct {
-	Type    string `yaml:"type,omitempty" json:"type,omitempty"`
-	BaseURL string `yaml:"baseURL,omitempty" json:"baseURL,omitempty"`
 }
 
 // Compaction bounds how much history a turn replays.

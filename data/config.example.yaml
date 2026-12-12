@@ -1,55 +1,64 @@
-# Auth Service 配置文件示例
+# PineCode 配置文件参考模板（./data/config.yaml）
+# 首次启动时若 ./data/config.yaml 不存在，程序会自动生成默认配置。
+#
+# 常用环境变量（优先级高于或补充本文件）：
+#   DSN / DATABASE_URL       覆盖 SQLite 数据库路径
+#   PINECODE_NO_AUTH         设为 true/1/false/0 覆盖免登录开关（仅回环生效）
+#   PINECODE_SHELL_DIR       自定义便携 Shell 目录（默认 ./data/shell）
+#   PINECODE_FILE_ROOT       限制工作台文件访问的根目录（留空不限制）
+#   PINECODE_HOME            覆盖 Agent 状态目录（默认 ~/.pinecode）
+#   PINECODE_RESPONSES_WS    设为 1/true 启用 OpenAI Responses API WebSocket 增量续传
 
-# 服务监听地址
+# =============================================================================
+# 1. 服务监听与运行环境（顶层配置修改后需重启生效）
+# =============================================================================
+
+# HTTP 服务监听地址
 serveAt: ":4007"
+
+# 免登录模式（默认 true，单人本地使用；仅允许回环地址免登，监听公网请设为 false）
+noAuth: true
+
+# 默认工作区根目录（留空则使用当前进程工作目录）
+workspaceRoot: ""
+
+# 可选：仅回环监听的 pprof 诊断端口（例如 "127.0.0.1:6060"，留空关闭）
+pprofAddr: ""
 
 # SQLite 数据库路径（默认 ./data/auth.db）
 dsn: "./data/auth.db"
 
-# 数据库日志级别: 1=Silent, 2=Error, 3=Warn, 4=Info
+# 数据库日志级别：1=Silent, 2=Error, 3=Warn, 4=Info
 dbLogLevel: 2
-
-# 图片上传限制 (KB)
-imageSizeLimit: 4096
-imageCompress: true
-
-# 是否开放注册
-registerOpen: true
-
-# CORS 允许的域名（留空表示默认同源，不开放跨域通配符）
-corsAllowOrigins: ""
-
-# 可信反向代理 IP 或 CIDR，如 "127.0.0.1" 或 "10.0.0.0/8"
-trustedProxies: []
-
-# 日志配置
-logFile: "./data/auth.log"
-logLevel: "info"
-
-# 管理员 Token 列表
-adminTokens:
-  - "your-admin-token-here"
-
-# OpenAPI 与 /docs 在线文档配置（默认关闭）
-openapiEnabled: false
-docsPath: "/docs"
-apiTitle: "Auth Service API"
-apiVersion: "1.0.0"
-
-# UI 覆盖目录 (为空则使用内置资源)
-# 设置后会从该目录加载前端文件，方便自定义
-uiOverwrite: ""
-
-# 登录后允许跳转的跨站域名或主机（支持 HTTP/HTTPS），如 "app.example.com"、"*.example.com"、"192.168.1.10" 或 "localhost:3000"
-allowedRedirectHosts: []
 
 # 是否自动迁移数据库表结构
 autoMigrate: true
 
-# 是否打印配置信息
-printConfig: false
+# 页面标题与前端静态资源覆盖目录（uiOverwrite 留空则使用内嵌 UI）
+uiTitle: "PineCode"
+uiOverwrite: ""
 
-# 验证码配置
+# 请求体上限（KB，默认 4096）
+imageSizeLimit: 4096
+
+# CORS 允许来源（留空表示仅同源，不开放通配符）
+corsAllowOrigins: ""
+
+# 可信反向代理 IP 或 CIDR，如 ["127.0.0.1", "10.0.0.0/8"]
+trustedProxies: []
+
+# 账号与鉴权（noAuth: false 时生效）
+registerOpen: false
+adminTokens: []
+allowedRedirectHosts: []
+
+# OpenAPI 与 /docs 在线文档（默认关闭）
+openapiEnabled: false
+docsPath: "/docs"
+apiTitle: "PineCode API"
+apiVersion: "1.0.0"
+
+# 图形验证码配置（noAuth: false 时按需开启）
 captcha:
   enabled: false
   loginEnabled: false
@@ -59,81 +68,177 @@ captcha:
   height: 80
   expireSeconds: 300
 
-# OAuth 第三方登录配置
-oauth:
-  github:
-    enabled: false
-    clientId: "your-github-client-id"
-    clientSecret: "your-github-client-secret"
-    redirectUrl: "https://your-domain.com/oauth-callback.html"
-  google:
-    enabled: false
-    clientId: "your-google-client-id"
-    clientSecret: "your-google-client-secret"
-    redirectUrl: "https://your-domain.com/oauth-callback.html"
+# =============================================================================
+# 2. 日志配置（unilog）
+# =============================================================================
+log:
+  name: "pinecode"
+  enable-prefix: true
+  # 级别：debug / info / warn / error
+  level: "info"
+  # 格式：console / json
+  format: "console"
+  director: "./data/logs"
+  # 日志文件保留天数
+  max-age: 7
+  log-in-console: true
 
-# 邮箱验证码配置（可选）
-email:
+# =============================================================================
+# 3. 桌面独立窗口模式（Web 设置页可热改）
+# =============================================================================
+desktop:
+  # true 时托盘/本地打开以 Chromium --app 独立窗口启动
   enabled: false
-  emailVerifyRequired: false
-  smtpHost: ""
-  # 常用端口: 587 (STARTTLS)、465 (隐式 TLS)、80 (如阿里云邮件推送 smtpdm.aliyun.com + STARTTLS，适合 465 出站受限环境)
-  smtpPort: 587
-  # TLS 模式: auto (默认: 465 走隐式 TLS，其他端口强制 STARTTLS，localhost 兼容明文)、starttls (强制 STARTTLS)、tls (隐式 TLS)、none (明文)
-  smtpTlsMode: "auto"
-  # SMTP 连接与发送超时时间（秒）默认 15 秒
-  smtpTimeout: 15
-  smtpUsername: ""
-  smtpPassword: ""
-  fromAddress: ""
-  fromName: "Auth Service"
-  # 备用 SMTP 渠道列表（可选，主渠道发送失败时按顺序逐级顺延尝试）
-  # 同域名仅换端口时可省略 smtpHost/smtpUsername/smtpPassword/fromAddress；换不同服务商时请填写对应凭据
-  smtpBackups: []
-  #  - name: "aliyun-465"
-  #    smtpPort: 465
-  #  - name: "backup-provider"
-  #    smtpHost: "smtp.example.com"
-  #    smtpPort: 587
-  #    smtpTlsMode: "starttls"
-  #    smtpTimeout: 15
-  #    smtpUsername: "backup@example.com"
-  #    smtpPassword: "your-backup-password"
-  #    fromAddress: "backup@example.com"
-  # 邮箱验证码有效期（秒）默认 600=10分钟
-  verifyCodeTTL: 600
-  # 重发间隔（秒）默认 60 秒
-  verifyCodeResendInterval: 60
-  # 每个邮箱每日最大发送次数默认 7 次
-  verifyCodeDailyMax: 7
-  # 密码重置页面地址（留空则自动使用当前访问域名）
-  # 例如: "https://auth.example.com/reset-password.html"
-  passwordResetUrl: ""
-  # 密码重置链接有效期（秒）默认 1800=30分钟
-  passwordResetTTL: 1800
+  # 留空自动探测本机 Chrome / Edge / Brave / Chromium，也可填完整可执行路径
+  browser: ""
 
-# 操作员钩子：用自己的脚本接管回合里的若干时机。
-# 协议与 Claude Code / pigo 一致，已有脚本通常可直接复用：
-#   - 事件 JSON 从 stdin 读入，字段见 internal/hooks/protocol.go 的 Input
-#   - 退出码 0 = 放行，2 = 阻断（stderr 作为原因），其他非 0 = 执行失败（不阻断）
-#   - 退出码 0 时，stdout 可输出 JSON：{"decision":"block","reason":"...","additionalContext":"..."}
-# 钩子以 agent 自身权限运行，但环境变量里形似凭证的项（*_API_KEY、*_TOKEN、*_SECRET 等）会被剔除，
-# 需要时用 env 显式补回。
-# agent:
-#   hooks:
-#     # 拦下危险命令：PreToolUse + matcher 限定到 shell
-#     - event: PreToolUse
-#       matcher: "shell"
-#       command: "/usr/local/bin/guard-shell"
-#       timeout_seconds: 5
-#     # 编辑完自动格式化，并把结果作为附注还给模型
-#     - event: PostToolUse
-#       matcher: "write|edit|apply_patch"
-#       command: "/usr/local/bin/gofmt-changed"
-#       args: ["--quiet"]
-#     # 有未提交改动时不让回合结束（每次回合最多强制继续一次）
-#     - event: Stop
-#       command: "/usr/local/bin/require-clean-tree"
-#     # 允许拒绝自动压缩（例如需要保留原始 transcript 的部署）
-#     - event: PreCompact
-#       command: "/usr/local/bin/allow-compact"
+# =============================================================================
+# 4. 内置回环出网代理与凭证 Broker（默认关闭，可在「设置 → 终端」热改）
+# =============================================================================
+egress:
+  # 开启后启动仅本机回环的 HTTP/CONNECT + SOCKS5 代理，子 Shell 自动注入代理环境变量
+  enabled: false
+  # 未命中规则时的默认策略：allow / ask / deny
+  defaultPolicy: "allow"
+  domainRules: []
+  #  - pattern: "api.github.com"
+  #    effect: "allow"
+  #  - pattern: "*.evil.example"
+  #    effect: "deny"
+  # 零暴露凭证 Broker：子进程仅看到 PINE_BROKER_* 占位符，代理在白名单主机请求中实时替换
+  credentials: []
+  #  - name: "GitHub Token"
+  #    envName: "GITHUB_TOKEN"
+  #    secret: "ghp_..."
+  #    allowedHosts: ["api.github.com", "github.com"]
+  #    allowedMethods: ["GET", "POST"]
+  #    allowedPaths: ["/repos/*"]
+
+# =============================================================================
+# 5. 自主目标循环（Goal Mode）
+# =============================================================================
+goal:
+  # 评审模型（格式 providerID/modelID，留空沿用当前会话模型）
+  model: ""
+  # 最大执行轮次（默认 8）
+  max_blocks: 8
+  # 连续停滞上限（默认 3）
+  max_stalls: 3
+  # 评审摘要字符预算（默认 24000）
+  digest_budget: 24000
+  # 单次评审超时秒数（默认 90）
+  judge_timeout: 90
+  # 单目标总 Token 预算（0 表示不限）
+  token_budget: 0
+  # 是否要求最终验证
+  verify: false
+
+# =============================================================================
+# 6. Agent 核心配置（供应商凭据存储在 SQLite，通过 Web「设置 → 供应商」管理）
+# =============================================================================
+agent:
+  # 命令执行 Shell（留空自动探测宿主 Shell 或 ./data/shell 便携 Shell）
+  shell:
+    command: ""
+
+  # 新会话默认模型
+  model:
+    providerID: ""
+    id: ""
+    variant: ""
+
+  # 上下文自动压缩与历史回放条数上限（limit: 0 表示不限制条数）
+  compaction:
+    auto: true
+    limit: 0
+
+  # 内置编辑与 Shell 护栏（未填写时默认全部开启）
+  guardrails:
+    # 拒绝直接编辑 *.gen.ts / *.pb.go / "Code generated ... DO NOT EDIT" 等自动生成文件
+    auto_generated_guard: true
+    # 编辑后按项目配置自动格式化（gofmt / biome / prettier / ruff / rustfmt / clang-format）
+    auto_format: true
+    # 将纯单命令 cat/head/tail/grep/rg/find/sed -i 引导回结构化文件工具
+    bash_interceptor: true
+
+  # 权限与实验项
+  experimental:
+    # ask（逐次询问）/ accept_edits（自动放行文件编辑）/ bypass（全部放行）
+    permissionMode: "ask"
+    # 无人值守模式：遇到需要审批的操作直接拒绝而不挂起等待
+    unattended: false
+    # 单会话估算费用上限（美元，0 表示不限）
+    maxCostUSD: 0
+
+  # 静态权限规则（先于交互审批生效；deny 无法被前端点击绕过）
+  permissions: []
+  #  - action: "shell"
+  #    resource: "rm -rf *"
+  #    effect: "deny"
+
+  # 计划模式（只读分析阶段，批准计划后再切回写入工具）
+  plan_mode:
+    enabled: false
+    yolo: false
+    autosave: false
+    autosave_dir: ""
+
+  # Prewalk：规划阶段用强模型，进入执行阶段自动交接给更轻量模型（或 auto: escalate）
+  prewalk:
+    enabled: false
+    from: ""
+    into: ""
+    # off / suggest / on / escalate
+    auto: "off"
+    auto_target: ""
+    escalate_timeout_ms: 0
+    threshold: 0
+    judge_timeout: 0
+    judge_url: ""
+    judge_key: ""
+    judge_model: ""
+
+  # models.dev 元数据目录同步（上下文窗口、价格、多模态与思考能力）
+  model_catalog:
+    auto_sync: true
+    source_url: ""
+
+  # 单模型精细覆写（key 为 "providerID/modelID"）
+  models: []
+  #  - model: "openai/gpt-5"
+  #    max_tokens: 16384
+  #    temperature: 0.2
+  #    max_context_tokens: 400000
+  #    multimodal: true
+  #    reasoning_default: "high"
+  #    toolset: "default"
+  #    fallback_models: ["anthropic/claude-sonnet-4-5"]
+
+  # 额外技能根目录（自动叠加内置、~/.agents/skills、~/.pinecode/skills 与工作区目录）
+  skills: []
+
+  # 额外规范/指令文件或目录（支持绝对路径、~/... 或相对工作区路径，自动注入每轮上下文）
+  instructions: []
+  #  - "~/.pinecode/global-rules.md"
+
+  # MCP 发现策略与空闲回收
+  mcp:
+    # ask（默认：工作区 .pinecode/mcp.json 需审批）/ allow / deny
+    project_trust: "ask"
+    idle_timeout_seconds: 300
+
+  # 禁用的内置 LSP 语言服务器 ID（如 ["gopls", "typescript"]）
+  lsp:
+    disabled: []
+
+  # 自定义 Agent 与多 Agent 团队编排（也可在 Web 设置页配置）
+  agents: {}
+  teams: []
+
+  # 操作员钩子（与 Claude Code / pigo 钩子协议兼容）
+  # 事件：PreToolUse / PostToolUse / Stop / PreCompact / SessionStart / SessionEnd
+  hooks: []
+  #  - event: PreToolUse
+  #    matcher: "shell"
+  #    command: "/usr/local/bin/guard-shell"
+  #    timeout_seconds: 5

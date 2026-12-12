@@ -62,9 +62,10 @@ type Tracker struct {
 	lastSnapshot map[string]string // relPath -> sha256
 }
 
-// NewTracker creates a Tracker anchored at cwd and immediately seeds root-level
-// instruction files (AGENTS.md / CLAUDE.md).
-func NewTracker(cwd string) *Tracker {
+// NewTracker creates a Tracker anchored at cwd, seeds root-level workspace
+// instruction files (AGENTS.md / CLAUDE.md), and loads any extra configured
+// instruction files or directories from agent.instructions.
+func NewTracker(cwd string, extraPaths ...string) *Tracker {
 	cleaned := ""
 	realRoot := ""
 	if strings.TrimSpace(cwd) != "" {
@@ -87,7 +88,95 @@ func NewTracker(cwd string) *Tracker {
 	if cleaned != "" {
 		t.ObserveDir(cleaned)
 	}
+	for _, extra := range extraPaths {
+		t.ObserveExtra(extra)
+	}
 	return t
+}
+
+// ObserveExtra loads a user-configured instruction file or directory (from
+// agent.instructions in config.yaml). Supports absolute paths, `~/...`, and
+// paths relative to the workspace root.
+func (t *Tracker) ObserveExtra(rawPath string) {
+	if t == nil {
+		return
+	}
+	p := strings.TrimSpace(rawPath)
+	if p == "" {
+		return
+	}
+	if strings.HasPrefix(p, "~/") || p == "~" {
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			if p == "~" {
+				p = home
+			} else {
+				p = filepath.Join(home, p[2:])
+			}
+		}
+	}
+	if !filepath.IsAbs(p) && t.root != "" {
+		p = filepath.Join(t.root, p)
+	}
+	p = filepath.Clean(p)
+
+	info, err := os.Stat(p)
+	if err != nil {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if info.IsDir() {
+		t.scanDirWithLabelLocked(p)
+		return
+	}
+	t.loadFileLocked(p)
+}
+
+func (t *Tracker) scanDirWithLabelLocked(dir string) {
+	for _, name := range candidateFileNames {
+		full := filepath.Join(dir, name)
+		if info, err := os.Stat(full); err == nil && !info.IsDir() {
+			t.loadFileLocked(full)
+		}
+	}
+}
+
+func (t *Tracker) loadFileLocked(full string) {
+	if len(t.byRel) >= maxTrackedFiles {
+		return
+	}
+	realPath := full
+	if resolved, err := filepath.EvalSymlinks(full); err == nil {
+		realPath = resolved
+	}
+	label := filepath.ToSlash(full)
+	if t.realRoot != "" && withinRoot(t.realRoot, realPath) {
+		if rel, err := filepath.Rel(t.realRoot, realPath); err == nil {
+			label = filepath.ToSlash(rel)
+		}
+	}
+	if prevRel, dup := t.realToRel[realPath]; dup && prevRel != label {
+		return
+	}
+	data, err := os.ReadFile(realPath) // #nosec G304 -- user-configured instruction file path
+	if err != nil {
+		return
+	}
+	content := strings.TrimSpace(string(data))
+	if content == "" {
+		return
+	}
+	if len(content) > maxBytesPerFile {
+		content = truncateUTF8(content, maxBytesPerFile) + "\n...[truncated]"
+	}
+	sum := sha256.Sum256([]byte(content))
+	t.byRel[label] = Entry{
+		RelPath:  label,
+		RealPath: realPath,
+		Hash:     hex.EncodeToString(sum[:8]),
+		Content:  content,
+	}
+	t.realToRel[realPath] = label
 }
 
 // ObservePath inspects the directory containing path and all ancestor

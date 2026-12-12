@@ -62,3 +62,30 @@ func TestTrackerDiscoversSubdirInstructionsAndDeduplicatesSymlinks(t *testing.T)
 		t.Fatalf("expected diff metadata with changed subdir file, got:\n%s", body3)
 	}
 }
+
+func TestTrackerLoadsConfiguredExtraInstructions(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	extraDir := t.TempDir()
+	extraFile := filepath.Join(extraDir, "team-conventions.md")
+	if err := os.WriteFile(extraFile, []byte("# Team Rules\nAlways write race tests."), 0o600); err != nil {
+		t.Fatalf("write extra file: %v", err)
+	}
+	extraSubDir := filepath.Join(extraDir, "shared")
+	if err := os.MkdirAll(extraSubDir, 0o750); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(extraSubDir, "AGENTS.md"), []byte("# Shared Dir\nNo CGO."), 0o600); err != nil {
+		t.Fatalf("write shared AGENTS.md: %v", err)
+	}
+
+	tracker := NewTracker(root, extraFile, extraSubDir)
+	body, ok := tracker.Reminder(nil)
+	if !ok {
+		t.Fatalf("expected extra instructions to load")
+	}
+	if !strings.Contains(body, "Always write race tests.") || !strings.Contains(body, "No CGO.") {
+		t.Fatalf("expected both extra file and extra dir AGENTS.md in reminder, got:\n%s", body)
+	}
+}

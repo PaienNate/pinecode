@@ -652,7 +652,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	// Background context this turn shows the model but never stores. One entry per
 	// kind of live state; the plan comes first because it is what decides whether
 	// the model is still working on the task it was given.
-	instrTracker := instructions.NewTracker(row.Directory)
+	instrTracker := instructions.NewTracker(row.Directory, cfg.Instructions...)
 	turnReminders := []agent.ReminderProvider{
 		agent.TodoReminderProvider{},
 		instrTracker,
