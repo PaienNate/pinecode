@@ -2,21 +2,30 @@ package contractimpl
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
-	"slices"
+	"runtime"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"gorm.io/gorm"
 
-	"auth/model"
-	"auth/utils"
-
 	"auth/api/contract"
 	"auth/internal/hashline"
+	"auth/internal/platform"
+	"auth/model"
 	"auth/service/project"
+	"auth/utils"
+)
+
+const (
+	worktreeStartScriptTimeout = 5 * time.Minute
+	worktreeStartOutputMax     = 4 * 1024
 )
 
 func (d Deps) worktreeList(ctx context.Context, in *contract.WorktreeListRequest) (any, error) {
@@ -61,11 +70,11 @@ func (d Deps) listWorktrees(ctx context.Context, id contract.ProjectID) (contrac
 	}
 	tokens := map[string]string{}
 	for _, item := range owned {
-		tokens[item.Directory] = item.Token
+		tokens[worktreePathKey(item.Directory)] = item.Token
 	}
 	for _, dir := range dirs {
 		item := contract.WorktreeDirectory{Directory: contract.AbsolutePath(dir)}
-		if token := tokens[dir]; token != "" && project.WorktreeOwned(ctx, row.Worktree, dir, token) {
+		if token := tokens[worktreePathKey(dir)]; token != "" && project.WorktreeOwned(ctx, row.Worktree, dir, token) {
 			strategy := "git"
 			item.Strategy = &strategy
 		}
@@ -106,7 +115,7 @@ func (d Deps) worktreeCreate(ctx context.Context, in *contract.WorktreeCreateReq
 		return nil, err
 	}
 	loc, err := project.ResolveDirectory(from)
-	if err != nil || !slices.Contains(dirs, loc.Directory) {
+	if err != nil || !containsWorktreePath(dirs, loc.Directory) {
 		return nil, humaBadRequest("source is not a checkout of this project")
 	}
 	base := d.Directory
@@ -134,7 +143,7 @@ func (d Deps) worktreeCreate(ctx context.Context, in *contract.WorktreeCreateReq
 	if err != nil {
 		return nil, err
 	}
-	if canonical != filepath.Join(baseCanonical, prefix) {
+	if !project.SamePath(canonical, filepath.Join(baseCanonical, prefix)) {
 		return nil, humaBadRequest("managed worktree folder must not be a symlink")
 	}
 	token := utils.NewID()
@@ -147,7 +156,7 @@ func (d Deps) worktreeCreate(ctx context.Context, in *contract.WorktreeCreateReq
 		dir = filepath.Clean(string(*body.Directory))
 		name = filepath.Base(dir)
 	}
-	if !filepath.IsLocal(name) || name == "." || filepath.Base(name) != name || filepath.Dir(dir) != canonical {
+	if !filepath.IsLocal(name) || name == "." || filepath.Base(name) != name || !project.SamePath(filepath.Dir(dir), canonical) {
 		return nil, humaBadRequest("destination must be a child of the managed worktree folder")
 	}
 	if _, err := os.Lstat(dir); !errors.Is(err, os.ErrNotExist) { //nolint:gosec // dir is checked with filepath.IsLocal and against the managed root above
@@ -156,17 +165,32 @@ func (d Deps) worktreeCreate(ctx context.Context, in *contract.WorktreeCreateReq
 	if err := project.AddWorktree(ctx, row.Worktree, loc.Directory, dir, derefString(body.Branch)); err != nil {
 		return nil, humaBadRequest(err.Error())
 	}
+
+	rollback := func(cause error) error {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 8*time.Second)
+		defer cancel()
+		return errors.Join(cause, project.RemoveWorktree(cleanup, row.Worktree, dir, true))
+	}
+
 	marker, err := project.WorktreeMarker(ctx, row.Worktree, dir)
 	if err == nil {
 		err = os.WriteFile(marker, []byte(token), 0600) //nolint:gosec // marker is built from the checked worktree dir
 	}
-	if err == nil {
-		err = db.Create(&model.ManagedWorktree{Directory: dir, ProjectID: row.ID, Token: token}).Error
-	}
 	if err != nil {
-		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 8*time.Second)
-		defer cancel()
-		return nil, errors.Join(err, project.RemoveCleanWorktree(cleanup, row.Worktree, dir))
+		return nil, rollback(err)
+	}
+
+	if startCmd := worktreeStartCommand(row.Commands); startCmd != "" {
+		if err := runWorktreeStartScript(ctx, startCmd, loc.Directory, dir); err != nil {
+			if rbErr := rollback(err); rbErr != nil {
+				return nil, humaBadRequest(rbErr.Error())
+			}
+			return nil, humaBadRequest(err.Error())
+		}
+	}
+
+	if err := db.Create(&model.ManagedWorktree{Directory: dir, ProjectID: row.ID, Token: token}).Error; err != nil {
+		return nil, rollback(err)
 	}
 	contract.PublishTypedEvent("worktree.updated", map[string]any{"projectID": row.ID})
 	return &contract.WorktreeCreateResponse{Body: contract.WorktreeInfo{Directory: contract.AbsolutePath(dir)}}, nil
@@ -190,30 +214,50 @@ func (d Deps) worktreeRemove(ctx context.Context, in *contract.WorktreeRemoveReq
 	if err != nil {
 		return nil, err
 	}
-	var owner model.ManagedWorktree
-	err = db.Where("directory = ? AND project_id = ?", dir, row.ID).First(&owner).Error
+	owner, err := findManagedWorktree(db, row.ID, dir)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, huma.Error409Conflict("not a managed worktree")
 	}
 	if err != nil {
 		return nil, err
 	}
+	dir = owner.Directory
+	if project.SamePath(dir, row.Worktree) {
+		return nil, huma.Error409Conflict("cannot remove the main project checkout")
+	}
+
 	if !project.WorktreeOwned(ctx, row.Worktree, dir, owner.Token) {
-		return nil, huma.Error409Conflict("worktree registration has changed")
-	}
-	var sessions []model.SessionModel
-	if err := db.Select("directory").Find(&sessions).Error; err != nil {
-		return nil, err
-	}
-	for _, s := range sessions {
-		path := s.Directory
-		if canonical, e := filepath.EvalSymlinks(path); e == nil {
-			path = canonical
+		if !in.Body.Force {
+			return nil, huma.Error409Conflict("worktree registration has changed")
 		}
-		if pathWithin(dir, path) {
-			return nil, huma.Error409Conflict("worktree is used by a session")
+		// Under force=true, allow orphan cleanup when either the main repository
+		// or the worktree folder no longer exists on disk. Only refuse if both
+		// exist and the directory is now a live checkout not owned by this token.
+		_, rootErr := os.Stat(row.Worktree)
+		_, dirErr := os.Stat(dir)
+		if rootErr == nil && dirErr == nil {
+			if _, markerErr := project.WorktreeMarker(ctx, row.Worktree, dir); markerErr == nil {
+				return nil, huma.Error409Conflict("worktree registration has changed")
+			}
 		}
 	}
+
+	if !in.Body.Force {
+		var sessions []model.SessionModel
+		if err := db.Select("directory").Where("time_archived = 0").Find(&sessions).Error; err != nil {
+			return nil, err
+		}
+		for _, s := range sessions {
+			path := s.Directory
+			if canonical, e := filepath.EvalSymlinks(path); e == nil {
+				path = canonical
+			}
+			if worktreePathWithin(dir, path) {
+				return nil, huma.Error409Conflict("worktree is used by a session")
+			}
+		}
+	}
+
 	if err := project.RemoveWorktree(ctx, row.Worktree, dir, in.Body.Force); err != nil {
 		return nil, huma.Error409Conflict(err.Error())
 	}
@@ -263,14 +307,14 @@ func (d Deps) sessionMove(ctx context.Context, in *contract.SessionMoveRequest) 
 	if err != nil {
 		return nil, err
 	}
-	if row.Vcs != "git" || loc.Canonical != row.Worktree {
+	if row.Vcs != "git" || !project.SamePath(loc.Canonical, row.Worktree) {
 		return nil, huma.Error409Conflict("destination is outside the session project")
 	}
 	dirs, err := project.Worktrees(ctx, row.Worktree)
 	if err != nil {
 		return nil, err
 	}
-	if !slices.Contains(dirs, loc.Directory) {
+	if !containsWorktreePath(dirs, loc.Directory) {
 		return nil, huma.Error409Conflict("destination is not a known checkout")
 	}
 	scope, err := d.fileRoot(loc.Directory)
@@ -284,4 +328,95 @@ func (d Deps) sessionMove(ctx context.Context, in *contract.SessionMoveRequest) 
 	hashline.Forget(id)
 	contract.PublishTypedEvent("session.moved", map[string]any{"sessionID": id, "projectID": s.ProjectID, "location": map[string]string{"directory": loc.Directory}})
 	return &contract.SessionMoveResponse{}, nil
+}
+
+func worktreeStartCommand(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	var cmds struct {
+		Start string `json:"start"`
+	}
+	if err := json.Unmarshal([]byte(raw), &cmds); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(cmds.Start)
+}
+
+func runWorktreeStartScript(ctx context.Context, command, baseDir, worktreeDir string) error {
+	runCtx, cancel := context.WithTimeout(ctx, worktreeStartScriptTimeout)
+	defer cancel()
+
+	resolvedShell := platform.ResolveShell(agentConfig().Shell.Command)
+	executable, args := resolvedShell.Command(command)
+	cmd := exec.CommandContext(runCtx, executable, args...) // #nosec G204 -- user-configured project worktree startup script executed via configured/detected shell
+	cmd.Dir = worktreeDir
+	env := append(os.Environ(),
+		"OPENCODE_WORKTREE_BASE="+baseDir,
+		"OPENCODE_WORKTREE_PATH="+worktreeDir,
+		"PINECODE_WORKTREE_BASE="+baseDir,
+		"PINECODE_WORKTREE_PATH="+worktreeDir,
+	)
+	cmd.Env = platform.ApplyShellEnv(env, resolvedShell)
+	platform.DetachProcessGroup(cmd)
+	cmd.Cancel = func() error {
+		return platform.TerminateProcessGroup(cmd, 2*time.Second)
+	}
+	cmd.WaitDelay = 2 * time.Second
+
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		return nil
+	}
+	trimmed := strings.TrimSpace(string(out))
+	if len(trimmed) > worktreeStartOutputMax {
+		trimmed = trimmed[len(trimmed)-worktreeStartOutputMax:]
+	}
+	if trimmed == "" {
+		return fmt.Errorf("worktree startup script failed: %w", err)
+	}
+	return fmt.Errorf("worktree startup script failed: %w\n%s", err, trimmed)
+}
+
+func findManagedWorktree(db *gorm.DB, projectID, dir string) (model.ManagedWorktree, error) {
+	var owner model.ManagedWorktree
+	err := db.Where("directory = ? AND project_id = ?", dir, projectID).First(&owner).Error
+	if err == nil || !errors.Is(err, gorm.ErrRecordNotFound) || runtime.GOOS != "windows" {
+		return owner, err
+	}
+	var rows []model.ManagedWorktree
+	if err := db.Where("project_id = ?", projectID).Find(&rows).Error; err != nil {
+		return model.ManagedWorktree{}, err
+	}
+	for _, item := range rows {
+		if project.SamePath(item.Directory, dir) {
+			return item, nil
+		}
+	}
+	return model.ManagedWorktree{}, gorm.ErrRecordNotFound
+}
+
+func worktreePathKey(p string) string {
+	cleaned := filepath.Clean(p)
+	if runtime.GOOS == "windows" {
+		return strings.ToLower(cleaned)
+	}
+	return cleaned
+}
+
+func containsWorktreePath(dirs []string, target string) bool {
+	for _, dir := range dirs {
+		if project.SamePath(dir, target) {
+			return true
+		}
+	}
+	return false
+}
+
+func worktreePathWithin(root, path string) bool {
+	if runtime.GOOS == "windows" {
+		return pathWithin(strings.ToLower(filepath.Clean(root)), strings.ToLower(filepath.Clean(path)))
+	}
+	return pathWithin(root, path)
 }

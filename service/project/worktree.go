@@ -44,7 +44,7 @@ func Worktrees(ctx context.Context, root string) ([]string, error) {
 			continue
 		}
 		resolved, err := ResolveDirectory(dir)
-		if err != nil || resolved.Vcs != "git" || resolved.Canonical != root {
+		if err != nil || resolved.Vcs != "git" || !SamePath(resolved.Canonical, root) {
 			continue
 		}
 		rows = append(rows, resolved.Directory)
@@ -64,7 +64,7 @@ func InitGit(ctx context.Context, dir string) error {
 // WorktreeMarker is private to the Git administrative directory, not the checkout.
 func WorktreeMarker(ctx context.Context, root, dir string) (string, error) {
 	loc, err := ResolveDirectory(dir)
-	if err != nil || loc.Canonical != root || loc.Directory == root {
+	if err != nil || !SamePath(loc.Canonical, root) || SamePath(loc.Directory, root) {
 		return "", errors.New("not a linked checkout of this project")
 	}
 	out, err := gitRead(ctx, dir, "rev-parse", "--absolute-git-dir", "--show-toplevel")
@@ -72,11 +72,11 @@ func WorktreeMarker(ctx context.Context, root, dir string) (string, error) {
 		return "", err
 	}
 	parts := strings.Split(strings.TrimRight(string(out), "\r\n"), "\n")
-	if len(parts) != 2 || filepath.Clean(strings.TrimSuffix(parts[1], "\r")) != dir {
+	if len(parts) != 2 || !SamePath(strings.TrimSuffix(parts[1], "\r"), dir) {
 		return "", errors.New("not a checkout root")
 	}
 	gitDir := filepath.Clean(strings.TrimSuffix(parts[0], "\r"))
-	if filepath.Dir(gitDir) != filepath.Join(root, ".git", "worktrees") {
+	if !SamePath(filepath.Dir(gitDir), filepath.Join(root, ".git", "worktrees")) {
 		return "", errors.New("unexpected Git administration directory")
 	}
 	return filepath.Join(gitDir, "pinecode-owner"), nil
@@ -112,7 +112,8 @@ func RemoveCleanWorktree(ctx context.Context, root, dir string) error {
 }
 
 // RemoveWorktree removes a linked Git worktree. When force is false it refuses
-// dirty checkouts or unprotected commits; when force is true it passes --force.
+// dirty checkouts or unprotected commits; when force is true it passes --force
+// and also cleans up orphaned worktree directories whose main repository is gone.
 func RemoveWorktree(ctx context.Context, root, dir string, force bool) error {
 	if !force {
 		refs, err := gitRead(ctx, dir, "for-each-ref", "--contains=HEAD", "--format=%(refname)", "refs/heads", "refs/remotes", "refs/tags")
@@ -132,6 +133,23 @@ func RemoveWorktree(ctx context.Context, root, dir string, force bool) error {
 		_, err = gitRead(ctx, root, "worktree", "remove", "--", dir)
 		return err
 	}
-	_, err := gitRead(ctx, root, "worktree", "remove", "--force", "--", dir)
-	return err
+
+	rootInfo, rootErr := os.Stat(root)
+	if rootErr == nil && rootInfo.IsDir() {
+		if _, err := gitRead(ctx, root, "worktree", "remove", "--force", "--", dir); err == nil {
+			return nil
+		}
+		// Fallback for locked/orphaned worktrees: remove directory and prune Git metadata.
+		if err := os.RemoveAll(dir); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		_, _ = gitRead(ctx, root, "worktree", "prune")
+		return nil
+	}
+
+	// Main repository directory no longer exists: clean up the orphaned checkout folder directly.
+	if err := os.RemoveAll(dir); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
 }

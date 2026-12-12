@@ -389,3 +389,155 @@ func TestWorktreeVCS(t *testing.T) {
 		}
 	}
 }
+
+func TestWorktreeStartupScriptAndRollback(t *testing.T) {
+	app, root, db := newAppWithDB(t)
+	git := func(dir string, args ...string) {
+		t.Helper()
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	git(root, "init", "-q")
+	git(root, "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "--allow-empty", "-qm", "base")
+	proj, err := project.Resolve(db, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Successful startup script receives OPENCODE_WORKTREE_* and PINECODE_WORKTREE_* env vars.
+	script := `printf "%s|%s|%s|%s" "$OPENCODE_WORKTREE_BASE" "$OPENCODE_WORKTREE_PATH" "$PINECODE_WORKTREE_BASE" "$PINECODE_WORKTREE_PATH" > startup-env.txt`
+	if _, err := project.Update(db, project.UpdateInput{ID: proj.ID, Start: &script}); err != nil {
+		t.Fatal(err)
+	}
+	code, body := post(t, app, "/api/worktree", map[string]string{"projectID": proj.ID, "name": "wt-ok"})
+	if code != http.StatusOK {
+		t.Fatalf("create with startup script: %d %s", code, body)
+	}
+	var created contract.WorktreeInfo
+	if err := json.Unmarshal(body, &created); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(string(created.Directory), "startup-env.txt"))
+	if err != nil {
+		t.Fatalf("startup script did not create file: %v", err)
+	}
+	wantEnv := strings.Join([]string{root, string(created.Directory), root, string(created.Directory)}, "|")
+	if string(raw) != wantEnv {
+		t.Fatalf("startup env = %q, want %q", string(raw), wantEnv)
+	}
+
+	// 2. Failing startup script rolls back the newly created worktree (even when dirty) and DB row.
+	failScript := `echo dirty > partial.txt && echo boom-startup >&2 && exit 1`
+	if _, err := project.Update(db, project.UpdateInput{ID: proj.ID, Start: &failScript}); err != nil {
+		t.Fatal(err)
+	}
+	code, body = post(t, app, "/api/worktree", map[string]string{"projectID": proj.ID, "name": "wt-fail"})
+	if code != http.StatusBadRequest || !strings.Contains(string(body), "boom-startup") {
+		t.Fatalf("expected 400 with startup script error, got %d %s", code, body)
+	}
+	failedDir := filepath.Join(filepath.Dir(string(created.Directory)), "wt-fail")
+	if _, err := os.Stat(failedDir); !os.IsNotExist(err) {
+		t.Fatalf("expected failed worktree %s to be rolled back, stat err=%v", failedDir, err)
+	}
+	var count int64
+	if err := db.Model(&model.ManagedWorktree{}).Where("directory = ?", failedDir).Count(&count).Error; err != nil || count != 0 {
+		t.Fatalf("expected no ManagedWorktree row after rollback, count=%d err=%v", count, err)
+	}
+}
+
+func TestWorktreeRemoveArchivedSessionAndForceOrphan(t *testing.T) {
+	app, root, db := newAppWithDB(t)
+	git := func(dir string, args ...string) {
+		t.Helper()
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	git(root, "init", "-q")
+	git(root, "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "--allow-empty", "-qm", "base")
+	proj, err := project.Resolve(db, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	deleteWorktree := func(dir string, force bool) (int, string) {
+		raw, _ := json.Marshal(map[string]any{"projectID": proj.ID, "directory": dir, "force": force})
+		q := httptest.NewRequest(http.MethodDelete, "/api/worktree", bytes.NewReader(raw))
+		q.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		app.ServeHTTP(w, q)
+		return w.Code, w.Body.String()
+	}
+
+	// 1. Archived session pointing to worktree must NOT block non-force removal.
+	code, body := post(t, app, "/api/worktree", map[string]string{"projectID": proj.ID, "name": "wt-archived"})
+	if code != http.StatusOK {
+		t.Fatalf("create wt-archived: %d %s", code, body)
+	}
+	var wtArchived contract.WorktreeInfo
+	if err := json.Unmarshal(body, &wtArchived); err != nil {
+		t.Fatal(err)
+	}
+	archivedSession, err := session.Create(db, session.CreateInput{Directory: string(wtArchived.Directory), Title: "Archived"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&model.SessionModel{}).Where("id = ?", archivedSession.ID).Update("time_archived", time.Now().UnixMilli()).Error; err != nil {
+		t.Fatal(err)
+	}
+	if code, msg := deleteWorktree(string(wtArchived.Directory), false); code != http.StatusNoContent {
+		t.Fatalf("archived session should not block non-force delete: %d %s", code, msg)
+	}
+
+	// 2. Active session blocks non-force delete, but force=true removes it cleanly.
+	code, body = post(t, app, "/api/worktree", map[string]string{"projectID": proj.ID, "name": "wt-active"})
+	if code != http.StatusOK {
+		t.Fatalf("create wt-active: %d %s", code, body)
+	}
+	var wtActive contract.WorktreeInfo
+	if err := json.Unmarshal(body, &wtActive); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := session.Create(db, session.CreateInput{Directory: string(wtActive.Directory), Title: "Active"}); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := deleteWorktree(string(wtActive.Directory), false); code != http.StatusConflict {
+		t.Fatalf("active session should block non-force delete, got %d", code)
+	}
+	if code, msg := deleteWorktree(string(wtActive.Directory), true); code != http.StatusNoContent {
+		t.Fatalf("force=true should remove active-session worktree: %d %s", code, msg)
+	}
+
+	// 3. Orphan cleanup under force=true when main repository directory was removed on disk.
+	mainDir := filepath.Join(t.TempDir(), "orphan-main")
+	if err := os.MkdirAll(mainDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	git(mainDir, "init", "-q")
+	git(mainDir, "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "--allow-empty", "-qm", "base")
+	orphanProj, err := project.Resolve(db, mainDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	orphanDir := filepath.Join(t.TempDir(), "orphan-wt")
+	git(mainDir, "worktree", "add", "--detach", orphanDir)
+	if err := db.Create(&model.ManagedWorktree{Directory: orphanDir, ProjectID: orphanProj.ID, Token: "tok-orphan"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	// Delete the main repo directory to simulate an orphaned managed worktree.
+	if err := os.RemoveAll(mainDir); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(map[string]any{"projectID": orphanProj.ID, "directory": orphanDir, "force": true})
+	req := httptest.NewRequest(http.MethodDelete, "/api/worktree", bytes.NewReader(raw))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("force orphan cleanup: %d %s", rec.Code, rec.Body.String())
+	}
+	if _, err := os.Stat(orphanDir); !os.IsNotExist(err) {
+		t.Fatalf("orphan directory still exists: %v", err)
+	}
+}

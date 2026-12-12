@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -55,6 +56,20 @@ func ResolveDirectory(directory string) (Resolved, error) {
 	return Resolved{Directory: abs, Canonical: canonical, Vcs: vcs}, nil
 }
 
+// SamePath reports whether a and b refer to the same cleaned filesystem path,
+// using case-insensitive matching on Windows.
+func SamePath(a, b string) bool {
+	return samePathForOS(a, b, runtime.GOOS)
+}
+
+func samePathForOS(a, b, goos string) bool {
+	ca, cb := filepath.Clean(a), filepath.Clean(b)
+	if goos == "windows" {
+		return strings.EqualFold(ca, cb)
+	}
+	return ca == cb
+}
+
 // mainCheckout only accepts Git-managed linked checkouts. A separate git dir
 // (including a submodule) or a copied .git pointer is not a shared project.
 func mainCheckout(root string) string {
@@ -78,7 +93,7 @@ func mainCheckout(root string) string {
 		return root
 	}
 	dir, common := filepath.Clean(strings.TrimSuffix(paths[0], "\r")), filepath.Clean(strings.TrimSuffix(paths[1], "\r"))
-	if !filepath.IsAbs(common) || filepath.Base(common) != ".git" || filepath.Dir(dir) != filepath.Join(common, "worktrees") {
+	if !filepath.IsAbs(common) || !SamePath(filepath.Base(common), ".git") || !SamePath(filepath.Dir(dir), filepath.Join(common, "worktrees")) {
 		return root
 	}
 	if info, err := os.Lstat(common); err != nil || !info.IsDir() {
@@ -96,7 +111,7 @@ func mainCheckout(root string) string {
 	if !filepath.IsAbs(target) {
 		target = filepath.Join(dir, target)
 	}
-	if filepath.Clean(target) != marker {
+	if !SamePath(target, marker) {
 		return root
 	}
 	return filepath.Dir(common)

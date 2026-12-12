@@ -43,3 +43,17 @@ func TestLinkedCheckoutIdentity(t *testing.T) {
 		}
 	}
 }
+
+func TestSamePathForOS(t *testing.T) {
+	t.Parallel()
+
+	if !samePathForOS(`C:\Users\Alice\Repo`, `c:\users\alice\repo`, "windows") {
+		t.Fatal("expected case-insensitive match on windows")
+	}
+	if samePathForOS("/tmp/Alice/Repo", "/tmp/alice/repo", "linux") {
+		t.Fatal("expected case-sensitive mismatch on linux")
+	}
+	if !samePathForOS("/tmp/repo/", "/tmp/repo", "linux") {
+		t.Fatal("expected cleaned paths to match on linux")
+	}
+}
