@@ -58,12 +58,17 @@ func normalizeWireAPI(v string) string {
 // openAIResponsesProvider implements Provider over the Responses API with a
 // bearer API key.
 type openAIResponsesProvider struct {
-	client    openai.Client
-	model     string
-	maxTokens int
-	temp      float64
-	tempSet   bool
-	topP      *float64
+	client       openai.Client
+	httpClient   *http.Client
+	baseURL      string
+	apiKey       string
+	extraHeaders map[string]string
+	forceWS      bool
+	model        string
+	maxTokens    int
+	temp         float64
+	tempSet      bool
+	topP         *float64
 	// effort is the reasoning level already mapped to what the API takes: empty
 	// disables the reasoning block, which also stops the request from asking for
 	// encrypted reasoning content.
@@ -96,20 +101,25 @@ func newOpenAIResponsesProvider(in ProviderInput, hc *http.Client) *openAIRespon
 	// it, so they can override everything above including Authorization: a
 	// relay with its own auth scheme is the reason the field exists, and one
 	// that wants a second header next to the key still gets the key.
-	for name, value := range presetHeaders(in.ClientPreset, in.HTTPHeaders) {
+	resolvedHeaders := presetHeaders(in.ClientPreset, in.HTTPHeaders)
+	for name, value := range resolvedHeaders {
 		if !validRowHeader(name, value) {
 			continue
 		}
 		opts = append(opts, option.WithHeader(name, value))
 	}
 	return &openAIResponsesProvider{
-		client:    openai.NewClient(opts...),
-		model:     in.Model,
-		maxTokens: in.MaxTokens,
-		temp:      in.Temperature,
-		tempSet:   in.TemperatureSet,
-		topP:      in.TopP,
-		effort:    openaiResponsesEffort(in.ReasoningEffort),
+		client:       openai.NewClient(opts...),
+		httpClient:   hc,
+		baseURL:      base,
+		apiKey:       strings.TrimSpace(in.APIKey),
+		extraHeaders: resolvedHeaders,
+		model:        in.Model,
+		maxTokens:    in.MaxTokens,
+		temp:         in.Temperature,
+		tempSet:      in.TemperatureSet,
+		topP:         in.TopP,
+		effort:       openaiResponsesEffort(in.ReasoningEffort),
 	}
 }
 
@@ -186,9 +196,36 @@ func newResponsesEventDecoder(res *http.Response) ssestream.Decoder {
 
 // Stream sends one request and reads the event stream to its terminal event.
 func (p *openAIResponsesProvider) Stream(ctx context.Context, messages []Message, tools []ToolDefinition, onChunk func(StreamChunk)) (*Response, error) {
+	turnState := TurnStateFromContext(ctx)
+	if responsesWSEnabledForBase(p.baseURL, p.forceWS) &&
+		!isResponsesWSUnsupported(p.baseURL) &&
+		!turnState.WSFailed() {
+		resp, fallback, err := p.streamWebSocket(ctx, messages, tools, onChunk)
+		if err == nil {
+			return resp, nil
+		}
+		if !fallback {
+			return resp, err
+		}
+	}
+
 	params := p.buildParams(messages, tools)
+	reqOpts := []option.RequestOption{
+		option.WithJSONSet("stream", true),
+	}
+	if cacheKey := SessionCacheKey(ctx); cacheKey != "" {
+		reqOpts = append(reqOpts, option.WithJSONSet("prompt_cache_key", cacheKey))
+	}
+	if sticky := turnState.TurnStateHeader(); sticky != "" {
+		reqOpts = append(reqOpts, option.WithHeader(responsesTurnStateHeader, sticky))
+	}
 	var raw *http.Response
-	reqErr := p.client.Post(ctx, "responses", params, &raw, option.WithJSONSet("stream", true))
+	reqErr := p.client.Post(ctx, "responses", params, &raw, reqOpts...)
+	if raw != nil {
+		if token := raw.Header.Get(responsesTurnStateHeader); token != "" {
+			turnState.RecordTurnStateHeader(token)
+		}
+	}
 	stream := ssestream.NewStream[responses.ResponseStreamEventUnion](newResponsesEventDecoder(raw), reqErr)
 	defer func() { _ = stream.Close() }()
 

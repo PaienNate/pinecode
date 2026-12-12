@@ -281,6 +281,10 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	flushACPDetachedTurn(sessionID)
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	// Bind stable session prompt_cache_key and a fresh per-turn sticky state
+	// (strictly reset on every user turn) for OpenAI Responses API optimization.
+	runCtx = llm.WithSessionCacheKey(runCtx, sessionID)
+	runCtx = llm.WithResponsesTurnState(runCtx, llm.NewResponsesTurnState())
 	run := d.Runs.begin(sessionID, nil, cancel, nil, modelEpoch)
 	activeRun := run
 	defer d.Runs.end(sessionID)
