@@ -11745,6 +11745,167 @@
         ],
         "type": "object"
       },
+      "TerminalCreateRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "cols": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "directory": {
+            "type": "string"
+          },
+          "rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "shell": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "directory"
+        ],
+        "type": "object"
+      },
+      "TerminalCreateResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TerminalSession"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "TerminalListResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/TerminalSession"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "TerminalSession": {
+        "additionalProperties": false,
+        "properties": {
+          "cols": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "directory": {
+            "type": "string"
+          },
+          "exitCode": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "pid": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "shell": {
+            "type": "string"
+          },
+          "shellPath": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "starting",
+              "running",
+              "exited",
+              "closed"
+            ],
+            "type": "string"
+          },
+          "time": {
+            "$ref": "#/components/schemas/TerminalSessionTime"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "directory",
+          "title",
+          "shell",
+          "shellPath",
+          "status",
+          "cols",
+          "rows",
+          "pid",
+          "exitCode",
+          "time"
+        ],
+        "type": "object"
+      },
+      "TerminalSessionTime": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "format": "double",
+            "type": "number"
+          },
+          "ended": {
+            "format": "double",
+            "type": "number"
+          },
+          "lastActive": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "created",
+          "lastActive"
+        ],
+        "type": "object"
+      },
+      "TerminalUpdateRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      },
+      "TerminalUpdateResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TerminalSession"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
       "TodayProviderSpend": {
         "additionalProperties": false,
         "properties": {
@@ -20221,6 +20382,169 @@
         "summary": "Delete a cadre team",
         "tags": [
           "team"
+        ]
+      }
+    },
+    "/api/terminal": {
+      "get": {
+        "operationId": "terminal.list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "directory",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminalListResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List interactive PTY terminals",
+        "tags": [
+          "terminal"
+        ]
+      },
+      "post": {
+        "operationId": "terminal.create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TerminalCreateRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminalCreateResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Create an interactive PTY terminal",
+        "tags": [
+          "terminal"
+        ]
+      }
+    },
+    "/api/terminal/{id}": {
+      "delete": {
+        "operationId": "terminal.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Close and delete an interactive PTY terminal",
+        "tags": [
+          "terminal"
+        ]
+      },
+      "patch": {
+        "operationId": "terminal.update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TerminalUpdateRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminalUpdateResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Rename an interactive PTY terminal",
+        "tags": [
+          "terminal"
         ]
       }
     },

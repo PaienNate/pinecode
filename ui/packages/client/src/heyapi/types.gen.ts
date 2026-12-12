@@ -3080,6 +3080,50 @@ export type TeamWarningInfo = {
     team: string;
 };
 
+export type TerminalCreateRequestBody = {
+    cols?: number;
+    directory: string;
+    rows?: number;
+    shell?: string;
+    title?: string;
+};
+
+export type TerminalCreateResponseBody = {
+    data: TerminalSession;
+};
+
+export type TerminalListResponseBody = {
+    data: Array<TerminalSession>;
+};
+
+export type TerminalSession = {
+    cols: number;
+    directory: string;
+    exitCode: number;
+    id: string;
+    pid: number;
+    rows: number;
+    shell: string;
+    shellPath: string;
+    status: 'starting' | 'running' | 'exited' | 'closed';
+    time: TerminalSessionTime;
+    title: string;
+};
+
+export type TerminalSessionTime = {
+    created: number;
+    ended?: number;
+    lastActive: number;
+};
+
+export type TerminalUpdateRequestBody = {
+    title: string;
+};
+
+export type TerminalUpdateResponseBody = {
+    data: TerminalSession;
+};
+
 export type TodayProviderSpend = {
     calls: number;
     costUsd: number;
@@ -7882,6 +7926,112 @@ export type TeamDeleteResponses = {
 };
 
 export type TeamDeleteResponse = TeamDeleteResponses[keyof TeamDeleteResponses];
+
+export type TerminalListData = {
+    body?: never;
+    path?: never;
+    query?: {
+        directory?: string;
+    };
+    url: '/api/terminal';
+};
+
+export type TerminalListErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type TerminalListError = TerminalListErrors[keyof TerminalListErrors];
+
+export type TerminalListResponses = {
+    /**
+     * OK
+     */
+    200: TerminalListResponseBody;
+};
+
+export type TerminalListResponse = TerminalListResponses[keyof TerminalListResponses];
+
+export type TerminalCreateData = {
+    body: TerminalCreateRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/terminal';
+};
+
+export type TerminalCreateErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type TerminalCreateError = TerminalCreateErrors[keyof TerminalCreateErrors];
+
+export type TerminalCreateResponses = {
+    /**
+     * OK
+     */
+    200: TerminalCreateResponseBody;
+};
+
+export type TerminalCreateResponse = TerminalCreateResponses[keyof TerminalCreateResponses];
+
+export type TerminalDeleteData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/terminal/{id}';
+};
+
+export type TerminalDeleteErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type TerminalDeleteError = TerminalDeleteErrors[keyof TerminalDeleteErrors];
+
+export type TerminalDeleteResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type TerminalDeleteResponse = TerminalDeleteResponses[keyof TerminalDeleteResponses];
+
+export type TerminalUpdateData = {
+    body: TerminalUpdateRequestBody;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/terminal/{id}';
+};
+
+export type TerminalUpdateErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type TerminalUpdateError = TerminalUpdateErrors[keyof TerminalUpdateErrors];
+
+export type TerminalUpdateResponses = {
+    /**
+     * OK
+     */
+    200: TerminalUpdateResponseBody;
+};
+
+export type TerminalUpdateResponse = TerminalUpdateResponses[keyof TerminalUpdateResponses];
 
 export type VcsGetData = {
     body?: never;

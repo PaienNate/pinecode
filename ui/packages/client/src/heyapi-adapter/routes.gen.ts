@@ -189,6 +189,10 @@ export type RouteKey =
 	| "team.delete"
 	| "team.list"
 	| "team.save"
+	| "terminal.create"
+	| "terminal.delete"
+	| "terminal.list"
+	| "terminal.update"
 	| "vcs.branch.list"
 	| "vcs.diff"
 	| "vcs.get"
@@ -386,6 +390,10 @@ export const routes: Record<RouteKey, Route> = {
 	"team.delete": { op: "teamDelete", path: ["name"], query: [], body: false, unwrap: false },
 	"team.list": { op: "teamList", path: [], query: [], body: false, unwrap: false },
 	"team.save": { op: "teamSave", path: [], query: ["location[directory]"], body: true, unwrap: false },
+	"terminal.create": { op: "terminalCreate", path: [], query: [], body: true, unwrap: true },
+	"terminal.delete": { op: "terminalDelete", path: ["id"], query: [], body: false, unwrap: false },
+	"terminal.list": { op: "terminalList", path: [], query: ["directory"], body: false, unwrap: false },
+	"terminal.update": { op: "terminalUpdate", path: ["id"], query: [], body: true, unwrap: true },
 	"vcs.branch.list": { op: "vcsBranchList", path: [], query: ["limit", "location[directory]", "search"], body: false, unwrap: false },
 	"vcs.diff": { op: "vcsDiff", path: [], query: ["base", "context", "location[directory]", "mode", "untracked"], body: false, unwrap: false },
 	"vcs.get": { op: "vcsGet", path: [], query: ["location[directory]"], body: false, unwrap: false },
@@ -723,6 +731,12 @@ export type ContractApi = {
 		delete: Operation<HeyApi.TeamDeleteData, HeyApi.TeamDeleteResponse>;
 		list: Operation<HeyApi.TeamListData, HeyApi.TeamListResponse>;
 		save: Operation<HeyApi.TeamSaveData, HeyApi.TeamSaveResponse>;
+	};
+	terminal: {
+		create: Operation<HeyApi.TerminalCreateData, HeyApi.TerminalCreateResponseBody["data"]>;
+		delete: Operation<HeyApi.TerminalDeleteData, HeyApi.TerminalDeleteResponse>;
+		list: Operation<HeyApi.TerminalListData, HeyApi.TerminalListResponse>;
+		update: Operation<HeyApi.TerminalUpdateData, HeyApi.TerminalUpdateResponseBody["data"]>;
 	};
 	vcs: {
 		branch: {
