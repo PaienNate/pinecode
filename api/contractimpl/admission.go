@@ -528,9 +528,14 @@ func (d Deps) drivePrompts(ctx context.Context, db *gorm.DB, sid string) error {
 }
 
 func (d Deps) claimPrompts(db *gorm.DB, sid, reach string) ([]piagent.AgentMessage, error) {
+	msgs, _, err := d.claimPromptsWithIDs(db, sid, reach)
+	return msgs, err
+}
+
+func (d Deps) claimPromptsWithIDs(db *gorm.DB, sid, reach string) ([]piagent.AgentMessage, []string, error) {
 	reach = d.Runs.reach(sid, reach)
 	if reach == "paused" {
-		return nil, nil
+		return nil, nil, nil
 	}
 	type deliveredSynthetic struct {
 		id      string
@@ -603,7 +608,7 @@ func (d Deps) claimPrompts(db *gorm.DB, sid, reach string) ([]piagent.AgentMessa
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, id := range ids {
 		contract.PublishTypedEvent("session.inbox.delivered", map[string]any{
@@ -629,5 +634,5 @@ func (d Deps) claimPrompts(db *gorm.DB, sid, reach string) ([]piagent.AgentMessa
 			"data":    data,
 		})
 	}
-	return msgs, nil
+	return msgs, ids, nil
 }

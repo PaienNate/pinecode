@@ -35,16 +35,16 @@ func (d Deps) ownsGoal(db *gorm.DB, sid string, g *goal.State) (bool, error) {
 func (d Deps) sameActiveGoal(now, g *goal.State) bool {
 	return now != nil && now.ID == g.ID && now.Status == "active" && now.Boot == d.goalStore().Boot && now.UpdatedAt == g.UpdatedAt
 }
-func (d Deps) goalInput(db *gorm.DB, sid string, w *goalWork) ([]piagent.AgentMessage, error) {
+func (d Deps) goalInput(db *gorm.DB, sid string, w *goalWork) ([]piagent.AgentMessage, []string, error) {
 	d.Runs.admissions.Lock()
 	defer d.Runs.admissions.Unlock()
 	ok, err := d.ownsGoal(db, sid, w.state)
 	if !ok || err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	pending, err := inboxPending(db, sid)
 	if err != nil || len(pending) > 0 {
-		return nil, err
+		return nil, nil, err
 	}
 	g := w.state
 	text := fmt.Sprintf("Work toward this objective. Verify the result with evidence; do not ask the user to clear the goal.\nObjective: %s", g.Objective)
@@ -60,10 +60,10 @@ func (d Deps) goalInput(db *gorm.DB, sid string, w *goalWork) ([]piagent.AgentMe
 	marker := llm.GoalTurn{Kind: w.kind, Index: g.Rounds, Limit: g.MaxRounds, Objective: g.Objective, Reason: g.Reason}
 	data := map[string]any{"role": "user", "content": text, "timestamp": now, "goal": g.ID, "goal_turn": marker, "description": desc}
 	if err := session.Append(db, sid, session.Entry{ID: id, Type: "message", Data: data, Created: now}); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	contract.PublishEvent(map[string]any{"id": "evt_" + strings.TrimPrefix(id, "msg_"), "created": now, "type": "session.synthetic", "data": map[string]any{"sessionID": sid, "text": text, "description": desc, "metadata": map[string]any{"source": "goal", "kind": w.kind}}})
-	return []piagent.AgentMessage{piagent.UserMessage{Content: piagent.UserText(text), Timestamp: now}}, nil
+	return []piagent.AgentMessage{piagent.UserMessage{Content: piagent.UserText(text), Timestamp: now}}, []string{id}, nil
 }
 func goalDigest(db *gorm.DB, sid, id string, budget int) (string, error) {
 	var rows []model.SessionEntryModel

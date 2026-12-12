@@ -469,6 +469,73 @@ func TestCompactBeforePromptLeavesASmallConversationAlone(t *testing.T) {
 	}
 }
 
+func TestCompactBeforePromptExcludingPreservesIncomingPromptWithoutDuplication(t *testing.T) {
+	db := newCompactionDB(t)
+	appendMessage(t, db, "ent_u0", piagent.UserMessage{Content: piagent.UserText("prior question " + strings.Repeat("a", 8_000))})
+	appendMessage(t, db, "ent_a0", piagent.AssistantMessage{
+		Content: piagent.ContentList{piagent.TextContent{Text: "prior answer " + strings.Repeat("b", 60_000)}},
+		Usage:   piagent.Usage{Input: 25_000, Output: 5_000},
+	})
+	// Simulate claimPrompts appending the incoming prompt before compactBeforePrompt runs.
+	appendMessage(t, db, "ent_u_incoming", piagent.UserMessage{Content: piagent.UserText("brand new incoming notice")})
+
+	exclude := map[string]bool{"ent_u_incoming": true}
+
+	// Case 1: window is large enough that compaction does not trigger -> returns false,
+	// and replayMessagesExcluding omits ent_u_incoming so agent.Prompt won't send it twice.
+	noopSummarizer := &fakeSummarizer{summary: "unused"}
+	if compacted := compactBeforePromptExcluding(
+		context.Background(), db, "ses_test", noopSummarizer, "mock", "test-model",
+		200_000, agent.DefaultReserveTokens, agent.DefaultThresholdPercent, agent.DefaultKeepRecentTokens,
+		exclude, "ent_u_incoming", 500,
+	); compacted {
+		t.Fatalf("expected compacted=false on large window")
+	}
+	if noopSummarizer.calls != 0 {
+		t.Fatalf("summarizer called %d times on large window", noopSummarizer.calls)
+	}
+	preTurn, err := replayMessagesExcluding(db, "ses_test", exclude)
+	if err != nil {
+		t.Fatalf("replayMessagesExcluding: %v", err)
+	}
+	if len(preTurn) != 2 {
+		t.Fatalf("replayMessagesExcluding len = %d, want 2 (prior turn only)", len(preTurn))
+	}
+
+	// Case 2: tight window triggers a forced retain-none fold of prior history
+	// (ent_a0 alone exceeds keepRecent). The current turn replay must contain only
+	// the summary (excluding ent_u_incoming), while a subsequent full replay (next
+	// turn / reload) must still retain ent_u_incoming via firstPendingID.
+	summarizer := &fakeSummarizer{summary: "## Goal\nfolded prior history"}
+	if compacted := compactBeforePromptExcluding(
+		context.Background(), db, "ses_test", summarizer, "mock", "test-model",
+		30_000, 4_000, agent.DefaultThresholdPercent, 20_000,
+		exclude, "ent_u_incoming", 500,
+	); !compacted {
+		t.Fatalf("expected compacted=true on tight window")
+	}
+	if summarizer.calls != 1 {
+		t.Fatalf("summarizer calls = %d, want 1", summarizer.calls)
+	}
+	afterFoldCurrentTurn, err := replayMessagesExcluding(db, "ses_test", exclude)
+	if err != nil {
+		t.Fatalf("replayMessagesExcluding after fold: %v", err)
+	}
+	if len(afterFoldCurrentTurn) != 1 || !strings.Contains(agentSummaryText(afterFoldCurrentTurn[0]), "folded prior history") {
+		t.Fatalf("current turn replay after fold = %#v, want summary only without incoming prompt", afterFoldCurrentTurn)
+	}
+	nextTurnReplay, err := replayMessages(db, "ses_test")
+	if err != nil {
+		t.Fatalf("replayMessages next turn: %v", err)
+	}
+	if len(nextTurnReplay) != 2 {
+		t.Fatalf("next turn replay len = %d, want 2 (summary + incoming prompt); got %#v", len(nextTurnReplay), nextTurnReplay)
+	}
+	if u, ok := nextTurnReplay[1].(piagent.UserMessage); !ok || u.Content != piagent.UserText("brand new incoming notice") {
+		t.Fatalf("next turn replay[1] = %#v, want incoming prompt preserved", nextTurnReplay[1])
+	}
+}
+
 // Reproduces the single-turn giant tool-result scenario: the newest tool result
 // alone exceeds keepRecentTokens, so FindCut cannot keep any tail. autoCompact
 // must fall back to a forced fold rather than silently returning nil and letting

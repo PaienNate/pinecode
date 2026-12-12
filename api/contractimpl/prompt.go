@@ -319,11 +319,14 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		return err
 	}
 
-	var initial []piagent.AgentMessage
+	var (
+		initial    []piagent.AgentMessage
+		claimedIDs []string
+	)
 	if w.synthetic {
-		initial, err = d.goalInput(db, sessionID, w)
+		initial, claimedIDs, err = d.goalInput(db, sessionID, w)
 	} else {
-		initial, err = d.claimPrompts(db, sessionID, "input")
+		initial, claimedIDs, err = d.claimPromptsWithIDs(db, sessionID, "input")
 	}
 	if err != nil {
 		return err
@@ -335,6 +338,15 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 			finishEarly("succeeded")
 		}
 		return nil
+	}
+	var claimedIDSet map[string]bool
+	firstClaimedID := ""
+	if len(claimedIDs) > 0 {
+		firstClaimedID = claimedIDs[0]
+		claimedIDSet = make(map[string]bool, len(claimedIDs))
+		for _, id := range claimedIDs {
+			claimedIDSet[id] = true
+		}
 	}
 	beforeSnapshot, beforeManifest := d.captureTurn(ctx, row.Directory, d.latestSessionManifest(sessionID))
 	turnUserMsgID := latestUserEntryID(db, sessionID)
@@ -577,13 +589,17 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	// Fold before the request is built once we know the final model (after any
 	// auto-prewalk escalation), the rendered system prompt/tools catalog, and
 	// the claimed incoming prompt so their token overhead is counted accurately.
+	// Exclude the just-claimed entries from both compaction and replay so
+	// agent.Prompt(runCtx, initial...) never sees duplicate copies of initial.
 	if compactionEnabled && providerRow.Type != "acp" {
 		if ref, prov, win, targetErr := resolver.target(); targetErr == nil && ref.API != "acp" {
 			extra := agent.EstimateText(turnPrompt) + agent.EstimateMessages(initial)
-			compactBeforePrompt(runCtx, db, sessionID, prov, ref.Provider, ref.ID,
-				win, agent.DefaultReserveTokens, agent.DefaultThresholdPercent, keepRecentTokens, extra)
-			if refreshed, replayErr := replayMessages(db, sessionID); replayErr == nil {
-				replayed = refreshed
+			if compactBeforePromptExcluding(runCtx, db, sessionID, prov, ref.Provider, ref.ID,
+				win, agent.DefaultReserveTokens, agent.DefaultThresholdPercent, keepRecentTokens,
+				claimedIDSet, firstClaimedID, extra) {
+				if refreshed, replayErr := replayMessagesExcluding(db, sessionID, claimedIDSet); replayErr == nil {
+					replayed = refreshed
+				}
 			}
 		}
 	}

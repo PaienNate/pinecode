@@ -115,6 +115,10 @@ func compactionWindow(rows []model.SessionEntryModel) compactionFold {
 
 // replayItems is the replayed window, keeping the entry ids a fold points at.
 func replayItems(db *gorm.DB, sessionID string) ([]agent.Item, compactionFold, error) {
+	return replayItemsExcluding(db, sessionID, nil)
+}
+
+func replayItemsExcluding(db *gorm.DB, sessionID string, excludeIDs map[string]bool) ([]agent.Item, compactionFold, error) {
 	rows, err := session.ListEntries(db, sessionID, "desc", replayLimit)
 	if err != nil {
 		return nil, compactionFold{}, err
@@ -125,6 +129,9 @@ func replayItems(db *gorm.DB, sessionID string) ([]agent.Item, compactionFold, e
 	items := make([]agent.Item, 0, len(rows))
 	for offset, row := range rows[fold.Start:] {
 		if row.Type != "message" {
+			continue
+		}
+		if len(excludeIDs) > 0 && excludeIDs[row.ID] {
 			continue
 		}
 		message, decodeErr := piagent.DecodeAgentMessage(json.RawMessage(row.Data))
@@ -220,7 +227,11 @@ func stripSyntheticACPTools(items []agent.Item) []agent.Item {
 // compaction left, and opens with its summary. Only message entries replay;
 // every other type is state about the log, not something a model reads.
 func replayMessages(db *gorm.DB, sessionID string) ([]piagent.AgentMessage, error) {
-	items, fold, err := replayItems(db, sessionID)
+	return replayMessagesExcluding(db, sessionID, nil)
+}
+
+func replayMessagesExcluding(db *gorm.DB, sessionID string, excludeIDs map[string]bool) ([]piagent.AgentMessage, error) {
+	items, fold, err := replayItemsExcluding(db, sessionID, excludeIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -251,6 +262,13 @@ type compactionSettings struct {
 	// model names the summarizer, for the entry's own record.
 	model      string
 	providerID string
+	// excludeIDs omits newly claimed prompts that belong to the incoming turn so
+	// pre-turn compaction folds prior history without summarizing or duplicating
+	// the prompt about to be dispatched.
+	excludeIDs map[string]bool
+	// firstPendingID points at the first excluded incoming prompt entry so a
+	// retain-none fold still keeps the incoming turn visible on future replays.
+	firstPendingID string
 }
 
 // runCompaction folds the conversation and appends the entry that records it.
@@ -264,7 +282,7 @@ func runCompaction(
 	summarizer llm.Provider,
 	settings compactionSettings,
 ) (result agent.Result, runErr error) {
-	items, previous, err := replayItems(db, sessionID)
+	items, previous, err := replayItemsExcluding(db, sessionID, settings.excludeIDs)
 	if err != nil {
 		return agent.Result{}, err
 	}
@@ -377,11 +395,14 @@ func runCompaction(
 		return agent.Result{}, nil
 	}
 
-	// A fold that keeps nothing points at its own entry, so the replay that
-	// follows it starts clean.
+	// A fold that keeps nothing points at its own entry (or at the incoming
+	// turn's first entry when folding before a newly claimed prompt), so the
+	// replay that follows it starts clean without hiding the incoming prompt.
 	firstKept := id
 	if cut < len(items) {
 		firstKept = items[cut].EntryID
+	} else if settings.firstPendingID != "" {
+		firstKept = settings.firstPendingID
 	}
 
 	usage := piagent.Usage{
@@ -650,14 +671,29 @@ func compactBeforePrompt(
 	modelName string,
 	window, reserve, threshold, keepRecent int,
 	extraTokens ...int,
-) {
+) bool {
+	return compactBeforePromptExcluding(ctx, db, sessionID, summarizer, providerID, modelName, window, reserve, threshold, keepRecent, nil, "", extraTokens...)
+}
+
+func compactBeforePromptExcluding(
+	ctx context.Context,
+	db *gorm.DB,
+	sessionID string,
+	summarizer llm.Provider,
+	providerID string,
+	modelName string,
+	window, reserve, threshold, keepRecent int,
+	excludeIDs map[string]bool,
+	firstPendingID string,
+	extraTokens ...int,
+) bool {
 	if summarizer == nil || window <= 0 {
-		return
+		return false
 	}
 
-	messages, err := replayMessages(db, sessionID)
+	messages, err := replayMessagesExcluding(db, sessionID, excludeIDs)
 	if err != nil {
-		return
+		return false
 	}
 	extra := 0
 	for _, n := range extraTokens {
@@ -666,22 +702,27 @@ func compactBeforePrompt(
 		}
 	}
 	if !agent.ShouldCompact(agent.ContextTokens(messages)+extra, window, reserve, threshold) {
-		return
+		return false
 	}
 
-	_, err = runCompaction(ctx, db, sessionID, summarizer, compactionSettings{
+	res, err := runCompaction(ctx, db, sessionID, summarizer, compactionSettings{
 		keepRecentTokens: keepRecent,
 		contextWindow:    window,
 		model:            modelName,
 		providerID:       providerID,
+		excludeIDs:       excludeIDs,
+		firstPendingID:   firstPendingID,
 	})
 	if errors.Is(err, errNothingToCompact) {
-		_, _ = runCompaction(ctx, db, sessionID, summarizer, compactionSettings{
+		res, err = runCompaction(ctx, db, sessionID, summarizer, compactionSettings{
 			keepRecentTokens: keepRecent,
 			contextWindow:    window,
 			force:            true,
 			model:            modelName,
 			providerID:       providerID,
+			excludeIDs:       excludeIDs,
+			firstPendingID:   firstPendingID,
 		})
 	}
+	return err == nil && res.EntryID != ""
 }
