@@ -94,6 +94,11 @@ type Env struct {
 	// and the job control tool is omitted.
 	Jobs *jobs.Manager
 
+	// ExtraShellEnv injects additional environment variables (for example
+	// loopback egress proxy settings and harmless credential-broker
+	// placeholders) into child shell invocations.
+	ExtraShellEnv []string
+
 	// SteerNotify returns a channel that closes as soon as a mid-turn user
 	// steering prompt arrives after the call. Long-running foreground tools (such
 	// as shell) can select on it to promote work to the background and yield the

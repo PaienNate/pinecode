@@ -15,6 +15,7 @@ import (
 
 	"auth/internal/agentconfig"
 	"auth/internal/config"
+	"auth/internal/egress"
 	"auth/utils/unilog"
 )
 
@@ -82,6 +83,7 @@ type AppConfig struct {
 
 	Log     unilog.Options `json:"log"     mapstructure:"log"     yaml:"log"`
 	Desktop DesktopConfig  `json:"desktop" mapstructure:"desktop" yaml:"desktop"`
+	Egress  egress.Config  `json:"egress"  mapstructure:"egress"  yaml:"egress"`
 	Captcha CaptchaConfig  `json:"captcha" yaml:"captcha"`
 }
 
@@ -114,6 +116,7 @@ func getEnv(name, defaultValue string) string {
 func defaultConfig() AppConfig {
 	return AppConfig{
 		Agent: agentconfig.Default(), Goal: config.Goal{}.Defaults(),
+		Egress:        egress.DefaultConfig(),
 		ServeAt:       ":4007",
 		WorkspaceRoot: "",
 		NoAuth:        true,

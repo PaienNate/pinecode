@@ -21,6 +21,8 @@ func RegisterConfig(api huma.API, h Handler) {
 	huma.Register(api, ConfigShellsOp, wrap[ConfigShellsRequest, ConfigShellsResponse]("config.shells", h))
 	huma.Register(api, ConfigShellTestOp, wrap[ConfigShellTestRequest, ConfigShellTestResponse]("config.shell.test", h))
 	huma.Register(api, ConfigBrowsersOp, wrap[ConfigBrowsersRequest, ConfigBrowsersResponse]("config.browsers", h))
+	huma.Register(api, ConfigEgressGetOp, wrap[ConfigEgressGetRequest, ConfigEgressGetResponse]("config.egress.get", h))
+	huma.Register(api, ConfigEgressUpdateOp, wrap[ConfigEgressUpdateRequest, ConfigEgressUpdateResponse]("config.egress.update", h))
 	huma.Register(api, ConfigLogsExportOp, wrap[ConfigLogsExportRequest, FsReadResponse]("config.logs.export", h))
 	huma.Register(api, ExperimentalConfigUpdateOp, wrap[ExperimentalConfigUpdateRequest, ExperimentalConfigUpdateResponse]("experimental.config.update", h))
 }
@@ -103,6 +105,42 @@ var ConfigBrowsersOp = huma.Operation{
 	Path:        "/api/config/browsers",
 	OperationID: "config.browsers",
 	Summary:     "List detected Chromium-family browsers for desktop mode",
+	Tags:        []string{"config"},
+}
+
+// ConfigEgressGetRequest is the request for GET /api/config/egress.
+type ConfigEgressGetRequest struct {
+	_ struct{} `json:"-"`
+}
+
+// ConfigEgressGetResponse is the 200 response for config.egress.get.
+type ConfigEgressGetResponse struct {
+	Body ConfigEgressState
+}
+
+var ConfigEgressGetOp = huma.Operation{
+	Method:      http.MethodGet,
+	Path:        "/api/config/egress",
+	OperationID: "config.egress.get",
+	Summary:     "Get loopback egress proxy and credential broker configuration",
+	Tags:        []string{"config"},
+}
+
+// ConfigEgressUpdateRequest is the request for PATCH /api/config/egress.
+type ConfigEgressUpdateRequest struct {
+	Body ConfigEgressUpdateBody
+}
+
+// ConfigEgressUpdateResponse is the 200 response for config.egress.update.
+type ConfigEgressUpdateResponse struct {
+	Body ConfigEgressState
+}
+
+var ConfigEgressUpdateOp = huma.Operation{
+	Method:      http.MethodPatch,
+	Path:        "/api/config/egress",
+	OperationID: "config.egress.update",
+	Summary:     "Update loopback egress proxy and credential broker configuration",
 	Tags:        []string{"config"},
 }
 

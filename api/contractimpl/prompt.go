@@ -1,6 +1,7 @@
 package contractimpl
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -29,6 +30,8 @@ import (
 	"auth/internal/planmode"
 	"auth/internal/prewalk"
 	"auth/internal/prompts"
+	"auth/internal/redact"
+	"auth/internal/shellpolicy"
 	"auth/internal/skills"
 	"auth/internal/statistics"
 	"auth/internal/tooling"
@@ -364,6 +367,11 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	// relative path points, so the tools carry this session's environment.
 	// The shell comes from the agent's configuration, so a reader who picks one
 	// in the settings runs the commands they expect.
+	syncKnownSecrets(db)
+	var extraShellEnv []string
+	if d.Egress != nil {
+		extraShellEnv = d.Egress.ShellEnv()
+	}
 	toolEnv := &tooling.Env{
 		SessionID:        sessionID,
 		CWD:              row.Directory,
@@ -371,6 +379,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		OutputLineLimits: tooling.DefaultOutputLineLimits(),
 		ImageRefusal:     resolver.imageRefusal,
 		Jobs:             d.Jobs,
+		ExtraShellEnv:    extraShellEnv,
 		SteerNotify:      run.steerSignal,
 	}
 
@@ -855,12 +864,35 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 			// effect immediately for subsequent matching calls in the same turn.
 			policy := permissionSet(db, row.ProjectID, row.Permissions)
 			action, resources, save := permissionForTool(call.ToolCall.Name, call.Args, row.Directory)
+			meta := map[string]any{"input": objectOf(call.Args)}
+			if call.ToolCall.Name == "shell" {
+				var fields map[string]any
+				if len(call.Args) > 0 {
+					_ = json.Unmarshal(call.Args, &fields)
+				}
+				analysis := shellpolicy.Analyze(textField(fields, "command"))
+				if analysis.Dangerous {
+					// Honour explicit shell Deny rules first; otherwise force an
+					// interactive Ask under "shell_dangerous" so a wildcard
+					// `shell: * -> allow` rule cannot silently execute destructive
+					// commands without confirmation.
+					if policy.EvaluateAll("shell", analysis.Resources) == permission.Deny {
+						return piagent.BeforeToolCallResult{
+							Block:  true,
+							Reason: "This shell command is blocked by policy: " + analysis.DangerReason,
+						}, nil
+					}
+					action = "shell_dangerous"
+					save = nil
+					meta["dangerReason"] = analysis.DangerReason
+				}
+			}
 			decision := permissions.Ask(ctx, permission.Request{
 				SessionID: sessionID,
 				Action:    action,
 				Resources: resources,
 				Save:      save,
-				Metadata:  map[string]any{"input": objectOf(call.Args)},
+				Metadata:  meta,
 				Source: &permission.Source{
 					Type:      "tool",
 					MessageID: turn.id,
@@ -882,7 +914,26 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		// never change the shape of the transcript a provider has to accept.
 		AfterToolCall: func(ctx context.Context, call piagent.AfterToolCallContext) (piagent.AfterToolCallResult, error) {
 			resultContent := call.Result.Content
+			resultDetails := call.Result.Details
 			modified := false
+
+			// Scrub known runtime secrets and secret-shaped tokens from tool
+			// outputs before they enter the transcript, SSE stream, or LLM context.
+			if redactedContent, changed := redactContentList(resultContent); changed {
+				resultContent = redactedContent
+				modified = true
+			}
+			if len(resultDetails) > 0 {
+				var decoded any
+				if json.Unmarshal(resultDetails, &decoded) == nil {
+					if redacted := redact.Default().RedactValue(decoded); redacted != nil {
+						if enc, err := json.Marshal(redacted); err == nil && !bytes.Equal(enc, resultDetails) {
+							resultDetails = enc
+							modified = true
+						}
+					}
+				}
+			}
 
 			// Feed completed tool result into the loop guard so repeated identical
 			// tool calls get an inline course-correction note at 3x and trip at 5x.
@@ -903,12 +954,12 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 				}
 				decision := turnHookSet.Dispatch(ctx, hookspkg.EventPostToolUse, in)
 				if strings.TrimSpace(decision.AdditionalContext) != "" {
-					return addHookContext(piagent.AfterToolCallResult{Content: resultContent}, decision.AdditionalContext), nil
+					return addHookContext(piagent.AfterToolCallResult{Content: resultContent, Details: resultDetails}, decision.AdditionalContext), nil
 				}
 			}
 
 			if modified {
-				return piagent.AfterToolCallResult{Content: resultContent}, nil
+				return piagent.AfterToolCallResult{Content: resultContent, Details: resultDetails}, nil
 			}
 			return piagent.AfterToolCallResult{}, nil
 		},
@@ -1582,21 +1633,11 @@ func permissionForTool(name string, args json.RawMessage, cwd string) (string, [
 		return "edit", paths, []string{"*"}
 
 	case "shell":
-		commands := splitCommands(textField(fields, "command"))
-		if len(commands) == 0 {
+		analysis := shellpolicy.Analyze(textField(fields, "command"))
+		if len(analysis.Resources) == 0 {
 			return "shell", []string{"*"}, []string{"*"}
 		}
-		saves := make([]string, 0, len(commands))
-		seen := make(map[string]bool, len(commands))
-		for _, command := range commands {
-			prefix := commandPrefix(command)
-			if seen[prefix] {
-				continue
-			}
-			seen[prefix] = true
-			saves = append(saves, prefix)
-		}
-		return "shell", commands, saves
+		return "shell", analysis.Resources, analysis.SavePrefixes
 	}
 
 	return name, []string{"*"}, []string{"*"}
@@ -1758,54 +1799,35 @@ func toolErrorMessage(raw json.RawMessage) string {
 	return string(raw)
 }
 
-// splitCommands breaks a command line at its separators, leaving the ones inside
-// quotes alone.
-func splitCommands(command string) []string {
-	segments := make([]string, 0, 2)
-
-	var current strings.Builder
-	var quote rune
-
-	flush := func() {
-		if trimmed := strings.TrimSpace(current.String()); trimmed != "" {
-			segments = append(segments, trimmed)
-		}
-		current.Reset()
+func redactContentList(list piagent.ContentList) (piagent.ContentList, bool) {
+	if len(list) == 0 {
+		return list, false
 	}
-
-	runes := []rune(command)
-	for index := 0; index < len(runes); index++ {
-		char := runes[index]
-
-		if quote != 0 {
-			current.WriteRune(char)
-			if char == quote {
-				quote = 0
+	var out piagent.ContentList
+	changed := false
+	for i, block := range list {
+		tc, ok := block.(piagent.TextContent)
+		if !ok {
+			if out != nil {
+				out[i] = block
 			}
 			continue
 		}
-		if char == '\'' || char == '"' {
-			quote = char
-			current.WriteRune(char)
-			continue
+		redacted := redact.Default().RedactString(tc.Text)
+		if redacted != tc.Text {
+			if out == nil {
+				out = make(piagent.ContentList, len(list))
+				copy(out, list)
+			}
+			tc.Text = redacted
+			out[i] = tc
+			changed = true
 		}
-
-		rest := string(runes[index:])
-		if strings.HasPrefix(rest, "&&") || strings.HasPrefix(rest, "||") {
-			flush()
-			index++
-			continue
-		}
-		if char == ';' || char == '|' || char == '\n' {
-			flush()
-			continue
-		}
-
-		current.WriteRune(char)
 	}
-	flush()
-
-	return segments
+	if !changed {
+		return list, false
+	}
+	return out, true
 }
 
 // shellSubcommandArity lists CLI tools whose arguments begin with a subcommand

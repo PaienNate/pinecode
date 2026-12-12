@@ -374,6 +374,51 @@ type ConfigBrowserOption struct {
 	Path string `json:"path"`
 }
 
+// ConfigEgressDomainRule assigns an egress policy decision to a domain pattern.
+type ConfigEgressDomainRule struct {
+	Effect  string `enum:"allow,ask,deny" json:"effect"`
+	Pattern string `json:"pattern"`
+}
+
+// ConfigEgressCredentialView describes one configured brokered credential without exposing its secret plaintext.
+type ConfigEgressCredentialView struct {
+	AllowedHosts   []string `json:"allowedHosts"`
+	AllowedMethods []string `json:"allowedMethods,omitempty"`
+	AllowedPaths   []string `json:"allowedPaths,omitempty"`
+	EnvName        string   `json:"envName"`
+	HasSecret      bool     `json:"hasSecret"`
+	Name           string   `json:"name"`
+	SecretPreview  string   `json:"secretPreview,omitempty"`
+}
+
+// ConfigEgressCredentialInput updates or creates a brokered credential. Leaving Secret empty preserves an existing secret.
+type ConfigEgressCredentialInput struct {
+	AllowedHosts   []string `json:"allowedHosts"`
+	AllowedMethods []string `json:"allowedMethods,omitempty"`
+	AllowedPaths   []string `json:"allowedPaths,omitempty"`
+	EnvName        string   `json:"envName"`
+	Name           string   `json:"name"`
+	Secret         string   `json:"secret,omitempty"`
+}
+
+// ConfigEgressState is returned by GET/PATCH /api/config/egress.
+type ConfigEgressState struct {
+	Credentials   []ConfigEgressCredentialView `json:"credentials"`
+	DefaultPolicy string                       `enum:"allow,ask,deny" json:"defaultPolicy"`
+	DomainRules   []ConfigEgressDomainRule     `json:"domainRules"`
+	Enabled       bool                         `json:"enabled"`
+	HTTPProxyURL  string                       `json:"httpProxyUrl,omitempty"`
+	SOCKSProxyURL string                       `json:"socksProxyUrl,omitempty"`
+}
+
+// ConfigEgressUpdateBody updates the loopback egress proxy & credential broker configuration.
+type ConfigEgressUpdateBody struct {
+	Credentials   []ConfigEgressCredentialInput `json:"credentials,omitempty"`
+	DefaultPolicy *string                       `enum:"allow,ask,deny" json:"defaultPolicy,omitempty"`
+	DomainRules   []ConfigEgressDomainRule      `json:"domainRules,omitempty"`
+	Enabled       *bool                         `json:"enabled,omitempty"`
+}
+
 // Event.ID mirrors the contract schema "Event.ID".
 type EventID string
 

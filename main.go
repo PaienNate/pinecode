@@ -17,6 +17,7 @@ import (
 	"auth/internal/llm"
 	"auth/internal/lsp"
 	"auth/internal/mcp"
+	"auth/internal/platform"
 	"auth/internal/prewalk"
 	"auth/internal/routegen"
 	"auth/internal/servetray"
@@ -98,6 +99,7 @@ func run() error {
 	if err := servetray.CheckTempDir(); err != nil {
 		return err
 	}
+	platform.HardenProcess()
 	if !opts.Multi && servetray.CheckAlreadyRunning() {
 		return nil
 	}

@@ -30,6 +30,7 @@ import (
 
 	"auth/internal/llm"
 	"auth/internal/piagent"
+	"auth/internal/redact"
 )
 
 // Resolver returns the provider a model belongs to.
@@ -172,6 +173,7 @@ func toLLMMessages(messages []piagent.Message, preserveResources bool) ([]llm.Me
 				continue
 			}
 			text, images := contentParts(typed.Content)
+			text = redact.Default().RedactString(text)
 			if len(images) > 0 {
 				pendingImages = append(pendingImages, images...)
 			}

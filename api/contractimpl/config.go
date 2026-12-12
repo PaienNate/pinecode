@@ -20,6 +20,7 @@ import (
 	"auth/internal/agentconfig"
 	"auth/internal/desktop"
 	"auth/internal/platform"
+	"auth/internal/redact"
 	"auth/internal/servetray"
 	"auth/utils"
 )
@@ -420,13 +421,19 @@ func buildLogsZip(logDir string, maxBytes int64) ([]byte, error) {
 			_ = f.Close()
 			continue
 		}
-		n, copyErr := io.Copy(w, io.LimitReader(f, remaining))
+		rawData, readErr := io.ReadAll(io.LimitReader(f, remaining))
 		_ = f.Close()
-		if copyErr != nil {
+		if readErr != nil {
 			_ = zw.Close()
-			return nil, copyErr
+			return nil, readErr
 		}
-		written += n
+		redacted := []byte(redact.Default().RedactString(string(rawData)))
+		n, writeErr := w.Write(redacted)
+		if writeErr != nil {
+			_ = zw.Close()
+			return nil, writeErr
+		}
+		written += int64(n)
 		added++
 	}
 	if added == 0 {

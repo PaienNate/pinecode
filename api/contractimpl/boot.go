@@ -23,6 +23,7 @@ import (
 
 	"auth/api/contract"
 	"auth/internal/doctor"
+	"auth/internal/egress"
 	"auth/internal/gateway"
 	"auth/internal/gateway/platform/qqbot"
 	"auth/internal/jobs"
@@ -76,6 +77,7 @@ type Deps struct {
 	Snapshots      *snapshot.Store
 	Jobs           *jobs.Manager
 	Terminals      *terminal.Manager
+	Egress         *egress.Service
 	PrewalkStartup prewalk.StartupOptions
 }
 
@@ -136,6 +138,12 @@ func PrepareDeps(d Deps) Deps {
 	if d.Terminals == nil {
 		d.Terminals = newTerminalManager()
 	}
+	if d.Egress == nil {
+		d.Egress = newEgressService(d)
+	}
+	if db, err := d.db(); err == nil && db != nil {
+		syncKnownSecrets(db)
+	}
 	return d
 }
 
@@ -152,7 +160,7 @@ func New(d Deps) contract.Handler {
 
 	return func(ctx context.Context, opID string, in any) (any, error) {
 		switch opID {
-		case "location.reload", "experimental.config.update", "model.config.update", "model.catalog.config.update", "prewalk.settings.update", "team.save", "team.delete", "lsp.enable", "lsp.disable":
+		case "location.reload", "experimental.config.update", "config.egress.update", "model.config.update", "model.catalog.config.update", "prewalk.settings.update", "team.save", "team.delete", "lsp.enable", "lsp.disable":
 			runtimeSettingsMu.Lock()
 			defer runtimeSettingsMu.Unlock()
 		}
@@ -424,6 +432,10 @@ func New(d Deps) contract.Handler {
 			return d.configShellTest(ctx, in.(*contract.ConfigShellTestRequest))
 		case "config.browsers":
 			return d.configBrowsers()
+		case "config.egress.get":
+			return d.configEgressGet()
+		case "config.egress.update":
+			return d.configEgressUpdate(in.(*contract.ConfigEgressUpdateRequest))
 		case "config.logs.export":
 			return d.configLogsExport()
 		case "experimental.config.update":

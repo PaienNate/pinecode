@@ -166,13 +166,22 @@ var shellSecretMarkers = []string{
 	"CREDENTIAL", "PRIVATE_KEY", "SESSION_KEY", "ACCESS_KEY",
 }
 
-func sanitizedShellEnv() []string {
-	base := os.Environ()
-	out := make([]string, 0, len(base)+1)
+func sanitizedShellEnv(extra ...string) []string {
+	base := platform.ScrubDangerousLoaderEnv(os.Environ())
+	overrideKeys := make(map[string]bool, len(extra))
+	for _, entry := range extra {
+		if name, _, ok := strings.Cut(entry, "="); ok && name != "" {
+			overrideKeys[strings.ToUpper(name)] = true
+		}
+	}
+	out := make([]string, 0, len(base)+len(extra)+1)
 	hasGitPrompt := false
 	for _, entry := range base {
 		name, _, _ := strings.Cut(entry, "=")
 		upper := strings.ToUpper(name)
+		if overrideKeys[upper] {
+			continue
+		}
 		secret := false
 		for _, marker := range shellSecretMarkers {
 			if strings.Contains(upper, marker) {
@@ -188,7 +197,8 @@ func sanitizedShellEnv() []string {
 		}
 		out = append(out, entry)
 	}
-	if !hasGitPrompt {
+	out = append(out, extra...)
+	if !hasGitPrompt && !overrideKeys["GIT_TERMINAL_PROMPT"] {
 		out = append(out, "GIT_TERMINAL_PROMPT=0")
 	}
 	return out
@@ -268,7 +278,7 @@ func executeManaged(ctx context.Context, args arguments, env *tooling.Env, resol
 		Shell:          resolvedShell,
 		Command:        args.Command,
 		CWD:            env.CWD,
-		Env:            sanitizedShellEnv(),
+		Env:            sanitizedShellEnv(env.ExtraShellEnv...),
 		ForegroundWait: waitWindow,
 		HardTimeout:    hardTimeout,
 		Background:     args.Background,
@@ -373,10 +383,14 @@ func executeStandalone(ctx context.Context, args arguments, env *tooling.Env, re
 
 	executable, cmdArgs := resolvedShell.Command(args.Command)
 	cmd := exec.CommandContext(runCtx, executable, cmdArgs...) // #nosec G204 -- controlled shell command execution through resolved host/portable shell
-	if env != nil && strings.TrimSpace(env.CWD) != "" {
-		cmd.Dir = env.CWD
+	var extraEnv []string
+	if env != nil {
+		if strings.TrimSpace(env.CWD) != "" {
+			cmd.Dir = env.CWD
+		}
+		extraEnv = env.ExtraShellEnv
 	}
-	cmd.Env = platform.ApplyShellEnv(sanitizedShellEnv(), resolvedShell)
+	cmd.Env = platform.ApplyShellEnv(sanitizedShellEnv(extraEnv...), resolvedShell)
 	// A command started by a turn dies with the turn (including its child
 	// process group) rather than outliving it.
 	platform.DetachProcessGroup(cmd)

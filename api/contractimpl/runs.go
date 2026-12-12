@@ -317,6 +317,15 @@ func (r *runRegistry) active(sessionID string) *sessionRun {
 	return r.runs[sessionID]
 }
 
+func (r *runRegistry) firstActiveSessionID() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for sid := range r.runs {
+		return sid
+	}
+	return ""
+}
+
 func (r *runRegistry) selectModel(sessionID string, persist func() error) error {
 	selection := r.selectionFor(sessionID)
 	selection.persistMu.Lock()

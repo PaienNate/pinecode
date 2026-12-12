@@ -192,6 +192,9 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 		sup.Add(funcService("terminal-ws", termWS.Serve))
 		router.GET("/api/terminal/ws/:id", termWS.ginHandler(noAuth))
 	}
+	if deps.Egress != nil {
+		sup.Add(funcService("egress-proxy", deps.Egress.Serve))
+	}
 
 	gwRegistry := gateway.NewRegistry()
 	gatewayplatform.RegisterAll(gwRegistry)
