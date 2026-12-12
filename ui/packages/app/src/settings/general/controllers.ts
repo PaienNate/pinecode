@@ -118,10 +118,18 @@ export function notifyServerSettingError(language: ReturnType<typeof useLanguage
 
 export function createServerShellController(server: Accessor<ServerConnection.Any>) {
   const language = useLanguage()
+  const serverCtx = useServerCtx(server)
+  const [rescanning, setRescanning] = createSignal(false)
+  const [rescannedShells, setRescannedShells] = createSignal<ConfigShellOption[] | undefined>(undefined)
+
+  createEffect(() => {
+    serverCtx()
+    setRescannedShells(undefined)
+  })
 
   // Reads again for the controller a server's new credentials start; a server without one keeps the last value.
   const setting = createOptimisticSetting({
-    source: useServerCtx(server),
+    source: serverCtx,
     initial: "",
     initialMeta: {
       shells: Array.of<ConfigShellOption>(),
@@ -151,11 +159,33 @@ export function createServerShellController(server: Accessor<ServerConnection.An
     onError: (failure) => notifyServerSettingError(language, failure),
   })
 
+  const rescan = async () => {
+    const ctx = serverCtx()
+    if (!ctx || rescanning()) return undefined
+    setRescanning(true)
+    try {
+      const shells = await ctx.sdk.api.config.shells()
+      setRescannedShells(shells)
+      return shells
+    } catch (err) {
+      showToast({
+        variant: "error",
+        title: language.t("common.requestFailed"),
+        description: errorMessage(err, ""),
+      })
+      return undefined
+    } finally {
+      setRescanning(false)
+    }
+  }
+
   return {
-    shells: () => setting.meta().shells,
+    shells: () => rescannedShells() ?? setting.meta().shells,
     hostOS: () => setting.meta().os,
     current: setting.value,
     select: setting.select,
+    rescan,
+    rescanning,
   }
 }
 

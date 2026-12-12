@@ -23,6 +23,7 @@ import { SettingsMigration } from "./migration/migration"
 import { SettingsWebSearch } from "./websearch/websearch"
 import { SettingsGateway } from "./gateway/gateway"
 import { SettingsServerGeneral, SettingsServerList } from "./servers/servers"
+import { SettingsTerminal } from "./terminal/terminal"
 import { SettingsServerSwitcher } from "./servers/switcher"
 import { SettingsServerUnavailable } from "./servers/unavailable"
 import { useSettingsServers, useSettingsServersLoaded } from "./servers/inventory"
@@ -60,6 +61,7 @@ const serverTabs = [
   { value: "prewalk", icon: pageIcons.prewalk, label: "settings.prewalk.title" },
   { value: "websearch", icon: pageIcons.websearch, label: "settings.websearch.title" },
   { value: "gateway", icon: pageIcons.gateway, label: "settings.gateway.title" },
+  { value: "terminal", icon: pageIcons.terminal, label: "settings.terminal.title" },
   { value: "migration", icon: pageIcons.migration, label: "settings.migration.title" },
 ] as const
 
@@ -67,6 +69,7 @@ const serverTabs = [
 const serverPages = {
   websearch: { title: "settings.websearch.title", description: "settings.websearch.description" },
   gateway: { title: "settings.gateway.title", description: "settings.gateway.description" },
+  terminal: { title: "settings.terminal.title", description: "settings.terminal.description" },
   prewalk: { title: "settings.prewalk.title", description: "settings.prewalk.description" },
   migration: { title: "settings.migration.title", description: "settings.migration.description" },
   providers: { title: "settings.providers.title", description: "settings.providers.description" },
@@ -325,6 +328,16 @@ function RootSettings() {
                 <SettingsGateway headerAction={<SettingsServerSwitcher />} />
               </Show>
             </SettingsPanel>
+            <SettingsPanel value="terminal">
+              <Show when={surface.view().tab === "terminal"}>
+                <SettingsTerminal
+                  server={server}
+                  directory={activeDirectory()}
+                  active={surface.view().tab === "terminal"}
+                  headerAction={<SettingsServerSwitcher />}
+                />
+              </Show>
+            </SettingsPanel>
             <SettingsPanel value="prewalk">
               <Show when={surface.view().tab === "prewalk"}>
                 <SettingsPrewalk headerAction={<SettingsServerSwitcher />} />
@@ -402,7 +415,7 @@ function RootSettings() {
             />
           }
         >
-          {(entry) => <SettingsServerGeneral entry={entry()} onAddServer={addServer} />}
+          {(entry) => <SettingsServerGeneral entry={entry()} />}
         </Show>
       </SettingsPanel>
     </SettingsNavigation>

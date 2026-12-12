@@ -10,44 +10,67 @@ import { ServerConnection } from "@/runtime/server/registry"
 import { useServerCollectionController } from "@/servers/registry/controller"
 import { DialogServer } from "@/servers/connect/dialog"
 import { SettingsList } from "@/settings/list"
-import { ShellSetting } from "@/settings/general/general"
 import { createServerShellController } from "@/settings/general/controllers"
 import { ServerSystemDashboard } from "./dashboard"
 import type { SettingsServer } from "./inventory"
 import { serverPagesConnection, unauthorizedHttpServer } from "./machine"
 import "@/settings/settings.css"
 
-/** The only server's connection and preferences. */
-export const SettingsServerGeneral: Component<{ entry: SettingsServer; onAddServer: () => void }> = (props) => {
+/** The single server instance summary and system monitor dashboard. */
+export const SettingsServerGeneral: Component<{ entry: SettingsServer }> = (props) => {
   const language = useLanguage()
+  const dialog = useDialog()
+  const controller = useServerCollectionController()
+  const health = createMemo(() => controller.collection.health()[props.entry.key])
+  const serverURL = createMemo(() => (props.entry.connection ? ServerConnection.http(props.entry.connection)?.url : undefined))
+
+  const edit = (server: ServerConnection.Http) =>
+    void dialog.push(() => <DialogServer mode="edit" server={server} />)
 
   return (
     <>
-      <SettingsServersHeader title={language.t("settings.section.server")} onAddServer={props.onAddServer} />
+      <div class="settings-tab-header">
+        <div class="settings-tab-header-row">
+          <div class="flex min-w-0 flex-col gap-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="settings-tab-title">{language.t("settings.section.server")}</h2>
+              <span class="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-v2-border-border-base bg-v2-surface-surface-base px-2.5 py-0.5 text-11-regular text-v2-text-text-muted">
+                <ServerHealthIndicator health={health()} />
+                <bdi class="truncate text-v2-text-text-base" dir="auto">
+                  {props.entry.name}
+                </bdi>
+                <Show when={serverURL()}>
+                  {(url) => (
+                    <bdi class="truncate font-mono text-[10px] opacity-80" dir="ltr">
+                      · {url()}
+                    </bdi>
+                  )}
+                </Show>
+              </span>
+            </div>
+            <span class="text-11-regular text-v2-text-text-muted">
+              {language.t("settings.server.header.description")}
+            </span>
+          </div>
+          <Show when={unauthorizedHttpServer(props.entry.availability)}>
+            {(http) => (
+              <div class="settings-tab-header-actions">
+                <Button size="small" variant="neutral" onClick={() => edit(http())}>
+                  {language.t("server.action.authenticate")}
+                </Button>
+              </div>
+            )}
+          </Show>
+        </div>
+      </div>
 
       <div class="settings-tab-body settings-tab-body--sectioned">
-        <section class="settings-section settings-server-connection" data-component="settings-server-connection">
-          <h3 class="settings-section-title">{language.t("settings.server.section.connection")}</h3>
-          <SettingsList>
-            <ServerConnectionRow entry={props.entry} />
-          </SettingsList>
-        </section>
-
         <Show when={serverPagesConnection(props.entry.availability)} keyed>
           {(server) => (
-            <>
-              <section class="settings-section">
-                <h3 class="settings-section-title">{language.t("settings.server.section.monitor")}</h3>
-                <ServerSystemDashboard server={server} />
-              </section>
-
-              <section class="settings-section">
-                <h3 class="settings-section-title">{language.t("settings.tab.preferences")}</h3>
-                <SettingsList>
-                  <ServerShell server={server} />
-                </SettingsList>
-              </section>
-            </>
+            <section class="settings-section">
+              <h3 class="settings-section-title">{language.t("settings.server.section.monitor")}</h3>
+              <ServerSystemDashboard server={server} />
+            </section>
           )}
         </Show>
       </div>
@@ -187,10 +210,4 @@ function ServerConnectionRow(props: {
       {(key) => <PluginServerRow server={key} controller={controller} />}
     </Show>
   )
-}
-
-function ServerShell(props: { server: ServerConnection.Any }) {
-  const controller = createServerShellController(() => props.server)
-
-  return <ShellSetting controller={controller} />
 }

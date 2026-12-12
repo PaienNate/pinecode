@@ -376,11 +376,25 @@ export const serverSettings: Entry<SettingsServerTab | "servers">[] = [
     keywords: "language servers lsp gopls typescript python rust clangd",
   },
   {
-    tab: "servers",
+    tab: "terminal",
     label: "settings.general.row.shell.title",
     target: "settings-shell",
     description: "settings.general.row.shell.description",
-    keywords: "bash zsh powershell",
+    keywords: "bash zsh powershell busybox portable shell",
+  },
+  {
+    tab: "terminal",
+    label: "settings.terminal.section.diagnostics",
+    target: "settings-terminal-diagnostics",
+    description: "settings.terminal.diagnostics.description",
+    keywords: "pty tty utf8 test diagnostics shell",
+  },
+  {
+    tab: "terminal",
+    label: "settings.terminal.section.sandbox",
+    target: "settings-terminal-sandbox",
+    description: "settings.terminal.sandbox.description",
+    keywords: "xterm interactive sandbox terminal",
   },
 ]
 

@@ -6,7 +6,8 @@
   "type": "module",
   "license": "MIT",
   "exports": {
-    "./renderer": "./src/renderer.ts"
+    "./renderer": "./src/renderer.ts",
+    "./terminal-viewport": "./src/terminal/viewport-standalone.ts"
   },
   "scripts": {
     "typecheck": "tsc -b",

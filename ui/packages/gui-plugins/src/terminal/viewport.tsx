@@ -5,7 +5,7 @@ import { Terminal as XTerm, type ITheme } from "@xterm/xterm"
 import { IconButton } from "@opencode/ui/icon-button"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { usePlugin } from "@opencode/plugin/gui"
-import { createEffect, createSignal, onCleanup, onMount, Show } from "solid-js"
+import { createEffect, createSignal, onCleanup, onMount, Show, untrack } from "solid-js"
 import IconChevronDown from "~icons/lucide/chevron-down"
 import IconChevronUp from "~icons/lucide/chevron-up"
 import IconX from "~icons/lucide/x"
@@ -18,11 +18,22 @@ export type TerminalViewportHandle = {
   toggleSearch(): void
 }
 
+export type TerminalViewportLabels = {
+  searchPlaceholder: string
+  searchPrevious: string
+  searchNext: string
+  close: string
+  disconnected: string
+  reconnect: string
+  exited: (code: string) => string
+}
+
 type TerminalViewportProps = {
   terminalID: string
   serverURL: string
   active: boolean
   visible: boolean
+  labels?: TerminalViewportLabels
   onTitle?: (title: string) => void
   onExit?: (code: number) => void
   onRef?: (handle: TerminalViewportHandle) => void
@@ -66,7 +77,16 @@ function readTheme(host: HTMLElement): { theme: ITheme; fontFamily: string } {
 }
 
 export function TerminalViewport(props: TerminalViewportProps) {
-  const ctx = usePlugin()
+  const pluginCtx = untrack(() => (props.labels ? undefined : usePlugin()))
+  const label = {
+    searchPlaceholder: () => props.labels?.searchPlaceholder ?? pluginCtx!.t("searchPlaceholder"),
+    searchPrevious: () => props.labels?.searchPrevious ?? pluginCtx!.t("searchPrevious"),
+    searchNext: () => props.labels?.searchNext ?? pluginCtx!.t("searchNext"),
+    close: () => props.labels?.close ?? pluginCtx!.t("close"),
+    disconnected: () => props.labels?.disconnected ?? pluginCtx!.t("disconnected"),
+    reconnect: () => props.labels?.reconnect ?? pluginCtx!.t("reconnect"),
+    exited: (code: string) => (props.labels ? props.labels.exited(code) : pluginCtx!.t("exited", { code })),
+  }
   const [connState, setConnState] = createSignal<ConnectionState>("connecting")
   const [exitCode, setExitCode] = createSignal<number | undefined>(undefined)
   const [searchOpen, setSearchOpen] = createSignal(false)
@@ -309,7 +329,7 @@ export function TerminalViewport(props: TerminalViewportProps) {
             ref={searchInput}
             type="text"
             value={searchQuery()}
-            placeholder={ctx.t("searchPlaceholder")}
+            placeholder={label.searchPlaceholder()}
             class="h-6 flex-1 rounded border border-v2-border-border-base bg-v2-background-bg-base px-2 text-12-regular text-v2-text-text-base outline-none focus:border-v2-border-accent-base"
             onInput={(e) => {
               setSearchQuery(e.currentTarget.value)
@@ -325,21 +345,21 @@ export function TerminalViewport(props: TerminalViewportProps) {
               }
             }}
           />
-          <Tooltip value={ctx.t("searchPrevious")} placement="bottom">
+          <Tooltip value={label.searchPrevious()} placement="bottom">
             <IconButton
               icon={<IconChevronUp class="size-3.5" />}
               variant="ghost"
               size="small"
-              aria-label={ctx.t("searchPrevious")}
+              aria-label={label.searchPrevious()}
               onClick={() => runSearch("prev")}
             />
           </Tooltip>
-          <Tooltip value={ctx.t("searchNext")} placement="bottom">
+          <Tooltip value={label.searchNext()} placement="bottom">
             <IconButton
               icon={<IconChevronDown class="size-3.5" />}
               variant="ghost"
               size="small"
-              aria-label={ctx.t("searchNext")}
+              aria-label={label.searchNext()}
               onClick={() => runSearch("next")}
             />
           </Tooltip>
@@ -347,7 +367,7 @@ export function TerminalViewport(props: TerminalViewportProps) {
             icon={<IconX class="size-3.5" />}
             variant="ghost"
             size="small"
-            aria-label={ctx.t("close")}
+            aria-label={label.close()}
             onClick={() => {
               setSearchOpen(false)
               term?.focus()
@@ -360,8 +380,8 @@ export function TerminalViewport(props: TerminalViewportProps) {
         <div class="flex items-center justify-between gap-2 border-b border-v2-border-border-base bg-v2-surface-surface-base/80 px-3 py-1 text-11-regular text-v2-text-text-muted">
           <span>
             {connState() === "exited"
-              ? ctx.t("exited", { code: String(exitCode() ?? 0) })
-              : ctx.t("disconnected")}
+              ? label.exited(String(exitCode() ?? 0))
+              : label.disconnected()}
           </span>
           <Show when={connState() === "disconnected"}>
             <button
@@ -369,7 +389,7 @@ export function TerminalViewport(props: TerminalViewportProps) {
               class="rounded border border-v2-border-border-base px-2 py-0.5 text-11-medium text-v2-text-text-base hover:bg-v2-surface-surface-hover"
               onClick={() => connect()}
             >
-              {ctx.t("reconnect")}
+              {label.reconnect()}
             </button>
           </Show>
         </div>
