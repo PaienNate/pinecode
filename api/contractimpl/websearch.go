@@ -12,8 +12,8 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"auth/api/contract"
-	"auth/internal/tools"
-	"auth/internal/tools/web"
+	"auth/internal/workspace/tools"
+	"auth/internal/workspace/tools/web"
 )
 
 var webSearchProbes = make(chan struct{}, 2)

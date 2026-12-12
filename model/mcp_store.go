@@ -6,7 +6,7 @@ import (
 
 	"gorm.io/gorm/clause"
 
-	"auth/internal/mcp"
+	"auth/internal/workspace/mcp"
 )
 
 // MCPStore answers the MCP package's questions about machine-local state.

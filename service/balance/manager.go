@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"auth/internal/kvstore"
+	"auth/internal/host/kvstore"
 	"auth/model"
 	"auth/service/provider"
 )

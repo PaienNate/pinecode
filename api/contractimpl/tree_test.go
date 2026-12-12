@@ -3,7 +3,7 @@ package contractimpl
 import (
 	"testing"
 
-	"auth/internal/piagent"
+	"auth/internal/core/piagent"
 	"auth/service/session"
 )
 

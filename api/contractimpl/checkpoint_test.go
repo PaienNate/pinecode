@@ -18,8 +18,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"auth/internal/agent"
-	"auth/internal/piagent"
+	"auth/internal/core/agent"
+	"auth/internal/core/piagent"
 	"auth/service/session"
 )
 

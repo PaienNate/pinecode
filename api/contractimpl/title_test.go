@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"auth/api/contract"
-	"auth/internal/piagent"
+	"auth/internal/core/piagent"
 	"auth/model"
 )
 

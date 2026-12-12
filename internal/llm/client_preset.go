@@ -1,6 +1,6 @@
 package llm
 
-import "auth/internal/clientpreset"
+import "auth/internal/llm/clientpreset"
 
 // presetHeaders merges a row's simulated client fingerprint with the row's own
 // headers, the latter winning name by name.

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"auth/internal/agentconfig"
-	"auth/internal/tools/subagent"
+	"auth/internal/host/agentconfig"
+	"auth/internal/workspace/tools/subagent"
 	"auth/model"
 )
 

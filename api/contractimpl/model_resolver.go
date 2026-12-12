@@ -5,10 +5,10 @@ import (
 	"strings"
 	"sync"
 
-	"auth/internal/agentconfig"
+	"auth/internal/core/piagent"
+	"auth/internal/host/agentconfig"
 	"auth/internal/llm"
 	"auth/internal/llm/models"
-	"auth/internal/piagent"
 	"auth/model"
 )
 

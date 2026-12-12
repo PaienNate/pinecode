@@ -11,7 +11,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"auth/api/contract"
-	"auth/internal/terminal"
+	"auth/internal/workspace/terminal"
 	"auth/model"
 )
 

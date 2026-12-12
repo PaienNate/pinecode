@@ -5,8 +5,8 @@ import (
 	"errors"
 
 	"auth/api/contract"
-	"auth/internal/form"
-	"auth/internal/tooling"
+	"auth/internal/core/form"
+	"auth/internal/workspace/tooling"
 	"auth/model"
 )
 

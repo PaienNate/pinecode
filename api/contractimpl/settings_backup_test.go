@@ -8,7 +8,7 @@ import (
 
 	"auth/api/contract"
 	"auth/api/contractimpl"
-	"auth/internal/egress"
+	"auth/internal/security/egress"
 	"auth/utils"
 )
 

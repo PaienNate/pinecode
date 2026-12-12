@@ -8,8 +8,8 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"auth/api/contract"
-	"auth/internal/coddyimport"
-	"auth/internal/opencodeimport"
+	"auth/internal/migration/coddyimport"
+	"auth/internal/migration/opencodeimport"
 )
 
 var (

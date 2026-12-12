@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm"
 
 	"auth/api/contract"
-	"auth/internal/snapshot"
+	"auth/internal/workspace/snapshot"
 	"auth/model"
 	"auth/service/session"
 )

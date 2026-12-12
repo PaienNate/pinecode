@@ -15,9 +15,9 @@ import (
 
 	"auth/api/contract"
 	"auth/api/h"
-	"auth/internal/piagent"
-	"auth/internal/tools"
-	"auth/internal/tools/web"
+	"auth/internal/core/piagent"
+	"auth/internal/workspace/tools"
+	"auth/internal/workspace/tools/web"
 	"auth/utils"
 )
 

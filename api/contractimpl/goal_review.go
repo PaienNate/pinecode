@@ -9,7 +9,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"auth/internal/goal"
+	"auth/internal/core/goal"
 	"auth/utils"
 )
 

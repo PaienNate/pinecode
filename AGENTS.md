@@ -13,7 +13,7 @@ PineCode 是基于 **Go 后端 + SolidJS 前端** 的自托管 Web 编码代理�
 - **只保留 Web 面**：桌面壳、TUI、浏览器插件、独立主题包均已移除，**不要重新引入**。
 - **单二进制分发**：前端构建产物通过 `//go:embed all:dist` 打包进 Go 二进制；SQLite 驱动使用纯 Go 的 `ncruces/go-sqlite3`（`CGO_ENABLED=0` 可跨平台编译）。
 - **契约单向驱动**：`api/contract/*.go` 是接口契约的唯一权威，OpenAPI 文档与前端 TypeScript 客户端均由其单向生成。
-- **版本唯一来源**：版本信息由 `internal/version` 通过 `github.com/earthboundkid/versioninfo/v2` 读取 Go build info，**不使用 `-ldflags` 注入版本号**。
+- **版本唯一来源**：版本信息由 `internal/host/version` 通过 `github.com/earthboundkid/versioninfo/v2` 读取 Go build info，**不使用 `-ldflags` 注入版本号**。
 
 ---
 
@@ -157,11 +157,14 @@ cd ui/packages/<pkg> && ./node_modules/.bin/tsc --noEmit
   - `api/contract/`：**API 契约权威定义**（`ops_*.go`、`schemas.go`、`unions.go`、`sse.go`、`hub.go`、`features.go`）。
   - `api/contractimpl/`：契约对应的 HTTP/SSE 处理实现。
   - `api/{user,captcha,compress}/`：工作台账号认证、验证码与请求/响应压缩中间件。
-- **`internal/`**（按能力分包，避免跨层循环依赖）
-  - **Agent 与执行编排**：`agent/`、`agentconfig/`、`piagent/`、`piagentcoddy/`、`planmode/`、`prewalk/`、`goal/`、`judge/`、`hooks/`、`permission/`、`prompts/`、`skills/`
-  - **LLM 与外部协议**：`llm/`（OpenAI / Anthropic / Responses / ACP / 凭证与重试）、`clientpreset/`（仿真客户端预设）、`mcp/`（MCP 客户端与池）、`lsp/`（语言服务器管理）
-  - **工具与工作区能力**：`tooling/`、`tools/`（`fs` / `shell` / `lsp` / `web` / `plan` / `question` / `skills` / `subagent` / `todo` / `canvastool`）、`hashline/`、`canvas/`、`webfs/`、`search/`、`textenc/`
-  - **集成与运维**：`gateway/`（IM 渠道网关：`feishu` / `dingtalk` / `qqbot`）、`coddyimport/`、`opencodeimport/`、`statistics/`、`doctor/`、`servetray/`、`platform/`、`version/`、`apidump/`、`routegen/`、`config/`、`form/`
+- **`internal/`**（按 7 个顶级子域归组，每个子目录仍是独立 Go package，避免跨层循环依赖）
+  - **`core/`**（Agent 核心与策略）：`agent/`、`piagent/`、`piagentcoddy/`、`prompts/`、`instructions/`、`planmode/`、`prewalk/`、`goal/`、`judge/`、`hooks/`、`permission/`、`form/`
+  - **`llm/`**（模型协议与统计）：`llm/`（OpenAI / Anthropic / Responses / ACP / 凭证与重试）、`llm/models/`、`llm/clientpreset/`、`llm/statistics/`
+  - **`security/`**（安全与隔离）：`redact/`、`shellpolicy/`、`egress/`
+  - **`workspace/`**（工具与工作区能力）：`tools/`（`fs` / `shell` / `history` / `lsp` / `web` / `plan` / `question` / `skills` / `subagent` / `todo` / `canvastool`）、`tooling/`、`hashline/`、`textenc/`、`formatter/`、`jobs/`、`terminal/`、`snapshot/`、`lsp/`、`mcp/`、`skills/`、`canvas/`、`webfs/`
+  - **`host/`**（宿主机与配置底座）：`platform/`、`config/`、`agentconfig/`、`kvstore/`、`desktop/`、`servetray/`、`sysmon/`、`doctor/`、`search/`、`version/`
+  - **`gateway/`**（IM 外部渠道）：`platform/{feishu,dingtalk,qqbot}`
+  - **`migration/`**（历史导入与构建辅助）：`coddyimport/`、`opencodeimport/`、`apidump/`、`routegen/`
 - **`model/`**：数据库初始化与各表结构（会话、消息条目、收件箱、供应商、权限、MCP 状态、网关、工作树与账号令牌等）；运行时默认在 `./data/auth.db` 建库。
 - **`service/`**：业务服务封装，隔离 HTTP 契约层与数据访问层。
 
@@ -203,7 +206,7 @@ cd ui/packages/<pkg> && ./node_modules/.bin/tsc --noEmit
    - 落库消息 ID 必须复用流式阶段生成的 ID，避免刷新后出现重复消息行。
    - 必须持久化回合边界（`idle` 标记），且完整记录 `time.firstToken`、`time.streamed`、`time.completed` 与 `tokens`，否则前端回合耗时与 tok/s 计算会失真。
    - 一次正常流式回合的事件顺序参考：`session.inbox.enqueued` → `inbox.delivered` → `execution.started` → `step.started` → `step.first-token` → `text.started` → `text.delta…` → `reasoning.*` / `tool.*` → `text.ended` → `step.streamed` → `step.ended` → `message.updated` → `execution.succeeded`。
-   - `internal/piagent/loop.go` 仅在 `event.Partial != nil` 时转发更新；补齐 partial 应在转发侧处理，不要反向侵入 provider 实现。
+   - `internal/core/piagent/loop.go` 仅在 `event.Partial != nil` 时转发更新；补齐 partial 应在转发侧处理，不要反向侵入 provider 实现。
 
 ### 5.2 Go 代码规范
 

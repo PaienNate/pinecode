@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"auth/internal/piagent"
-	"auth/internal/prewalk"
+	"auth/internal/core/piagent"
+	"auth/internal/core/prewalk"
 	"auth/model"
 )
 

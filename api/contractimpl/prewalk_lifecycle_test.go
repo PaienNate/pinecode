@@ -13,10 +13,10 @@ import (
 	"gorm.io/gorm"
 
 	"auth/api/contract"
-	"auth/internal/agentconfig"
-	"auth/internal/piagent"
-	"auth/internal/prewalk"
-	"auth/internal/statistics"
+	"auth/internal/core/piagent"
+	"auth/internal/core/prewalk"
+	"auth/internal/host/agentconfig"
+	"auth/internal/llm/statistics"
 	"auth/model"
 	"auth/utils"
 )

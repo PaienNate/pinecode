@@ -10,7 +10,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"auth/api/contract"
-	"auth/internal/mcp"
+	"auth/internal/workspace/mcp"
 )
 
 // This file serves the four MCP operations the contract declares.

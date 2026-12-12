@@ -11,9 +11,9 @@ import (
 	"gorm.io/gorm"
 
 	"auth/api/contract"
-	"auth/internal/egress"
-	"auth/internal/permission"
-	"auth/internal/redact"
+	"auth/internal/core/permission"
+	"auth/internal/security/egress"
+	"auth/internal/security/redact"
 	"auth/model"
 	"auth/utils"
 )

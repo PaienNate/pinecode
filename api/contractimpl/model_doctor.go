@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"auth/api/contract"
-	"auth/internal/agentconfig"
-	"auth/internal/doctor"
+	"auth/internal/host/agentconfig"
+	"auth/internal/host/doctor"
 	"auth/internal/llm"
 	"auth/service/provider"
 )

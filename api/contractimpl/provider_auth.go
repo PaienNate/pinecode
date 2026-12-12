@@ -15,8 +15,8 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"auth/api/contract"
-	"auth/internal/agentconfig"
-	"auth/internal/config"
+	"auth/internal/host/agentconfig"
+	"auth/internal/host/config"
 	"auth/internal/llm"
 	"auth/model"
 	"auth/service/provider"

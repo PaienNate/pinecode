@@ -15,10 +15,10 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"auth/api/contract"
-	hookspkg "auth/internal/hooks"
-	"auth/internal/jobs"
-	"auth/internal/permission"
-	"auth/internal/platform"
+	hookspkg "auth/internal/core/hooks"
+	"auth/internal/core/permission"
+	"auth/internal/host/platform"
+	"auth/internal/workspace/jobs"
 	"auth/service/session"
 )
 

@@ -3,7 +3,7 @@ package gateway
 import (
 	"testing"
 
-	"auth/internal/kvstore"
+	"auth/internal/host/kvstore"
 )
 
 func TestDedupCachePersistsAcrossInstances(t *testing.T) {

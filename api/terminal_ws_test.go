@@ -14,7 +14,7 @@ import (
 	socketio "github.com/PaienNate/pineutil/evsocket/v2"
 	"github.com/gin-gonic/gin"
 
-	"auth/internal/terminal"
+	"auth/internal/workspace/terminal"
 )
 
 func TestTerminalWSBinaryAndControlRoundTrip(t *testing.T) {

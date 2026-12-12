@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"auth/internal/platform"
+	"auth/internal/host/platform"
 )
 
 // WorktreeOwnerRecord encodes worktree ownership together with process identity

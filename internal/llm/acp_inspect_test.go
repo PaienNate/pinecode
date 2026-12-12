@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"auth/internal/config"
+	"auth/internal/host/config"
 	"auth/internal/llm/acptest"
 )
 

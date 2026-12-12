@@ -14,9 +14,9 @@ import (
 	"gorm.io/gorm"
 
 	"auth/api/contract"
-	"auth/internal/hashline"
 	"auth/internal/llm"
-	"auth/internal/snapshot"
+	"auth/internal/workspace/hashline"
+	"auth/internal/workspace/snapshot"
 	"auth/model"
 	"auth/service/session"
 )

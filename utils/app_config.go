@@ -13,9 +13,9 @@ import (
 	"github.com/knadh/koanf/v2"
 	yamlv3 "gopkg.in/yaml.v3"
 
-	"auth/internal/agentconfig"
-	"auth/internal/config"
-	"auth/internal/egress"
+	"auth/internal/host/agentconfig"
+	"auth/internal/host/config"
+	"auth/internal/security/egress"
 	"auth/utils/unilog"
 )
 

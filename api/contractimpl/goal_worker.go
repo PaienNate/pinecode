@@ -11,9 +11,9 @@ import (
 	"gorm.io/gorm"
 
 	"auth/api/contract"
-	"auth/internal/goal"
+	"auth/internal/core/goal"
+	"auth/internal/core/piagent"
 	"auth/internal/llm"
-	"auth/internal/piagent"
 	"auth/model"
 	"auth/service/session"
 	"auth/utils"

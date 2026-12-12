@@ -10,10 +10,10 @@ import (
 	"time"
 
 	"auth/api/contract"
-	"auth/internal/agentconfig"
-	"auth/internal/clientpreset"
-	"auth/internal/config"
+	"auth/internal/host/agentconfig"
+	"auth/internal/host/config"
 	"auth/internal/llm"
+	"auth/internal/llm/clientpreset"
 	"auth/internal/llm/models"
 	"auth/model"
 	"auth/service/provider"

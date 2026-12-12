@@ -18,8 +18,8 @@ import (
 
 	"auth/api/contract"
 	"auth/api/contractimpl"
-	"auth/internal/redact"
-	"auth/internal/snapshot"
+	"auth/internal/security/redact"
+	"auth/internal/workspace/snapshot"
 	"auth/utils"
 )
 

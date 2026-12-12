@@ -9,7 +9,7 @@ import (
 	"unicode/utf8"
 
 	"auth/api/contract"
-	"auth/internal/piagent"
+	"auth/internal/core/piagent"
 	"auth/model"
 	"auth/service/session"
 )

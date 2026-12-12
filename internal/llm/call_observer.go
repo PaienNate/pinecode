@@ -5,7 +5,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"auth/internal/statistics"
+	"auth/internal/llm/statistics"
 )
 
 // attemptClock times one invocation attempt: when it began, whether it is a

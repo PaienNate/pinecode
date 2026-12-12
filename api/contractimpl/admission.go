@@ -20,11 +20,11 @@ import (
 	"unicode/utf8"
 
 	"auth/api/contract"
-	"auth/internal/goal"
-	hookspkg "auth/internal/hooks"
-	"auth/internal/piagent"
-	"auth/internal/skills"
-	fsTools "auth/internal/tools/fs"
+	"auth/internal/core/goal"
+	hookspkg "auth/internal/core/hooks"
+	"auth/internal/core/piagent"
+	"auth/internal/workspace/skills"
+	fsTools "auth/internal/workspace/tools/fs"
 	"auth/model"
 	"auth/service/session"
 

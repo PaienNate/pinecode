@@ -13,12 +13,12 @@ import (
 	"gorm.io/gorm"
 
 	"auth/api/contract"
-	"auth/internal/piagent"
-	"auth/internal/planmode"
-	"auth/internal/tooling"
-	"auth/internal/tools"
-	"auth/internal/tools/fs"
-	plantool "auth/internal/tools/plan"
+	"auth/internal/core/piagent"
+	"auth/internal/core/planmode"
+	"auth/internal/workspace/tooling"
+	"auth/internal/workspace/tools"
+	"auth/internal/workspace/tools/fs"
+	plantool "auth/internal/workspace/tools/plan"
 	"auth/service/session"
 	"auth/utils"
 )

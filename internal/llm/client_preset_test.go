@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"auth/internal/clientpreset"
+	"auth/internal/llm/clientpreset"
 )
 
 // chatRecorder records what a fake chat-completions server received.

@@ -8,12 +8,12 @@ import (
 
 	"gorm.io/gorm"
 
-	agentpkg "auth/internal/agent"
-	"auth/internal/agentconfig"
-	"auth/internal/piagent"
-	"auth/internal/tooling"
-	"auth/internal/tools"
-	"auth/internal/tools/subagent"
+	agentpkg "auth/internal/core/agent"
+	"auth/internal/core/piagent"
+	"auth/internal/host/agentconfig"
+	"auth/internal/workspace/tooling"
+	"auth/internal/workspace/tools"
+	"auth/internal/workspace/tools/subagent"
 	"auth/model"
 	"auth/service/provider"
 )

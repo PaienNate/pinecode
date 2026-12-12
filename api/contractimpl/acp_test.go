@@ -9,10 +9,10 @@ import (
 	"time"
 
 	"auth/api/contract"
-	"auth/internal/agentconfig"
+	"auth/internal/core/permission"
+	"auth/internal/core/piagent"
+	"auth/internal/host/agentconfig"
 	"auth/internal/llm"
-	"auth/internal/permission"
-	"auth/internal/piagent"
 	"auth/model"
 	"auth/service/provider"
 )

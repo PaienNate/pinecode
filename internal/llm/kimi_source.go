@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"path/filepath"
 
-	"auth/internal/config"
+	"auth/internal/host/config"
 )
 
 // WithCredential runs a read operation and recovers at most one rejected

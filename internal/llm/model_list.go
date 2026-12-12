@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"auth/internal/version"
+	"auth/internal/host/version"
 )
 
 // ModelEntry is one model advertised by a provider's model-listing endpoint.

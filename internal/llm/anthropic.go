@@ -13,8 +13,8 @@ import (
 	"github.com/anthropics/anthropic-sdk-go"
 	"github.com/anthropics/anthropic-sdk-go/option"
 
-	"auth/internal/config"
-	"auth/internal/version"
+	"auth/internal/host/config"
+	"auth/internal/host/version"
 )
 
 // anthropicProvider implements Provider using the Anthropic API.

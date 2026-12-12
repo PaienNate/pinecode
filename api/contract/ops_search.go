@@ -10,7 +10,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"auth/internal/search"
+	"auth/internal/host/search"
 )
 
 // RegisterSearch mounts the global conversation search and index management operations.

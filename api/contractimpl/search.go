@@ -7,7 +7,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"auth/api/contract"
-	"auth/internal/search"
+	"auth/internal/host/search"
 )
 
 var (

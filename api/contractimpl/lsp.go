@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"auth/api/contract"
-	"auth/internal/lsp"
+	"auth/internal/workspace/lsp"
 	"auth/utils"
 )
 

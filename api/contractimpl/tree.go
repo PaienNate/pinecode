@@ -9,8 +9,8 @@ import (
 	"gorm.io/gorm"
 
 	"auth/api/contract"
-	"auth/internal/hashline"
 	"auth/internal/llm"
+	"auth/internal/workspace/hashline"
 	"auth/model"
 )
 

@@ -10,7 +10,7 @@ import (
 
 	xproxy "golang.org/x/net/proxy"
 
-	"auth/internal/config"
+	"auth/internal/host/config"
 )
 
 // HTTPClientForProviderProxy returns the client for the requests a provider

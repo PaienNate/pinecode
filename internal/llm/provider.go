@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"auth/internal/config"
+	"auth/internal/host/config"
 )
 
 // Role is the role of a conversation message.

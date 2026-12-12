@@ -10,7 +10,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"auth/api/contract"
-	"auth/internal/prompts"
+	"auth/internal/core/prompts"
 	"auth/model"
 )
 

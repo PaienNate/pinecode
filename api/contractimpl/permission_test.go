@@ -10,7 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"auth/api/contract"
-	"auth/internal/permission"
+	"auth/internal/core/permission"
 	"auth/model"
 )
 

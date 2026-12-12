@@ -11,7 +11,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"auth/internal/platform"
+	"auth/internal/host/platform"
 )
 
 const kimiSecureStoreAvailable = true

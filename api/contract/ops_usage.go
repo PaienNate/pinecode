@@ -11,7 +11,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"auth/internal/statistics"
+	"auth/internal/llm/statistics"
 )
 
 // RegisterUsage mounts the workbench statistics operations.

@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"auth/api/contract"
-	"auth/internal/piagent"
-	"auth/internal/tools/subagent"
+	"auth/internal/core/piagent"
+	"auth/internal/workspace/tools/subagent"
 )
 
 func TestDelegationCarriesCancelAndTranscript(t *testing.T) {

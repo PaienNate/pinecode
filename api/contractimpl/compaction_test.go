@@ -12,9 +12,9 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	"auth/internal/agent"
+	"auth/internal/core/agent"
+	"auth/internal/core/piagent"
 	"auth/internal/llm"
-	"auth/internal/piagent"
 	"auth/model"
 	"auth/service/session"
 )

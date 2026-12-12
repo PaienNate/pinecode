@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"auth/internal/kvstore"
+	"auth/internal/host/kvstore"
 )
 
 func TestSigninThrottle(t *testing.T) {

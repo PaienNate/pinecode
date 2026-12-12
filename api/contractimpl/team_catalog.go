@@ -7,7 +7,7 @@ import (
 	"gorm.io/gorm"
 
 	"auth/api/contract"
-	"auth/internal/agentconfig"
+	"auth/internal/host/agentconfig"
 	"auth/model"
 	"auth/service/provider"
 )

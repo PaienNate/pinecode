@@ -19,8 +19,8 @@ import (
 
 	acpsdk "github.com/coder/acp-go-sdk"
 
-	"auth/internal/platform"
-	"auth/internal/version"
+	"auth/internal/host/platform"
+	"auth/internal/host/version"
 )
 
 // acpMaxLine bounds one line from the agent, as the SDK's reader does: a

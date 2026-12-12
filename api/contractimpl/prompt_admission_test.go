@@ -18,7 +18,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"auth/api/contract"
-	"auth/internal/statistics"
+	"auth/internal/llm/statistics"
 	"auth/model"
 	"auth/service/session"
 )

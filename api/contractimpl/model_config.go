@@ -4,7 +4,7 @@ import (
 	"strings"
 
 	"auth/api/contract"
-	"auth/internal/agentconfig"
+	"auth/internal/host/agentconfig"
 	"auth/internal/llm/models"
 	"auth/model"
 	"auth/service/provider"

@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"auth/api/contract"
-	"auth/internal/desktop"
-	"auth/internal/servetray"
-	"auth/internal/version"
+	"auth/internal/host/desktop"
+	"auth/internal/host/servetray"
+	"auth/internal/host/version"
 	"auth/model"
 	"auth/service/session"
 	"auth/utils"

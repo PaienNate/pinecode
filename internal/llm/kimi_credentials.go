@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"auth/internal/platform"
+	"auth/internal/host/platform"
 )
 
 // The Kimi credential layer shares a subscription credential across

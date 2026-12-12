@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"auth/api/contract"
-	"auth/internal/mcp"
-	"auth/internal/sysmon"
+	"auth/internal/host/sysmon"
+	"auth/internal/workspace/mcp"
 	"auth/model"
 )
 

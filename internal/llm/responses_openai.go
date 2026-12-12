@@ -12,7 +12,7 @@ import (
 	"github.com/openai/openai-go/packages/ssestream"
 	"github.com/openai/openai-go/responses"
 
-	"auth/internal/version"
+	"auth/internal/host/version"
 )
 
 // The OpenAI Responses API over a plain API key: the second wire protocol an

@@ -4,7 +4,7 @@ import (
 	"strings"
 
 	"auth/api/contract"
-	"auth/internal/desktop"
+	"auth/internal/host/desktop"
 )
 
 func (d Deps) configEditors() (any, error) {

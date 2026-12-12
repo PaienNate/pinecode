@@ -10,7 +10,7 @@ import (
 	"os/exec"
 	"strings"
 
-	"auth/internal/platform"
+	"auth/internal/host/platform"
 	"auth/model"
 	"auth/service/provider"
 )

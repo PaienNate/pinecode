@@ -11,12 +11,12 @@ import (
 	"testing"
 
 	"auth/api/contract"
-	"auth/internal/agentconfig"
-	"auth/internal/doctor"
+	"auth/internal/core/piagent"
+	"auth/internal/host/agentconfig"
+	"auth/internal/host/doctor"
 	"auth/internal/llm"
-	"auth/internal/piagent"
-	"auth/internal/tooling"
-	"auth/internal/tools"
+	"auth/internal/workspace/tooling"
+	"auth/internal/workspace/tools"
 	"auth/model"
 	"auth/service/provider"
 

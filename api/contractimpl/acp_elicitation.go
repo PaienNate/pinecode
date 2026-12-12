@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"auth/internal/form"
+	"auth/internal/core/form"
 	"auth/internal/llm"
 )
 

@@ -10,7 +10,7 @@ import (
 
 	"github.com/pmezard/go-difflib/difflib"
 
-	"auth/internal/piagent"
+	"auth/internal/core/piagent"
 )
 
 // acpToolSource is the normalized input to the two-layer ACP tool adapter.

@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	"auth/api/contractimpl"
-	"auth/internal/coddyimport"
-	"auth/internal/opencodeimport"
+	"auth/internal/migration/coddyimport"
+	"auth/internal/migration/opencodeimport"
 	"auth/model"
 	"auth/utils"
 )

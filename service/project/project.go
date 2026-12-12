@@ -24,7 +24,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"auth/internal/platform"
+	"auth/internal/host/platform"
 	"auth/model"
 )
 

@@ -12,7 +12,7 @@ import (
 
 	"auth/api/contract"
 	"auth/api/contractimpl"
-	"auth/internal/lsp"
+	"auth/internal/workspace/lsp"
 	"auth/utils"
 )
 

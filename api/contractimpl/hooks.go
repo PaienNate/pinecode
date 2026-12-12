@@ -6,9 +6,9 @@ import (
 	"log"
 	"strings"
 
-	"auth/internal/hooks"
-	"auth/internal/piagent"
-	"auth/internal/tooling"
+	"auth/internal/core/hooks"
+	"auth/internal/core/piagent"
+	"auth/internal/workspace/tooling"
 )
 
 // turnHooks compiles the operator's hook list for one turn.

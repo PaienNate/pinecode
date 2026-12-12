@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"auth/internal/kvstore"
+	"auth/internal/host/kvstore"
 	"auth/model"
 	"auth/service/provider"
 )

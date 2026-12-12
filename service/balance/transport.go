@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"auth/internal/config"
+	"auth/internal/host/config"
 	"auth/internal/llm"
 )
 

@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"auth/internal/version"
+	"auth/internal/host/version"
 )
 
 const kimiClientID = "17e5f671-d194-4dfb-9706-5516cb48c098"

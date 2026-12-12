@@ -14,7 +14,7 @@ import (
 
 	acpsdk "github.com/coder/acp-go-sdk"
 
-	"auth/internal/platform"
+	"auth/internal/host/platform"
 )
 
 const (

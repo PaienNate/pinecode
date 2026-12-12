@@ -19,7 +19,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"auth/internal/config"
+	"auth/internal/host/config"
 
 	acpsdk "github.com/coder/acp-go-sdk"
 )

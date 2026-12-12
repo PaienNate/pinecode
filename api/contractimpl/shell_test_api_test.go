@@ -13,7 +13,7 @@ import (
 
 	"auth/api/contract"
 	"auth/api/contractimpl"
-	"auth/internal/snapshot"
+	"auth/internal/workspace/snapshot"
 )
 
 func TestConfigShellTestBasicAndPTY(t *testing.T) {

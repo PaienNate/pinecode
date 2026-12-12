@@ -6,10 +6,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"auth/internal/agent"
-	"auth/internal/piagent"
-	"auth/internal/tooling"
-	"auth/internal/tools"
+	"auth/internal/core/agent"
+	"auth/internal/core/piagent"
+	"auth/internal/workspace/tooling"
+	"auth/internal/workspace/tools"
 	"auth/model"
 )
 

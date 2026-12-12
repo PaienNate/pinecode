@@ -20,7 +20,7 @@ import (
 	"strings"
 	"sync"
 
-	"auth/internal/config"
+	"auth/internal/host/config"
 )
 
 // SourceURL is where background sync fetches the upstream models.dev catalog.

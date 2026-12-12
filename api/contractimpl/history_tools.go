@@ -10,10 +10,10 @@ import (
 
 	"gorm.io/gorm"
 
-	"auth/internal/piagent"
-	"auth/internal/redact"
-	"auth/internal/search"
-	"auth/internal/tooling"
+	"auth/internal/core/piagent"
+	"auth/internal/host/search"
+	"auth/internal/security/redact"
+	"auth/internal/workspace/tooling"
 	"auth/model"
 	"auth/service/session"
 )

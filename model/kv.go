@@ -8,7 +8,7 @@ import (
 	"github.com/nalgeon/redka"
 	"gorm.io/gorm"
 
-	"auth/internal/kvstore"
+	"auth/internal/host/kvstore"
 )
 
 var (

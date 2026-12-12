@@ -16,8 +16,8 @@ import (
 	"gorm.io/gorm"
 
 	"auth/api/contract"
-	"auth/internal/hashline"
-	"auth/internal/platform"
+	"auth/internal/host/platform"
+	"auth/internal/workspace/hashline"
 	"auth/model"
 	"auth/service/project"
 	"auth/utils"

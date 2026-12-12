@@ -4,7 +4,7 @@ import (
 	"errors"
 	"net/http"
 
-	"auth/internal/version"
+	"auth/internal/host/version"
 )
 
 func setKimiIdentityHeaders(req *http.Request, deviceID string) error {

@@ -13,7 +13,7 @@ import (
 	"github.com/openai/openai-go/packages/ssestream"
 	"github.com/openai/openai-go/responses"
 
-	"auth/internal/version"
+	"auth/internal/host/version"
 )
 
 // OpenCode Go / Console (Zen) provider.

@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"auth/internal/kvstore"
+	"auth/internal/host/kvstore"
 )
 
 const (

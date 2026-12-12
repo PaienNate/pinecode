@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"auth/api/contract"
-	"auth/internal/piagent"
+	"auth/internal/core/piagent"
 	"auth/model"
 	"auth/service/session"
 )

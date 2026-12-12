@@ -16,7 +16,7 @@ import (
 	"github.com/openai/openai-go/packages/param"
 	"github.com/tidwall/gjson"
 
-	"auth/internal/version"
+	"auth/internal/host/version"
 )
 
 // openAIProvider implements Provider using the OpenAI API (or compatible).

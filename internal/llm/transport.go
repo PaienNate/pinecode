@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"auth/internal/config"
+	"auth/internal/host/config"
 )
 
 // The LLM transports: what every provider's HTTP client is built on.

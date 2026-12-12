@@ -8,10 +8,10 @@ import (
 	"gorm.io/gorm"
 
 	"auth/api/contract"
-	"auth/internal/agent"
-	"auth/internal/agentconfig"
+	"auth/internal/core/agent"
+	"auth/internal/host/agentconfig"
 	"auth/internal/llm/models"
-	"auth/internal/tools"
+	"auth/internal/workspace/tools"
 	"auth/model"
 	"auth/service/provider"
 	"auth/utils"

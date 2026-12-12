@@ -7,7 +7,7 @@ import (
 
 	"github.com/alexedwards/argon2id"
 
-	"auth/internal/kvstore"
+	"auth/internal/host/kvstore"
 )
 
 func NormalizeEmail(email string) string {

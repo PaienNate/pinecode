@@ -22,7 +22,7 @@ import (
 
 	"auth/api/contract"
 	"auth/api/contractimpl"
-	"auth/internal/snapshot"
+	"auth/internal/workspace/snapshot"
 	"auth/model"
 	"auth/service/session"
 )

@@ -11,7 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"auth/api/h"
-	"auth/internal/terminal"
+	"auth/internal/workspace/terminal"
 )
 
 const terminalIDHeader = "X-Pinecode-Terminal-Id"

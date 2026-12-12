@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"auth/api/contract"
-	"auth/internal/jobs"
-	"auth/internal/platform"
+	"auth/internal/host/platform"
+	"auth/internal/workspace/jobs"
 )
 
 const (

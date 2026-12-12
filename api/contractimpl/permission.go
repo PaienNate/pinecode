@@ -9,8 +9,8 @@ import (
 	"gorm.io/gorm"
 
 	"auth/api/contract"
-	"auth/internal/config"
-	"auth/internal/permission"
+	"auth/internal/core/permission"
+	"auth/internal/host/config"
 	"auth/model"
 	"auth/utils"
 )

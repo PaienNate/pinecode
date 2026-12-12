@@ -8,8 +8,8 @@ import (
 
 	yamlv3 "gopkg.in/yaml.v3"
 
-	"auth/internal/desktop"
-	"auth/internal/servetray"
+	"auth/internal/host/desktop"
+	"auth/internal/host/servetray"
 	"auth/utils"
 )
 

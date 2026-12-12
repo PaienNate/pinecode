@@ -11,7 +11,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"auth/api/contract"
-	"auth/internal/skills"
+	"auth/internal/workspace/skills"
 	"auth/utils"
 )
 

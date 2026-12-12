@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"auth/internal/tooling"
-	"auth/internal/tools/canvastool"
+	"auth/internal/workspace/tooling"
+	"auth/internal/workspace/tools/canvastool"
 )
 
 func TestCanvasFrames(t *testing.T) {

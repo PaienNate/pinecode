@@ -9,7 +9,7 @@ import (
 	"gorm.io/gorm"
 
 	"auth/api/contract"
-	"auth/internal/statistics"
+	"auth/internal/llm/statistics"
 	"auth/model"
 )
 

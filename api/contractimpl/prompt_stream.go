@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"auth/api/contract"
-	"auth/internal/piagent"
-	"auth/internal/tooling"
+	"auth/internal/core/piagent"
+	"auth/internal/workspace/tooling"
 )
 
 // streamTurn publishes one assistant message while it is being produced.

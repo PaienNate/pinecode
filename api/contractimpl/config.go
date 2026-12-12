@@ -17,11 +17,11 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"auth/api/contract"
-	"auth/internal/agentconfig"
-	"auth/internal/desktop"
-	"auth/internal/platform"
-	"auth/internal/redact"
-	"auth/internal/servetray"
+	"auth/internal/host/agentconfig"
+	"auth/internal/host/desktop"
+	"auth/internal/host/platform"
+	"auth/internal/host/servetray"
+	"auth/internal/security/redact"
 	"auth/utils"
 )
 

@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	"auth/internal/statistics"
+	"auth/internal/llm/statistics"
 
 	"github.com/anthropics/anthropic-sdk-go"
 	"github.com/openai/openai-go"

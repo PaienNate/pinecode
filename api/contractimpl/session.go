@@ -12,8 +12,8 @@ import (
 	"gorm.io/gorm"
 
 	"auth/api/contract"
-	"auth/internal/hashline"
-	hookspkg "auth/internal/hooks"
+	hookspkg "auth/internal/core/hooks"
+	"auth/internal/workspace/hashline"
 	"auth/model"
 	"auth/service/session"
 )

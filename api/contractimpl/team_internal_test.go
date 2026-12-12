@@ -4,8 +4,8 @@ import (
 	"testing"
 
 	"auth/api/contract"
-	"auth/internal/agent"
-	"auth/internal/agentconfig"
+	"auth/internal/core/agent"
+	"auth/internal/host/agentconfig"
 	"auth/model"
 )
 

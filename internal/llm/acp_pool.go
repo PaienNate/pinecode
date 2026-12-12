@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"auth/internal/config"
+	"auth/internal/host/config"
 )
 
 // ACPDepthEnv names the variable an acp provider sets in the environment of

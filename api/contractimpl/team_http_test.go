@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"auth/api/contract"
-	"auth/internal/agentconfig"
+	"auth/internal/host/agentconfig"
 	"auth/model"
 	"auth/utils"
 )

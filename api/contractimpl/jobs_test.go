@@ -16,8 +16,8 @@ import (
 
 	"auth/api/contract"
 	"auth/api/contractimpl"
-	"auth/internal/jobs"
-	"auth/internal/snapshot"
+	"auth/internal/workspace/jobs"
+	"auth/internal/workspace/snapshot"
 	"auth/model"
 	"auth/service/session"
 )

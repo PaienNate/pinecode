@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"auth/api/contract"
-	"auth/internal/goal"
+	"auth/internal/core/goal"
 	"auth/model"
 )
 

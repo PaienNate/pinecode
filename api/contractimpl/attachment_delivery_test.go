@@ -19,8 +19,8 @@ import (
 	"testing"
 
 	"auth/api/contract"
-	"auth/internal/agentconfig"
-	"auth/internal/piagent"
+	"auth/internal/core/piagent"
+	"auth/internal/host/agentconfig"
 	"auth/model"
 	"auth/service/provider"
 	"auth/service/session"

@@ -10,8 +10,8 @@ import (
 	"gorm.io/gorm/clause"
 
 	"auth/api/contract"
-	"auth/internal/agentconfig"
-	"auth/internal/egress"
+	"auth/internal/host/agentconfig"
+	"auth/internal/security/egress"
 	"auth/model"
 	"auth/utils"
 )

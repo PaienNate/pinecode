@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"auth/api/contract"
-	"auth/internal/piagent"
-	"auth/internal/prewalk"
+	"auth/internal/core/piagent"
+	"auth/internal/core/prewalk"
 )
 
 // runRegistry owns the live turn of every session.

@@ -12,7 +12,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humagin"
 
 	"auth/api/contract"
-	"auth/internal/canvas"
+	"auth/internal/workspace/canvas"
 	"auth/service/session"
 )
 

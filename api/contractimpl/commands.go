@@ -13,7 +13,7 @@ import (
 
 	"auth/api/contract"
 	"auth/internal/llm"
-	"auth/internal/skills"
+	"auth/internal/workspace/skills"
 	"auth/model"
 	"auth/service/provider"
 	"auth/service/session"
