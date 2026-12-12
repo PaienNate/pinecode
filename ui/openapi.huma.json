@@ -7788,6 +7788,9 @@
           "hostname": {
             "type": "string"
           },
+          "os": {
+            "type": "string"
+          },
           "paths": {
             "$ref": "#/components/schemas/ServerInfoPaths"
           },

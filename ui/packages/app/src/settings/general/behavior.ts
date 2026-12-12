@@ -13,6 +13,20 @@ type ShellOption = {
   portable?: boolean
 }
 
+export type ShellHostOS = "windows" | "darwin" | "linux"
+
+export function resolveShellHostOS(os: string | undefined, shells: readonly ShellOption[]): ShellHostOS {
+  const normalized = os?.trim().toLowerCase()
+  if (normalized === "windows" || normalized === "win32") return "windows"
+  if (normalized === "darwin" || normalized === "macos") return "darwin"
+  if (normalized === "linux") return "linux"
+
+  if (shells.some((shell) => /^[a-zA-Z]:[\\/]|\.exe$/i.test(shell.path))) {
+    return "windows"
+  }
+  return "linux"
+}
+
 type ShellSelectOption = {
   id: string
   value: string

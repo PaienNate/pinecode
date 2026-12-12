@@ -2137,6 +2137,7 @@ export type ServerHostMetrics = {
 export type ServerInfo = {
     capabilities?: ServerInfoCapabilities;
     hostname?: string;
+    os?: string;
     paths: ServerInfoPaths;
     pid: number;
     urls: Array<string>;

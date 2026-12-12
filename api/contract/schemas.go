@@ -1210,6 +1210,7 @@ type ServerInfoPaths struct {
 type ServerInfo struct {
 	Capabilities *ServerInfoCapabilities `json:"capabilities,omitempty"`
 	Hostname     *string                 `json:"hostname,omitempty"`
+	OS           string                  `json:"os,omitempty"`
 	Paths        ServerInfoPaths         `json:"paths"`
 	Pid          int64                   `json:"pid"`
 	URLs         []string                `json:"urls"`

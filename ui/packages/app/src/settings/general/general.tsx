@@ -20,7 +20,7 @@ import {
 import { formatKeybind } from "@/shell/commands/command"
 import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
-import { createShellOptions } from "./behavior"
+import { createShellOptions, resolveShellHostOS, type ShellHostOS } from "./behavior"
 import {
   createServerDesktopModeController,
   createServerMaxCostController,
@@ -262,27 +262,67 @@ const WorkspaceDestinationSetting: Component = () => {
   )
 }
 
-const PORTABLE_SHELL_DOWNLOADS = [
-  {
-    key: "settings.general.row.shell.download.busybox",
-    href: "https://frippery.org/busybox/",
-  },
-  {
-    key: "settings.general.row.shell.download.portableGit",
-    href: "https://git-scm.com/downloads/win",
-  },
-  {
-    key: "settings.general.row.shell.download.pwsh",
-    href: "https://github.com/PowerShell/PowerShell/releases",
-  },
-  {
-    key: "settings.general.row.shell.download.msys2",
-    href: "https://www.msys2.org/",
-  },
-] as const
+const PORTABLE_SHELL_DOWNLOADS_BY_OS = {
+  windows: [
+    {
+      key: "settings.general.row.shell.download.busybox",
+      href: "https://frippery.org/busybox/",
+    },
+    {
+      key: "settings.general.row.shell.download.portableGit",
+      href: "https://git-scm.com/downloads/win",
+    },
+    {
+      key: "settings.general.row.shell.download.pwsh",
+      href: "https://github.com/PowerShell/PowerShell/releases",
+    },
+    {
+      key: "settings.general.row.shell.download.msys2",
+      href: "https://www.msys2.org/",
+    },
+  ],
+  linux: [
+    {
+      key: "settings.general.row.shell.download.busyboxLinux",
+      href: "https://busybox.net/downloads/binaries/",
+    },
+    {
+      key: "settings.general.row.shell.download.pwshLinux",
+      href: "https://github.com/PowerShell/PowerShell/releases",
+    },
+    {
+      key: "settings.general.row.shell.download.gnuBash",
+      href: "https://www.gnu.org/software/bash/",
+    },
+  ],
+  darwin: [
+    {
+      key: "settings.general.row.shell.download.homebrew",
+      href: "https://brew.sh/",
+    },
+    {
+      key: "settings.general.row.shell.download.pwshMacos",
+      href: "https://github.com/PowerShell/PowerShell/releases",
+    },
+    {
+      key: "settings.general.row.shell.download.gnuBashMacos",
+      href: "https://www.gnu.org/software/bash/",
+    },
+  ],
+} as const satisfies Record<ShellHostOS, readonly { key: string; href: string }[]>
+
+const PORTABLE_GUIDE_DESCRIPTION_BY_OS = {
+  windows: "settings.general.row.shell.portableGuideDescription",
+  linux: "settings.general.row.shell.portableGuideDescriptionLinux",
+  darwin: "settings.general.row.shell.portableGuideDescriptionMacos",
+} as const satisfies Record<ShellHostOS, string>
 
 export const ShellSetting: Component<{ controller: ShellSettingsController }> = (props) => {
   const language = useLanguage()
+
+  const hostOS = createMemo(() => resolveShellHostOS(props.controller.hostOS(), props.controller.shells()))
+  const downloads = createMemo(() => PORTABLE_SHELL_DOWNLOADS_BY_OS[hostOS()])
+  const guideDescriptionKey = createMemo(() => PORTABLE_GUIDE_DESCRIPTION_BY_OS[hostOS()])
 
   const options = createMemo(() =>
     createShellOptions({
@@ -435,14 +475,14 @@ export const ShellSetting: Component<{ controller: ShellSettingsController }> = 
           {language.t("settings.general.row.shell.portableGuideTitle")}
         </div>
         <p class="m-0 text-11-regular leading-relaxed text-v2-text-text-muted">
-          {language.t("settings.general.row.shell.portableGuideDescription")}
+          {language.t(guideDescriptionKey())}
         </p>
         <div class="flex flex-col gap-1">
           <span class="text-11-medium text-v2-text-text-muted">
             {language.t("settings.general.row.shell.portableDownloadsLabel")}
           </span>
           <div class="flex flex-col gap-1">
-            <For each={PORTABLE_SHELL_DOWNLOADS}>
+            <For each={downloads()}>
               {(item) => (
                 <ExternalLink
                   href={item.href}

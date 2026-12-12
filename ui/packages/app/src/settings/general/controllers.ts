@@ -123,15 +123,22 @@ export function createServerShellController(server: Accessor<ServerConnection.An
   const setting = createOptimisticSetting({
     source: useServerCtx(server),
     initial: "",
-    initialMeta: Array.of<ConfigShellOption>(),
+    initialMeta: {
+      shells: Array.of<ConfigShellOption>(),
+      os: undefined as string | undefined,
+    },
     load: async (context) => {
-      const [entries, shells] = await Promise.all([
+      const [entries, shells, info] = await Promise.all([
         context.sdk.api.config.get().catch(() => []),
         context.sdk.api.config.shells().catch(() => []),
+        context.sdk.api.server.info().catch(() => undefined),
       ])
 
       return {
-        meta: shells,
+        meta: {
+          shells,
+          os: info?.os,
+        },
         value:
           globalConfigDocuments(entries)
             .flatMap((entry) => (entry.info.shell !== undefined ? [entry.info.shell] : []))
@@ -145,7 +152,8 @@ export function createServerShellController(server: Accessor<ServerConnection.An
   })
 
   return {
-    shells: setting.meta,
+    shells: () => setting.meta().shells,
+    hostOS: () => setting.meta().os,
     current: setting.value,
     select: setting.select,
   }

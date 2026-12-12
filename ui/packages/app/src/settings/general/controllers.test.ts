@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest"
 import { createRoot } from "solid-js"
-import { createShellOptions, createSoundPreviewController } from "./behavior"
+import { createShellOptions, createSoundPreviewController, resolveShellHostOS } from "./behavior"
 
 describe("settings controllers", () => {
   test("normalizes shell names and preserves an unavailable configured shell", () => {
@@ -60,5 +60,15 @@ describe("settings controllers", () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  test("resolves shell host OS from server info with path fallback", () => {
+    expect(resolveShellHostOS("windows", [])).toBe("windows")
+    expect(resolveShellHostOS("darwin", [])).toBe("darwin")
+    expect(resolveShellHostOS("linux", [])).toBe("linux")
+    expect(
+      resolveShellHostOS(undefined, [{ path: "C:\\Program Files\\Git\\bin\\bash.exe", name: "Git Bash", acceptable: true }]),
+    ).toBe("windows")
+    expect(resolveShellHostOS(undefined, [{ path: "/bin/bash", name: "bash", acceptable: true }])).toBe("linux")
   })
 })
