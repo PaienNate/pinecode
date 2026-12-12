@@ -152,7 +152,11 @@ function NewSessionLocationDialog(props: {
   })
 
   const listedItems = (project: PromptProject) =>
-    drilled()?.id === project.id ? (listed.data ?? project.worktrees ?? []) : (project.worktrees ?? [])
+    drilled()?.id === project.id
+      ? listed.isPending
+        ? (project.worktrees ?? [])
+        : (listed.data ?? project.worktrees ?? [])
+      : (project.worktrees ?? [])
 
   onCleanup(
     serverSDK.event.listen((event) => {

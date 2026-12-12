@@ -114,14 +114,14 @@ export function createNewSessionWorkspaceController(input: {
       if (event.type === "worktree.updated" && event.data.projectID === currentProject()?.id) void worktrees.refetch()
     }),
   )
-  const worktreesLoaded = () => worktrees.data !== undefined
+  const worktreesLoaded = () => !worktrees.isPending && worktrees.data !== undefined
 
   const worktreeItems = createMemo(() => {
     const project = currentProject()
 
     if (!project) return []
 
-    return worktrees.data ?? project.worktrees
+    return worktrees.isPending ? project.worktrees : (worktrees.data ?? project.worktrees)
   })
 
   const worktreeDirectories = createMemo(() => {

@@ -38,6 +38,7 @@ export const SettingsTerminal: Component<{
   const [sandboxBusy, setSandboxBusy] = createSignal(false)
   const [closingSessionId, setClosingSessionId] = createSignal<string | undefined>(undefined)
   let viewportHandle: TerminalViewportHandle | undefined
+  let disposed = false
 
   const sessionsQuery = useQuery(() => {
     const ctx = serverCtx()
@@ -141,6 +142,10 @@ export const SettingsTerminal: Component<{
         rows: 16,
         title: language.t("settings.terminal.section.sandbox"),
       })
+      if (disposed) {
+        void ctx.sdk.api.terminal.delete({ id: created.id }).catch(() => undefined)
+        return
+      }
       setSandboxSession(created)
       invalidateSessions()
     } catch (err) {
@@ -181,6 +186,7 @@ export const SettingsTerminal: Component<{
   }
 
   onCleanup(() => {
+    disposed = true
     const current = sandboxSession()
     const ctx = serverCtx()
     if (current && ctx) {

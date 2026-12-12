@@ -60,7 +60,7 @@ export const DialogTree: Component = () => {
   })
 
   const messages = createMemo((): TreeOption[] => {
-    const value = tree.data
+    const value = tree.isPending ? undefined : tree.data
     if (!value) return []
     const current = value.leafID
     const byID = new Map(value.nodes.map((node) => [node.id, node]))
