@@ -901,6 +901,14 @@
           "browser_stream_tunnel": {
             "type": "boolean"
           },
+          "codemode": {
+            "enum": [
+              "off",
+              "mcp",
+              "full"
+            ],
+            "type": "string"
+          },
           "codemode_agents": {
             "type": "boolean"
           },
@@ -1297,6 +1305,14 @@
         "properties": {
           "agents": {
             "$ref": "#/components/schemas/ConfigPatchAgents"
+          },
+          "codemode": {
+            "enum": [
+              "off",
+              "mcp",
+              "full"
+            ],
+            "type": "string"
           },
           "desktop": {
             "$ref": "#/components/schemas/ConfigPatchDesktop"

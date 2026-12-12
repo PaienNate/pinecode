@@ -259,6 +259,7 @@ export type ConfigInfoEncodedExperimental = {
     all_flags?: boolean;
     artifacts?: boolean;
     browser_stream_tunnel?: boolean;
+    codemode?: 'off' | 'mcp' | 'full';
     codemode_agents?: boolean;
     codemode_vm?: boolean;
     compaction_jobs?: boolean;
@@ -379,6 +380,7 @@ export type ConfigModelEncodedVariantsItem = {
 
 export type ConfigPatch = {
     agents?: ConfigPatchAgents;
+    codemode?: 'off' | 'mcp' | 'full';
     desktop?: ConfigPatchDesktop;
     max_cost_usd?: number;
     shell?: string;
