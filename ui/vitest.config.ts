@@ -1,6 +1,7 @@
 import { createRequire } from "node:module"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import Icons from "unplugin-icons/vite"
 import solid from "vite-plugin-solid"
 import { defineConfig } from "vitest/config"
 
@@ -22,7 +23,7 @@ export default defineConfig({
       const browser = dom || ["client", "plugin", "session-ui", "ui"].includes(name)
       return {
         root: path(`./packages/${name}`),
-        plugins: browser ? [solid({ hot: false, dev: false })] : [],
+        plugins: browser ? [Icons({ compiler: "solid", autoInstall: false }), solid({ hot: false, dev: false })] : [],
         resolve: {
           conditions: browser ? ["browser", "module"] : ["node", "module"],
           alias: [

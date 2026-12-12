@@ -2,6 +2,7 @@ import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
 
 import tailwindcss from "@tailwindcss/vite"
+import Icons from "unplugin-icons/vite"
 import { defineConfig, type Plugin, type PluginOption, type UserConfig } from "vite"
 import solid from "vite-plugin-solid"
 
@@ -54,7 +55,13 @@ const build: UserConfig["build"] = {
 }
 
 export default defineConfig({
-  plugins: [basePath, bundleNestedWorkerDeps, ...tailwind, solid()] as PluginOption[],
+  plugins: [
+    basePath,
+    bundleNestedWorkerDeps,
+    ...tailwind,
+    Icons({ compiler: "solid", autoInstall: false }),
+    solid(),
+  ] as PluginOption[],
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },

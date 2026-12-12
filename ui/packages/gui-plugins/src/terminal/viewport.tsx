@@ -6,6 +6,9 @@ import { IconButton } from "@opencode/ui/icon-button"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { usePlugin } from "@opencode/plugin/gui"
 import { createEffect, createSignal, onCleanup, onMount, Show } from "solid-js"
+import IconChevronDown from "~icons/lucide/chevron-down"
+import IconChevronUp from "~icons/lucide/chevron-up"
+import IconX from "~icons/lucide/x"
 import { terminalWSURL } from "./ws-url"
 
 export type TerminalViewportHandle = {
@@ -323,15 +326,28 @@ export function TerminalViewport(props: TerminalViewportProps) {
             }}
           />
           <Tooltip value={ctx.t("searchPrevious")} placement="bottom">
-            <IconButton icon="chevron-up" variant="ghost" size="small" onClick={() => runSearch("prev")} />
+            <IconButton
+              icon={<IconChevronUp class="size-3.5" />}
+              variant="ghost"
+              size="small"
+              aria-label={ctx.t("searchPrevious")}
+              onClick={() => runSearch("prev")}
+            />
           </Tooltip>
           <Tooltip value={ctx.t("searchNext")} placement="bottom">
-            <IconButton icon="chevron-down" variant="ghost" size="small" onClick={() => runSearch("next")} />
+            <IconButton
+              icon={<IconChevronDown class="size-3.5" />}
+              variant="ghost"
+              size="small"
+              aria-label={ctx.t("searchNext")}
+              onClick={() => runSearch("next")}
+            />
           </Tooltip>
           <IconButton
-            icon="close"
+            icon={<IconX class="size-3.5" />}
             variant="ghost"
             size="small"
+            aria-label={ctx.t("close")}
             onClick={() => {
               setSearchOpen(false)
               term?.focus()

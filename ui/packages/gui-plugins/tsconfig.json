@@ -21,7 +21,8 @@
     "strict": true,
     "types": [
       "vite/client",
-      "node"
+      "node",
+      "unplugin-icons/types/solid"
     ]
   },
   "include": [

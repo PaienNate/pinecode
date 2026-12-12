@@ -1,8 +1,11 @@
-import { Icon } from "@opencode/ui/icon"
 import { IconButton } from "@opencode/ui/icon-button"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { usePlugin, type MountedSession } from "@opencode/plugin/gui"
 import { createEffect, createSignal, For, onCleanup, Show, untrack } from "solid-js"
+import IconPlus from "~icons/lucide/plus"
+import IconSearch from "~icons/lucide/search"
+import IconTrash2 from "~icons/lucide/trash-2"
+import IconX from "~icons/lucide/x"
 import { TerminalViewport, type TerminalViewportHandle } from "./viewport"
 
 type TerminalSessionItem = {
@@ -208,7 +211,7 @@ export default function TerminalPanel(props: TerminalPanelProps) {
                       void closeTerminal(item.id)
                     }}
                   >
-                    <Icon name="close" size="small" />
+                    <IconX class="size-3" />
                   </button>
                 </div>
               )
@@ -217,7 +220,7 @@ export default function TerminalPanel(props: TerminalPanelProps) {
 
           <Tooltip value={ctx.t("new")} placement="bottom">
             <IconButton
-              icon="plus"
+              icon={<IconPlus class="size-3.5" />}
               variant="ghost"
               size="small"
               aria-label={ctx.t("new")}
@@ -229,7 +232,7 @@ export default function TerminalPanel(props: TerminalPanelProps) {
         <div class="flex shrink-0 items-center gap-0.5">
           <Tooltip value={ctx.t("search")} placement="bottom">
             <IconButton
-              icon="magnifying-glass"
+              icon={<IconSearch class="size-3.5" />}
               variant="ghost"
               size="small"
               aria-label={ctx.t("search")}
@@ -238,7 +241,7 @@ export default function TerminalPanel(props: TerminalPanelProps) {
           </Tooltip>
           <Tooltip value={ctx.t("clear")} placement="bottom">
             <IconButton
-              icon="trash"
+              icon={<IconTrash2 class="size-3.5" />}
               variant="ghost"
               size="small"
               aria-label={ctx.t("clear")}
@@ -267,7 +270,7 @@ export default function TerminalPanel(props: TerminalPanelProps) {
                 class="inline-flex items-center gap-1.5 rounded-md border border-v2-border-border-base bg-v2-surface-surface-base px-3 py-1.5 text-12-medium text-v2-text-text-base hover:bg-v2-surface-surface-hover"
                 onClick={() => void createTerminal()}
               >
-                <Icon name="plus" size="small" />
+                <IconPlus class="size-3.5" />
                 <span>{ctx.t("new")}</span>
               </button>
             </Show>

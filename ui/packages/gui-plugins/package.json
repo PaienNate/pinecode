@@ -35,9 +35,11 @@
     "solid-js": "catalog:"
   },
   "devDependencies": {
+    "@iconify-json/lucide": "^1.2.165",
     "@tsconfig/node22": "catalog:",
     "@types/node": "catalog:",
     "@typescript/native": "catalog:",
+    "unplugin-icons": "^24.0.0",
     "vite": "catalog:"
   }
 }
