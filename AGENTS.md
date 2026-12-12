@@ -217,6 +217,7 @@ cd ui/packages/<pkg> && ./node_modules/.bin/tsc --noEmit
 - **资源与并发安全**：
   - 所有 HTTP 响应必须关闭 `resp.Body`（`bodyclose`）。
   - 避免在循环内嵌套创建 `context`（`fatcontext`）；使用 `t.Parallel()` 遵循 `tparallel` 规范。
+  - **常驻后台服务统一受监管**：新增常驻后台循环或定时任务必须注册到 `api/supervisor.go` 的原生 `suture.Supervisor`（使用 `funcService` / `periodicService`），由根 `ctx` 统一优雅停机与崩溃重启，禁止手写无监管的裸 `go func()` 无限循环。
 - **风格与安全**：
   - 遵循 `govet`、`staticcheck`、`revive`、`gocritic`、`gosec`、`sloglint`、`loggercheck`、`tagalign`（结构体 tag 对齐）、`decorder`（声明顺序）、`exhaustive` / `gochecksumtype`。
   - 确需抑制检查时必须带具体 linter 名称与理由注释（`nolintlint`）。

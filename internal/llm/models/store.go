@@ -360,54 +360,59 @@ func SyncNow(ctx context.Context, sourceURL string) (CatalogStatus, error) {
 	return Status(), nil
 }
 
-// StartBackgroundSync spawns a non-blocking goroutine that keeps the local
-// models.dev cache fresh when cfgFn reports auto-sync is enabled. Offline
-// startups and fetch failures are silently absorbed while the embedded
-// models.dev snapshot continues serving every lookup.
+// RunBackgroundSync runs the periodic models.dev catalog sync loop until ctx
+// ends. Offline startups and fetch failures are silently absorbed while the
+// embedded models.dev snapshot continues serving every lookup.
+func RunBackgroundSync(ctx context.Context, cfgFn func() (enabled bool, sourceURL string), onUpdated func()) error {
+	if ctx == nil || cfgFn == nil {
+		return nil
+	}
+	trySync := func() {
+		enabled, sourceURL := cfgFn()
+		if !enabled {
+			return
+		}
+		st := Status()
+		if st.Syncing {
+			return
+		}
+		if st.Source == "models.dev" && st.UpdatedAt > 0 && time.Since(time.UnixMilli(st.UpdatedAt)) < syncRefreshInterval {
+			return
+		}
+		if _, err := SyncNow(ctx, sourceURL); err == nil && onUpdated != nil {
+			onUpdated()
+		}
+	}
+
+	// Delay slightly after boot so initial UI loads and DB startup are never
+	// contended by the background catalog sync.
+	initTimer := time.NewTimer(3 * time.Second)
+	select {
+	case <-ctx.Done():
+		initTimer.Stop()
+		return ctx.Err()
+	case <-initTimer.C:
+	}
+	trySync()
+
+	ticker := time.NewTicker(syncPollInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+			trySync()
+		}
+	}
+}
+
+// StartBackgroundSync spawns RunBackgroundSync in a background goroutine.
 func StartBackgroundSync(ctx context.Context, cfgFn func() (enabled bool, sourceURL string), onUpdated func()) {
 	if ctx == nil || cfgFn == nil {
 		return
 	}
-	go func() {
-		trySync := func() {
-			enabled, sourceURL := cfgFn()
-			if !enabled {
-				return
-			}
-			st := Status()
-			if st.Syncing {
-				return
-			}
-			if st.Source == "models.dev" && st.UpdatedAt > 0 && time.Since(time.UnixMilli(st.UpdatedAt)) < syncRefreshInterval {
-				return
-			}
-			if _, err := SyncNow(ctx, sourceURL); err == nil && onUpdated != nil {
-				onUpdated()
-			}
-		}
-
-		// Delay slightly after boot so initial UI loads and DB startup are never
-		// contended by the background catalog sync.
-		initTimer := time.NewTimer(3 * time.Second)
-		select {
-		case <-ctx.Done():
-			initTimer.Stop()
-			return
-		case <-initTimer.C:
-		}
-		trySync()
-
-		ticker := time.NewTicker(syncPollInterval)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				trySync()
-			}
-		}
-	}()
+	go func() { _ = RunBackgroundSync(ctx, cfgFn, onUpdated) }()
 }
 
 // TriggerAsyncSyncIfNeeded kicks off a single non-blocking sync when the user

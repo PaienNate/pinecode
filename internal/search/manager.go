@@ -145,6 +145,15 @@ func (m *Manager) Start(ctx context.Context) {
 	}
 }
 
+// Serve binds the manager to ctx for use under a suture.Supervisor, starting
+// background indexing when enabled and closing handles cleanly on cancellation.
+func (m *Manager) Serve(ctx context.Context) error {
+	m.Start(ctx)
+	<-ctx.Done()
+	_ = m.Close()
+	return ctx.Err()
+}
+
 // Close stops background indexing and closes the bluge writer cleanly.
 func (m *Manager) Close() error {
 	m.stopWorker()

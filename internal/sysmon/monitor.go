@@ -199,8 +199,33 @@ func New(cfg Config) *Monitor {
 	return m
 }
 
-// Start launches the lightweight background ring-buffer sampler until ctx ends.
-// Calling Start more than once is a no-op.
+// Run executes the background ring-buffer sampler until ctx is canceled.
+// It satisfies suture.Service-style blocking loops.
+func (m *Monitor) Run(ctx context.Context) error {
+	if m == nil {
+		return nil
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	ticker := time.NewTicker(m.cfg.TickInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case now := <-ticker.C:
+			m.mu.Lock()
+			if now.Sub(m.lastFast) >= minFastSampleGap {
+				m.sampleLocked(now, false)
+			}
+			m.mu.Unlock()
+		}
+	}
+}
+
+// Start launches the lightweight background ring-buffer sampler in a goroutine
+// until ctx ends. Calling Start more than once is a no-op.
 func (m *Monitor) Start(ctx context.Context) {
 	if m == nil {
 		return
@@ -213,25 +238,7 @@ func (m *Monitor) Start(ctx context.Context) {
 	m.started = true
 	m.mu.Unlock()
 
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	go func() {
-		ticker := time.NewTicker(m.cfg.TickInterval)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case now := <-ticker.C:
-				m.mu.Lock()
-				if now.Sub(m.lastFast) >= minFastSampleGap {
-					m.sampleLocked(now, false)
-				}
-				m.mu.Unlock()
-			}
-		}
-	}()
+	go func() { _ = m.Run(ctx) }()
 }
 
 // Snapshot returns the latest metrics and the full ring-buffer history.

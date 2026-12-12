@@ -28,7 +28,9 @@ import (
 	"auth/internal/llm/models"
 	"auth/internal/prewalk"
 	"auth/internal/search"
+	"auth/internal/snapshot"
 	"auth/internal/statistics"
+	"auth/internal/sysmon"
 	"auth/internal/tools/web"
 	"auth/internal/version"
 	"auth/internal/webfs"
@@ -110,6 +112,16 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 	user.Register(api, config)
 	user.RegisterAdmin(api, config)
 
+	sup := newRootSupervisor()
+	supCtx, supCancel := context.WithCancel(ctx)
+	supDone := sup.ServeBackground(supCtx)
+	defer func() {
+		supCancel()
+		if err := <-supDone; err != nil && !errors.Is(err, context.Canceled) {
+			slog.Default().WarnContext(ctx, "root supervisor exited with error", "error", err)
+		}
+	}()
+
 	// 注册与前端契约（ui/openapi.huma.json）对齐的 /api/* 路由。
 	workingDir, _ := os.Getwd()
 	if root := strings.TrimSpace(config.WorkspaceRoot); root != "" {
@@ -122,17 +134,41 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 		}
 		return rdb, nil
 	})
-	searchMgr.Start(ctx)
-	defer func() { _ = searchMgr.Close() }()
+	sup.Add(funcService("search-indexer", searchMgr.Serve))
 	sessionService.SetOnAppendHook(func(string) {
 		searchMgr.NotifyEntryAppended()
 	})
+
+	dbPath := strings.TrimSpace(config.DSN)
+	if dbPath == "" || strings.Contains(dbPath, "://") {
+		dbPath = "./data/auth.db"
+	}
+	logDir := strings.TrimSpace(config.Log.Director)
+	if logDir == "" {
+		logDir = "./data/logs"
+	}
+	sysMon := sysmon.New(sysmon.Config{
+		StartedAt: time.Now(),
+		DataDir:   "./data",
+		DBPath:    dbPath,
+		LogDir:    logDir,
+	})
+	sup.Add(funcService("sysmon-sampler", sysMon.Run))
+
+	snapStore, snapErr := snapshot.NewStore("./data/snapshots")
+	if snapErr != nil {
+		log.Printf("snapshot store init warning: %v", snapErr)
+	} else {
+		defer snapStore.Close()
+	}
 
 	deps := contractimpl.PrepareDeps(contractimpl.Deps{
 		Lifetime:       ctx,
 		Statistics:     statistics.New("./data"),
 		WebSearch:      web.NewSearchStore("./data/websearch.json"),
 		Search:         searchMgr,
+		Sysmon:         sysMon,
+		Snapshots:      snapStore,
 		Directory:      workingDir,
 		PrewalkStartup: startup,
 		// The build's own version, not the OpenAPI document version (config.APIVersion).
@@ -141,16 +177,31 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 	if kv := model.GetKV(); kv != nil {
 		deps.Balances.SetCacheStore(kv)
 	}
+	if snapStore != nil {
+		sup.Add(periodicService("snapshot-blob-gc", 24*time.Hour, func(context.Context) error {
+			deps.SweepSnapshotBlobs()
+			return nil
+		}))
+	}
+	if deps.Jobs != nil {
+		sup.Add(funcService("jobs-manager", deps.Jobs.Serve))
+	}
+
 	gwRegistry := gateway.NewRegistry()
 	gatewayplatform.RegisterAll(gwRegistry)
 	gwMgr := gateway.NewManager(gwRegistry, model.NewGatewayStore(nil, nil), contractimpl.NewGatewayBackend(deps), slog.Default())
 	if kv := model.GetKV(); kv != nil {
 		gwMgr.SetDedupStore(kv)
 	}
-	if err := gwMgr.Start(ctx); err != nil {
-		log.Printf("im gateway startup warning: %v", err)
-	}
-	defer gwMgr.Stop()
+	sup.Add(funcService("im-gateway", func(c context.Context) error {
+		if err := gwMgr.Start(c); err != nil {
+			slog.Default().WarnContext(c, "im gateway startup warning", "error", err)
+			return err
+		}
+		<-c.Done()
+		gwMgr.Stop()
+		return c.Err()
+	}))
 	deps.Gateway = gwMgr
 
 	// QQ 官方机器人 Webhook 回调入口：绕过工作台登录中间件，由 botgo 独立进行 Ed25519 签名校验与 OpCode 13 握手。
@@ -204,34 +255,32 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 	// 静态文件服务 (前端页面)
 	mountStatic(router, config)
 
-	// 初始化模型目录缓存（离线降级到内嵌快照）并按配置启动后台 models.dev 异步同步
+	// 初始化模型目录缓存（离线降级到内嵌快照）并由根监督树托管后台常驻循环
 	if err := models.ConfigureStore("./data/models-catalog.json"); err != nil {
 		log.Printf("model catalog cache load failed (using embedded baseline): %v", err)
 	}
-	models.StartBackgroundSync(ctx, func() (bool, string) {
-		cur := utils.Current().Agent.ModelCatalog
-		return cur.AutoSyncEnabled(), cur.SourceURL
-	}, func() {
-		contract.PublishTypedEvent("model.updated", map[string]any{})
-	})
-
-	go cleanupExpiredTokens(ctx)
-	return serveHTTP(ctx, addr, router)
-}
-
-func cleanupExpiredTokens(ctx context.Context) {
-	ticker := time.NewTicker(time.Hour)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
+	sup.Add(funcService("models-sync", func(c context.Context) error {
+		return models.RunBackgroundSync(c, func() (bool, string) {
+			cur := utils.Current().Agent.ModelCatalog
+			return cur.AutoSyncEnabled(), cur.SourceURL
+		}, func() {
+			contract.PublishTypedEvent("model.updated", map[string]any{})
+		})
+	}))
+	sup.Add(periodicService("token-cleanup", time.Hour, func(c context.Context) error {
 		if err := userService.AccessTokenCleanupExpired(); err != nil {
-			log.Printf("清理过期令牌失败: %v", err)
+			slog.Default().WarnContext(c, "清理过期令牌失败", "error", err)
 		}
-	}
+		return nil
+	}))
+	sup.Add(periodicService("captcha-cleanup", 5*time.Minute, func(c context.Context) error {
+		if err := captchaService.GetManager().CleanupExpired(c); err != nil {
+			slog.Default().WarnContext(c, "清理过期验证码失败", "error", err)
+		}
+		return nil
+	}))
+
+	return serveHTTP(ctx, addr, router)
 }
 
 // mountStatic 挂载静态文件

@@ -99,7 +99,6 @@ func Init(cfg *Config) {
 			config:    cfg,
 		}
 		globalManager.RegisterProvider(NewImageProvider(globalManager.store, cfg))
-		go globalManager.startCleanup()
 	})
 }
 
@@ -195,10 +194,10 @@ func (m *Manager) GetConfig() *Config {
 	return &cfg
 }
 
-func (m *Manager) startCleanup() {
-	ticker := time.NewTicker(5 * time.Minute)
-	defer ticker.Stop()
-	for range ticker.C {
-		_ = m.store.Cleanup(context.Background())
+// CleanupExpired removes expired captcha records from the store.
+func (m *Manager) CleanupExpired(ctx context.Context) error {
+	if m == nil || m.store == nil {
+		return nil
 	}
+	return m.store.Cleanup(ctx)
 }
