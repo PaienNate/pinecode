@@ -1,0 +1,37 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignore": [
+    "packages/client/src/heyapi/**",
+    "packages/client/src/heyapi-adapter/routes.gen.ts",
+    "packages/session-ui/src/lab/**",
+    "packages/gui-plugins/src/icon-name.typecheck.ts"
+  ],
+  "ignoreDependencies": [
+    "@iconify-json/lucide",
+    "tw-animate-css",
+    "@typescript/native",
+    "@tsconfig/node22",
+    "tsx"
+  ],
+  "workspaces": {
+    ".": {
+      "entry": ["eslint.config.js", "vitest.config.ts"]
+    },
+    "packages/app": {
+      "entry": ["src/entry.tsx", "src/index.ts", "vite.config.ts"],
+      "ignoreDependencies": ["@pierre/highlights", "happy-dom", "tailwindcss"]
+    },
+    "packages/session-ui": {
+      "ignoreDependencies": ["vite"]
+    },
+    "packages/ui": {
+      "entry": ["script/*.ts", "perf/*.ts"]
+    },
+    "packages/patchmark": {
+      "entry": ["scripts/*.ts"]
+    },
+    "packages/plugin": {
+      "entry": ["script/*.ts"]
+    }
+  }
+}

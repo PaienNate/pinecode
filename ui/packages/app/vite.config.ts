@@ -2,8 +2,10 @@ import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
 
 import tailwindcss from "@tailwindcss/vite"
+import { visualizer } from "rollup-plugin-visualizer"
 import Icons from "unplugin-icons/vite"
 import { defineConfig, type Plugin, type PluginOption, type UserConfig } from "vite"
+import Inspect from "vite-plugin-inspect"
 import solid from "vite-plugin-solid"
 
 // The app is built for the root by default; `vite build --base=/opencode/` serves it under that path. A base without
@@ -61,6 +63,18 @@ export default defineConfig({
     ...tailwind,
     Icons({ compiler: "solid", autoInstall: false }),
     solid(),
+    ...(process.env.INSPECT === "1" ? [Inspect()] : []),
+    ...(process.env.ANALYZE === "1"
+      ? [
+          visualizer({
+            filename: ".analyze/bundle-stats.html",
+            template: "treemap",
+            gzipSize: true,
+            brotliSize: true,
+            open: false,
+          }),
+        ]
+      : []),
   ] as PluginOption[],
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },

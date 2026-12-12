@@ -61,6 +61,7 @@ data/*.db-wal
 *.log
 tmp-*/
 .smoke/
+.analyze/
 
 # 本地运行状态：工作树检出、MCP 本机配置、画板演示产物
 .coddy/
