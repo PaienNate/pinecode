@@ -1,8 +1,14 @@
 package contractimpl
 
+// TODO(pty): The HTTP shell endpoints below currently run non-interactive
+// pipe-backed sessions and mirror background shell jobs from d.Jobs. When a
+// custom PTY / WebSocket interactive terminal is added, reuse d.Jobs to own
+// process lifecycle, session scoping, and process-group teardown.
+
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"os"
 	"os/exec"
@@ -15,6 +21,7 @@ import (
 
 	"auth/api/contract"
 	hookspkg "auth/internal/hooks"
+	"auth/internal/jobs"
 	"auth/internal/permission"
 	"auth/internal/platform"
 	"auth/service/session"
@@ -244,6 +251,12 @@ func (d Deps) findShell(id contract.ShellID, directory string, remove bool) (con
 func (d Deps) shellGet(req *contract.ShellGetRequest) (any, error) {
 	info, _, err := d.findShell(req.ID, req.LocationDirectory, false)
 	if err != nil {
+		if d.Jobs != nil {
+			if snap, ok := d.Jobs.Get(string(req.ID)); ok && (req.LocationDirectory == "" || snap.CWD == req.LocationDirectory) {
+				info = shellInfoOfJob(snap)
+				return &contract.ShellGetResponse{Body: contract.ShellGetResponseBody{Data: info, Location: contract.LocationPublicRef{Directory: contract.AbsolutePath(info.Cwd)}}}, nil
+			}
+		}
 		return nil, err
 	}
 	return &contract.ShellGetResponse{Body: contract.ShellGetResponseBody{Data: info, Location: contract.LocationPublicRef{Directory: contract.AbsolutePath(info.Cwd)}}}, nil
@@ -254,21 +267,33 @@ func (d Deps) shellList(req *contract.ShellListRequest) (any, error) {
 		return nil, err
 	}
 	data := []contract.ShellInfo{}
+	seen := map[contract.ShellID]struct{}{}
 	d.Runs.mu.Lock()
 	for _, run := range d.Runs.shells {
 		if run.info.Cwd == dir && run.info.Status == "running" {
 			data = append(data, run.info)
+			seen[run.info.ID] = struct{}{}
 		}
 	}
 	d.Runs.mu.Unlock()
+	if d.Jobs != nil {
+		for _, snap := range d.Jobs.List(jobs.ListFilter{Kind: jobs.KindShell, Status: jobs.StatusRunning}) {
+			if snap.CWD != dir {
+				continue
+			}
+			id := contract.ShellID(snap.ID)
+			if _, ok := seen[id]; ok {
+				continue
+			}
+			seen[id] = struct{}{}
+			data = append(data, shellInfoOfJob(snap))
+		}
+	}
 	return &contract.ShellListResponse{Body: contract.ShellListResponseBody{Data: data, Location: contract.LocationPublicRef{Directory: contract.AbsolutePath(dir)}}}, nil
 }
 func (d Deps) shellOutput(req *contract.ShellOutputRequest) (any, error) {
-	info, run, err := d.findShell(req.ID, req.LocationDirectory, false)
-	if err != nil {
-		return nil, err
-	}
 	cursor, limit := int64(0), int64(65536)
+	var err error
 	if req.Cursor != "" {
 		cursor, err = strconv.ParseInt(req.Cursor, 10, 64)
 		if err != nil || cursor < 0 {
@@ -282,11 +307,36 @@ func (d Deps) shellOutput(req *contract.ShellOutputRequest) (any, error) {
 		}
 		limit = min(limit, shellOutputLimit)
 	}
+	info, run, err := d.findShell(req.ID, req.LocationDirectory, false)
+	if err != nil {
+		if d.Jobs != nil {
+			chunk, next, total, truncated, snap, readErr := d.Jobs.ReadRawOutput(string(req.ID), cursor, int(limit))
+			if readErr == nil && (req.LocationDirectory == "" || snap.CWD == req.LocationDirectory) {
+				return &contract.ShellOutputResponse{Body: contract.ShellOutputResponseBody{
+					Data:     contract.ShellOutputResponseBodyData{Cursor: next, Output: chunk, Size: total, Truncated: truncated},
+					Location: contract.LocationPublicRef{Directory: contract.AbsolutePath(snap.CWD)},
+				}}, nil
+			}
+		}
+		return nil, err
+	}
 	return &contract.ShellOutputResponse{Body: contract.ShellOutputResponseBody{Data: run.output.output(cursor, limit), Location: contract.LocationPublicRef{Directory: contract.AbsolutePath(info.Cwd)}}}, nil
 }
 func (d Deps) shellRemove(req *contract.ShellRemoveRequest) (any, error) {
 	info, _, err := d.findShell(req.ID, req.LocationDirectory, true)
 	if err != nil {
+		if d.Jobs != nil {
+			snap, cancelErr := d.Jobs.Cancel(string(req.ID))
+			if cancelErr == nil {
+				contract.PublishLocatedEvent("shell.deleted", snap.CWD, map[string]any{"id": req.ID})
+				return &contract.ShellRemoveResponse{}, nil
+			}
+			if errors.Is(cancelErr, jobs.ErrNotFound) {
+				if _, ok := d.Jobs.GetEvicted(string(req.ID)); ok {
+					return &contract.ShellRemoveResponse{}, nil
+				}
+			}
+		}
 		return nil, err
 	}
 	contract.PublishLocatedEvent("shell.deleted", info.Cwd, map[string]any{"id": req.ID})

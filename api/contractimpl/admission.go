@@ -532,8 +532,14 @@ func (d Deps) claimPrompts(db *gorm.DB, sid, reach string) ([]piagent.AgentMessa
 	if reach == "paused" {
 		return nil, nil
 	}
+	type deliveredSynthetic struct {
+		id      string
+		created int64
+		payload contract.SessionInboxSyntheticPayload
+	}
 	var msgs []piagent.AgentMessage
 	var ids []string
+	var synthetics []deliveredSynthetic
 	err := db.Transaction(func(tx *gorm.DB) error {
 		pending, err := inboxPending(tx, sid)
 		if err != nil {
@@ -544,14 +550,30 @@ func (d Deps) claimPrompts(db *gorm.DB, sid, reach string) ([]piagent.AgentMessa
 			if err != nil {
 				return err
 			}
-			var p contract.SessionInboxUserPayload
-			if err = json.Unmarshal(payload, &p); err != nil {
-				return err
-			}
 			deliveredAt := time.Now().UnixMilli()
-			m, err := promptMessage(p, deliveredAt)
-			if err != nil {
-				return err
+			var (
+				m          piagent.AgentMessage
+				recordKey  string
+				synthEntry *deliveredSynthetic
+			)
+			if item.Type == "synthetic" {
+				var sp contract.SessionInboxSyntheticPayload
+				if err = json.Unmarshal(payload, &sp); err != nil {
+					return err
+				}
+				m = piagent.UserMessage{Content: piagent.UserText(sp.Text), Timestamp: deliveredAt}
+				recordKey = "syntheticPayload"
+				synthEntry = &deliveredSynthetic{id: item.ID, created: deliveredAt, payload: sp}
+			} else {
+				var p contract.SessionInboxUserPayload
+				if err = json.Unmarshal(payload, &p); err != nil {
+					return err
+				}
+				m, err = promptMessage(p, deliveredAt)
+				if err != nil {
+					return err
+				}
+				recordKey = "promptPayload"
 			}
 			encoded, err := piagent.EncodeAgentMessage(m)
 			if err != nil {
@@ -561,7 +583,7 @@ func (d Deps) claimPrompts(db *gorm.DB, sid, reach string) ([]piagent.AgentMessa
 			if err = json.Unmarshal(encoded, &record); err != nil {
 				return err
 			}
-			record["promptPayload"] = payload
+			record[recordKey] = payload
 			q := tx.Model(&model.SessionInboxModel{}).Where("session_id = ? AND id = ? AND status = ?", sid, item.ID, model.SessionInboxPending).Update("status", model.SessionInboxDelivered)
 			if q.Error != nil {
 				return q.Error
@@ -574,6 +596,9 @@ func (d Deps) claimPrompts(db *gorm.DB, sid, reach string) ([]piagent.AgentMessa
 			}
 			msgs = append(msgs, m)
 			ids = append(ids, item.ID)
+			if synthEntry != nil {
+				synthetics = append(synthetics, *synthEntry)
+			}
 		}
 		return nil
 	})
@@ -584,6 +609,24 @@ func (d Deps) claimPrompts(db *gorm.DB, sid, reach string) ([]piagent.AgentMessa
 		contract.PublishTypedEvent("session.inbox.delivered", map[string]any{
 			"sessionID": sid,
 			"inboxID":   id,
+		})
+	}
+	for _, s := range synthetics {
+		data := map[string]any{
+			"sessionID": sid,
+			"text":      s.payload.Text,
+		}
+		if s.payload.Description != nil && *s.payload.Description != "" {
+			data["description"] = *s.payload.Description
+		}
+		if len(s.payload.Metadata) > 0 {
+			data["metadata"] = s.payload.Metadata
+		}
+		contract.PublishEvent(map[string]any{
+			"id":      "evt_" + strings.TrimPrefix(s.id, "msg_"),
+			"created": s.created,
+			"type":    "session.synthetic",
+			"data":    data,
 		})
 	}
 	return msgs, nil

@@ -25,7 +25,7 @@ func TestCommittedEventNamesActualBoundary(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := d.sessionRevertStage(&contract.SessionRevertStageRequest{SessionID: "ses_test", Body: contract.SessionRevertStageRequestBody{MessageID: "msg_m"}}); err != nil {
+	if _, err := d.sessionRevertStage(context.Background(), &contract.SessionRevertStageRequest{SessionID: "ses_test", Body: contract.SessionRevertStageRequestBody{MessageID: "msg_m"}}); err != nil {
 		t.Fatal(err)
 	}
 	events, stop := contract.SubscribeEvents()

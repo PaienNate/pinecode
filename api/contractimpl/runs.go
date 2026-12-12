@@ -55,17 +55,44 @@ type sessionRun struct {
 	// the session inbox so ACP agents supporting native steering can pick it up
 	// immediately without waiting for the turn to settle.
 	steerCh chan struct{}
-	started time.Time
+	// steerMu guards steerWait, a close-and-replace broadcast channel so one or
+	// more concurrent foreground shell tools all wake up and promote to
+	// background when a user steer arrives mid-turn.
+	steerMu   sync.Mutex
+	steerWait chan struct{}
+	started   time.Time
 }
 
 func (run *sessionRun) notifySteer() {
-	if run == nil || run.steerCh == nil {
+	if run == nil {
 		return
 	}
-	select {
-	case run.steerCh <- struct{}{}:
-	default:
+	if run.steerCh != nil {
+		select {
+		case run.steerCh <- struct{}{}:
+		default:
+		}
 	}
+	run.steerMu.Lock()
+	if run.steerWait != nil {
+		close(run.steerWait)
+		run.steerWait = make(chan struct{})
+	}
+	run.steerMu.Unlock()
+}
+
+// steerSignal returns a channel that closes as soon as a mid-turn steer
+// arrives after this call.
+func (run *sessionRun) steerSignal() <-chan struct{} {
+	if run == nil {
+		return nil
+	}
+	run.steerMu.Lock()
+	defer run.steerMu.Unlock()
+	if run.steerWait == nil {
+		run.steerWait = make(chan struct{})
+	}
+	return run.steerWait
 }
 
 func (run *sessionRun) finishPrewalk(results []piagent.AgentMessage, persist func(prewalk.Arm) error, apply func(prewalk.Arm)) error {
@@ -221,7 +248,14 @@ func (r *runRegistry) begin(sessionID string, agent *piagent.Agent, cancel conte
 	selection := r.selectionFor(sessionID)
 	selection.mu.Lock()
 	defer selection.mu.Unlock()
-	run := &sessionRun{agent: agent, cancel: cancel, started: time.Now(), prewalk: coordinator, steerCh: make(chan struct{}, 1)}
+	run := &sessionRun{
+		agent:     agent,
+		cancel:    cancel,
+		started:   time.Now(),
+		prewalk:   coordinator,
+		steerCh:   make(chan struct{}, 1),
+		steerWait: make(chan struct{}),
+	}
 	if selection.epoch != expectedEpoch && coordinator != nil {
 		if arm, ok := coordinator.Arm(); ok {
 			coordinator.Disarm()

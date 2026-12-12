@@ -16,6 +16,7 @@ import (
 	"auth/internal/agent"
 	"auth/internal/agentconfig"
 	"auth/internal/hashline"
+	"auth/internal/jobs"
 	"auth/internal/llm"
 	"auth/internal/llm/models"
 	"auth/internal/mcp"
@@ -204,6 +205,7 @@ func (d Deps) subagentTool(db *gorm.DB, row *model.SessionModel, team agentconfi
 			statistics:            d.Statistics,
 			mcpPool:               d.mcpPool(),
 			runs:                  d.Runs,
+			jobs:                  d.Jobs,
 			parentID:              parentID,
 			parentCost:            parentCost,
 			child:                 child,
@@ -259,6 +261,7 @@ type memberRun struct {
 	statistics            *statistics.Store
 	mcpPool               *mcp.Pool
 	runs                  *runRegistry
+	jobs                  *jobs.Manager
 	parentID              string
 	parentCost            float64
 	child                 *model.SessionModel
@@ -322,6 +325,7 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 		OutputLineLimits: tooling.DefaultOutputLineLimits(),
 		AttachImage:      func(_, _ string, _ []byte) error { return nil },
 		ImageRefusal:     resolver.imageRefusal,
+		Jobs:             in.jobs,
 	}
 
 	// The member's clearance: its own tool face, its own skills, its own MCP

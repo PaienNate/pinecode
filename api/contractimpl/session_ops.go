@@ -2,7 +2,11 @@ package contractimpl
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"log"
+	"sort"
 	"strings"
 	"time"
 
@@ -12,6 +16,7 @@ import (
 	"auth/api/contract"
 	"auth/internal/hashline"
 	"auth/internal/llm"
+	"auth/internal/snapshot"
 	"auth/model"
 	"auth/service/session"
 )
@@ -92,11 +97,14 @@ func (d Deps) sessionUpdate(ctx context.Context, in any) (any, error) {
 	return &contract.SessionUpdateResponse{}, nil
 }
 
-// sessionRevertStage marks the message a confirmed revert would cut back to.
+// sessionRevertStage marks the message a confirmed revert would cut back to
+// and (unless req.Body.Files is explicitly false) surgically restores files
+// modified by the reverted turns back to their pre-turn snapshots.
 //
 // Staging is separate from committing because the reader picks the point first
-// and confirms after: nothing of their transcript changes until they do.
-func (d Deps) sessionRevertStage(in any) (any, error) {
+// and confirms after: nothing of their transcript changes until they do, and
+// clearing the revert restores the workspace to its pre-stage state.
+func (d Deps) sessionRevertStage(ctx context.Context, in any) (any, error) {
 	req, ok := in.(*contract.SessionRevertStageRequest)
 	if !ok {
 		return nil, humaBadRequest("invalid revert request")
@@ -113,36 +121,338 @@ func (d Deps) sessionRevertStage(in any) (any, error) {
 		return nil, humaBadRequest("a messageID is required to stage a revert")
 	}
 
-	if _, err := d.sessionAt(db, sessionID); err != nil {
+	if d.Runs != nil {
+		if err := d.tryExecution(sessionID); err != nil {
+			return nil, err
+		}
+		defer d.Runs.release(sessionID)
+		d.Runs.admissions.Lock()
+		defer d.Runs.admissions.Unlock()
+	}
+
+	row, err := d.sessionAt(db, sessionID)
+	if err != nil {
 		return nil, err
 	}
 
-	// TODO(snapshot): Workspace file rollback (`req.Body.Files`) is not backed by
-	// a snapshot store yet. Revert currently rewinds the session conversation tree
-	// (`leaf_id`) only; the UI copy explicitly informs the user of this boundary.
+	wantFiles := req.Body.Files == nil || *req.Body.Files
+	revertResult, updates, err := d.applyRevertStage(ctx, db, row, messageID, wantFiles)
+	if err != nil {
+		return nil, err
+	}
+	updates["revert_message_id"] = messageID
+	updates["time_updated"] = time.Now().UnixMilli()
+
 	if err := db.Model(&model.SessionModel{}).
 		Where("id = ?", sessionID).
-		Updates(map[string]any{
-			"revert_message_id": messageID,
-			"time_updated":      time.Now().UnixMilli(),
-		}).Error; err != nil {
+		Updates(updates).Error; err != nil {
 		return nil, err
 	}
 
-	contract.PublishTypedEvent("session.revert.staged", map[string]any{
+	revertPayload := map[string]any{"messageID": messageID}
+	if revertResult.Snapshot != nil && *revertResult.Snapshot != "" {
+		revertPayload["snapshot"] = *revertResult.Snapshot
+	}
+	if len(revertResult.Files) > 0 {
+		revertPayload["files"] = revertResult.Files
+	}
+	contract.PublishLocatedEvent("session.revert.staged", row.Directory, map[string]any{
 		"sessionID": sessionID,
-		"revert":    map[string]any{"messageID": messageID},
+		"revert":    revertPayload,
 	})
 
 	out := &contract.SessionRevertStageResponse{}
 	out.Body = contract.SessionRevertStageResponseBody{
-		Data: contract.SessionRevert{MessageID: contract.SessionMessageID(messageID)},
+		Data: revertResult,
 	}
 	return out, nil
 }
 
-// sessionRevertClear drops a staged revert without touching the transcript.
-func (d Deps) sessionRevertClear(in any) (any, error) {
+// applyRevertStage computes the OpenCode-compatible per-file restore map across
+// turns at or after messageID, restores workspace files through os.Root, and
+// returns the contract SessionRevert plus DB column updates.
+func (d Deps) applyRevertStage(
+	ctx context.Context,
+	db *gorm.DB,
+	row *model.SessionModel,
+	boundaryMsgID string,
+	wantFiles bool,
+) (contract.SessionRevert, map[string]any, error) {
+	result := contract.SessionRevert{
+		MessageID: contract.SessionMessageID(boundaryMsgID),
+	}
+	updates := map[string]any{}
+
+	store := d.snapshotStore()
+	if store == nil || row.Directory == "" {
+		return result, updates, nil
+	}
+
+	// Previously reverted paths (when switching target point inside an active
+	// revert session, e.g. Undo -> Undo -> Undo-Rewind).
+	prevPaths := decodeRevertFilePaths(row.RevertFiles)
+	var originalRaw []byte
+	var originalManifest *snapshot.Manifest
+	snapshotID := strings.TrimSpace(row.RevertSnapshotID)
+
+	if row.RevertFilesApplied && len(row.RevertRestoreSnapshot) > 0 {
+		originalRaw = row.RevertRestoreSnapshot
+		originalManifest, _ = snapshot.DecodeManifest(originalRaw)
+	}
+
+	// If switching to files=false while files were previously reverted, undo
+	// the previously applied file rollback back to originalManifest.
+	if !wantFiles {
+		if originalManifest != nil && len(prevPaths) > 0 {
+			if err := d.restorePathsToManifest(ctx, store, row.ID, row.Directory, prevPaths, originalManifest); err != nil {
+				return result, nil, err
+			}
+		}
+		updates["revert_snapshot_id"] = ""
+		updates["revert_restore_snapshot"] = nil
+		updates["revert_files"] = ""
+		updates["revert_files_applied"] = false
+		return result, updates, nil
+	}
+
+	// Collect turn snapshots for every turn at or after boundaryMsgID on the active branch.
+	turnSnaps, err := d.turnSnapshotsFromBoundary(db, row.ID, boundaryMsgID)
+	if err != nil {
+		return result, nil, err
+	}
+	for _, snap := range turnSnaps {
+		if snap.Directory != "" && snap.Directory != row.Directory {
+			return result, nil, huma.Error409Conflict("revert target spans a workspace move")
+		}
+	}
+
+	// Compute surgical per-file targets: for every file changed by any reverted
+	// turn, record the earliest Before entry (first turn wins). Untouched files
+	// (such as manual edits by the user in an IDE) are never added to targets.
+	targetFiles := make(map[string]*snapshot.Entry)
+	for _, snap := range turnSnaps {
+		beforeM, okB := snapshot.DecodeManifest(snap.Before)
+		afterM, okA := snapshot.DecodeManifest(snap.After)
+		if !okB || !okA {
+			continue
+		}
+		for _, rel := range snapshot.ChangedPathsManifest(beforeM, afterM) {
+			if _, already := targetFiles[rel]; already {
+				continue
+			}
+			if entry, exists := beforeM.Files[rel]; exists {
+				copied := entry
+				targetFiles[rel] = &copied
+			} else {
+				targetFiles[rel] = nil
+			}
+		}
+	}
+
+	// If nothing was captured or no files were touched by the reverted turns
+	// (e.g. legacy session without v2 snapshots, or pure-chat turns), gracefully
+	// unwind any prior staged file rollback and keep conversation-only revert.
+	if len(targetFiles) == 0 && len(prevPaths) == 0 {
+		return result, updates, nil
+	}
+
+	// Capture the original pre-revert workspace once on first file-reverting stage.
+	if originalManifest == nil {
+		originalRaw, originalManifest = d.captureTurn(ctx, row.Directory, d.latestSessionManifest(row.ID))
+		if originalManifest == nil {
+			log.Printf("revert snapshot capture unavailable for session %s; rewinding conversation only", row.ID)
+			return result, updates, nil
+		}
+		if snapshotID == "" {
+			snapshotID = "snp_" + strings.TrimPrefix(newMessageID(), "msg_")
+		}
+	}
+
+	// Combine previous revert cleanup (restore prevPaths -> originalManifest)
+	// with the new targetFiles overlay, matching OpenCode's SessionRevert.plan.
+	restoreMap := make(map[string]*snapshot.Entry, len(prevPaths)+len(targetFiles))
+	for _, rel := range prevPaths {
+		if entry, exists := originalManifest.Files[rel]; exists {
+			copied := entry
+			restoreMap[rel] = &copied
+		} else {
+			restoreMap[rel] = nil
+		}
+	}
+	for rel, entry := range targetFiles {
+		restoreMap[rel] = entry
+	}
+
+	if len(restoreMap) > 0 {
+		root, rootErr := d.fileRoot(row.Directory)
+		if rootErr != nil {
+			return result, nil, rootErr
+		}
+		_, restoreErr := store.Restore(ctx, root, row.Directory, restoreMap)
+		_ = root.Close()
+		if restoreErr != nil {
+			return result, nil, huma.Error409Conflict(fmt.Sprintf("failed to restore workspace files: %v", restoreErr))
+		}
+		hashline.Forget(row.ID)
+	}
+
+	// Compute diffs for the UI between original (pre-undo) and current disk state.
+	var diffs []contract.FileDiffInfo
+	if len(targetFiles) > 0 {
+		targetPaths := make([]string, 0, len(targetFiles))
+		for rel := range targetFiles {
+			targetPaths = append(targetPaths, rel)
+		}
+		sort.Strings(targetPaths)
+		if afterRestoreRaw, _ := d.captureTurn(ctx, row.Directory, originalManifest); len(afterRestoreRaw) > 0 {
+			if rawDiffs, diffErr := store.DiffSnapshots(originalRaw, afterRestoreRaw, targetPaths, 3); diffErr == nil {
+				diffs = convertFileDiffs(rawDiffs)
+			}
+		}
+	}
+
+	if len(diffs) > 0 {
+		sid := contract.SnapshotID(snapshotID)
+		result.Snapshot = &sid
+		result.Files = diffs
+		diffsJSON, _ := json.Marshal(diffs)
+		updates["revert_snapshot_id"] = snapshotID
+		updates["revert_restore_snapshot"] = originalRaw
+		updates["revert_files"] = string(diffsJSON)
+		updates["revert_files_applied"] = true
+	} else {
+		updates["revert_snapshot_id"] = ""
+		updates["revert_restore_snapshot"] = nil
+		updates["revert_files"] = ""
+		updates["revert_files_applied"] = false
+	}
+
+	return result, updates, nil
+}
+
+func (d Deps) restorePathsToManifest(
+	ctx context.Context,
+	store *snapshot.Store,
+	sessionID string,
+	dir string,
+	paths []string,
+	target *snapshot.Manifest,
+) error {
+	if store == nil || target == nil || len(paths) == 0 {
+		return nil
+	}
+	restoreMap := make(map[string]*snapshot.Entry, len(paths))
+	for _, rel := range paths {
+		if entry, exists := target.Files[rel]; exists {
+			copied := entry
+			restoreMap[rel] = &copied
+		} else {
+			restoreMap[rel] = nil
+		}
+	}
+	root, err := d.fileRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	if _, err := store.Restore(ctx, root, dir, restoreMap); err != nil {
+		return huma.Error409Conflict(fmt.Sprintf("failed to restore workspace files: %v", err))
+	}
+	hashline.Forget(sessionID)
+	return nil
+}
+
+func (d Deps) turnSnapshotsFromBoundary(db *gorm.DB, sessionID, boundaryMsgID string) ([]model.TurnSnapshot, error) {
+	entries, err := session.ListEntries(db, sessionID, "asc", 0)
+	if err != nil {
+		return nil, err
+	}
+	type turnSpan struct {
+		prompts []string
+		idleID  string
+	}
+	var turns []*turnSpan
+	var current *turnSpan
+	startTurn := -1
+
+	for _, entry := range entries {
+		switch entry.Type {
+		case "idle":
+			if current != nil {
+				current.idleID = entry.ID
+				current = nil
+			}
+		case "message":
+			var msg struct {
+				Role string `json:"role"`
+			}
+			if json.Unmarshal([]byte(entry.Data), &msg) != nil || msg.Role != "user" {
+				continue
+			}
+			if current == nil {
+				current = &turnSpan{}
+				turns = append(turns, current)
+			}
+			current.prompts = append(current.prompts, entry.ID)
+			if startTurn == -1 && (entry.ID == boundaryMsgID || string(messageID(entry.ID)) == boundaryMsgID) {
+				startTurn = len(turns) - 1
+			}
+		}
+	}
+	if startTurn < 0 {
+		return nil, nil
+	}
+
+	idleIDs := make([]string, 0, len(turns)-startTurn)
+	for _, turn := range turns[startTurn:] {
+		if turn.idleID != "" {
+			idleIDs = append(idleIDs, turn.idleID)
+		}
+	}
+	if len(idleIDs) == 0 {
+		return nil, nil
+	}
+
+	var rows []model.TurnSnapshot
+	if err := db.Where("session_id = ? AND idle_id IN ?", sessionID, idleIDs).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	byID := make(map[string]model.TurnSnapshot, len(rows))
+	for _, r := range rows {
+		byID[r.IdleID] = r
+	}
+	ordered := make([]model.TurnSnapshot, 0, len(idleIDs))
+	for _, id := range idleIDs {
+		if r, ok := byID[id]; ok {
+			ordered = append(ordered, r)
+		}
+	}
+	return ordered, nil
+}
+
+func decodeRevertFilePaths(raw string) []string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	var diffs []contract.FileDiffInfo
+	if json.Unmarshal([]byte(raw), &diffs) != nil {
+		return nil
+	}
+	paths := make([]string, 0, len(diffs))
+	seen := make(map[string]bool, len(diffs))
+	for _, d := range diffs {
+		if d.File != "" && !seen[d.File] {
+			seen[d.File] = true
+			paths = append(paths, d.File)
+		}
+	}
+	return paths
+}
+
+// sessionRevertClear drops a staged revert and restores any reverted workspace
+// files back to the pre-stage snapshot (Redo).
+func (d Deps) sessionRevertClear(ctx context.Context, in any) (any, error) {
 	req, ok := in.(*contract.SessionRevertClearRequest)
 	if !ok {
 		return nil, humaBadRequest("invalid revert request")
@@ -154,17 +464,43 @@ func (d Deps) sessionRevertClear(in any) (any, error) {
 	}
 
 	sessionID := string(req.SessionID)
-	if _, err := d.sessionAt(db, sessionID); err != nil {
+	if d.Runs != nil {
+		if err := d.tryExecution(sessionID); err != nil {
+			return nil, err
+		}
+		defer d.Runs.release(sessionID)
+		d.Runs.admissions.Lock()
+		defer d.Runs.admissions.Unlock()
+	}
+
+	row, err := d.sessionAt(db, sessionID)
+	if err != nil {
 		return nil, err
+	}
+
+	if row.RevertFilesApplied && len(row.RevertRestoreSnapshot) > 0 {
+		if originalManifest, ok := snapshot.DecodeManifest(row.RevertRestoreSnapshot); ok {
+			prevPaths := decodeRevertFilePaths(row.RevertFiles)
+			if err := d.restorePathsToManifest(ctx, d.snapshotStore(), sessionID, row.Directory, prevPaths, originalManifest); err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	if err := db.Model(&model.SessionModel{}).
 		Where("id = ?", sessionID).
-		Updates(map[string]any{"revert_message_id": ""}).Error; err != nil {
+		Updates(map[string]any{
+			"revert_message_id":       "",
+			"revert_snapshot_id":      "",
+			"revert_restore_snapshot": nil,
+			"revert_files":            "",
+			"revert_files_applied":    false,
+			"time_updated":            time.Now().UnixMilli(),
+		}).Error; err != nil {
 		return nil, err
 	}
 
-	contract.PublishTypedEvent("session.revert.cleared", map[string]any{"sessionID": sessionID})
+	contract.PublishLocatedEvent("session.revert.cleared", row.Directory, map[string]any{"sessionID": sessionID})
 	return &contract.SessionRevertClearResponse{}, nil
 }
 
@@ -210,7 +546,14 @@ func (d Deps) sessionRevertCommit(in any) (any, error) {
 		if err := rewindLeaf(tx, sessionID, boundary); err != nil {
 			return err
 		}
-		return tx.Model(&model.SessionModel{}).Where("id = ?", sessionID).Updates(map[string]any{"revert_message_id": "", "time_updated": time.Now().UnixMilli()}).Error
+		return tx.Model(&model.SessionModel{}).Where("id = ?", sessionID).Updates(map[string]any{
+			"revert_message_id":       "",
+			"revert_snapshot_id":      "",
+			"revert_restore_snapshot": nil,
+			"revert_files":            "",
+			"revert_files_applied":    false,
+			"time_updated":            time.Now().UnixMilli(),
+		}).Error
 	}); err != nil {
 		return nil, err
 	}

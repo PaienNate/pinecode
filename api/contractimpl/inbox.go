@@ -280,6 +280,19 @@ func inboxInfoOf(item inboxItem) contract.SessionInboxInfo {
 			Payload:   payload,
 			Time:      contract.SessionInboxUserTime{Created: float64(item.Created)},
 		}}
+	case "synthetic":
+		payload := contract.SessionInboxSyntheticPayload{}
+		if raw, err := json.Marshal(item.Payload); err == nil {
+			_ = json.Unmarshal(raw, &payload)
+		}
+		return contract.SessionInboxInfo{Value: contract.SessionInboxSynthetic{
+			ID:        contract.SessionMessageID(item.ID),
+			SessionID: contract.SessionID(item.SessionID),
+			Type:      "synthetic",
+			Delivery:  item.Delivery,
+			Payload:   payload,
+			Time:      contract.SessionInboxSyntheticTime{Created: float64(item.Created)},
+		}}
 	default:
 		// A kind this server does not produce is reported as a generic item so
 		// the list stays length-stable, but it carries no payload the client can

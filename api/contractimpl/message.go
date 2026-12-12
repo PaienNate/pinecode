@@ -457,6 +457,20 @@ func projectMessageInDir(payload map[string]any, row model.SessionEntryModel, cw
 			*out = append(*out, info(contract.SessionMessageSynthetic{ID: messageID(row.ID), Type: "synthetic", Text: flattenText(payload["content"]), Description: &desc, Metadata: map[string]contract.JSONValue{"source": {Value: "goal"}, "kind": {Value: marker["kind"]}}, Time: contract.SessionMessageSyntheticTime{Created: created}}))
 			return
 		}
+		if raw, ok := payload["syntheticPayload"]; ok {
+			var sp contract.SessionInboxSyntheticPayload
+			if b, err := json.Marshal(raw); err == nil && json.Unmarshal(b, &sp) == nil {
+				*out = append(*out, info(contract.SessionMessageSynthetic{
+					ID:          messageID(row.ID),
+					Type:        "synthetic",
+					Text:        sp.Text,
+					Description: sp.Description,
+					Metadata:    sp.Metadata,
+					Time:        contract.SessionMessageSyntheticTime{Created: created},
+				}))
+				return
+			}
+		}
 		if raw, ok := payload["promptPayload"]; ok {
 			var p contract.SessionInboxUserPayload
 			if b, err := json.Marshal(raw); err == nil && json.Unmarshal(b, &p) == nil {

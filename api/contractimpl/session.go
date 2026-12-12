@@ -219,6 +219,7 @@ func (d Deps) sessionRemove(req *contract.SessionRemoveRequest) (any, error) {
 	d.Runs.admissions.Lock()
 	defer d.Runs.admissions.Unlock()
 	var removedIDs []string
+	var removedSnapshots int64
 	err = db.Transaction(func(tx *gorm.DB) error {
 		if err := requireSession(tx, id); err != nil {
 			return err
@@ -248,8 +249,12 @@ func (d Deps) sessionRemove(req *contract.SessionRemoveRequest) (any, error) {
 			}
 		}
 		for _, table := range []any{&model.SessionInboxModel{}, &model.SessionEntryModel{}, &model.TurnSnapshot{}} {
-			if err := tx.Where("session_id IN ?", removedIDs).Delete(table).Error; err != nil {
-				return err
+			res := tx.Where("session_id IN ?", removedIDs).Delete(table)
+			if res.Error != nil {
+				return res.Error
+			}
+			if _, ok := table.(*model.TurnSnapshot); ok {
+				removedSnapshots = res.RowsAffected
 			}
 		}
 		return tx.Where("id IN ?", removedIDs).Delete(&model.SessionModel{}).Error
@@ -259,6 +264,9 @@ func (d Deps) sessionRemove(req *contract.SessionRemoveRequest) (any, error) {
 	}
 	for _, rid := range removedIDs {
 		hashline.Forget(rid)
+		if d.Jobs != nil {
+			d.Jobs.CancelSession(rid)
+		}
 		d.Runs.forgetSession(rid)
 		forms.CancelSession(rid)
 		permissions.CancelSession(rid)
@@ -267,6 +275,9 @@ func (d Deps) sessionRemove(req *contract.SessionRemoveRequest) (any, error) {
 			d.Search.NotifySessionDeleted(rid)
 		}
 		contract.PublishTypedEvent("session.deleted", map[string]any{"sessionID": rid})
+	}
+	if removedSnapshots > 0 {
+		go d.sweepSnapshotBlobs()
 	}
 
 	// SessionEnd is observational: the session is already gone, so a hook cannot

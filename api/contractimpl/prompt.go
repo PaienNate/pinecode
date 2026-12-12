@@ -336,7 +336,8 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		}
 		return nil
 	}
-	beforeSnapshot := d.captureTurn(ctx, row.Directory)
+	beforeSnapshot, beforeManifest := d.captureTurn(ctx, row.Directory, d.latestSessionManifest(sessionID))
+	turnUserMsgID := latestUserEntryID(db, sessionID)
 	firstUserPromptText := ""
 	if !w.synthetic {
 		for _, message := range initial {
@@ -357,6 +358,8 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		Shell:            agentConfig().Shell.Command,
 		OutputLineLimits: tooling.DefaultOutputLineLimits(),
 		ImageRefusal:     resolver.imageRefusal,
+		Jobs:             d.Jobs,
+		SteerNotify:      run.steerSignal,
 	}
 
 	// Plan mode: a read-only phase that ends when a plan is approved. Its local
@@ -1282,7 +1285,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	var afterSnapshot []byte
 	var changedFiles []string
 	if beforeSnapshot != nil {
-		afterSnapshot = d.captureTurn(context.WithoutCancel(ctx), row.Directory)
+		afterSnapshot, _ = d.captureTurn(context.WithoutCancel(ctx), row.Directory, beforeManifest)
 		changedFiles = changedFilesFromCaptures(beforeSnapshot, afterSnapshot)
 	}
 	idleData := idleMarkerData(idleOutcome, idleFailure)
@@ -1294,7 +1297,14 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 			return err
 		}
 		if afterSnapshot != nil {
-			if err := tx.Create(&model.TurnSnapshot{IdleID: id, SessionID: sessionID, Directory: row.Directory, Before: beforeSnapshot, After: afterSnapshot}).Error; err != nil {
+			if err := tx.Create(&model.TurnSnapshot{
+				IdleID:        id,
+				SessionID:     sessionID,
+				UserMessageID: turnUserMsgID,
+				Directory:     row.Directory,
+				Before:        beforeSnapshot,
+				After:         afterSnapshot,
+			}).Error; err != nil {
 				return fmt.Errorf("persist turn snapshot: %w", err)
 			}
 		}

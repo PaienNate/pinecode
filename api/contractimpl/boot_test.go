@@ -22,6 +22,7 @@ import (
 
 	"auth/api/contract"
 	"auth/api/contractimpl"
+	"auth/internal/snapshot"
 	"auth/model"
 	"auth/service/session"
 )
@@ -66,14 +67,26 @@ func newAppWithDB(t *testing.T) (*gin.Engine, string, *gorm.DB) {
 	}
 
 	database := newDB(t)
-	app := gin.New()
-	api := humagin.New(app, huma.DefaultConfig("boot test", "0.0.1"))
-	contract.RegisterAll(api, contractimpl.New(contractimpl.Deps{
+	snapStore, err := snapshot.NewStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("create test snapshot store: %v", err)
+	}
+	t.Cleanup(snapStore.Close)
+	deps := contractimpl.PrepareDeps(contractimpl.Deps{
 		Directory: dir,
 		Version:   "9.9.9-test",
 		StartedAt: time.UnixMilli(1_700_000_000_000),
 		DB:        database,
-	}))
+		Snapshots: snapStore,
+	})
+	t.Cleanup(func() {
+		if deps.Jobs != nil {
+			deps.Jobs.Shutdown()
+		}
+	})
+	app := gin.New()
+	api := humagin.New(app, huma.DefaultConfig("boot test", "0.0.1"))
+	contract.RegisterAll(api, contractimpl.New(deps))
 	return app, dir, database
 }
 

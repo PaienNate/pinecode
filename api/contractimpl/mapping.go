@@ -130,7 +130,18 @@ func sessionDTO(row model.SessionModel) contract.SessionInfo {
 		}
 	}
 	if trimmed := strings.TrimSpace(row.RevertMessageID); trimmed != "" {
-		out.Revert = &contract.SessionRevert{MessageID: contract.SessionMessageID(trimmed)}
+		revert := &contract.SessionRevert{MessageID: contract.SessionMessageID(trimmed)}
+		if sid := strings.TrimSpace(row.RevertSnapshotID); sid != "" {
+			snapID := contract.SnapshotID(sid)
+			revert.Snapshot = &snapID
+		}
+		if rawFiles := strings.TrimSpace(row.RevertFiles); rawFiles != "" {
+			var diffs []contract.FileDiffInfo
+			if json.Unmarshal([]byte(rawFiles), &diffs) == nil && len(diffs) > 0 {
+				revert.Files = diffs
+			}
+		}
+		out.Revert = revert
 	}
 	if row.TimeBusy != 0 {
 		value := float64(row.TimeBusy)

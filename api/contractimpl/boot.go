@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"reflect"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -24,11 +25,13 @@ import (
 	"auth/internal/doctor"
 	"auth/internal/gateway"
 	"auth/internal/gateway/platform/qqbot"
+	"auth/internal/jobs"
 	"auth/internal/llm"
 	"auth/internal/lsp"
 	"auth/internal/mcp"
 	"auth/internal/prewalk"
 	"auth/internal/search"
+	"auth/internal/snapshot"
 	"auth/internal/statistics"
 	"auth/internal/sysmon"
 	"auth/internal/tools/web"
@@ -69,6 +72,8 @@ type Deps struct {
 	Gateway        *gateway.Manager
 	QQQRBind       *qqbot.QRBindManager
 	Sysmon         *sysmon.Monitor
+	Snapshots      *snapshot.Store
+	Jobs           *jobs.Manager
 	PrewalkStartup prewalk.StartupOptions
 }
 
@@ -122,6 +127,9 @@ func PrepareDeps(d Deps) Deps {
 		if d.Lifetime != nil {
 			d.Sysmon.Start(d.Lifetime)
 		}
+	}
+	if d.Jobs == nil {
+		d.Jobs = newJobManager(d)
 	}
 	return d
 }
@@ -198,9 +206,9 @@ func New(d Deps) contract.Handler {
 		case "experimental.fs.write":
 			return d.fileWrite(in.(*contract.ExperimentalFsWriteRequest))
 		case "experimental.job.list":
-			// Background jobs are intentionally not enabled yet; returning an empty
-			// list avoids 501 noise from frontend polls.
-			return nil, nil
+			return d.experimentalJobList(in.(*contract.ExperimentalJobListRequest))
+		case "experimental.job.cancel":
+			return d.experimentalJobCancel(in.(*contract.ExperimentalJobCancelRequest))
 		case "experimental.flag.get":
 			return d.flagGet(in)
 		case "experimental.skill.file":
@@ -358,11 +366,11 @@ func New(d Deps) contract.Handler {
 		case "session.tree.select":
 			return d.treeSelect(in.(*contract.SessionTreeSelectRequest))
 		case "session.revert.stage":
-			return d.sessionRevertStage(in)
+			return d.sessionRevertStage(ctx, in)
 		case "session.revert.commit":
 			return d.sessionRevertCommit(in)
 		case "session.revert.clear":
-			return d.sessionRevertClear(in)
+			return d.sessionRevertClear(ctx, in)
 		case "session.generate":
 			return d.sessionGenerate(ctx, in.(*contract.SessionGenerateRequest))
 		case "session.compact":
@@ -559,6 +567,7 @@ func (d Deps) serverInfo() (any, error) {
 	out := &contract.ServerInfoResponse{}
 	out.Body = contract.ServerInfo{
 		Version: d.Version,
+		OS:      runtime.GOOS,
 		Pid:     int64(os.Getpid()),
 		Paths:   contract.ServerInfoPaths{Tmp: uploads},
 		URLs:    []string{serveURL},

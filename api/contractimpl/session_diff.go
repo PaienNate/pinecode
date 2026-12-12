@@ -1,63 +1,161 @@
 package contractimpl
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"log"
 	"path/filepath"
-	"sort"
 	"strconv"
-	"strings"
+	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/danielgtaylor/huma/v2"
-	"github.com/pmezard/go-difflib/difflib"
+	"gorm.io/gorm"
 
 	"auth/api/contract"
+	"auth/internal/snapshot"
 	"auth/model"
-	"auth/service/project"
 	"auth/service/session"
 )
 
-func (d Deps) captureTurn(ctx context.Context, dir string) []byte {
-	loc, err := project.ResolveDirectory(dir)
-	if err != nil || loc.Vcs != "git" {
+const (
+	snapshotSweepGrace = time.Hour
+)
+
+var (
+	fallbackSnapshotMu    sync.Mutex
+	fallbackSnapshotStore *snapshot.Store
+)
+
+func (d Deps) snapshotStore() *snapshot.Store {
+	if d.Snapshots != nil {
+		return d.Snapshots
+	}
+	fallbackSnapshotMu.Lock()
+	defer fallbackSnapshotMu.Unlock()
+	if fallbackSnapshotStore == nil {
+		if st, err := snapshot.NewStore(filepath.Join("data", "snapshots")); err == nil {
+			fallbackSnapshotStore = st
+		}
+	}
+	return fallbackSnapshotStore
+}
+
+// SweepSnapshotBlobs deletes unreferenced snapshot blobs older than the grace
+// window based on all TurnSnapshot rows and active SessionModel restore points.
+func (d Deps) SweepSnapshotBlobs() {
+	d.sweepSnapshotBlobs()
+}
+
+// sweepSnapshotBlobs deletes unreferenced snapshot blobs older than the grace
+// window based on all TurnSnapshot rows and active SessionModel restore points.
+func (d Deps) sweepSnapshotBlobs() {
+	if d.Lifetime != nil && d.Lifetime.Err() != nil {
+		return
+	}
+	store := d.snapshotStore()
+	if store == nil {
+		return
+	}
+	db, err := d.rdb()
+	if err != nil {
+		return
+	}
+	refs := make(map[string]struct{})
+
+	var turns []model.TurnSnapshot
+	if err := db.Select("before", "after").Find(&turns).Error; err == nil {
+		for _, turn := range turns {
+			snapshot.CollectReferencedHashes(refs, turn.Before, turn.After)
+		}
+	}
+	var sessions []model.SessionModel
+	if err := db.Select("revert_restore_snapshot").Where("revert_restore_snapshot IS NOT NULL").Find(&sessions).Error; err == nil {
+		for _, row := range sessions {
+			snapshot.CollectReferencedHashes(refs, row.RevertRestoreSnapshot)
+		}
+	}
+	if removed, err := store.Sweep(refs, snapshotSweepGrace); err != nil {
+		log.Printf("snapshot blob sweep failed: %v", err)
+	} else if removed > 0 {
+		log.Printf("snapshot blob sweep removed %d unreferenced blobs", removed)
+	}
+}
+
+func (d Deps) latestSessionManifest(sessionID string) *snapshot.Manifest {
+	if sessionID == "" {
 		return nil
+	}
+	db, err := d.rdb()
+	if err != nil {
+		return nil
+	}
+	var last model.TurnSnapshot
+	if err := db.Select("after").Where("session_id = ?", sessionID).Order("idle_id DESC").Limit(1).Find(&last).Error; err != nil || len(last.After) == 0 {
+		return nil
+	}
+	m, _ := snapshot.DecodeManifest(last.After)
+	return m
+}
+
+func (d Deps) captureTurn(ctx context.Context, dir string, prev *snapshot.Manifest) ([]byte, *snapshot.Manifest) {
+	store := d.snapshotStore()
+	if store == nil {
+		return nil, nil
 	}
 	root, err := d.fileRoot(dir)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
-	defer root.Close()
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer func() { _ = root.Close() }()
+
+	capCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
+
 	instanceData, err := filepath.Abs("data")
 	if err != nil {
-		return nil
+		return nil, nil
 	}
-	if canonical, err := filepath.EvalSymlinks(instanceData); err == nil {
+	if canonical, symErr := filepath.EvalSymlinks(instanceData); symErr == nil {
 		instanceData = canonical
 	}
-	files, err := project.Capture(ctx, root, dir, func(path string) bool {
-		full := filepath.Join(dir, path)
+	manifest, err := store.Capture(capCtx, root, dir, prev, func(rel string) bool {
+		full := filepath.Join(dir, filepath.FromSlash(rel))
 		if pathWithin(instanceData, full) {
 			return true
 		}
-		canonical, err := filepath.EvalSymlinks(full)
-		return err == nil && (canonical != full || pathWithin(instanceData, canonical))
+		canonical, symErr := filepath.EvalSymlinks(full)
+		return symErr == nil && (canonical != full || pathWithin(instanceData, canonical))
 	})
 	if err != nil {
 		log.Printf("turn snapshot unavailable: %v", err)
-		return nil
+		return nil, nil
 	}
-	raw, err := json.Marshal(files)
+	raw, err := snapshot.EncodeManifest(manifest)
 	if err != nil {
 		log.Printf("encode turn snapshot: %v", err)
-		return nil
+		return nil, nil
 	}
-	return raw
+	return raw, manifest
+}
+
+func convertFileDiffs(diffs []snapshot.FileDiff) []contract.FileDiffInfo {
+	out := make([]contract.FileDiffInfo, 0, len(diffs))
+	for _, d := range diffs {
+		item := contract.FileDiffInfo{
+			File:      d.File,
+			Status:    d.Status,
+			Additions: d.Additions,
+			Deletions: d.Deletions,
+			Patch:     d.Patch,
+		}
+		if d.More {
+			more := true
+			item.More = &more
+		}
+		out = append(out, item)
+	}
+	return out
 }
 
 func (d Deps) sessionDiff(req *contract.SessionDiffRequest) (any, error) {
@@ -143,8 +241,7 @@ func (d Deps) sessionDiff(req *contract.SessionDiffRequest) (any, error) {
 		return nil, err
 	}
 	if len(captures) != len(ids) {
-		// Non-git directories or pre-snapshot turns have no captured snapshots;
-		// return an empty diff list rather than 409.
+		// Pre-snapshot turns have no captured snapshots; return empty diff list.
 		return out, nil
 	}
 	byID := map[string]model.TurnSnapshot{}
@@ -163,114 +260,36 @@ func (d Deps) sessionDiff(req *contract.SessionDiffRequest) (any, error) {
 	if err := db.Select("after").Where("session_id = ? AND idle_id = ?", id, end.IdleID).Take(&end).Error; err != nil {
 		return nil, err
 	}
-	var before, after map[string][]byte
-	if err := json.Unmarshal(start.Before, &before); err != nil {
-		return nil, err
-	}
-	if err := json.Unmarshal(end.After, &after); err != nil {
-		return nil, err
-	}
-	out.Body.Data, err = diffCaptures(before, after, lines)
+	diffs, err := d.snapshotStore().DiffSnapshots(start.Before, end.After, nil, lines)
 	if err != nil {
 		return nil, err
 	}
+	out.Body.Data = convertFileDiffs(diffs)
 	return out, nil
 }
 
-func diffCaptures(before, after map[string][]byte, contextLines int) ([]contract.FileDiffInfo, error) {
-	keys := make(map[string]struct{}, len(before)+len(after))
-	for key := range before {
-		keys[key] = struct{}{}
+// latestUserEntryID finds the most recent user message entry ID on the active branch.
+func latestUserEntryID(db *gorm.DB, sessionID string) string {
+	entries, err := session.ListEntries(db, sessionID, "desc", 0)
+	if err != nil {
+		return ""
 	}
-	for key := range after {
-		keys[key] = struct{}{}
-	}
-	names := make([]string, 0, len(keys))
-	for key := range keys {
-		names = append(names, key)
-	}
-	sort.Strings(names)
-	result := []contract.FileDiffInfo{}
-	for _, key := range names {
-		a, had := before[key]
-		b, has := after[key]
-		if had == has && bytes.Equal(a, b) {
+	for _, row := range entries {
+		if row.Type != "message" {
 			continue
 		}
-		diff := contract.FileDiffInfo{File: key, Status: "modified"}
-		left, right := "a/"+key, "b/"+key
-		if !had {
-			diff.Status = "added"
-			left = "/dev/null"
+		var msg struct {
+			Role string `json:"role"`
 		}
-		if !has {
-			diff.Status = "deleted"
-			right = "/dev/null"
+		if json.Unmarshal([]byte(row.Data), &msg) == nil && msg.Role == "user" {
+			return row.ID
 		}
-		if strings.ContainsAny(key, "\n\r\t") || bytes.IndexByte(a, 0) >= 0 || bytes.IndexByte(b, 0) >= 0 || !utf8.Valid(a) || !utf8.Valid(b) || bytes.Count(a, []byte{'\n'})+bytes.Count(b, []byte{'\n'}) > 4000 {
-			more := true
-			diff.More = &more
-			result = append(result, diff)
-			continue
-		}
-		aLines, bLines := textLines(a), textLines(b)
-		for _, op := range difflib.NewMatcher(aLines, bLines).GetOpCodes() {
-			switch op.Tag {
-			case 'r', 'd':
-				diff.Deletions += int64(op.I2 - op.I1)
-			}
-			switch op.Tag {
-			case 'r', 'i':
-				diff.Additions += int64(op.J2 - op.J1)
-			}
-		}
-		patch, err := difflib.GetUnifiedDiffString(difflib.UnifiedDiff{A: aLines, B: bLines, FromFile: left, ToFile: right, Context: contextLines})
-		if err != nil {
-			return nil, err
-		}
-		diff.Patch = patch
-		result = append(result, diff)
 	}
-	return result, nil
-}
-
-func textLines(text []byte) []string {
-	if len(text) == 0 {
-		return nil
-	}
-	lines := strings.SplitAfter(string(text), "\n")
-	if lines[len(lines)-1] == "" {
-		return lines[:len(lines)-1]
-	}
-	lines[len(lines)-1] += "\n\\ No newline at end of file\n"
-	return lines
+	return ""
 }
 
 // changedFilesFromCaptures returns the sorted relative paths whose contents
 // changed between two serialized turn snapshots.
 func changedFilesFromCaptures(beforeRaw, afterRaw []byte) []string {
-	if len(beforeRaw) == 0 || len(afterRaw) == 0 {
-		return nil
-	}
-	var before, after map[string][]byte
-	if json.Unmarshal(beforeRaw, &before) != nil || json.Unmarshal(afterRaw, &after) != nil {
-		return nil
-	}
-	keys := make(map[string]struct{}, len(before)+len(after))
-	for k := range before {
-		keys[k] = struct{}{}
-	}
-	for k := range after {
-		keys[k] = struct{}{}
-	}
-	out := make([]string, 0, len(keys))
-	for k := range keys {
-		a, had := before[k]
-		b, has := after[k]
-		if had != has || !bytes.Equal(a, b) {
-			out = append(out, k)
-		}
-	}
-	sort.Strings(out)
-	return out
+	return snapshot.ChangedPaths(beforeRaw, afterRaw)
 }
