@@ -396,6 +396,13 @@ export const serverSettings: Entry<SettingsServerTab | "servers">[] = [
     description: "settings.terminal.sandbox.description",
     keywords: "xterm interactive sandbox terminal",
   },
+  {
+    tab: "terminal",
+    label: "settings.terminal.section.egress",
+    target: "settings-terminal-egress",
+    description: "settings.terminal.egress.enable.description",
+    keywords: "egress proxy network credential broker secret token socks5 domain",
+  },
 ]
 
 export const projectSettings: Entry<SettingsProjectTab>[] = [

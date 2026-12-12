@@ -16,6 +16,7 @@ import { ShellSetting } from "@/settings/general/general"
 import { SettingsList } from "@/settings/list"
 import { errorMessage } from "@/shell/layout/helpers"
 import { showToast } from "@/shell/notifications/toast"
+import { EgressSettingsSection } from "./egress-section"
 import "@/settings/settings.css"
 
 type ProbeMode = "all" | "basic" | "pty"
@@ -237,6 +238,8 @@ export const SettingsTerminal: Component<{
             <ShellSetting controller={shellController} />
           </SettingsList>
         </section>
+
+        <EgressSettingsSection server={props.server} active={props.active} />
 
         <section class="settings-section" data-action="settings-terminal-diagnostics">
           <h3 class="settings-section-title">{language.t("settings.terminal.section.diagnostics")}</h3>
