@@ -1,4 +1,4 @@
-import { createMemo, Match, Show, Switch } from "solid-js"
+import { createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
 import { Button } from "@opencode/ui/button"
 import { useI18n } from "@opencode/ui/context/i18n"
 import { Icon } from "@opencode/ui/icon"
@@ -101,6 +101,80 @@ export default function SessionBtwPanel(props: { btw: BtwModel; session: Mounted
 
   const answerMeta = createMemo(() => [agentLabel(), modelLabel(), durationLabel()].filter(Boolean).join(" \u00B7 "))
 
+  type FollowUpTurn = { question: string; answer?: string; error?: string; loading?: boolean }
+  const [followUps, setFollowUps] = createSignal<FollowUpTurn[]>([])
+  const [draft, setDraft] = createSignal("")
+  let activeFollowUpAbort: AbortController | undefined
+
+  createEffect(() => {
+    void props.id
+    activeFollowUpAbort?.abort()
+    activeFollowUpAbort = undefined
+    setFollowUps([])
+    setDraft("")
+  })
+  onCleanup(() => activeFollowUpAbort?.abort())
+
+  const submitFollowUp = () => {
+    const q = draft().trim()
+    const base = answered()
+    if (!q || !base || !props.session.id) return
+    if (followUps().some((t) => t.loading)) return
+
+    const history: Array<{ role: "user" | "assistant"; content: string }> = [
+      { role: "user", content: base.question },
+      { role: "assistant", content: base.answer },
+    ]
+    for (const turn of followUps()) {
+      if (turn.answer) {
+        history.push({ role: "user", content: turn.question })
+        history.push({ role: "assistant", content: turn.answer })
+      }
+    }
+
+    const idx = followUps().length
+    setDraft("")
+    setFollowUps((prev) => [...prev, { question: q, loading: true }])
+
+    activeFollowUpAbort?.abort()
+    const controller = new AbortController()
+    activeFollowUpAbort = controller
+
+    void props.session.server.client.session
+      .generate(
+        {
+          sessionID: props.session.id,
+          prompt: q,
+          history,
+        },
+        { signal: AbortSignal.any([ctx.signal, controller.signal]) },
+      )
+      .then(
+        (reply) => {
+          if (controller.signal.aborted) return
+          const text = reply.text?.trim()
+          setFollowUps((prev) =>
+            prev.map((item, i) =>
+              i === idx
+                ? text
+                  ? { ...item, answer: text, loading: false }
+                  : { ...item, error: ctx.t("error.empty"), loading: false }
+                : item,
+            ),
+          )
+        },
+        (cause) => {
+          if (controller.signal.aborted) return
+          const msg = cause instanceof Error ? cause.message : String(cause)
+          setFollowUps((prev) =>
+            prev.map((item, i) => (i === idx ? { ...item, error: msg, loading: false } : item)),
+          )
+        },
+      )
+  }
+
+  const followUpBusy = createMemo(() => followUps().some((t) => t.loading))
+
   return (
     <div class="flex h-full min-h-0 flex-col bg-v2-background-bg-base" data-slot="session-btw-panel">
       <div class="min-h-0 flex-1 overflow-y-auto" data-scrollable>
@@ -166,24 +240,91 @@ export default function SessionBtwPanel(props: { btw: BtwModel; session: Mounted
             </Match>
             <Match when={answered()}>
               {(reply) => (
-                <div data-component="text-part">
-                  <div data-slot="text-part-body">
-                    <Markdown text={reply().answer} class="text-14-regular" />
+                <>
+                  <div data-component="text-part">
+                    <div data-slot="text-part-body">
+                      <Markdown text={reply().answer} class="text-14-regular" />
+                    </div>
+                    <div data-slot="text-part-copy-wrapper">
+                      <CopyButton text={reply().answer} label={ctx.t("copy")} copiedLabel={ctx.t("common.copied")} />
+                      <Show when={answerMeta()}>
+                        <span data-slot="text-part-meta" class="text-12-regular text-text-weak cursor-default">
+                          {answerMeta()}
+                        </span>
+                      </Show>
+                    </div>
                   </div>
-                  <div data-slot="text-part-copy-wrapper">
-                    <CopyButton text={reply().answer} label={ctx.t("copy")} copiedLabel={ctx.t("common.copied")} />
-                    <Show when={answerMeta()}>
-                      <span data-slot="text-part-meta" class="text-12-regular text-text-weak cursor-default">
-                        {answerMeta()}
-                      </span>
-                    </Show>
-                  </div>
-                </div>
+                  <For each={followUps()}>
+                    {(turn) => (
+                      <div class="mt-5 flex flex-col gap-3 border-t border-border-weak-base pt-5">
+                        <div data-component="user-message">
+                          <div data-slot="user-message-body">
+                            <div data-slot="user-message-text" dir="auto">
+                              {turn.question}
+                            </div>
+                          </div>
+                        </div>
+                        <Show when={turn.loading}>
+                          <div
+                            data-component="session-working"
+                            role="status"
+                            class="flex h-9 items-center text-[13px] font-[530] leading-text-compact"
+                          >
+                            <TextShimmer text={ctx.t("session.timeline.working")} active />
+                          </div>
+                        </Show>
+                        <Show when={turn.error}>
+                          {(errMsg) => <div class="text-12-regular text-text-critical-base break-words">{errMsg()}</div>}
+                        </Show>
+                        <Show when={turn.answer}>
+                          {(ans) => (
+                            <div data-component="text-part">
+                              <div data-slot="text-part-body">
+                                <Markdown text={ans()} class="text-14-regular" />
+                              </div>
+                              <div data-slot="text-part-copy-wrapper">
+                                <CopyButton text={ans()} label={ctx.t("copy")} copiedLabel={ctx.t("common.copied")} />
+                              </div>
+                            </div>
+                          )}
+                        </Show>
+                      </div>
+                    )}
+                  </For>
+                </>
               )}
             </Match>
           </Switch>
         </div>
       </div>
+      <Show when={answered()}>
+        <div class="shrink-0 border-t border-border-weak-base bg-v2-background-bg-base px-4 py-3 md:px-6">
+          <div class="mx-auto flex w-full max-w-full items-center gap-2 md:max-w-session">
+            <input
+              type="text"
+              class="min-w-0 flex-1 rounded-md border border-border-base bg-surface-base px-3 py-1.5 text-13-regular text-text-strong outline-none placeholder:text-text-weak focus:border-border-strong-base"
+              placeholder={ctx.t("followup.placeholder")}
+              value={draft()}
+              disabled={followUpBusy()}
+              onInput={(e) => setDraft(e.currentTarget.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+                  e.preventDefault()
+                  submitFollowUp()
+                }
+              }}
+            />
+            <Button
+              size="small"
+              variant="submit"
+              disabled={followUpBusy() || !draft().trim()}
+              onClick={submitFollowUp}
+            >
+              {ctx.t("followup.send")}
+            </Button>
+          </div>
+        </div>
+      </Show>
     </div>
   )
 }

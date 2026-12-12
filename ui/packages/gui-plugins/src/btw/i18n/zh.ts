@@ -8,4 +8,6 @@ export default {
   "error.empty": "模型未返回任何文本内容。",
   retry: "重试",
   copy: "复制回答",
+  "followup.placeholder": "继续追问（不会写入主会话）…",
+  "followup.send": "发送",
 }
