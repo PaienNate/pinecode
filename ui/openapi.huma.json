@@ -8625,6 +8625,12 @@
       "SessionGenerateRequestBody": {
         "additionalProperties": false,
         "properties": {
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/SessionGenerateTurn"
+            },
+            "type": "array"
+          },
           "prompt": {
             "type": "string"
           }
@@ -8664,6 +8670,26 @@
           "cost",
           "text",
           "tokens"
+        ],
+        "type": "object"
+      },
+      "SessionGenerateTurn": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "content"
         ],
         "type": "object"
       },

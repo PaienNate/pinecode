@@ -2347,6 +2347,7 @@ export type SessionFormListResponseBody = {
 };
 
 export type SessionGenerateRequestBody = {
+    history?: Array<SessionGenerateTurn>;
     prompt: string;
 };
 
@@ -2358,6 +2359,11 @@ export type SessionGenerateResponseData = {
     cost: number;
     text: string;
     tokens: TokenUsageInfo;
+};
+
+export type SessionGenerateTurn = {
+    content: string;
+    role: 'user' | 'assistant';
 };
 
 export type SessionGetResponseBody = {
