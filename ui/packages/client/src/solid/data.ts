@@ -1451,10 +1451,14 @@ function handleEvent(event: OpenCodeEvent) {
       case "session.revert.staged":
         if (store.session.info[event.data.sessionID])
           setStore("session", "info", event.data.sessionID, "revert", event.data.revert as never)
+        result.location.vcs.invalidate(event.location)
+        refresh(() => result.location.vcs.sync(event.location))
         return
       case "session.revert.cleared":
         if (store.session.info[event.data.sessionID])
           setStore("session", "info", event.data.sessionID, "revert", undefined)
+        result.location.vcs.invalidate(event.location)
+        refresh(() => result.location.vcs.sync(event.location))
         return
       case "session.revert.committed":
         if (store.session.info[event.data.sessionID]) {

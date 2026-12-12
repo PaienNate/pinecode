@@ -69,7 +69,11 @@ type SessionModel struct {
 	// would be cut back to if the reader confirms. It lives on the session
 	// because a staged revert outlives the request that made it and has to be
 	// visible to every client watching the session.
-	RevertMessageID string `gorm:"column:revert_message_id;type:text"`
+	RevertMessageID       string `gorm:"column:revert_message_id;type:text"`
+	RevertSnapshotID      string `gorm:"column:revert_snapshot_id;type:text"`
+	RevertRestoreSnapshot []byte `gorm:"column:revert_restore_snapshot;type:blob"`
+	RevertFiles           string `gorm:"column:revert_files;type:text"`
+	RevertFilesApplied    bool   `gorm:"column:revert_files_applied;default:false"`
 }
 
 // TableName keeps the table name the reference implementation uses.

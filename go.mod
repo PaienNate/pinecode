@@ -33,6 +33,7 @@ require (
 require (
 	github.com/andybalholm/brotli v1.1.1
 	github.com/aurowora/compress v0.0.0-20230724224640-6512772d482f
+	github.com/boyter/gocodewalker v1.5.1
 	github.com/earthboundkid/versioninfo/v2 v2.24.1
 	github.com/fy0/bluge v0.10.0
 	github.com/klauspost/compress v1.20.5
@@ -44,6 +45,7 @@ require (
 	github.com/sealdice/botgo v0.0.0-20261021133756-7994a476e417
 	github.com/shirou/gopsutil/v4 v4.26.2
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
+	github.com/thejerf/suture/v4 v4.0.6
 	go.uber.org/zap v1.28.0
 	go.uber.org/zap/exp v0.3.0
 )
@@ -61,6 +63,7 @@ require (
 	github.com/blevesearch/vellum v1.2.0 // indirect
 	github.com/caio/go-tdigest/v4 v4.1.0 // indirect
 	github.com/cenkalti/backoff/v4 v4.3.0 // indirect
+	github.com/danwakefield/fnmatch v0.0.0-20160403171240-cbb64ac3d964 // indirect
 	github.com/dgryski/go-metro v0.0.0-20250106013310-edb8663e5e33 // indirect
 	github.com/ebitengine/purego v0.10.1 // indirect
 	github.com/go-ole/go-ole v1.2.6 // indirect
