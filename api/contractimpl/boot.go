@@ -420,6 +420,8 @@ func New(d Deps) contract.Handler {
 			return d.configGet()
 		case "config.shells":
 			return d.configShells(in)
+		case "config.shell.test":
+			return d.configShellTest(ctx, in.(*contract.ConfigShellTestRequest))
 		case "config.browsers":
 			return d.configBrowsers()
 		case "config.logs.export":

@@ -338,6 +338,36 @@ type ConfigShellOption struct {
 	Portable   bool   `json:"portable,omitempty"`
 }
 
+// ConfigShellTestRequestBody configures POST /api/config/shell/test.
+type ConfigShellTestRequestBody struct {
+	Mode  string `enum:"basic,pty,all" json:"mode,omitempty"`
+	Shell string `json:"shell,omitempty"`
+}
+
+// ConfigShellTestCheck holds the result of a single shell self-test probe.
+type ConfigShellTestCheck struct {
+	DurationMS    int64  `json:"durationMs"`
+	Error         string `json:"error,omitempty"`
+	ExitCode      int    `json:"exitCode"`
+	InteractiveOK *bool  `json:"interactiveOk,omitempty"`
+	IsTTY         *bool  `json:"isTty,omitempty"`
+	OK            bool   `json:"ok"`
+	Output        string `json:"output"`
+	UTF8OK        bool   `json:"utf8Ok"`
+}
+
+// ConfigShellTestResult is returned by POST /api/config/shell/test.
+type ConfigShellTestResult struct {
+	Acceptable bool                  `json:"acceptable"`
+	Basic      *ConfigShellTestCheck `json:"basic,omitempty"`
+	HostOS     string                `json:"hostOS"`
+	PTY        *ConfigShellTestCheck `json:"pty,omitempty"`
+	Portable   bool                  `json:"portable"`
+	ShellKind  string                `json:"shellKind"`
+	ShellName  string                `json:"shellName"`
+	ShellPath  string                `json:"shellPath"`
+}
+
 // ConfigBrowserOption describes one detected Chromium-family browser on the host.
 type ConfigBrowserOption struct {
 	Name string `json:"name"`
