@@ -7,6 +7,7 @@ import { IconButton } from "@opencode/ui/icon-button"
 import { Loader } from "@opencode/ui/loader"
 import { Switch } from "@opencode/ui/switch"
 import type { GatewayBindingInfo, GatewayChannelInfo, GatewayChannelStatusInfo } from "@opencode/client/heyapi"
+import { useQuery, useQueryClient } from "@tanstack/solid-query"
 import { For, Show, createSignal, onCleanup, onMount, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
@@ -22,46 +23,50 @@ export function SettingsGateway(props: { headerAction?: JSX.Element }) {
   const language = useLanguage()
   const dialog = useDialog()
   const sdk = useServerSDK()
+  const queryClient = useQueryClient()
   const gatewayAPI = sdk.api.gateway
   const t = language.t
 
-  const [channels, setChannels] = createSignal<GatewayChannelInfo[]>([])
-  const [bindings, setBindings] = createSignal<GatewayBindingInfo[]>([])
-  const [loading, setLoading] = createSignal(true)
   const [busyID, setBusyID] = createSignal<string>()
-  const [loadError, setLoadError] = createSignal<string>()
 
-  const controller = new AbortController()
-  onCleanup(() => controller.abort())
+  const channelsQuery = useQuery(() => ({
+    ...gatewayAPI.channel.list.queryOptions(),
+    retry: false,
+    refetchOnMount: "always" as const,
+  }))
+  const bindingsQuery = useQuery(() => ({
+    ...gatewayAPI.binding.list.queryOptions(),
+    retry: false,
+    refetchOnMount: "always" as const,
+  }))
 
-  const load = async () => {
-    setLoading(true)
-    setLoadError(undefined)
-    try {
-      const [chRes, bindRes] = await Promise.all([
-        gatewayAPI.channel.list(undefined, { signal: controller.signal }),
-        gatewayAPI.binding.list(undefined, { signal: controller.signal }),
-      ])
-      if (!controller.signal.aborted) {
-        setChannels(chRes.data ?? [])
-        setBindings(bindRes.data ?? [])
-      }
-    } catch (error) {
-      if (!controller.signal.aborted) {
-        setLoadError(formatServerError(error, t))
-      }
-    } finally {
-      if (!controller.signal.aborted) setLoading(false)
-    }
+  const channels = () => channelsQuery.data?.data ?? []
+  const bindings = () => bindingsQuery.data?.data ?? []
+  const loading = () => channelsQuery.isFetching || bindingsQuery.isFetching
+  const loadError = () => {
+    const err = channelsQuery.error ?? bindingsQuery.error
+    return err ? formatServerError(err, t) : undefined
+  }
+  const load = () => Promise.all([channelsQuery.refetch(), bindingsQuery.refetch()])
+
+  const updateChannelsCache = (updater: (list: GatewayChannelInfo[]) => GatewayChannelInfo[]) => {
+    queryClient.setQueryData<{ data: GatewayChannelInfo[] }>(gatewayAPI.channel.list.queryKey(), (prev) =>
+      prev ? { ...prev, data: updater(prev.data ?? []) } : prev,
+    )
+  }
+
+  const updateBindingsCache = (updater: (list: GatewayBindingInfo[]) => GatewayBindingInfo[]) => {
+    queryClient.setQueryData<{ data: GatewayBindingInfo[] }>(gatewayAPI.binding.list.queryKey(), (prev) =>
+      prev ? { ...prev, data: updater(prev.data ?? []) } : prev,
+    )
   }
 
   onMount(() => {
-    void load()
     const unsub = sdk.event.listen((event) => {
       const raw = event as { type?: string; data?: Partial<GatewayChannelStatusInfo> }
       if (raw?.type !== "gateway.status.changed" || !raw.data?.channelID) return
       const next = raw.data
-      setChannels((list) =>
+      updateChannelsCache((list) =>
         list.map((ch) =>
           ch.id === next.channelID
             ? {
@@ -166,7 +171,7 @@ export function SettingsGateway(props: { headerAction?: JSX.Element }) {
       const status = nextEnabled
         ? await gatewayAPI.channel.start({ channelID: channel.id })
         : await gatewayAPI.channel.stop({ channelID: channel.id })
-      setChannels((list) =>
+      updateChannelsCache((list) =>
         list.map((item) => (item.id === channel.id ? { ...item, enabled: nextEnabled, status } : item)),
       )
       showToast({
@@ -252,7 +257,7 @@ export function SettingsGateway(props: { headerAction?: JSX.Element }) {
     setBusyID(binding.id)
     try {
       await gatewayAPI.binding.delete({ bindingID: binding.id })
-      setBindings((list) => list.filter((item) => item.id !== binding.id))
+      updateBindingsCache((list) => list.filter((item) => item.id !== binding.id))
       showToast({ variant: "success", title: t("settings.gateway.bindings.unbound") })
     } catch (error) {
       showToast({

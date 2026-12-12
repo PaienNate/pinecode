@@ -1,4 +1,5 @@
-import { createEffect, createResource, createSignal, For, Show } from "solid-js"
+import { createEffect, createSignal, For, Show } from "solid-js"
+import { useQuery } from "@tanstack/solid-query"
 import { Title } from "@solidjs/meta"
 import { Button } from "@opencode/ui/button"
 import { FileUpload } from "@opencode/ui/file-upload"
@@ -54,21 +55,23 @@ function PersonalDirectory(props: { server: ServerConnection.HttpBase }) {
   const [name, setName] = createSignal("")
   const [error, setError] = createSignal("")
   const [busy, setBusy] = createSignal(false)
-  const [listing, { refetch }] = createResource(() => ({ path: folder() }), async ({ path }) => {
-    try {
-      const res = await api.list({ path })
-      return { requested: path, path: res.path, parent: res.parent, home: res.home, roots: res.roots, data: res.data }
-    } catch (error) {
-      return { requested: path, error: message(error) }
-    }
+  const listing = useQuery(() => ({
+    ...api.list.queryOptions({ path: folder() }),
+    retry: false,
+    refetchOnMount: "always" as const,
+  }))
+  const [cachedRoots, setCachedRoots] = createSignal<{ label: string; path: string }[]>([])
+  const [cachedHome, setCachedHome] = createSignal("")
+  createEffect(() => {
+    const res = listing.data
+    if (!res) return
+    if (res.roots) setCachedRoots(res.roots)
+    if (res.home) setCachedHome(res.home)
   })
-  const current = () =>
-    listing.state !== "pending" && listing.state !== "unresolved" && listing.latest?.requested === folder()
-      ? listing.latest
-      : undefined
+  const current = () => listing.data
   const activePath = () => current()?.path ?? folder()
-  const roots = () => listing.latest?.roots ?? []
-  const home = () => listing.latest?.home ?? ""
+  const roots = () => listing.data?.roots ?? cachedRoots()
+  const home = () => listing.data?.home ?? cachedHome()
   const canGoUp = () => {
     const item = current()
     if (!item || item.path === undefined) return false
@@ -82,7 +85,7 @@ function PersonalDirectory(props: { server: ServerConnection.HttpBase }) {
   })
 
   const refresh = (path: string) => {
-    if (path === activePath() || path === folder()) void refetch()
+    if (path === activePath() || path === folder()) void listing.refetch()
   }
   const navigate = (path: string) => {
     setError("")
@@ -126,7 +129,7 @@ function PersonalDirectory(props: { server: ServerConnection.HttpBase }) {
             event.preventDefault()
             const target = pathInput().trim()
             if (target === folder() || target === activePath()) {
-              void refetch()
+              void listing.refetch()
               return
             }
             navigate(target)
@@ -162,8 +165,8 @@ function PersonalDirectory(props: { server: ServerConnection.HttpBase }) {
         </form>
       </div>
       <div class="min-h-0 flex-1 overflow-y-auto px-3 py-2.5 sm:px-4 sm:py-3" data-scrollable>
-        <Show when={current()?.error || error()}>{(detail) => <p role="alert" class="break-words text-sm text-text-critical-base">{t("personalFiles.failed")} {detail()}</p>}</Show>
-        <Show when={!current() && listing.loading}><p role="status" class="text-sm text-v2-text-text-muted">{t("personalFiles.loading")}</p></Show>
+        <Show when={listing.error ? message(listing.error) : error()}>{(detail) => <p role="alert" class="break-words text-sm text-text-critical-base">{t("personalFiles.failed")} {detail()}</p>}</Show>
+        <Show when={!current() && listing.isFetching}><p role="status" class="text-sm text-v2-text-text-muted">{t("personalFiles.loading")}</p></Show>
         <Show when={current()?.data?.length === 0}><p class="text-sm text-v2-text-text-muted">{t("personalFiles.empty")}</p></Show>
         <ul>
           <For each={current()?.data}>{(entry) => (

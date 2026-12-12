@@ -233,6 +233,7 @@ cd ui/packages/<pkg> && ./node_modules/.bin/tsc --noEmit
   - 禁止悬空 Promise 与误用异步回调（`no-floating-promises`、`no-misused-promises`）。
   - 刻意未使用的变量或参数统一使用 `_` 前缀（`no-unused-vars`）；使用 `const`/`let`，禁止 `var`。
   - Solid 组件遵循 `eslint-plugin-solid` 响应式规则，优先使用 `createStore` 管理复合状态。
+  - **数据请求收口（强制）**：实时流式/会话核心数据统一由 `@opencode/client/solid`（SSE Store）管理；其余所有 REST 查询/轮询/变更统一使用 `@tanstack/solid-query` 配合 `sdk.api.*.queryOptions()` / `sdk.api.*.queryKey()` / `sdk.api.*.mutationOptions()`，禁止新增 `createResource`（ESLint 已设 `no-restricted-imports` 门禁，仅允许极少数本地 Suspense/Blob 边界）或手写 `onMount`/`createEffect` + `loading` 标志拉取接口。
   - 生成目录（`packages/client/src/heyapi/**`、`packages/client/src/heyapi-adapter/*.gen.ts`）豁免 Lint，切勿手改。
 - **国际化（强制覆盖上游规则）**：
   - 禁止在生产组件中硬编码用户可见文案，统一走 `language.t(...)` / `language.plural(...)`。

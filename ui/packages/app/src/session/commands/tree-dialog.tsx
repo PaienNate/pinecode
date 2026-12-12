@@ -1,4 +1,5 @@
-import { type Component, createResource, createMemo, For, Show } from "solid-js"
+import { type Component, createMemo, For, Show } from "solid-js"
+import { skipToken, useQuery } from "@tanstack/solid-query"
 import { useParams } from "@solidjs/router"
 import { useServerSDK } from "@/runtime/server/client"
 import { showToast } from "@/shell/notifications/toast"
@@ -31,9 +32,23 @@ export const DialogTree: Component = () => {
   const params = useParams()
   const sdk = useServerSDK()
   const language = useLanguage()
-  const [tree] = createResource(() => params.id, async (sessionID) => {
-    try { return await sdk.api.session.tree.get({sessionID}) }
-    catch (err) {showToast({title:language.t("common.requestFailed"), description:String(err)}); return undefined}
+  const tree = useQuery(() => {
+    const sessionID = params.id
+    return {
+      queryKey: sessionID ? sdk.api.session.tree.get.queryKey({ sessionID }) : (["session.tree.get", "none"] as const),
+      queryFn: sessionID
+        ? async ({ signal }: { signal: AbortSignal }) => {
+            try {
+              return await sdk.api.session.tree.get({ sessionID }, { signal })
+            } catch (err) {
+              showToast({ title: language.t("common.requestFailed"), description: String(err) })
+              return undefined
+            }
+          }
+        : skipToken,
+      retry: false,
+      refetchOnMount: "always" as const,
+    }
   })
   const dialog = useDialog()
 
@@ -45,8 +60,7 @@ export const DialogTree: Component = () => {
   })
 
   const messages = createMemo((): TreeOption[] => {
-    if (tree.state !== "ready" && tree.state !== "refreshing") return []
-    const value = tree.latest
+    const value = tree.data
     if (!value) return []
     const current = value.leafID
     const byID = new Map(value.nodes.map((node) => [node.id, node]))

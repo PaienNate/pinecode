@@ -1,4 +1,5 @@
-import { createEffect, createMemo, createResource, createSignal, For, onCleanup, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js"
+import { keepPreviousData, useQuery } from "@tanstack/solid-query"
 import { Button } from "@opencode/ui/button"
 import { Badge } from "@opencode/ui/badge"
 import { useDialog } from "@opencode/ui/context/dialog"
@@ -143,16 +144,30 @@ export function RequestLogTable(props: {
     status: statusFilter() || undefined,
     page: page(),
     pageSize: pageSize(),
-    _tick: props.refreshTick ?? 0,
   }))
 
-  const abort = new AbortController()
-  onCleanup(() => abort.abort())
+  const logs = useQuery(() => {
+    const filter = queryParams()
+    const opts = props.sdk.api.statistics.logs.queryOptions(filter)
+    return {
+      queryKey: opts.queryKey,
+      queryFn: ({ signal }) =>
+        props.sdk.api.statistics.logs(filter, {
+          signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+        }),
+      placeholderData: keepPreviousData,
+      retry: false,
+      refetchOnMount: "always" as const,
+    }
+  })
 
-  const [logs, { refetch }] = createResource(queryParams, ({ _tick: _, ...filter }) =>
-    props.sdk.api.statistics.logs(filter, {
-      signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15_000)]),
-    }),
+  createEffect(
+    on(
+      () => props.refreshTick,
+      (tick, prev) => {
+        if (prev !== undefined && tick !== prev) void logs.refetch()
+      },
+    ),
   )
 
   const compactFmt = createMemo(
@@ -198,7 +213,7 @@ export function RequestLogTable(props: {
   }
 
   const totalPages = createMemo(() => {
-    const data = logs.latest
+    const data = logs.data
     if (!data || data.total <= 0) return 1
     return Math.max(1, Math.ceil(data.total / data.pageSize))
   })
@@ -327,7 +342,7 @@ export function RequestLogTable(props: {
           <Button size="small" variant="outline" onClick={() => setColsOpen((v) => !v)}>
             {language.t("usage.logs.columns")}
           </Button>
-          <Button size="small" variant="ghost-muted" disabled={logs.loading} onClick={() => void refetch()}>
+          <Button size="small" variant="ghost-muted" disabled={logs.isFetching} onClick={() => void logs.refetch()}>
             {language.t("usage.logs.refresh")}
           </Button>
           <Show when={colsOpen()}>
@@ -353,13 +368,13 @@ export function RequestLogTable(props: {
       </div>
 
       {/* Body */}
-      <Show when={logs.loading && !logs.latest}>
+      <Show when={logs.isFetching && !logs.data}>
         <div class="flex justify-center py-8">
           <Loader />
         </div>
       </Show>
 
-      <Show when={logs.latest}>
+      <Show when={logs.data}>
         {(data) => (
           <Show
             when={data().data.length > 0}
@@ -502,7 +517,7 @@ export function RequestLogTable(props: {
                 <Button
                   size="small"
                   variant="outline"
-                  disabled={page() <= 1 || logs.loading}
+                  disabled={page() <= 1 || logs.isFetching}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
                 >
                   {language.t("usage.logs.prev")}
@@ -510,7 +525,7 @@ export function RequestLogTable(props: {
                 <Button
                   size="small"
                   variant="outline"
-                  disabled={page() >= totalPages() || logs.loading}
+                  disabled={page() >= totalPages() || logs.isFetching}
                   onClick={() => setPage((p) => Math.min(totalPages(), p + 1))}
                 >
                   {language.t("usage.logs.next")}

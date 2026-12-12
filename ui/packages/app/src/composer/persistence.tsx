@@ -1,6 +1,7 @@
 import { base64Encode } from "@opencode/util/encode"
 import { createSimpleContext } from "@opencode/ui/context"
 import { useParams, useSearchParams } from "@solidjs/router"
+// eslint-disable-next-line no-restricted-imports -- intentional local storage Suspense helper
 import { createMemo, createResource, createRoot, getOwner, onCleanup } from "solid-js"
 import { requireServerKey } from "@/shell/routes/session"
 import { ServerConnection } from "@/runtime/server/registry"

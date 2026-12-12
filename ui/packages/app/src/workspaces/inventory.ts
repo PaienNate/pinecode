@@ -30,7 +30,10 @@ export function withWorktreeInventory(project: Project, worktrees: readonly Work
 export function createWorktreeInventory(input: {
   scope: ServerScope
   queryClient: QueryClient
-  api: () => Pick<ServerApi["worktree"], "list" | "refresh">
+  api: () => {
+    list: (...args: Parameters<ServerApi["worktree"]["list"]>) => ReturnType<ServerApi["worktree"]["list"]>
+    refresh: (...args: Parameters<ServerApi["worktree"]["refresh"]>) => ReturnType<ServerApi["worktree"]["refresh"]>
+  }
   updated: (projectID: string, worktrees: WorktreeDirectory[]) => void
 }) {
   const options = (projectID: string) => ({

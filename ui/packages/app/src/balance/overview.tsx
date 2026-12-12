@@ -1,4 +1,5 @@
-import { createMemo, createResource, createSignal, For, onCleanup, Show } from "solid-js"
+import { createMemo, createSignal, For, Show } from "solid-js"
+import { keepPreviousData, useQuery } from "@tanstack/solid-query"
 import { Button } from "@opencode/ui/button"
 import { Field } from "@opencode/ui/field"
 import { Loader } from "@opencode/ui/loader"
@@ -143,14 +144,20 @@ export function UsageOverview(props: { sdk: ServerSDK; onOpenSession?: (sessionI
     }
   })
 
-  const abort = new AbortController()
-  onCleanup(() => abort.abort())
-
-  const [page, { refetch }] = createResource(queryParams, (filter) =>
-    props.sdk.api.statistics.page(filter, {
-      signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15_000)]),
-    }),
-  )
+  const page = useQuery(() => {
+    const filter = queryParams()
+    const opts = props.sdk.api.statistics.page.queryOptions(filter)
+    return {
+      queryKey: opts.queryKey,
+      queryFn: ({ signal }) =>
+        props.sdk.api.statistics.page(filter, {
+          signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+        }),
+      placeholderData: keepPreviousData,
+      retry: false,
+      refetchOnMount: "always" as const,
+    }
+  })
 
   const activeFilterCount = createMemo(
     () => [providerFilter(), modelFilter(), projectFilter(), sourceFilter()].filter(Boolean).length,
@@ -251,7 +258,7 @@ export function UsageOverview(props: { sdk: ServerSDK; onOpenSession?: (sessionI
 
   return (
     <div class="flex flex-col gap-3.5" data-testid="statistics-dashboard">
-      <Show when={page.loading && !page.latest}>
+      <Show when={page.isFetching && !page.data}>
         <div class="flex items-center justify-center py-8">
           <Loader />
         </div>
@@ -263,13 +270,13 @@ export function UsageOverview(props: { sdk: ServerSDK; onOpenSession?: (sessionI
           class="flex items-center justify-between gap-2 rounded-lg border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger-subtle px-3 py-2 text-12-regular text-v2-state-fg-danger"
         >
           <span>{language.t("usage.recorded.failed")}</span>
-          <Button size="small" variant="outline" onClick={() => void refetch()}>
+          <Button size="small" variant="outline" onClick={() => void page.refetch()}>
             {language.t("usage.retry")}
           </Button>
         </div>
       </Show>
 
-      <Show when={page.latest}>
+      <Show when={page.data}>
         {(view) => (
           <Show
             when={!settingsOpen()}
@@ -278,7 +285,7 @@ export function UsageOverview(props: { sdk: ServerSDK; onOpenSession?: (sessionI
                 sdk={props.sdk}
                 settings={view().settings}
                 knownModels={view().allTime.models.map((m) => m.name)}
-                onUpdated={() => void refetch()}
+                onUpdated={() => void page.refetch()}
                 onBack={() => setSettingsOpen(false)}
               />
             }
@@ -298,7 +305,7 @@ export function UsageOverview(props: { sdk: ServerSDK; onOpenSession?: (sessionI
                     <Button
                       size="small"
                       variant={activePreset() === preset ? "neutral" : "ghost-muted"}
-                      disabled={page.loading}
+                      disabled={page.isFetching}
                       onClick={() => applyPreset(preset)}
                     >
                       {language.t(`usage.recorded.preset.${preset}`)}
@@ -308,7 +315,7 @@ export function UsageOverview(props: { sdk: ServerSDK; onOpenSession?: (sessionI
                 <Button
                   size="small"
                   variant={activePreset() === "custom" ? "neutral" : "ghost-muted"}
-                  disabled={page.loading}
+                  disabled={page.isFetching}
                   onClick={() => setActivePreset("custom")}
                 >
                   {language.t("usage.recorded.preset.custom")}
@@ -382,7 +389,7 @@ export function UsageOverview(props: { sdk: ServerSDK; onOpenSession?: (sessionI
                     onInput={(e) => setToInput(e.currentTarget.value)}
                   />
                 </Field>
-                <Button type="submit" size="small" variant="neutral" class="w-full sm:w-auto" disabled={page.loading}>
+                <Button type="submit" size="small" variant="neutral" class="w-full sm:w-auto" disabled={page.isFetching}>
                   {language.t("usage.recorded.apply")}
                 </Button>
               </form>
@@ -593,7 +600,7 @@ export function UsageOverview(props: { sdk: ServerSDK; onOpenSession?: (sessionI
                 variant="ghost-muted"
                 onClick={() => {
                   setRefreshTick((n) => n + 1)
-                  void refetch()
+                  void page.refetch()
                 }}
               >
                 {language.t("usage.logs.refresh")}

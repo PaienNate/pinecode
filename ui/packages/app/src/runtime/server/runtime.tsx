@@ -5,6 +5,7 @@ import {
   createComputed,
   createEffect,
   createMemo,
+  // eslint-disable-next-line no-restricted-imports -- intentional local server registry bootstrap Suspense
   createResource,
   createRoot,
   createSignal,

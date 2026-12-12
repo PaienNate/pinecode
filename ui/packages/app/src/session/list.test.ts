@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import type { SessionApi, SessionInfo, SessionListInput } from "@opencode/client/promise"
+import type { SessionInfo, SessionListInput } from "@opencode/client/promise"
 import { listAllSessions } from "./list"
 
 describe("listAllSessions", () => {
@@ -12,12 +12,12 @@ describe("listAllSessions", () => {
     ])
 
     const api = {
-      list: async (query = {}) => {
+      list: async (query: SessionListInput = {}) => {
         calls.push(query)
 
         return pages.get(query.cursor) ?? { data: [], cursor: {} }
       },
-    } satisfies Pick<SessionApi, "list">
+    }
 
     const result = await listAllSessions(api, { directory: "/repo", order: "desc" })
 
@@ -33,14 +33,14 @@ describe("listAllSessions", () => {
     const cursors: Array<string | undefined> = []
 
     const api = {
-      list: async (query = {}) => {
+      list: async (query: SessionListInput = {}) => {
         cursors.push(query.cursor)
 
         if (query.cursor) return { data: [], cursor: { next: "unused" } }
 
         return { data: [sessionInfo("session-1")], cursor: { next: "terminal" } }
       },
-    } satisfies Pick<SessionApi, "list">
+    }
 
     const result = await listAllSessions(api, { directory: "/repo", limit: 25 })
 

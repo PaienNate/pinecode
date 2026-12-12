@@ -85,6 +85,26 @@ export default defineConfig([
     },
   },
 
+  // Enforce TanStack Solid Query for async data fetching in app & GUI plugins.
+  {
+    files: ["packages/app/src/**/*.{ts,tsx}", "packages/gui-plugins/src/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "solid-js",
+              importNames: ["createResource"],
+              message:
+                "Use @tanstack/solid-query (with sdk.*.queryOptions()) for REST/async data fetching; reserve createResource only for intentional local Suspense/non-HTTP boundaries.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+
   // Tests and the fuzz/fixture helpers may reach for non-null assertions and `any`.
   {
     files: ["**/*.test.{ts,tsx}", "**/test/**/*.{ts,tsx}", "**/test-support/**/*.{ts,tsx}"],

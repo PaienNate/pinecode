@@ -1,5 +1,6 @@
-import { createEffect, createMemo, createResource, onCleanup } from "solid-js"
+import { createEffect, createMemo, onCleanup } from "solid-js"
 import { createStore } from "solid-js/store"
+import { skipToken, useQuery } from "@tanstack/solid-query"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { useServerSDK } from "@/runtime/server/client"
 import { useData } from "@/runtime/server/current"
@@ -91,33 +92,36 @@ export function createNewSessionWorkspaceController(input: {
     { equals: (a, b) => a?.projectID === b?.projectID && a?.directory === b?.directory },
   )
 
-  const [worktrees, worktreeActions] = createResource(worktreeSource, async (source) => ({
-    projectID: source.projectID,
-    items: await serverSDK.api.worktree
-      .list({ projectID: source.projectID })
-      .catch(() => (currentProject()?.id === source.projectID ? currentProject()?.worktrees : undefined) ?? []),
-  }))
+  const worktrees = useQuery(() => {
+    const source = worktreeSource()
+    return {
+      queryKey: source
+        ? serverSDK.api.worktree.list.queryKey({ projectID: source.projectID })
+        : (["new-session.worktree.list", "none"] as const),
+      queryFn: source
+        ? ({ signal }: { signal: AbortSignal }) =>
+            serverSDK.api.worktree
+              .list({ projectID: source.projectID }, { signal })
+              .catch(() => (currentProject()?.id === source.projectID ? currentProject()?.worktrees : undefined) ?? [])
+        : skipToken,
+      retry: false,
+      refetchOnMount: "always" as const,
+    }
+  })
 
   onCleanup(
     serverSDK.event.listen((event) => {
-      if (event.type === "worktree.updated" && event.data.projectID === currentProject()?.id)
-        void worktreeActions.refetch()
+      if (event.type === "worktree.updated" && event.data.projectID === currentProject()?.id) void worktrees.refetch()
     }),
   )
-  // `latest` only skips Suspense once the resource has resolved at least once. Before that it
-  // behaves like a plain read, which holds the transition that opens the New Session tab until
-  // the worktree list returns.
-  const worktreesLoaded = () => worktrees.state === "ready" || worktrees.state === "refreshing"
+  const worktreesLoaded = () => worktrees.data !== undefined
 
   const worktreeItems = createMemo(() => {
     const project = currentProject()
 
     if (!project) return []
 
-    if (!worktreesLoaded()) return project.worktrees
-    const loaded = worktrees.latest
-
-    return loaded?.projectID === project.id ? loaded.items : project.worktrees
+    return worktrees.data ?? project.worktrees
   })
 
   const worktreeDirectories = createMemo(() => {

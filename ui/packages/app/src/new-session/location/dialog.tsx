@@ -16,7 +16,8 @@ import { Tooltip } from "@opencode/ui/tooltip"
 import { createTypeahead } from "@opencode/ui/typeahead"
 import { createEventListener } from "@solid-primitives/event-listener"
 import { getFilename, sameDirectory } from "@opencode/util/path"
-import { createEffect, createMemo, createResource, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
+import { createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
+import { skipToken, useQuery } from "@tanstack/solid-query"
 import type { PromptProject, PromptProjectController, PromptServer } from "@/new-session/project/selector"
 import type { NewSessionWorkspaceController } from "@/new-session/workspace/controller"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -127,28 +128,35 @@ function NewSessionLocationDialog(props: {
     return target ? global.serverCtx(ServerConnection.key(target)) : undefined
   }
 
-  const [listed, listedActions] = createResource(drilled, async (project) => ({
-    projectID: project.id,
-    items:
-      (await context(project)
-        ?.sdk.api.worktree.list({ projectID: project.id! })
-        .catch(() => undefined)) ??
-      project.worktrees ??
-      [],
-  }))
+  const listed = useQuery(() => {
+    const project = drilled()
+    const targetCtx = project?.id ? context(project) : undefined
+    return {
+      queryKey:
+        project?.id && targetCtx
+          ? targetCtx.sdk.api.worktree.list.queryKey({ projectID: project.id })
+          : (["location-dialog.worktree.list", project?.id ?? "none"] as const),
+      queryFn: project?.id
+        ? async ({ signal }: { signal: AbortSignal }) =>
+            targetCtx
+              ? ((await targetCtx.sdk.api.worktree
+                  .list({ projectID: project.id! }, { signal })
+                  .catch(() => undefined)) ??
+                project.worktrees ??
+                [])
+              : (project.worktrees ?? [])
+        : skipToken,
+      retry: false,
+      refetchOnMount: "always" as const,
+    }
+  })
 
-  // `latest` only skips Suspense once the resource has resolved at least once. Before that it behaves like a plain
-  // read, which suspends the dialog and makes it flash on the first drill into a project.
-  const listedItems = (project: PromptProject) => {
-    if (listed.state !== "ready" && listed.state !== "refreshing") return project.worktrees ?? []
-    const loaded = listed.latest
-
-    return loaded?.projectID === project.id ? loaded.items : (project.worktrees ?? [])
-  }
+  const listedItems = (project: PromptProject) =>
+    drilled()?.id === project.id ? (listed.data ?? project.worktrees ?? []) : (project.worktrees ?? [])
 
   onCleanup(
     serverSDK.event.listen((event) => {
-      if (event.type === "worktree.updated" && event.data.projectID === drilled()?.id) void listedActions.refetch()
+      if (event.type === "worktree.updated" && event.data.projectID === drilled()?.id) void listed.refetch()
     }),
   )
 
@@ -427,7 +435,7 @@ function NewSessionLocationDialog(props: {
                 when={entries().length > 0}
                 fallback={
                   // The worktree list may still be loading; hold the row's height without flashing a label.
-                  <div class="command-palette-state" classList={{ invisible: !!drilled() && listed.loading }}>
+                  <div class="command-palette-state" classList={{ invisible: !!drilled() && listed.isFetching }}>
                     {language.t("palette.empty")}
                   </div>
                 }

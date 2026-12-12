@@ -1,4 +1,5 @@
-import { createMemo, createResource, createSignal, For, onCleanup, Show } from "solid-js"
+import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
+import { skipToken, useQuery } from "@tanstack/solid-query"
 import { Badge } from "@opencode/ui/badge"
 import { Button } from "@opencode/ui/button"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
@@ -46,19 +47,26 @@ export function BalanceDialog(props: {
   onCleanup(() => clearInterval(nowTimer))
 
   const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
-  const todayAbort = new AbortController()
-  onCleanup(() => todayAbort.abort())
-  const [todaySpend] = createResource(
-    () => props.sdk(),
-    (sdk) =>
-      sdk.api.statistics
-        .today({ timezone: browserTz }, { signal: AbortSignal.any([todayAbort.signal, AbortSignal.timeout(10_000)]) })
-        .catch(() => undefined),
-  )
+  const todaySpend = useQuery(() => {
+    const sdk = props.sdk()
+    return {
+      queryKey: sdk
+        ? sdk.api.statistics.today.queryKey({ timezone: browserTz })
+        : (["statistics.today", "disconnected", browserTz] as const),
+      queryFn: sdk
+        ? ({ signal }: { signal: AbortSignal }) =>
+            sdk.api.statistics
+              .today({ timezone: browserTz }, { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) })
+              .catch(() => undefined)
+        : skipToken,
+      retry: false,
+      refetchOnMount: "always" as const,
+    }
+  })
 
   const todayByProvider = createMemo(() => {
     const map = new Map<string, { costUsd: number; calls: number; tokens: number }>()
-    for (const item of todaySpend.latest?.byProvider ?? []) {
+    for (const item of todaySpend.data?.byProvider ?? []) {
       map.set(item.provider.trim().toLowerCase(), item)
     }
     return map
@@ -166,7 +174,7 @@ export function BalanceDialog(props: {
               </Show>
             }
           >
-          <Show when={todaySpend.latest}>
+          <Show when={todaySpend.data}>
             {(today) => (
               <section
                 class="mb-3.5 rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 p-3.5"

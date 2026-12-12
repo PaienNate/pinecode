@@ -5,6 +5,7 @@ import {
   createContext,
   createMemo,
   createRenderEffect,
+  // eslint-disable-next-line no-restricted-imports -- local dynamic i18n catalog loader for GUI plugins
   createResource,
   createRoot,
   createSignal,

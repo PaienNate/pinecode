@@ -2,6 +2,7 @@ import { type ServerGoroutines, type ServerMetrics } from "@opencode/client/prom
 import { Button } from "@opencode/ui/button"
 import { Badge } from "@opencode/ui/badge"
 import { useTheme } from "@opencode/ui/theme/context"
+import { keepPreviousData, skipToken, useQuery } from "@tanstack/solid-query"
 import { type Component, For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { type ServerConnection } from "@/runtime/server/registry"
@@ -361,14 +362,30 @@ export const ServerSystemDashboard: Component<{ server: ServerConnection.Any }> 
   const theme = useTheme()
   const serverCtx = useServerCtx(() => props.server)
 
-  const [metrics, setMetrics] = createSignal<ServerMetrics | undefined>(undefined)
-  const [loadError, setLoadError] = createSignal<string | undefined>(undefined)
   const [refreshRate, setRefreshRate] = createSignal<RefreshRate>(2000)
   const [visible, setVisible] = createSignal(typeof document === "undefined" ? true : !document.hidden)
   const [gcBusy, setGcBusy] = createSignal(false)
   const [goroutineBusy, setGoroutineBusy] = createSignal(false)
   const [goroutineDump, setGoroutineDump] = createSignal<ServerGoroutines | undefined>(undefined)
   const [echartsRuntime, setEchartsRuntime] = createSignal<EChartsRuntime | undefined>(undefined)
+
+  const metricsQuery = useQuery(() => {
+    const ctx = serverCtx()
+    const rate = refreshRate()
+    const tabVisible = visible()
+    return {
+      queryKey: ctx ? ctx.sdk.api.server.metrics.queryKey() : (["server.metrics", "disconnected"] as const),
+      queryFn: ctx ? ctx.sdk.api.server.metrics.queryOptions().queryFn : skipToken,
+      placeholderData: keepPreviousData,
+      retry: false,
+      refetchOnMount: "always" as const,
+      refetchInterval: rate > 0 && tabVisible ? rate : (false as const),
+    }
+  })
+  const metrics = () => metricsQuery.data
+  const loadError = () =>
+    metricsQuery.error ? errorMessage(metricsQuery.error, language.t("common.requestFailed")) : undefined
+  const fetchMetrics = () => metricsQuery.refetch()
 
   let cpuGaugeEl: HTMLDivElement | undefined
   let memGaugeEl: HTMLDivElement | undefined
@@ -382,7 +399,6 @@ export const ServerSystemDashboard: Component<{ server: ServerConnection.Any }> 
   let hostLine: ECharts | undefined
   let runtimeLine: ECharts | undefined
 
-  let inFlight = false
   let disposed = false
   let resizeObserver: ResizeObserver | undefined
   const observedEls = new WeakSet<Element>()
@@ -391,25 +407,6 @@ export const ServerSystemDashboard: Component<{ server: ServerConnection.Any }> 
     if (!el || !resizeObserver || observedEls.has(el)) return
     observedEls.add(el)
     resizeObserver.observe(el)
-  }
-
-  const fetchMetrics = async () => {
-    const ctx = serverCtx()
-    if (!ctx || inFlight || disposed) return
-    inFlight = true
-    try {
-      const next = await ctx.sdk.api.server.metrics()
-      if (!disposed) {
-        setMetrics(next)
-        setLoadError(undefined)
-      }
-    } catch (err) {
-      if (!disposed) {
-        setLoadError(errorMessage(err, language.t("common.requestFailed")))
-      }
-    } finally {
-      inFlight = false
-    }
   }
 
   onMount(() => {
@@ -447,22 +444,6 @@ export const ServerSystemDashboard: Component<{ server: ServerConnection.Any }> 
       hostLine?.dispose()
       runtimeLine?.dispose()
     })
-  })
-
-  // Fetch immediately whenever the server connection becomes ready, and poll at the chosen cadence.
-  createEffect(() => {
-    const ctx = serverCtx()
-    const rate = refreshRate()
-    const tabVisible = visible()
-    if (!ctx) return
-
-    void fetchMetrics()
-    if (rate <= 0 || !tabVisible) return
-
-    const timer = window.setInterval(() => {
-      void fetchMetrics()
-    }, rate)
-    onCleanup(() => window.clearInterval(timer))
   })
 
   // Render / incrementally update ECharts whenever metrics, theme mode, locale, or lazy module updates.

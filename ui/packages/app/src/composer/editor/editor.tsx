@@ -1,6 +1,7 @@
 import {
   createEffect,
   createMemo,
+  // eslint-disable-next-line no-restricted-imports -- local Blob URL preview for image attachments
   createResource,
   createSelector,
   createSignal,

@@ -1,7 +1,7 @@
 import type { SessionApi, SessionInfo, SessionListInput } from "@opencode/client/promise"
 
 export async function listAllSessions(
-  api: Pick<SessionApi, "list">,
+  api: { list: (...args: Parameters<SessionApi["list"]>) => ReturnType<SessionApi["list"]> },
   input: Omit<SessionListInput, "cursor">,
   options?: Parameters<SessionApi["list"]>[1],
 ) {

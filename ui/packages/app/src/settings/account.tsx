@@ -1,4 +1,5 @@
-import { For, Show, createResource, createSignal, onCleanup, onMount } from "solid-js"
+import { For, Show, createSignal, onCleanup, onMount } from "solid-js"
+import { keepPreviousData, useQuery } from "@tanstack/solid-query"
 import { Badge } from "@opencode/ui/badge"
 import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
@@ -270,18 +271,25 @@ function DialogDeleteUser(props: { user: User; onDeleted: () => void }) {
 function DialogAccountManager() {
   const dialog = useDialog()
   const language = useLanguage()
-  const abort = new AbortController()
-  onCleanup(() => abort.abort())
 
   const [page, setPage] = createSignal(1)
   const [username, setUsername] = createSignal("")
   const [password, setPassword] = createSignal("")
   const [busy, setBusy] = createSignal(false)
 
-  const [users, { refetch }] = createResource(page, async (currentPage) => {
-    const response = await apiJson(`${adminPath}/list?includeDisabled=true&page=${currentPage}`, "GET", undefined, abort.signal)
-    if (!response.ok) throw new Error(await parseError(response, language.t("auth.actionFailed")))
-    return (await response.json()) as { items: User[]; total: number; size: number }
+  const users = useQuery(() => {
+    const currentPage = page()
+    return {
+      queryKey: ["workbench-admin-users", currentPage] as const,
+      queryFn: async ({ signal }) => {
+        const response = await apiJson(`${adminPath}/list?includeDisabled=true&page=${currentPage}`, "GET", undefined, signal)
+        if (!response.ok) throw new Error(await parseError(response, language.t("auth.actionFailed")))
+        return (await response.json()) as { items: User[]; total: number; size: number }
+      },
+      placeholderData: keepPreviousData,
+      retry: false,
+      refetchOnMount: "always" as const,
+    }
   })
 
   const createAccount = async (event: SubmitEvent) => {
@@ -300,7 +308,7 @@ function DialogAccountManager() {
       setUsername("")
       setPassword("")
       showToast({ variant: "success", title: language.t("auth.saved") })
-      void refetch()
+      void users.refetch()
     } catch {
       showToast({ variant: "error", title: language.t("auth.actionFailed") })
     } finally {
@@ -319,7 +327,7 @@ function DialogAccountManager() {
         return
       }
       showToast({ variant: "success", title: language.t("auth.saved") })
-      void refetch()
+      void users.refetch()
     } catch {
       showToast({ variant: "error", title: language.t("auth.actionFailed") })
     } finally {
@@ -327,8 +335,7 @@ function DialogAccountManager() {
     }
   }
 
-  const usersLoaded = () => users.state === "ready" || users.state === "refreshing"
-  const usersData = () => (usersLoaded() ? users.latest : undefined)
+  const usersData = () => users.data
 
   const totalPages = () => {
     const list = usersData()
@@ -371,7 +378,7 @@ function DialogAccountManager() {
           </Button>
         </form>
 
-        <Show when={users.loading && !usersData()}>
+        <Show when={users.isFetching && !usersData()}>
           <div class="flex items-center justify-center gap-2 py-6 text-13-regular text-v2-text-text-muted">
             <Loader />
             <span>{language.t("auth.checking")}</span>
@@ -381,7 +388,7 @@ function DialogAccountManager() {
         <Show when={Boolean(users.error)}>
           <div class="flex items-center justify-between rounded-lg border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger-subtle px-3 py-2 text-12-regular text-v2-state-fg-danger">
             <span>{users.error instanceof Error ? users.error.message : language.t("auth.actionFailed")}</span>
-            <Button size="small" variant="outline" onClick={() => void refetch()}>
+            <Button size="small" variant="outline" onClick={() => void users.refetch()}>
               {language.t("usage.retry")}
             </Button>
           </div>
@@ -419,7 +426,7 @@ function DialogAccountManager() {
                             <Menu.Item
                               onSelect={() =>
                                 dialog.show(() => (
-                                  <DialogResetUserPassword user={user} onDone={() => void refetch()} />
+                                  <DialogResetUserPassword user={user} onDone={() => void users.refetch()} />
                                 ))
                               }
                             >
@@ -430,7 +437,7 @@ function DialogAccountManager() {
                               class="text-v2-state-fg-danger"
                               onSelect={() =>
                                 dialog.show(() => (
-                                  <DialogDeleteUser user={user} onDeleted={() => void refetch()} />
+                                  <DialogDeleteUser user={user} onDeleted={() => void users.refetch()} />
                                 ))
                               }
                             >
@@ -456,7 +463,7 @@ function DialogAccountManager() {
                   <Button
                     size="small"
                     variant="outline"
-                    disabled={page() <= 1 || users.loading}
+                    disabled={page() <= 1 || users.isFetching}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
                   >
                     {language.t("auth.previous")}
@@ -464,7 +471,7 @@ function DialogAccountManager() {
                   <Button
                     size="small"
                     variant="outline"
-                    disabled={page() >= totalPages() || users.loading}
+                    disabled={page() >= totalPages() || users.isFetching}
                     onClick={() => setPage((p) => p + 1)}
                   >
                     {language.t("auth.next")}
