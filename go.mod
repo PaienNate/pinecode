@@ -31,9 +31,11 @@ require (
 )
 
 require (
+	github.com/PaienNate/pineutil v1.1.1
 	github.com/andybalholm/brotli v1.1.1
 	github.com/aurowora/compress v0.0.0-20230724224640-6512772d482f
 	github.com/boyter/gocodewalker v1.5.1
+	github.com/charmbracelet/x/xpty v0.1.3
 	github.com/earthboundkid/versioninfo/v2 v2.24.1
 	github.com/fy0/bluge v0.10.0
 	github.com/klauspost/compress v1.20.5
@@ -63,6 +65,11 @@ require (
 	github.com/blevesearch/vellum v1.2.0 // indirect
 	github.com/caio/go-tdigest/v4 v4.1.0 // indirect
 	github.com/cenkalti/backoff/v4 v4.3.0 // indirect
+	github.com/charmbracelet/x/conpty v0.1.1 // indirect
+	github.com/charmbracelet/x/errors v0.0.0-20240508181413-e8d8b6e2de86 // indirect
+	github.com/charmbracelet/x/term v0.2.1 // indirect
+	github.com/charmbracelet/x/termios v0.1.1 // indirect
+	github.com/creack/pty v1.1.24 // indirect
 	github.com/danwakefield/fnmatch v0.0.0-20160403171240-cbb64ac3d964 // indirect
 	github.com/dgryski/go-metro v0.0.0-20250106013310-edb8663e5e33 // indirect
 	github.com/ebitengine/purego v0.10.1 // indirect
@@ -71,7 +78,7 @@ require (
 	github.com/gogo/protobuf v1.3.2 // indirect
 	github.com/golang/snappy v1.0.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
-	github.com/gorilla/websocket v1.5.0 // indirect
+	github.com/gorilla/websocket v1.5.3 // indirect
 	github.com/jellydator/ttlcache/v3 v3.1.0 // indirect
 	github.com/jonboulle/clockwork v0.5.0 // indirect
 	github.com/kamstrup/intmap v0.5.2 // indirect

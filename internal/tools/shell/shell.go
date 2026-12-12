@@ -37,7 +37,9 @@ type arguments struct {
 	Timeout    int    `json:"timeout_ms"`
 	Background bool   `json:"background"`
 	WaitMS     *int   `json:"wait_ms"`
-	// TODO(pty): 未来支持 pty: true 参数透传至 jobs.RunSpec，按需启用自定义 PTY Runner。
+	PTY        bool   `json:"pty"`
+	Cols       int    `json:"cols"`
+	Rows       int    `json:"rows"`
 }
 
 // ShellTool runs one command in the session's working directory.
@@ -49,7 +51,7 @@ func ShellTool() *tooling.Tool {
 				"Use it for builds, tests, git, dev servers, and anything else the file tools cannot express. " +
 				"State does not persist between calls: each call starts a new shell. " +
 				"Commands that run longer than the foreground wait window (default 60s), or when background=true, " +
-				"are automatically promoted to background jobs without interrupting them; inspect or stop them with the job tool.",
+				"are automatically promoted to background jobs without interrupting them; inspect, send input to (when pty=true), or stop them with the job tool.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -68,6 +70,18 @@ func ShellTool() *tooling.Tool {
 					"wait_ms": map[string]any{
 						"type":        "integer",
 						"description": "How long to wait in the foreground before auto-promoting to a background job, in milliseconds. Defaults to 60000; pass 0 to background immediately.",
+					},
+					"pty": map[string]any{
+						"type":        "boolean",
+						"description": "Run the command inside a real pseudo-terminal (PTY). Use for interactive CLIs, REPLs, prompts, or tools requiring a TTY. Combine with background=true and the job tool's input/resize actions for interactive workflows.",
+					},
+					"cols": map[string]any{
+						"type":        "integer",
+						"description": "Initial PTY width in columns (only used when pty=true, default 120).",
+					},
+					"rows": map[string]any{
+						"type":        "integer",
+						"description": "Initial PTY height in rows (only used when pty=true, default 32).",
 					},
 				},
 				"required": []any{"command"},
@@ -204,7 +218,6 @@ func execute(ctx context.Context, argsJSON string, env *tooling.Env) (string, er
 }
 
 func executeManaged(ctx context.Context, args arguments, env *tooling.Env, resolvedShell platform.Shell) (string, error) {
-	// TODO(pty): 未来支持 pty: true 参数透传至 jobs.RunSpec。
 	waitWindow := jobs.DefaultForegroundWait
 	if args.Background {
 		waitWindow = 0
@@ -259,10 +272,16 @@ func executeManaged(ctx context.Context, args arguments, env *tooling.Env, resol
 		ForegroundWait: waitWindow,
 		HardTimeout:    hardTimeout,
 		Background:     args.Background,
+		PTY:            args.PTY,
+		Cols:           args.Cols,
+		Rows:           args.Rows,
 		SteerCh:        steerCh,
 		OnProgress:     onProgress,
 	})
 	env.SetDetail("command", args.Command)
+	if args.PTY {
+		env.SetDetail("pty", true)
+	}
 
 	if err != nil {
 		if res.Interrupted {
@@ -327,7 +346,11 @@ func formatBackgroundNotice(res jobs.RunResult) string {
 	default:
 		fmt.Fprintf(&b, "Command started in background (job_id: %s).\n", res.Job.ID)
 	}
-	b.WriteString("Do not tight-loop polling; you will be notified automatically when it finishes, or use the `job` tool (`output`, `stop`, `list`) when you need to inspect or stop it.")
+	if res.Job.PTY {
+		b.WriteString("PTY mode is enabled. Do not tight-loop polling; you will be notified automatically when it finishes, or use the `job` tool (`output`, `input`, `resize`, `stop`, `list`) to interact with or stop it.")
+	} else {
+		b.WriteString("Do not tight-loop polling; you will be notified automatically when it finishes, or use the `job` tool (`output`, `stop`, `list`) when you need to inspect or stop it.")
+	}
 	if trimmed := strings.TrimSpace(res.Output); trimmed != "" {
 		b.WriteString("\n\nPartial output so far:\n")
 		b.WriteString(strings.TrimRight(res.Output, "\n"))

@@ -16,26 +16,18 @@ import (
 	"auth/internal/platform"
 )
 
-// TODO(pty): Future custom PTY support hooks in cleanly at ProcessRunner /
-// ProcessHandle below. Register a PTYRunner (backed by ConPTY on Windows,
-// ptmx on Unix, or a custom PTY backend) and dispatch on RunSpec.PTY without
-// modifying Manager, auto-background promotion, inbox wakeup, or UI listing.
-
 // RunSpec describes one command execution request passed to a ProcessRunner.
 type RunSpec struct {
 	Shell   platform.Shell
 	Command string
 	CWD     string
 	Env     []string
-	// PTY bool // TODO(pty): enable when a custom PTY runner is wired in.
+	PTY     bool
+	Cols    int
+	Rows    int
 }
 
 // ProcessHandle represents a started child process group.
-//
-// TODO(pty): When interactive PTY sessions are added, define an optional
-// extension interface (e.g. InteractiveHandle with WriteInput([]byte) error
-// and Resize(cols, rows int) error) and type-assert on ProcessHandle rather
-// than polluting the pure-pipe implementation.
 type ProcessHandle interface {
 	PID() int
 	Wait() (exitCode int, err error)
@@ -43,10 +35,32 @@ type ProcessHandle interface {
 	Close() error
 }
 
+// InteractiveHandle is optionally implemented by PTY-backed ProcessHandles to
+// accept live stdin writes and terminal resize events.
+type InteractiveHandle interface {
+	ProcessHandle
+	WriteInput(data []byte) error
+	Resize(cols, rows int) error
+}
+
 // ProcessRunner starts a child process group whose combined output streams
 // into out.
 type ProcessRunner interface {
 	Start(ctx context.Context, spec RunSpec, out io.Writer) (ProcessHandle, error)
+}
+
+// DefaultRunner routes PTY requests to PTYRunner and non-PTY requests to PipeRunner.
+type DefaultRunner struct {
+	Pipe PipeRunner
+	PTY  PTYRunner
+}
+
+// Start dispatches spec to either PTYRunner or PipeRunner.
+func (r DefaultRunner) Start(ctx context.Context, spec RunSpec, out io.Writer) (ProcessHandle, error) {
+	if spec.PTY {
+		return r.PTY.Start(ctx, spec, out)
+	}
+	return r.Pipe.Start(ctx, spec, out)
 }
 
 // PipeRunner executes commands via standard stdout/stderr pipes using the host

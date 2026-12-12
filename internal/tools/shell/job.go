@@ -25,6 +25,10 @@ type jobArguments struct {
 	MaxBytes       int    `json:"max_bytes"`
 	WaitMS         int    `json:"wait_ms"`
 	WaitForPattern string `json:"wait_for_pattern"`
+	Input          string `json:"input"`
+	Submit         bool   `json:"submit"`
+	Cols           int    `json:"cols"`
+	Rows           int    `json:"rows"`
 }
 
 // JobTool inspects and controls background shell jobs owned by the current session.
@@ -32,20 +36,21 @@ func JobTool() *tooling.Tool {
 	return &tooling.Tool{
 		Definition: tooling.Definition{
 			Name: "job",
-			Description: "Inspect, read incremental output from, or stop background shell jobs belonging to the current session. " +
+			Description: "Inspect, read incremental output from, interact with (for PTY jobs), or stop background shell jobs belonging to the current session. " +
 				"Use action=\"list\" to see active/recent jobs, action=\"output\" with job_id (and optional offset, wait_ms, wait_for_pattern) to read logs, " +
+				"action=\"input\" (with input and optional submit=true to append carriage return) or action=\"resize\" (cols/rows) for interactive PTY jobs, " +
 				"or action=\"stop\" with job_id to terminate a running job and its child process tree.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
 					"action": map[string]any{
 						"type":        "string",
-						"enum":        []any{"list", "output", "stop"},
-						"description": "Operation to perform: list, output, or stop.",
+						"enum":        []any{"list", "output", "input", "resize", "stop"},
+						"description": "Operation to perform: list, output, input, resize, or stop.",
 					},
 					"job_id": map[string]any{
 						"type":        "string",
-						"description": "Target background job ID (required for output and stop).",
+						"description": "Target background job ID (required for output, input, resize, and stop).",
 					},
 					"offset": map[string]any{
 						"type":        "integer",
@@ -62,6 +67,22 @@ func JobTool() *tooling.Tool {
 					"wait_for_pattern": map[string]any{
 						"type":        "string",
 						"description": "Optional regular expression to wait for in output (e.g. 'listening on|ready').",
+					},
+					"input": map[string]any{
+						"type":        "string",
+						"description": "Text or control sequence to write to a running PTY job's stdin (for action=input).",
+					},
+					"submit": map[string]any{
+						"type":        "boolean",
+						"description": "When true with action=input, appends a carriage return (\\r) to submit the line.",
+					},
+					"cols": map[string]any{
+						"type":        "integer",
+						"description": "Target terminal width in columns (for action=resize).",
+					},
+					"rows": map[string]any{
+						"type":        "integer",
+						"description": "Target terminal height in rows (for action=resize).",
 					},
 				},
 				"required": []any{"action"},
@@ -89,10 +110,14 @@ func executeJob(ctx context.Context, argsJSON string, env *tooling.Env) (string,
 		return executeJobList(env)
 	case "output":
 		return executeJobOutput(ctx, args, env)
+	case "input":
+		return executeJobInput(args, env)
+	case "resize":
+		return executeJobResize(args, env)
 	case "stop":
 		return executeJobStop(args, env)
 	default:
-		return "", fmt.Errorf("unsupported action %q (expected list, output, or stop)", args.Action)
+		return "", fmt.Errorf("unsupported action %q (expected list, output, input, resize, or stop)", args.Action)
 	}
 }
 
@@ -114,12 +139,16 @@ func executeJobList(env *tooling.Env) (string, error) {
 			elapsed = item.EndedAt.Sub(item.StartedAt)
 		}
 		elapsed = elapsed.Round(100 * time.Millisecond)
+		mode := ""
+		if item.PTY {
+			mode = " pty"
+		}
 		if item.Status == jobs.StatusRunning {
-			fmt.Fprintf(&b, "- %s [running] elapsed=%s output=%dB cmd=%q",
-				item.ID, elapsed, item.OutputBytes, trimJobCommand(item.Command))
+			fmt.Fprintf(&b, "- %s [running%s] elapsed=%s output=%dB cmd=%q",
+				item.ID, mode, elapsed, item.OutputBytes, trimJobCommand(item.Command))
 		} else {
-			fmt.Fprintf(&b, "- %s [%s exit=%d] duration=%s output=%dB cmd=%q",
-				item.ID, item.Status, item.ExitCode, elapsed, item.OutputBytes, trimJobCommand(item.Command))
+			fmt.Fprintf(&b, "- %s [%s%s exit=%d] duration=%s output=%dB cmd=%q",
+				item.ID, item.Status, mode, item.ExitCode, elapsed, item.OutputBytes, trimJobCommand(item.Command))
 		}
 	}
 	return b.String(), nil
@@ -193,6 +222,47 @@ func executeJobOutput(ctx context.Context, args jobArguments, env *tooling.Env) 
 		b.WriteString(strings.TrimRight(res.Output, "\n"))
 	}
 	return b.String(), nil
+}
+
+func executeJobInput(args jobArguments, env *tooling.Env) (string, error) {
+	jobID := strings.TrimSpace(args.JobID)
+	if jobID == "" {
+		return "", errors.New("job_id is required for action=input")
+	}
+	env.SetDetail("jobID", jobID)
+
+	payload := args.Input
+	if args.Submit {
+		payload += "\r"
+	}
+	if payload == "" {
+		return "", errors.New("input is required for action=input (or set submit=true)")
+	}
+
+	snap, err := env.Jobs.WriteInput(env.SessionID, jobID, []byte(payload))
+	if err != nil {
+		return "", err
+	}
+	env.SetDetail("status", snap.Status)
+	return fmt.Sprintf("Sent %d bytes to PTY job %s (status=%s).", len(payload), snap.ID, snap.Status), nil
+}
+
+func executeJobResize(args jobArguments, env *tooling.Env) (string, error) {
+	jobID := strings.TrimSpace(args.JobID)
+	if jobID == "" {
+		return "", errors.New("job_id is required for action=resize")
+	}
+	if args.Cols <= 0 || args.Rows <= 0 {
+		return "", errors.New("cols and rows must be positive integers for action=resize")
+	}
+	env.SetDetail("jobID", jobID)
+
+	snap, err := env.Jobs.Resize(env.SessionID, jobID, args.Cols, args.Rows)
+	if err != nil {
+		return "", err
+	}
+	env.SetDetail("status", snap.Status)
+	return fmt.Sprintf("Resized PTY job %s to %dx%d.", snap.ID, args.Cols, args.Rows), nil
 }
 
 func executeJobStop(args jobArguments, env *tooling.Env) (string, error) {

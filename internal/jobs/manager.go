@@ -43,6 +43,8 @@ var (
 	ErrCapacityExceeded = errors.New("background job capacity exceeded")
 	ErrInvalidPattern   = errors.New("invalid wait_for_pattern regexp")
 	ErrManagerClosed    = errors.New("job manager is shutting down")
+	ErrNotInteractive   = errors.New("job is not running in interactive PTY mode")
+	ErrJobNotRunning    = errors.New("job is not running")
 )
 
 // ManagerConfig configures a Manager instance. Zero values use safe defaults.
@@ -81,6 +83,7 @@ type JobSnapshot struct {
 	EndedAt      time.Time
 	Consumed     bool
 	Backgrounded bool
+	PTY          bool
 	OutputBytes  int64
 }
 
@@ -116,6 +119,9 @@ type RunOptions struct {
 	ForegroundWait time.Duration
 	HardTimeout    time.Duration
 	Background     bool
+	PTY            bool
+	Cols           int
+	Rows           int
 	SteerCh        <-chan struct{}
 	OnProgress     func(output string)
 }
@@ -159,6 +165,7 @@ type managedJob struct {
 	endedAt      time.Time
 	consumed     bool
 	backgrounded bool
+	pty          bool
 	timedOut     bool
 	cancelReason string
 
@@ -184,6 +191,7 @@ func (j *managedJob) snapshotLocked() JobSnapshot {
 		EndedAt:      j.endedAt,
 		Consumed:     j.consumed,
 		Backgrounded: j.backgrounded,
+		PTY:          j.pty,
 		OutputBytes:  j.output.Size(),
 	}
 }
@@ -203,7 +211,7 @@ type Manager struct {
 // NewManager creates a Manager with defaults applied for unset config fields.
 func NewManager(cfg ManagerConfig) *Manager {
 	if cfg.Runner == nil {
-		cfg.Runner = PipeRunner{}
+		cfg.Runner = DefaultRunner{}
 	}
 	if cfg.MaxJobsPerSession <= 0 {
 		cfg.MaxJobsPerSession = DefaultMaxJobsPerSession
@@ -311,6 +319,9 @@ func (m *Manager) RunOrBackground(ctx context.Context, opt RunOptions) (RunResul
 		Command: opt.Command,
 		CWD:     opt.CWD,
 		Env:     opt.Env,
+		PTY:     opt.PTY,
+		Cols:    opt.Cols,
+		Rows:    opt.Rows,
 	}, outBuf)
 	if err != nil {
 		m.mu.Unlock()
@@ -330,6 +341,7 @@ func (m *Manager) RunOrBackground(ctx context.Context, opt RunOptions) (RunResul
 		status:       StatusRunning,
 		startedAt:    time.Now(),
 		backgrounded: opt.Background,
+		pty:          opt.PTY,
 		output:       outBuf,
 		handle:       handle,
 		done:         make(chan struct{}),
@@ -766,6 +778,54 @@ func (m *Manager) CancelForSession(sessionID, id string) (JobSnapshot, error) {
 	snap := job.snapshotLocked()
 	job.mu.Unlock()
 	return snap, nil
+}
+
+// WriteInput writes interactive input bytes to a running PTY job owned by sessionID.
+func (m *Manager) WriteInput(sessionID, id string, data []byte) (JobSnapshot, error) {
+	job, err := m.lookupOwned(sessionID, id)
+	if err != nil {
+		return JobSnapshot{}, err
+	}
+	job.mu.Lock()
+	running := job.status == StatusRunning
+	handle := job.handle
+	snap := job.snapshotLocked()
+	job.mu.Unlock()
+	if !running {
+		return snap, ErrJobNotRunning
+	}
+	interactive, ok := handle.(InteractiveHandle)
+	if !ok {
+		return snap, ErrNotInteractive
+	}
+	if err := interactive.WriteInput(data); err != nil {
+		return snap, err
+	}
+	return m.snapshotOf(job), nil
+}
+
+// Resize updates the terminal dimensions of a running PTY job owned by sessionID.
+func (m *Manager) Resize(sessionID, id string, cols, rows int) (JobSnapshot, error) {
+	job, err := m.lookupOwned(sessionID, id)
+	if err != nil {
+		return JobSnapshot{}, err
+	}
+	job.mu.Lock()
+	running := job.status == StatusRunning
+	handle := job.handle
+	snap := job.snapshotLocked()
+	job.mu.Unlock()
+	if !running {
+		return snap, ErrJobNotRunning
+	}
+	interactive, ok := handle.(InteractiveHandle)
+	if !ok {
+		return snap, ErrNotInteractive
+	}
+	if err := interactive.Resize(cols, rows); err != nil {
+		return snap, err
+	}
+	return m.snapshotOf(job), nil
 }
 
 // CancelSession terminates every running job owned by sessionID (used when a
