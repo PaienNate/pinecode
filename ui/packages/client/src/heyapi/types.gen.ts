@@ -120,6 +120,46 @@ export type ConfigDocumentEncoded = {
     type: 'document';
 };
 
+export type ConfigEgressCredentialInput = {
+    allowedHosts: Array<string>;
+    allowedMethods?: Array<string>;
+    allowedPaths?: Array<string>;
+    envName: string;
+    name: string;
+    secret?: string;
+};
+
+export type ConfigEgressCredentialView = {
+    allowedHosts: Array<string>;
+    allowedMethods?: Array<string>;
+    allowedPaths?: Array<string>;
+    envName: string;
+    hasSecret: boolean;
+    name: string;
+    secretPreview?: string;
+};
+
+export type ConfigEgressDomainRule = {
+    effect: 'allow' | 'ask' | 'deny';
+    pattern: string;
+};
+
+export type ConfigEgressState = {
+    credentials: Array<ConfigEgressCredentialView>;
+    defaultPolicy: 'allow' | 'ask' | 'deny';
+    domainRules: Array<ConfigEgressDomainRule>;
+    enabled: boolean;
+    httpProxyUrl?: string;
+    socksProxyUrl?: string;
+};
+
+export type ConfigEgressUpdateBody = {
+    credentials?: Array<ConfigEgressCredentialInput>;
+    defaultPolicy?: 'allow' | 'ask' | 'deny';
+    domainRules?: Array<ConfigEgressDomainRule>;
+    enabled?: boolean;
+};
+
 export type ConfigEntry = ConfigDocumentEncoded | ConfigDirectoryEncoded;
 
 export type ConfigInfoEncoded = {
@@ -3448,6 +3488,56 @@ export type ConfigBrowsersResponses = {
 };
 
 export type ConfigBrowsersResponse = ConfigBrowsersResponses[keyof ConfigBrowsersResponses];
+
+export type ConfigEgressGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/config/egress';
+};
+
+export type ConfigEgressGetErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ConfigEgressGetError = ConfigEgressGetErrors[keyof ConfigEgressGetErrors];
+
+export type ConfigEgressGetResponses = {
+    /**
+     * OK
+     */
+    200: ConfigEgressState;
+};
+
+export type ConfigEgressGetResponse = ConfigEgressGetResponses[keyof ConfigEgressGetResponses];
+
+export type ConfigEgressUpdateData = {
+    body: ConfigEgressUpdateBody;
+    path?: never;
+    query?: never;
+    url: '/api/config/egress';
+};
+
+export type ConfigEgressUpdateErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ConfigEgressUpdateError = ConfigEgressUpdateErrors[keyof ConfigEgressUpdateErrors];
+
+export type ConfigEgressUpdateResponses = {
+    /**
+     * OK
+     */
+    200: ConfigEgressState;
+};
+
+export type ConfigEgressUpdateResponse = ConfigEgressUpdateResponses[keyof ConfigEgressUpdateResponses];
 
 export type ConfigLogsExportData = {
     body?: never;

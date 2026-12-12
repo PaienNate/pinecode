@@ -14,6 +14,8 @@ export type RouteKey =
 	| "agent.list"
 	| "command.list"
 	| "config.browsers"
+	| "config.egress.get"
+	| "config.egress.update"
 	| "config.get"
 	| "config.logs.export"
 	| "config.prompts.list"
@@ -216,6 +218,8 @@ export const routes: Record<RouteKey, Route> = {
 	"agent.list": { op: "agentList", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"command.list": { op: "commandList", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"config.browsers": { op: "configBrowsers", path: [], query: [], body: false, unwrap: false },
+	"config.egress.get": { op: "configEgressGet", path: [], query: [], body: false, unwrap: false },
+	"config.egress.update": { op: "configEgressUpdate", path: [], query: [], body: true, unwrap: false },
 	"config.get": { op: "configGet", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"config.logs.export": { op: "configLogsExport", path: [], query: [], body: false, unwrap: false, binaryOutput: true },
 	"config.prompts.list": { op: "configPromptsList", path: [], query: [], body: false, unwrap: false },
@@ -412,6 +416,10 @@ export type ContractApi = {
 	};
 	config: {
 		browsers: Operation<HeyApi.ConfigBrowsersData, HeyApi.ConfigBrowsersResponse>;
+		egress: {
+			get: Operation<HeyApi.ConfigEgressGetData, HeyApi.ConfigEgressGetResponse>;
+			update: Operation<HeyApi.ConfigEgressUpdateData, HeyApi.ConfigEgressUpdateResponse>;
+		};
 		get: Operation<HeyApi.ConfigGetData, HeyApi.ConfigGetResponse>;
 		logs: {
 			export: Operation<HeyApi.ConfigLogsExportData, Uint8Array<ArrayBuffer>>;

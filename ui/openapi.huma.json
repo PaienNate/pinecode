@@ -408,6 +408,177 @@
         ],
         "type": "object"
       },
+      "ConfigEgressCredentialInput": {
+        "additionalProperties": false,
+        "properties": {
+          "allowedHosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "allowedMethods": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "allowedPaths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "envName": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "allowedHosts",
+          "envName",
+          "name"
+        ],
+        "type": "object"
+      },
+      "ConfigEgressCredentialView": {
+        "additionalProperties": false,
+        "properties": {
+          "allowedHosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "allowedMethods": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "allowedPaths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "envName": {
+            "type": "string"
+          },
+          "hasSecret": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "secretPreview": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "allowedHosts",
+          "envName",
+          "hasSecret",
+          "name"
+        ],
+        "type": "object"
+      },
+      "ConfigEgressDomainRule": {
+        "additionalProperties": false,
+        "properties": {
+          "effect": {
+            "enum": [
+              "allow",
+              "ask",
+              "deny"
+            ],
+            "type": "string"
+          },
+          "pattern": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "effect",
+          "pattern"
+        ],
+        "type": "object"
+      },
+      "ConfigEgressState": {
+        "additionalProperties": false,
+        "properties": {
+          "credentials": {
+            "items": {
+              "$ref": "#/components/schemas/ConfigEgressCredentialView"
+            },
+            "type": "array"
+          },
+          "defaultPolicy": {
+            "enum": [
+              "allow",
+              "ask",
+              "deny"
+            ],
+            "type": "string"
+          },
+          "domainRules": {
+            "items": {
+              "$ref": "#/components/schemas/ConfigEgressDomainRule"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "httpProxyUrl": {
+            "type": "string"
+          },
+          "socksProxyUrl": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "credentials",
+          "defaultPolicy",
+          "domainRules",
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "ConfigEgressUpdateBody": {
+        "additionalProperties": false,
+        "properties": {
+          "credentials": {
+            "items": {
+              "$ref": "#/components/schemas/ConfigEgressCredentialInput"
+            },
+            "type": "array"
+          },
+          "defaultPolicy": {
+            "enum": [
+              "allow",
+              "ask",
+              "deny"
+            ],
+            "type": "string"
+          },
+          "domainRules": {
+            "items": {
+              "$ref": "#/components/schemas/ConfigEgressDomainRule"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "ConfigEntry": {
         "oneOf": [
           {
@@ -12906,6 +13077,76 @@
           }
         },
         "summary": "List detected Chromium-family browsers for desktop mode",
+        "tags": [
+          "config"
+        ]
+      }
+    },
+    "/api/config/egress": {
+      "get": {
+        "operationId": "config.egress.get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigEgressState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get loopback egress proxy and credential broker configuration",
+        "tags": [
+          "config"
+        ]
+      },
+      "patch": {
+        "operationId": "config.egress.update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigEgressUpdateBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigEgressState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Update loopback egress proxy and credential broker configuration",
         "tags": [
           "config"
         ]
