@@ -1,0 +1,29 @@
+@import "@xterm/xterm/css/xterm.css";
+
+.pinecode-terminal-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--v2-background-bg-base, var(--background-base));
+  color: var(--v2-text-text-base, var(--text-base));
+}
+
+.pinecode-terminal-viewport {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  padding: 6px 8px;
+}
+
+.pinecode-terminal-viewport .xterm {
+  height: 100%;
+  width: 100%;
+}
+
+.pinecode-terminal-viewport .xterm-viewport {
+  background: transparent !important;
+}

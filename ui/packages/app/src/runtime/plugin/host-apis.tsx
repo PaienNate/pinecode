@@ -879,6 +879,10 @@ export function createPluginAttachment(apis: HostApis) {
   const place = (key: string, session: SessionRef, value: string, options: BuiltinOpenOptions | undefined) => {
     const item = provider(key)
     const placement = options?.tab ?? "open"
+    const pluginId = key.includes(":") ? key.slice(0, key.indexOf(":")) : key
+    if (options?.pane && !layout.panel.state(value).all.includes(key)) {
+      layout.tabs(() => value).target(options.pane, pluginId)
+    }
 
     // An append adds the tab quietly: no selection, no region change, no preview replacement.
     if (placement === "append") return layout.panel.append(value, key, options?.after)

@@ -74,6 +74,7 @@ export default defineConfig({
       "/api": {
         target: process.env.PINECODE_BACKEND ?? "http://127.0.0.1:4007",
         changeOrigin: false,
+        ws: true,
       },
     },
   },

@@ -360,6 +360,8 @@ export interface BuiltinOpenOptions extends OpenOptions {
    * lands when the strip does not store that key. A tab the strip stores already does not move.
    */
   readonly after?: string
+  /** Optional target pane when opening a tab that is not yet stored in the session strip. */
+  readonly pane?: "side" | "split" | "bottom"
 }
 
 /** `Layout` with the abilities only built-ins use. */
