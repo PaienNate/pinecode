@@ -58,6 +58,10 @@ func Default() Ruleset {
 		// clicking through their own conversation.
 		{Action: "todowrite", Resource: "*", Effect: Allow},
 		{Action: "question", Resource: "*", Effect: Allow},
+		// The Codemode JS runtime itself has zero I/O or network capability;
+		// every inner tool call (`edit`, `shell`, MCP, etc.) is checked
+		// individually against the active permission policy.
+		{Action: "execute", Resource: "*", Effect: Allow},
 	}
 }
 

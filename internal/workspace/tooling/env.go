@@ -120,6 +120,17 @@ type Env struct {
 	// ShellSnapshotPath points to a session-scoped login environment snapshot
 	// script on Unix hosts, sourced before running non-login shell commands.
 	ShellSnapshotPath string
+
+	// CodeMode configures the optional QuickJS Codemode sandbox for this turn:
+	// "" / "off" (disabled), "mcp" (MCP tools only), or "full" (built-ins + MCP).
+	CodeMode               string
+	CodeModeTimeoutSeconds int
+	CodeModeMemoryLimitMB  int
+
+	// BeforeInnerToolCall runs the turn's permission and hook gate for every
+	// inner tool call invoked inside a Codemode `execute` script so scripted
+	// calls obey the exact same policy as direct tool calls.
+	BeforeInnerToolCall func(ctx context.Context, callID, toolName string, args []byte) error
 }
 
 // SessionSearchRequest describes a model-initiated historical session search.

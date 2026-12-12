@@ -34,6 +34,7 @@ var actionTools = map[string]bool{
 	"edit":        true,
 	"write":       true,
 	"apply_patch": true,
+	"execute":     true,
 }
 
 // Arm is one pending hand-off: where the session goes, and how hard it thinks.

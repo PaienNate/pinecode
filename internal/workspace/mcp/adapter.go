@@ -86,6 +86,11 @@ func adapt(pool *Pool, dir string, env *tooling.Env, picks []Pick, everything bo
 // MCP one from being routed to a server that never declared it.
 func (t *Tool) Name() string { return ToolName(t.info.Server, t.info.Name) }
 
+// ToolNamespace exposes the server and original tool name so Codemode can bind
+// this tool under a structured JS namespace (e.g. `mcp.<server>.<tool>`) without
+// reverse-parsing the flattened wire name.
+func (t *Tool) ToolNamespace() (string, string) { return t.info.Server, t.info.Name }
+
 // Description implements piagent.AgentTool.
 func (t *Tool) Description() string { return t.info.Description }
 

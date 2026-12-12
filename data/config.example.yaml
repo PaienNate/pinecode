@@ -231,6 +231,15 @@ agent:
   lsp:
     disabled: []
 
+  # 嵌入式 QuickJS Codemode 工具编排沙盒（默认关闭，可在「设置 → 通用」热改）
+  codemode:
+    # off（默认关闭）/ mcp（仅 MCP 工具收进沙盒）/ full（内置与 MCP 工具均走沙盒）
+    mode: "off"
+    # 单次 execute 脚本执行超时（秒，默认 60，上限 300）
+    timeout_seconds: 60
+    # 单次 execute 脚本 QuickJS 堆内存上限（MiB，默认 64，范围 8..512）
+    memory_limit_mb: 64
+
   # 自定义 Agent 与多 Agent 团队编排（也可在 Web 设置页配置）
   agents: {}
   teams: []

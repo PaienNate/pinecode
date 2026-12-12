@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"auth/internal/core/piagent"
+	"auth/internal/workspace/codemode"
 	"auth/internal/workspace/tooling"
 	"auth/internal/workspace/tools/canvastool"
 	"auth/internal/workspace/tools/fs"
@@ -82,13 +84,16 @@ var canvasToolNames = []string{"canvas_show", "canvas_inspect"}
 // has. They are real names all the same, so a face may name them.
 var delegatedToolNames = []string{subagent.ToolName}
 
+// codemodeToolNames are offered when Codemode is active (`mcp` or `full`).
+var codemodeToolNames = []string{codemode.SearchToolName, codemode.ExecuteToolName}
+
 // KnownToolNames is every built-in tool name this build can offer.
 //
 // It is the superset across sessions, not what a particular turn gets: this
 // answers "is that a real tool", which is the question a face validation asks,
 // and a session without a canvas still has the two canvas tools in the source.
 func KnownToolNames() []string {
-	names := make([]string, 0, len(builtinBuilders)+len(planToolNames)+len(searchToolNames)+len(jobToolNames)+len(historyToolNames)+len(canvasToolNames)+len(delegatedToolNames))
+	names := make([]string, 0, len(builtinBuilders)+len(planToolNames)+len(searchToolNames)+len(jobToolNames)+len(historyToolNames)+len(canvasToolNames)+len(delegatedToolNames)+len(codemodeToolNames))
 	for _, build := range builtinBuilders {
 		names = append(names, build().Definition.Name)
 	}
@@ -98,6 +103,7 @@ func KnownToolNames() []string {
 	names = append(names, historyToolNames...)
 	names = append(names, canvasToolNames...)
 	names = append(names, delegatedToolNames...)
+	names = append(names, codemodeToolNames...)
 	sort.Strings(names)
 
 	return names
@@ -224,31 +230,45 @@ func Loadout(env *tooling.Env, face Face) []piagent.AgentTool {
 	// own tools, and one of them may write files, so a role that named no tool
 	// must not receive a stranger's tool either. The picks name the exception,
 	// tool by tool.
+	var mcpTools []piagent.AgentTool
 	if env != nil {
-		var mcpTools []piagent.AgentTool
 		switch {
 		case allowed == nil:
 			mcpTools = mcpserver.Tools(mcpserver.Shared(), env.CWD, env)
 		case len(face.MCP) > 0:
 			mcpTools = mcpserver.ToolsWithin(mcpserver.Shared(), env.CWD, env, face.MCP)
 		}
-		if len(mcpTools) > 0 {
-			const maxTotalLoadoutTools = 128
-			seen := make(map[string]struct{}, len(tools)+len(mcpTools))
-			for _, existing := range tools {
-				seen[existing.Name()] = struct{}{}
+	}
+
+	if env != nil && codemode.NormalizeMode(env.CodeMode) != codemode.ModeOff {
+		var cmOpts codemode.Options
+		if env.CodeModeTimeoutSeconds > 0 {
+			cmOpts.Timeout = time.Duration(env.CodeModeTimeoutSeconds) * time.Second
+		}
+		if env.CodeModeMemoryLimitMB > 0 {
+			cmOpts.MemoryLimitBytes = int64(env.CodeModeMemoryLimitMB) << 20
+		}
+		if wrapped, ok := codemode.WrapLoadout(env.CodeMode, tools, mcpTools, env, cmOpts); ok {
+			return wrapped
+		}
+	}
+
+	if len(mcpTools) > 0 {
+		const maxTotalLoadoutTools = 128
+		seen := make(map[string]struct{}, len(tools)+len(mcpTools))
+		for _, existing := range tools {
+			seen[existing.Name()] = struct{}{}
+		}
+		for _, mt := range mcpTools {
+			if len(tools) >= maxTotalLoadoutTools {
+				break
 			}
-			for _, mt := range mcpTools {
-				if len(tools) >= maxTotalLoadoutTools {
-					break
-				}
-				name := mt.Name()
-				if _, dup := seen[name]; dup {
-					continue
-				}
-				seen[name] = struct{}{}
-				tools = append(tools, mt)
+			name := mt.Name()
+			if _, dup := seen[name]; dup {
+				continue
 			}
+			seen[name] = struct{}{}
+			tools = append(tools, mt)
 		}
 	}
 

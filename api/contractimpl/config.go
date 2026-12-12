@@ -82,8 +82,16 @@ func (d Deps) configGet() (any, error) {
 	out := &contract.ConfigGetResponse{}
 	out.Body = make([]contract.ConfigEntry, 0, 1)
 
+	codeMode := agent.CodeMode.NormalizedMode()
 	exp := &contract.ConfigInfoEncodedExperimental{
-		Todo: boolPtr(true),
+		Todo:     boolPtr(true),
+		CodeMode: &codeMode,
+	}
+	if codeMode != "off" {
+		exp.CodemodeVm = boolPtr(true)
+	}
+	if codeMode == "full" {
+		exp.FullCodemode = boolPtr(true)
 	}
 	if agent.Experimental.MaxCostUSD > 0 {
 		capUSD := agent.Experimental.MaxCostUSD
@@ -224,6 +232,20 @@ func (d Deps) experimentalConfigUpdate(in any) (any, error) {
 		}
 		cfg.Agent.Experimental.MaxCostUSD = val
 		changed = true
+	}
+
+	if req.Body.CodeMode != nil {
+		mode := strings.ToLower(strings.TrimSpace(*req.Body.CodeMode))
+		switch mode {
+		case "", "off", "mcp", "full":
+			if mode == "" {
+				mode = "off"
+			}
+			cfg.Agent.CodeMode.Mode = mode
+			changed = true
+		default:
+			return nil, humaBadRequest("无效的 Code Mode 模式（仅支持 off / mcp / full）")
+		}
 	}
 
 	desktopChanged := false

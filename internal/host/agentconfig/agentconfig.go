@@ -78,6 +78,66 @@ type Config struct {
 
 	// Guardrails toggles edit & shell safety/quality guardrails (all default ON).
 	Guardrails Guardrails `yaml:"guardrails,omitempty" json:"guardrails,omitempty" mapstructure:"guardrails"`
+
+	// CodeMode configures the embedded QuickJS Codemode sandbox ("off" | "mcp" | "full").
+	CodeMode CodeMode `yaml:"codemode,omitempty" json:"codemode,omitempty" mapstructure:"codemode"`
+}
+
+// CodeMode configures the embedded pure-Go QuickJS sandbox for tool orchestration.
+type CodeMode struct {
+	// Mode selects how tools are exposed to the model:
+	//   - "off"  (default): disabled; every tool is exposed directly.
+	//   - "mcp":  built-ins stay direct; MCP server tools are routed through
+	//             `codemode_search` + `execute`.
+	//   - "full": built-in tools (except interactive/plan gates) and MCP tools
+	//             are orchestrated inside the QuickJS sandbox (`full_codemode`).
+	Mode string `yaml:"mode,omitempty" json:"mode,omitempty" mapstructure:"mode"`
+
+	// TimeoutSeconds bounds a single `execute` script run (default 60, max 300).
+	TimeoutSeconds int `yaml:"timeout_seconds,omitempty" json:"timeout_seconds,omitempty" mapstructure:"timeout_seconds"`
+
+	// MemoryLimitMB bounds the QuickJS heap per `execute` run (default 64, range 8..512).
+	MemoryLimitMB int `yaml:"memory_limit_mb,omitempty" json:"memory_limit_mb,omitempty" mapstructure:"memory_limit_mb"`
+}
+
+// NormalizedMode returns "off", "mcp", or "full" (defaulting to "off").
+func (c CodeMode) NormalizedMode() string {
+	switch strings.ToLower(strings.TrimSpace(c.Mode)) {
+	case "mcp":
+		return "mcp"
+	case "full":
+		return "full"
+	default:
+		return "off"
+	}
+}
+
+// EffectiveTimeoutSeconds returns the bounded script timeout in seconds.
+func (c CodeMode) EffectiveTimeoutSeconds() int {
+	if c.TimeoutSeconds <= 0 {
+		return 60
+	}
+	if c.TimeoutSeconds < 5 {
+		return 5
+	}
+	if c.TimeoutSeconds > 300 {
+		return 300
+	}
+	return c.TimeoutSeconds
+}
+
+// EffectiveMemoryLimitMB returns the bounded QuickJS heap limit in MiB.
+func (c CodeMode) EffectiveMemoryLimitMB() int {
+	if c.MemoryLimitMB <= 0 {
+		return 64
+	}
+	if c.MemoryLimitMB < 8 {
+		return 8
+	}
+	if c.MemoryLimitMB > 512 {
+		return 512
+	}
+	return c.MemoryLimitMB
 }
 
 // Guardrails configures built-in edit & shell guardrails. Every toggle defaults

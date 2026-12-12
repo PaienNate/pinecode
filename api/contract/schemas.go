@@ -121,6 +121,7 @@ type ConfigInfoEncodedExperimental struct {
 	AllFlags             *bool                                       `json:"all_flags,omitempty"`
 	Artifacts            *bool                                       `json:"artifacts,omitempty"`
 	BrowserStreamTunnel  *bool                                       `json:"browser_stream_tunnel,omitempty"`
+	CodeMode             *string                                     `json:"codemode,omitempty" enum:"off,mcp,full"`
 	CodemodeAgents       *bool                                       `json:"codemode_agents,omitempty"`
 	CodemodeVm           *bool                                       `json:"codemode_vm,omitempty"`
 	CompactionJobs       *bool                                       `json:"compaction_jobs,omitempty"`
@@ -304,6 +305,7 @@ type ConfigPatchDesktop struct {
 // ConfigPatch mirrors the contract schema "Config.Patch".
 type ConfigPatch struct {
 	Agents     *ConfigPatchAgents  `json:"agents,omitempty"`
+	CodeMode   *string             `json:"codemode,omitempty" enum:"off,mcp,full"`
 	Desktop    *ConfigPatchDesktop `json:"desktop,omitempty"`
 	MaxCostUSD *float64            `json:"max_cost_usd,omitempty"`
 	Shell      *string             `json:"shell,omitempty"`

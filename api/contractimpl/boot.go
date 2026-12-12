@@ -630,9 +630,16 @@ func (d Deps) flagGet(in any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	flags := map[string]bool{"todo": true}
+	if mode := agentConfig().CodeMode.NormalizedMode(); mode != "off" {
+		flags["codemode_vm"] = true
+		if mode == "full" {
+			flags["full_codemode"] = true
+		}
+	}
 	out := &contract.ExperimentalFlagGetResponse{}
 	out.Body = contract.ExperimentalFlagGetResponseBody{
-		Data:     map[string]bool{"todo": true},
+		Data:     flags,
 		Location: contract.LocationPublicRef{Directory: contract.AbsolutePath(dir)},
 	}
 	return out, nil

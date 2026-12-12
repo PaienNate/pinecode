@@ -81,6 +81,8 @@ func renderToolGuidance(style models.EditStyle, tier models.PromptTier, availabl
 	hasEdit := slices.Contains(availableTools, "edit")
 	hasApplyPatch := slices.Contains(availableTools, "apply_patch")
 	hasTodo := slices.Contains(availableTools, "todo_write")
+	hasExecute := slices.Contains(availableTools, "execute")
+	hasCodeModeSearch := slices.Contains(availableTools, "codemode_search")
 
 	var lines []string
 
@@ -118,6 +120,17 @@ func renderToolGuidance(style models.EditStyle, tier models.PromptTier, availabl
 	if hasTodo && tier != models.PromptTierCompact {
 		lines = append(lines,
 			"- For complex multi-step tasks, use `todo_write` to track progress and keep items updated.",
+		)
+	}
+
+	if hasExecute {
+		if hasCodeModeSearch {
+			lines = append(lines,
+				"- Code Mode is active: call `codemode_search` to discover sandboxed tools and inspect their TypeScript parameter signatures before calling unfamiliar tools.",
+			)
+		}
+		lines = append(lines,
+			"- Use `execute` to run short async ES2023 JavaScript scripts (`await`, `Promise.all`) that batch multiple tool calls, filter or aggregate large JSON/text payloads inside the sandbox, and `return` only the concise result needed for reasoning.",
 		)
 	}
 
