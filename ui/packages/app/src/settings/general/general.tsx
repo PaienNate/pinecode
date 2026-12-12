@@ -1,5 +1,6 @@
 import { type Component, For, Show, createEffect, createMemo, createSignal } from "solid-js"
 import { createMediaQuery } from "@solid-primitives/media"
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
 import { Badge } from "@opencode/ui/badge"
 import { Select } from "@opencode/ui/select"
 import { Switch } from "@opencode/ui/switch"
@@ -24,9 +25,13 @@ import { createShellOptions, resolveShellHostOS, type ShellHostOS } from "./beha
 import {
   createServerDesktopModeController,
   createServerMaxCostController,
+  globalConfigDocuments,
   type ShellSettingsController,
 } from "./controllers"
 import type { ServerConnection } from "@/runtime/server/registry"
+import { useServerCtx } from "@/runtime/server/runtime"
+import { errorMessage } from "@/shell/layout/helpers"
+import { showToast } from "@/shell/notifications/toast"
 import { NavigationSettingsSection } from "@/shell/navigation/settings-page"
 import { InterfaceModeSetting } from "./interface-mode"
 import { AccountSettings } from "@/settings/account"
@@ -45,6 +50,87 @@ const AutoApprovePermissionsSetting: Component = () => {
         <Switch
           checked={settings.permissions.autoApproveDefault()}
           onChange={(checked) => settings.permissions.setAutoApproveDefault(checked)}
+        />
+      </div>
+    </SettingsRow>
+  )
+}
+
+type CodeModeChoice = "off" | "mcp" | "full"
+
+const CodeModeSetting: Component<{ server: ServerConnection.Any }> = (props) => {
+  const language = useLanguage()
+  const queryClient = useQueryClient()
+  const serverCtx = useServerCtx(() => props.server)
+
+  const configQuery = useQuery(() => {
+    const ctx = serverCtx()
+    return {
+      queryKey: ctx ? ctx.sdk.api.config.get.queryKey() : (["config.get", "disconnected"] as const),
+      queryFn: ctx ? () => ctx.sdk.api.config.get() : skipToken,
+    }
+  })
+
+  const currentMode = createMemo<CodeModeChoice>(() => {
+    const entries = configQuery.isPending ? undefined : configQuery.data
+    if (!entries) return "off"
+    const value = globalConfigDocuments(entries)
+      .flatMap((entry) => {
+        const mode = entry.info.experimental?.codemode
+        return mode === "off" || mode === "mcp" || mode === "full" ? [mode] : []
+      })
+      .at(-1)
+    return value ?? "off"
+  })
+
+  const updateMutation = useMutation(() => ({
+    mutationFn: async (mode: CodeModeChoice) => {
+      const ctx = serverCtx()
+      if (!ctx) return
+      await ctx.sdk.api.experimental.config.update({ codemode: mode })
+      await queryClient.invalidateQueries({ queryKey: ctx.sdk.api.config.get.queryKey() })
+    },
+    onSuccess: () => {
+      showToast({
+        variant: "success",
+        title: language.t("settings.general.row.codemode.saved"),
+      })
+    },
+    onError: (err) => {
+      showToast({
+        variant: "error",
+        title: language.t("common.requestFailed"),
+        description: errorMessage(err, ""),
+      })
+    },
+  }))
+
+  const options = createMemo((): { value: CodeModeChoice; label: string }[] => [
+    { value: "off", label: language.t("settings.general.row.codemode.option.off") },
+    { value: "mcp", label: language.t("settings.general.row.codemode.option.mcp") },
+    { value: "full", label: language.t("settings.general.row.codemode.option.full") },
+  ])
+
+  const selected = createMemo(() => options().find((item) => item.value === currentMode()) ?? options()[0])
+
+  return (
+    <SettingsRow
+      title={language.t("settings.general.row.codemode.title")}
+      description={language.t("settings.general.row.codemode.description")}
+    >
+      <div data-action="settings-codemode">
+        <Select
+          options={options()}
+          current={selected()}
+          value={(item) => item.value}
+          label={(item) => item.label}
+          placement="bottom-end"
+          gutter={6}
+          disabled={updateMutation.isPending}
+          onSelect={(option) => {
+            if (!option || option.value === currentMode()) return
+            updateMutation.mutate(option.value)
+          }}
         />
       </div>
     </SettingsRow>
@@ -672,6 +758,7 @@ export const SettingsGeneral: Component<{ server?: ServerConnection.Any }> = (pr
             <>
               <DesktopModeSettings server={server()} />
               <MaxCostUSDSetting server={server()} />
+              <CodeModeSetting server={server()} />
             </>
           )}
         </Show>

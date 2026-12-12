@@ -2679,6 +2679,13 @@ export const dict = {
     "Stop tool execution when a session reaches this estimated spend. Set to 0 or leave blank for unlimited.",
   "settings.general.row.maxCostUSD.placeholder": "0 (unlimited)",
   "settings.general.row.maxCostUSD.saved": "Session cost limit saved",
+  "settings.general.row.codemode.title": "Code Mode (QuickJS sandbox)",
+  "settings.general.row.codemode.description":
+    "Orchestrate tools inside an embedded zero-I/O QuickJS sandbox via execute and codemode_search to shrink tool schemas and intermediate payloads.",
+  "settings.general.row.codemode.option.off": "Off (expose all tools directly)",
+  "settings.general.row.codemode.option.mcp": "MCP only (recommended)",
+  "settings.general.row.codemode.option.full": "Full (built-ins + MCP)",
+  "settings.general.row.codemode.saved": "Code Mode setting saved",
 
   "settings.permissions.tool.read.title": "Read",
   "settings.permissions.tool.read.description": "Reading a file (matches the file path)",

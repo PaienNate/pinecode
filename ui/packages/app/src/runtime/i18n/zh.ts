@@ -2726,6 +2726,13 @@ export const dict = {
     "当单次会话的估算费用达到此上限时，熔断工具执行防止失控。填 0 或留空表示不限。",
   "settings.general.row.maxCostUSD.placeholder": "0（不限）",
   "settings.general.row.maxCostUSD.saved": "单会话花费上限已保存",
+  "settings.general.row.codemode.title": "Code Mode（QuickJS 沙盒编排）",
+  "settings.general.row.codemode.description":
+    "通过内置零 I/O 的 QuickJS 沙盒（execute / codemode_search）在单回合内并发编排与过滤工具结果，大幅压缩上下文与工具定义开销。",
+  "settings.general.row.codemode.option.off": "关闭（所有工具直接暴露）",
+  "settings.general.row.codemode.option.mcp": "仅 MCP 工具（推荐）",
+  "settings.general.row.codemode.option.full": "全量模式（内置 + MCP 工具）",
+  "settings.general.row.codemode.saved": "Code Mode 模式已保存",
   "session.markRead": "标记为已读",
   "session.markUnread": "标记为未读",
   "session.copy": "复制",
