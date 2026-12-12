@@ -58,29 +58,11 @@
 
 ---
 
-## 3. 自定义 PTY 执行器与交互式终端接入
+## 3. 真机验收与待观察项
 
-- **优先级**：低（按需实施）
-- **预估工作量**：中（1–2 天，核心作业管理与进程树回收已就位，只需接入 PTY 后端与前端交互终端）
-- **已完成前置基础**
-  - 纯 Go 异步后台作业内核已落地于 `internal/jobs`（`PipeRunner` 管道执行 + `OutputBuffer` 4 MiB 游标缓冲 + `Manager` 并发上限/淘汰回收 + `suture` 根监管树优雅停机）
-  - `shell` 工具支持 `background` / `wait_ms`、默认 60s 前台窗口到期自动转后台、以及用户中途 Steer 时自动转后台不丢进度；新增 `job` 控制工具（`list` / `output` + `wait_for_pattern` / `stop`）
-  - 后台作业完成通过 `synthetic` 收件箱自动唤醒会话；`experimental.job.list` / `cancel`、`experimental.job.updated` SSE 及 `shell.*` 接口镜像已打通
-- **后续 PTY 接入抓手（代码已留 `TODO(pty)` 锚点）**
-  1. **执行器插拔点**：`internal/jobs/runner.go`
-     - 实现自定义 `PTYRunner` 满足 `jobs.ProcessRunner`，按 `RunSpec.PTY` 分发（Windows ConPTY / Unix ptmx 或自定义 PTY 后端）
-     - 通过可选扩展接口（如 `InteractiveHandle`：`WriteInput([]byte) error`、`Resize(cols, rows int) error`）对 `ProcessHandle` 做类型断言，无需改动 `Manager`、自动转后台、inbox 回注与前端作业列表
-  2. **工具参数透传**：`internal/tools/shell/shell.go`
-     - 在 `arguments` 与 `executeManaged` 中透传 `pty: true` 至 `jobs.RunSpec`
-  3. **Web 交互终端**：`api/contractimpl/shell_http.go`
-     - 新增 WebSocket/SSE 交互式输入与 resize 端点时，直接复用 `d.Jobs` 托管生命周期、会话隔离与跨平台进程组回收
-
----
-
-## 4. 真机验收与待观察项
-
-- **多引擎 Web 搜索与 Windows 托盘实机验收**（编码已完成，待人工验收）
+- **多引擎 Web 搜索、Windows 托盘与 PTY 交互终端实机验收**（编码已完成，待人工验收）
   - Web 搜索各引擎适配器（`internal/tools/web/`）的实网连通性与限流表现在实际部署网络环境中核验
   - Windows 交互托盘（含「显示终端窗口」默认隐藏切换、资源管理器右键菜单、选择文件夹）与 Windows 系统服务模式（`--install` / `--uninstall`）需在 Windows 实机验收
+  - Windows ConPTY 交互终端（`internal/terminal` + `evsocket/v2` + 前端 `terminal` 面板）与 Agent `shell(pty: true)` / `job(input/resize)` 需在 Windows 实机验收（含 GBK/UTF-8 兼容与便携 Shell）
 - **Solid owner 告警**（低优先级 / 观察项）
   - 标题栏与插件 store 已有前置补丁，目前无法稳定复现；若后续再次出现，记录浏览器完整调用栈后再按实际 owner 生命周期修复

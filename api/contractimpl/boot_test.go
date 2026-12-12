@@ -83,6 +83,9 @@ func newAppWithDB(t *testing.T) (*gin.Engine, string, *gorm.DB) {
 		if deps.Jobs != nil {
 			deps.Jobs.Shutdown()
 		}
+		if deps.Terminals != nil {
+			deps.Terminals.Shutdown()
+		}
 	})
 	app := gin.New()
 	api := humagin.New(app, huma.DefaultConfig("boot test", "0.0.1"))

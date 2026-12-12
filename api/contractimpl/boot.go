@@ -34,6 +34,7 @@ import (
 	"auth/internal/snapshot"
 	"auth/internal/statistics"
 	"auth/internal/sysmon"
+	"auth/internal/terminal"
 	"auth/internal/tools/web"
 	"auth/model"
 	"auth/service/balance"
@@ -74,6 +75,7 @@ type Deps struct {
 	Sysmon         *sysmon.Monitor
 	Snapshots      *snapshot.Store
 	Jobs           *jobs.Manager
+	Terminals      *terminal.Manager
 	PrewalkStartup prewalk.StartupOptions
 }
 
@@ -130,6 +132,9 @@ func PrepareDeps(d Deps) Deps {
 	}
 	if d.Jobs == nil {
 		d.Jobs = newJobManager(d)
+	}
+	if d.Terminals == nil {
+		d.Terminals = newTerminalManager()
 	}
 	return d
 }
@@ -349,6 +354,14 @@ func New(d Deps) contract.Handler {
 			return d.shellOutput(in.(*contract.ShellOutputRequest))
 		case "shell.remove":
 			return d.shellRemove(in.(*contract.ShellRemoveRequest))
+		case "terminal.list":
+			return d.terminalList(in.(*contract.TerminalListRequest))
+		case "terminal.create":
+			return d.terminalCreate(ctx, in.(*contract.TerminalCreateRequest))
+		case "terminal.update":
+			return d.terminalUpdate(in.(*contract.TerminalUpdateRequest))
+		case "terminal.delete":
+			return d.terminalDelete(in.(*contract.TerminalDeleteRequest))
 		case "session.command":
 			return d.sessionCommand(ctx, in)
 		case "command.list":

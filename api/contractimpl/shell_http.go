@@ -1,10 +1,5 @@
 package contractimpl
 
-// TODO(pty): The HTTP shell endpoints below currently run non-interactive
-// pipe-backed sessions and mirror background shell jobs from d.Jobs. When a
-// custom PTY / WebSocket interactive terminal is added, reuse d.Jobs to own
-// process lifecycle, session scoping, and process-group teardown.
-
 import (
 	"context"
 	"encoding/json"

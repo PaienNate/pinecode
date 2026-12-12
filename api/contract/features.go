@@ -44,6 +44,7 @@ var Features = []Feature{
 	{Name: "vcs", Enabled: true, Register: RegisterVcs},                     // 5 ops
 	{Name: "worktree", Enabled: true, Register: RegisterWorktree},           // 4 ops
 	{Name: "shell", Enabled: true, Register: RegisterShell},                 // 4 ops
+	{Name: "terminal", Enabled: true, Register: RegisterTerminal},           // 4 ops
 	{Name: "mcp", Enabled: true, Register: RegisterMcp},                     // 7 ops
 	{Name: "lsp", Enabled: true, Register: RegisterLsp},                     // 3 ops
 	{Name: "event", Enabled: true, Register: RegisterEvent},                 // 1 ops

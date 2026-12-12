@@ -12,7 +12,37 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humagin"
+	"github.com/gin-gonic/gin"
 )
+
+// AuthorizeWorkbenchGin enforces the same authentication and same-origin rules
+// as ProtectWorkbench for non-Huma Gin endpoints (such as WebSocket upgrades).
+func AuthorizeWorkbenchGin(c *gin.Context, noAuth bool) bool {
+	if c == nil || c.Request == nil {
+		return false
+	}
+	if c.Request.Header.Get("Origin") != "" && !SameOrigin(c.Request) {
+		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"message": "cross-origin request blocked"})
+		return false
+	}
+	if noAuth {
+		if !noAuthRequestAllowed(c.Request) {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"message": "--no-auth only allows local loopback browser requests"})
+			return false
+		}
+		return true
+	}
+	token := getToken(c)
+	if token == "" {
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"_tag": "UnauthorizedError", "code": "MISSING_TOKEN", "message": "缺少认证凭证"})
+		return false
+	}
+	if _, err := userService.AccessTokenVerify(token); err != nil {
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"_tag": "UnauthorizedError", "code": "INVALID_TOKEN", "message": "认证凭证无效，请重新登录"})
+		return false
+	}
+	return true
+}
 
 // ProtectWorkbench protects the Web contract, including its separately registered streams.
 func ProtectWorkbench(api huma.API, noAuth bool) {

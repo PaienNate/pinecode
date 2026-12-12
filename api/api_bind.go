@@ -186,6 +186,12 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 	if deps.Jobs != nil {
 		sup.Add(funcService("jobs-manager", deps.Jobs.Serve))
 	}
+	if deps.Terminals != nil {
+		sup.Add(funcService("terminal-manager", deps.Terminals.Serve))
+		termWS := newTerminalWSServer(deps.Terminals)
+		sup.Add(funcService("terminal-ws", termWS.Serve))
+		router.GET("/api/terminal/ws/:id", termWS.ginHandler(noAuth))
+	}
 
 	gwRegistry := gateway.NewRegistry()
 	gatewayplatform.RegisterAll(gwRegistry)
