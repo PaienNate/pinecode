@@ -772,7 +772,17 @@ export const ServerSystemDashboard: Component<{ server: ServerConnection.Any }> 
                 <span class="server-dashboard-stat-label">{language.t("settings.server.monitor.stat.dbSize")}</span>
                 <span class="server-dashboard-stat-value">{formatBytes(snap().storage.dbBytes)}</span>
                 <span class="server-dashboard-stat-hint" title={snap().storage.dbPath}>
-                  {snap().storage.dbPath}
+                  <Show
+                    when={snap().sqlite}
+                    fallback={snap().storage.dbPath}
+                  >
+                    {(sq) => (
+                      <>
+                        WAL {formatBytes(sq().walBytes)} · Lock {sq().writeLockMs.toFixed(1)} ms · Free{" "}
+                        {sq().freelistPages}p{sq().poolWaitCount > 0 ? ` · Waits ${sq().poolWaitCount}` : ""}
+                      </>
+                    )}
+                  </Show>
                 </span>
               </div>
 

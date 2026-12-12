@@ -18,6 +18,9 @@ const zh: Record<keyof typeof en, string> = {
   exited: "已退出 ({{code}})",
   empty: "当前工作区暂无运行中的终端。",
   createFailed: "启动终端失败",
+  restoreAvailable: "检测到上次运行保存的 {{count}} 个终端标签页。",
+  restoreAction: "一键恢复",
+  restoreDismiss: "忽略",
 }
 
 export default zh

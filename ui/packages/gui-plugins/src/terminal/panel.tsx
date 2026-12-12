@@ -11,6 +11,7 @@ import { TerminalViewport, type TerminalViewportHandle } from "./viewport"
 type TerminalSessionItem = {
   id: string
   directory: string
+  currentCwd?: string
   title: string
   shell: string
   shellPath: string
@@ -39,6 +40,8 @@ export default function TerminalPanel(props: TerminalPanelProps) {
   const [errorMsg, setErrorMsg] = createSignal<string | undefined>(undefined)
   const [editingID, setEditingID] = createSignal<string | undefined>(undefined)
   const [editingTitle, setEditingTitle] = createSignal("")
+  const [restoreCount, setRestoreCount] = createSignal(0)
+  const [restoring, setRestoring] = createSignal(false)
 
   const handles = new Map<string, TerminalViewportHandle>()
   let autoCreatedForDir = ""
@@ -50,14 +53,21 @@ export default function TerminalPanel(props: TerminalPanelProps) {
     setLoading(true)
     setErrorMsg(undefined)
     try {
-      const res = await props.session.server.client.terminal.list({ directory: dir })
+      const [res, restoreRes] = await Promise.all([
+        props.session.server.client.terminal.list({ directory: dir }),
+        props.session.server.client.terminal.restore.list({ directory: dir }).catch(() => ({ data: [] })),
+      ])
       const list = (res.data ?? []) as TerminalSessionItem[]
+      const savedList = restoreRes.data ?? []
+      setRestoreCount(savedList.length)
       setItems(list)
       const current = untrack(activeID)
       if (current && list.some((item) => item.id === current)) {
         // keep current selection
       } else if (list.length > 0) {
         setActiveID(list[0].id)
+      } else if (savedList.length > 0) {
+        setActiveID(undefined)
       } else if (autoCreateIfEmpty && autoCreatedForDir !== dir) {
         autoCreatedForDir = dir
         await createTerminal(dir)
@@ -98,6 +108,40 @@ export default function TerminalPanel(props: TerminalPanelProps) {
       await props.session.server.client.terminal.delete({ id })
     } catch {
       // ignore already-deleted terminal
+    }
+  }
+
+  const restoreSavedTerminals = async () => {
+    const dir = directory()
+    if (!dir || restoring()) return
+    setRestoring(true)
+    setErrorMsg(undefined)
+    try {
+      const res = await props.session.server.client.terminal.restore.apply({ directory: dir })
+      const restored = (res.data ?? []) as TerminalSessionItem[]
+      setRestoreCount(0)
+      if (restored.length > 0) {
+        setItems((prev) => {
+          const seen = new Set(prev.map((x) => x.id))
+          return [...prev, ...restored.filter((x) => !seen.has(x.id))]
+        })
+        setActiveID(restored[0].id)
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : ctx.t("createFailed"))
+    } finally {
+      setRestoring(false)
+    }
+  }
+
+  const dismissRestore = async () => {
+    const dir = directory()
+    setRestoreCount(0)
+    if (!dir) return
+    try {
+      await props.session.server.client.terminal.restore.clear({ directory: dir })
+    } catch {
+      // ignore transient clear failure
     }
   }
 
@@ -159,6 +203,7 @@ export default function TerminalPanel(props: TerminalPanelProps) {
                 <div
                   role="tab"
                   aria-selected={isActive()}
+                  title={item.currentCwd || item.directory}
                   class="group flex h-7 max-w-48 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2 text-12-regular transition-colors"
                   classList={{
                     "border-v2-border-border-base bg-v2-background-bg-base text-v2-text-text-base": isActive(),
@@ -250,6 +295,29 @@ export default function TerminalPanel(props: TerminalPanelProps) {
           </Tooltip>
         </div>
       </div>
+
+      <Show when={restoreCount() > 0}>
+        <div class="flex shrink-0 items-center justify-between gap-2 border-b border-v2-border-border-base bg-v2-surface-surface-base/60 px-3 py-1.5 text-12-regular text-v2-text-text-base">
+          <span>{ctx.t("restoreAvailable", { count: restoreCount() })}</span>
+          <div class="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={restoring()}
+              class="rounded border border-v2-border-border-base bg-v2-background-bg-base px-2 py-0.5 text-12-medium hover:bg-v2-surface-surface-hover disabled:opacity-50"
+              onClick={() => void restoreSavedTerminals()}
+            >
+              {ctx.t("restoreAction")}
+            </button>
+            <button
+              type="button"
+              class="rounded px-1.5 py-0.5 text-12-regular text-v2-text-text-muted hover:text-v2-text-text-base"
+              onClick={() => void dismissRestore()}
+            >
+              {ctx.t("restoreDismiss")}
+            </button>
+          </div>
+        </div>
+      </Show>
 
       <Show when={errorMsg()}>
         {(msg) => (

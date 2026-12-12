@@ -16,4 +16,7 @@ export default {
   exited: "Exited ({{code}})",
   empty: "No active terminal in this workspace.",
   createFailed: "Failed to start terminal",
+  restoreAvailable: "{{count}} terminal tab(s) saved from previous session.",
+  restoreAction: "Restore",
+  restoreDismiss: "Dismiss",
 } as const
