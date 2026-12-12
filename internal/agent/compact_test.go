@@ -146,3 +146,55 @@ func TestEvictStaleImagesAndParallelLoopGuard(t *testing.T) {
 		t.Fatalf("LoopGuard failed to stop reversed-order parallel batch loop")
 	}
 }
+
+func TestEvictSupersededReadsAndProgressiveShake(t *testing.T) {
+	body1 := strings.Repeat("old line\n", 100)
+	body2 := strings.Repeat("new full file\n", 100)
+	msgs := []piagent.AgentMessage{
+		piagent.AssistantMessage{
+			Content: piagent.ContentList{
+				piagent.ToolCall{ID: "r1", Name: "read", Arguments: json.RawMessage(`{"path":"./src/app.go","offset":1,"limit":50}`)},
+			},
+		},
+		piagent.ToolResultMessage{ToolCallID: "r1", ToolName: "read", Content: piagent.ContentList{piagent.TextContent{Text: body1}}},
+		piagent.AssistantMessage{
+			Content: piagent.ContentList{
+				piagent.ToolCall{ID: "r2", Name: "read", Arguments: json.RawMessage(`{"path":"src/app.go"}`)},
+			},
+		},
+		piagent.ToolResultMessage{ToolCallID: "r2", ToolName: "read", Content: piagent.ContentList{piagent.TextContent{Text: body2}}},
+	}
+
+	evicted := EvictSupersededReads(msgs)
+	firstText := contentText(evicted[1].(piagent.ToolResultMessage).Content)
+	if !strings.Contains(firstText, "superseded by a newer read") {
+		t.Fatalf("expected r1 to be superseded, got: %q", firstText)
+	}
+	secondText := contentText(evicted[3].(piagent.ToolResultMessage).Content)
+	if secondText != body2 {
+		t.Fatalf("expected newer full read r2 to remain intact")
+	}
+
+	// Verify ProgressiveShake elides older large shell output while keeping newest tool result.
+	bigShell := strings.Repeat("build log line\n", 400)
+	shakeMsgs := []piagent.AgentMessage{
+		piagent.ToolResultMessage{ToolCallID: "s1", ToolName: "shell", Content: piagent.ContentList{piagent.TextContent{Text: bigShell}}},
+		piagent.ToolResultMessage{ToolCallID: "s2", ToolName: "shell", Content: piagent.ContentList{piagent.TextContent{Text: bigShell}}},
+	}
+	shaken := ProgressiveShake(shakeMsgs, 2000, 1)
+	s1Text := contentText(shaken[0].(piagent.ToolResultMessage).Content)
+	if !strings.Contains(s1Text, "elided locally") {
+		t.Fatalf("expected older shell result to be elided, got len=%d", len(s1Text))
+	}
+	s2Text := contentText(shaken[1].(piagent.ToolResultMessage).Content)
+	if s2Text != bigShell {
+		t.Fatalf("expected protected newest shell result to stay untouched")
+	}
+
+	// Verify SummaryMessageWithBackground embeds <background-work>.
+	sumMsg := SummaryMessageWithBackground("done", FileOperations{}, "- job_id=j1 status=running cmd=\"npm run dev\"").(piagent.UserMessage)
+	gotSum := estimateUserText(sumMsg.Content)
+	if !strings.Contains(gotSum, "<background-work>") || !strings.Contains(gotSum, "job_id=j1") {
+		t.Fatalf("expected <background-work> in summary message, got: %s", gotSum)
+	}
+}

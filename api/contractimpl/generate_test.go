@@ -27,7 +27,10 @@ func TestSessionGenerateKeepsQuestionOutOfTranscript(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			t.Error(err)
 		}
-		if len(req.Tools) != 0 || req.Model != "fixture" || len(req.Messages) != 2 || req.Messages[0].Content != "context" || req.Messages[1].Content != "side question" {
+		if len(req.Tools) != 0 || req.Model != "fixture" || len(req.Messages) < 3 ||
+			req.Messages[0].Role != "system" ||
+			req.Messages[1].Content != "context" ||
+			req.Messages[len(req.Messages)-1].Content != "side question" {
 			t.Errorf("provider request: %+v", req)
 		}
 		w.Header().Set("Content-Type", "application/json")

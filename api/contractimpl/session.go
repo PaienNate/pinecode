@@ -267,6 +267,9 @@ func (d Deps) sessionRemove(req *contract.SessionRemoveRequest) (any, error) {
 		if d.Jobs != nil {
 			d.Jobs.CancelSession(rid)
 		}
+		if d.ShellSnapshots != nil {
+			d.ShellSnapshots.Cleanup(rid)
+		}
 		d.Runs.forgetSession(rid)
 		forms.CancelSession(rid)
 		permissions.CancelSession(rid)

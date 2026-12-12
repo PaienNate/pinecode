@@ -9,6 +9,7 @@ import (
 	"auth/internal/tooling"
 	"auth/internal/tools/canvastool"
 	"auth/internal/tools/fs"
+	"auth/internal/tools/history"
 	lsptool "auth/internal/tools/lsp"
 	"auth/internal/tools/plan"
 	"auth/internal/tools/question"
@@ -68,6 +69,9 @@ var searchToolNames = []string{"websearch"}
 // jobToolNames are offered when a session has a background job manager.
 var jobToolNames = []string{"job"}
 
+// historyToolNames are offered when session history search/read is available.
+var historyToolNames = []string{"session_search", "session_read"}
+
 // canvasToolNames are offered only to a session with a canvas, but they exist in
 // every build. A face may name them for a role that is never given a canvas
 // session: refusing the face would be rejecting a typo that is not one.
@@ -84,13 +88,14 @@ var delegatedToolNames = []string{subagent.ToolName}
 // answers "is that a real tool", which is the question a face validation asks,
 // and a session without a canvas still has the two canvas tools in the source.
 func KnownToolNames() []string {
-	names := make([]string, 0, len(builtinBuilders)+len(planToolNames)+len(searchToolNames)+len(jobToolNames)+len(canvasToolNames)+len(delegatedToolNames))
+	names := make([]string, 0, len(builtinBuilders)+len(planToolNames)+len(searchToolNames)+len(jobToolNames)+len(historyToolNames)+len(canvasToolNames)+len(delegatedToolNames))
 	for _, build := range builtinBuilders {
 		names = append(names, build().Definition.Name)
 	}
 	names = append(names, planToolNames...)
 	names = append(names, searchToolNames...)
 	names = append(names, jobToolNames...)
+	names = append(names, historyToolNames...)
 	names = append(names, canvasToolNames...)
 	names = append(names, delegatedToolNames...)
 	sort.Strings(names)
@@ -176,6 +181,13 @@ func Loadout(env *tooling.Env, face Face) []piagent.AgentTool {
 
 	if env != nil && env.Jobs != nil {
 		registry.Register(shell.JobTool())
+	}
+
+	if env != nil && env.SearchSessions != nil {
+		registry.Register(history.SessionSearchTool())
+	}
+	if env != nil && env.ReadSession != nil {
+		registry.Register(history.SessionReadTool())
 	}
 
 	if env != nil && env.CanvasSession != "" {

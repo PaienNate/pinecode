@@ -671,6 +671,7 @@ func (d Deps) sessionCompact(ctx context.Context, in any) (any, error) {
 		contextWindow: sessionContextWindow(db, *row),
 		model:         modelID,
 		providerID:    providerID,
+		jobs:          d.Jobs,
 	}
 
 	if req.Body.ID != nil {

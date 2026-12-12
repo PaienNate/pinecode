@@ -8,12 +8,14 @@ import (
 	"log"
 	"slices"
 	"strings"
+	"sync"
 
 	"gorm.io/gorm"
 
 	"auth/api/contract"
 	"auth/internal/agent"
 	hookspkg "auth/internal/hooks"
+	"auth/internal/jobs"
 	"auth/internal/llm"
 	"auth/internal/piagent"
 	"auth/internal/prompts"
@@ -50,6 +52,10 @@ type compactionData struct {
 	// them, and an invented path reads exactly like a real one.
 	ReadFiles     []string `json:"readFiles,omitempty"`
 	ModifiedFiles []string `json:"modifiedFiles,omitempty"`
+	// BackgroundWork captures active or unconsumed background shell jobs at fold
+	// time so the post-compaction model does not forget running dev servers or
+	// builds.
+	BackgroundWork string `json:"backgroundWork,omitempty"`
 }
 
 // compactionFold is the last finished fold a replay starts from.
@@ -65,6 +71,8 @@ type compactionFold struct {
 	Summary string
 	// Files are the files the folded prefix named.
 	Files agent.FileOperations
+	// BackgroundWork summarizes active/unconsumed background jobs carried over.
+	BackgroundWork string
 }
 
 // compactionWindow reads the last finished fold out of a session log.
@@ -107,6 +115,7 @@ func compactionWindow(rows []model.SessionEntryModel) compactionFold {
 				Read:     data.ReadFiles,
 				Modified: data.ModifiedFiles,
 			},
+			BackgroundWork: data.BackgroundWork,
 		}
 	}
 
@@ -238,7 +247,7 @@ func replayMessagesExcluding(db *gorm.DB, sessionID string, excludeIDs map[strin
 
 	messages := make([]piagent.AgentMessage, 0, len(items)+1)
 	if fold.Summary != "" {
-		messages = append(messages, agent.SummaryMessage(fold.Summary, fold.Files))
+		messages = append(messages, agent.SummaryMessageWithBackground(fold.Summary, fold.Files, fold.BackgroundWork))
 	}
 	for _, item := range items {
 		messages = append(messages, item.Message)
@@ -269,6 +278,48 @@ type compactionSettings struct {
 	// firstPendingID points at the first excluded incoming prompt entry so a
 	// retain-none fold still keeps the incoming turn visible on future replays.
 	firstPendingID string
+	// jobs optionally supplies live session background jobs to carry across the
+	// compaction boundary inside <background-work>.
+	jobs *jobs.Manager
+	// speculative optionally supplies a pre-warmed summary generated in the
+	// background before the hard threshold was hit.
+	speculative *speculativeCompactor
+}
+
+// renderBackgroundWork formats active or recently finished background jobs for
+// sessionID so post-compaction turns retain awareness of running processes.
+func renderBackgroundWork(mgr *jobs.Manager, sessionID string) string {
+	if mgr == nil || strings.TrimSpace(sessionID) == "" {
+		return ""
+	}
+	snaps := mgr.List(jobs.ListFilter{SessionID: sessionID})
+	if len(snaps) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	count := 0
+	for _, s := range snaps {
+		if s.Status != jobs.StatusRunning && s.Consumed {
+			continue
+		}
+		cmd := strings.TrimSpace(s.Command)
+		if len(cmd) > 160 {
+			cmd = cmd[:160] + "..."
+		}
+		fmt.Fprintf(&b, "- job_id=%s status=%s", s.ID, s.Status)
+		if s.Status != jobs.StatusRunning {
+			fmt.Fprintf(&b, " exit=%d", s.ExitCode)
+		}
+		if s.PTY {
+			b.WriteString(" pty=true")
+		}
+		fmt.Fprintf(&b, " cmd=%q\n", cmd)
+		count++
+		if count >= 12 {
+			break
+		}
+	}
+	return strings.TrimRight(b.String(), "\n")
 }
 
 // runCompaction folds the conversation and appends the entry that records it.
@@ -353,35 +404,47 @@ func runCompaction(
 		return agent.Result{}, nil
 	}
 
-	key := "summary"
-	if previous.Summary != "" {
-		key = "summary-update"
-	}
-	sysPrompt := prompts.Source(key, templates.Overrides)
-	budgetWindow := settings.contextWindow
-	var response *llm.Response
-	for attempt := range 3 {
-		messages := agent.SummaryRequestWithBudget(toFold, previous.Summary, budgetWindow)
-		messages[0].Content = sysPrompt
-		response, err = summarizer.Complete(ctx, messages, nil)
-		if err == nil {
-			break
-		}
-		if !llm.IsContextOverflow(err) || attempt == 2 {
-			return agent.Result{}, fmt.Errorf("summarize: %w", err)
-		}
-		// Progressively halve the summarizer input budget on overflow so
-		// compaction can recover even on smaller-window models.
-		if budgetWindow <= 0 {
-			budgetWindow = 64_000
-		} else {
-			budgetWindow /= 2
-		}
-		if budgetWindow < 8_000 {
-			budgetWindow = 8_000
+	var (
+		summary  string
+		response *llm.Response
+	)
+	lastFoldedID := toFold[len(toFold)-1].EntryID
+	if settings.speculative != nil {
+		if cached, ok := settings.speculative.Take(lastFoldedID, previous.Summary); ok {
+			summary = cached.summary
+			response = cached.response
 		}
 	}
-	summary := strings.TrimSpace(response.Content)
+	if summary == "" {
+		key := "summary"
+		if previous.Summary != "" {
+			key = "summary-update"
+		}
+		sysPrompt := prompts.Source(key, templates.Overrides)
+		budgetWindow := settings.contextWindow
+		for attempt := range 3 {
+			messages := agent.SummaryRequestWithBudget(toFold, previous.Summary, budgetWindow)
+			messages[0].Content = sysPrompt
+			response, err = summarizer.Complete(ctx, messages, nil)
+			if err == nil {
+				break
+			}
+			if !llm.IsContextOverflow(err) || attempt == 2 {
+				return agent.Result{}, fmt.Errorf("summarize: %w", err)
+			}
+			// Progressively halve the summarizer input budget on overflow so
+			// compaction can recover even on smaller-window models.
+			if budgetWindow <= 0 {
+				budgetWindow = 64_000
+			} else {
+				budgetWindow /= 2
+			}
+			if budgetWindow < 8_000 {
+				budgetWindow = 8_000
+			}
+		}
+		summary = strings.TrimSpace(response.Content)
+	}
 	if summary == "" {
 		return agent.Result{}, errors.New("summarize: the model returned no summary")
 	}
@@ -425,6 +488,8 @@ func runCompaction(
 		modelRef = &ref
 	}
 
+	backgroundWork := renderBackgroundWork(settings.jobs, sessionID)
+
 	if err := session.Append(db, sessionID, session.Entry{
 		ID:   id,
 		Type: "compaction",
@@ -439,6 +504,7 @@ func runCompaction(
 			Reason:           reason,
 			ReadFiles:        files.Read,
 			ModifiedFiles:    files.Modified,
+			BackgroundWork:   backgroundWork,
 		},
 	}); err != nil {
 		return agent.Result{}, err
@@ -588,10 +654,29 @@ func autoCompact(
 	window, reserve, threshold, keepRecent int,
 	turn piagent.AgentTurnContext,
 ) (*piagent.AgentLoopTurnUpdate, error) {
+	return autoCompactWithExtras(ctx, db, sessionID, summarizer, providerID, modelName, window, reserve, threshold, keepRecent, turn, nil, nil)
+}
+
+func autoCompactWithExtras(
+	ctx context.Context,
+	db *gorm.DB,
+	sessionID string,
+	summarizer llm.Provider,
+	providerID string,
+	modelName string,
+	window, reserve, threshold, keepRecent int,
+	turn piagent.AgentTurnContext,
+	jobsMgr *jobs.Manager,
+	spec *speculativeCompactor,
+) (*piagent.AgentLoopTurnUpdate, error) {
 	if summarizer == nil || window <= 0 {
 		return nil, nil
 	}
-	if !agent.ShouldCompact(agent.ContextTokens(turn.Context.Messages), window, reserve, threshold) {
+	currentTokens := agent.ContextTokens(turn.Context.Messages)
+	if !agent.ShouldCompact(currentTokens, window, reserve, threshold) {
+		if spec != nil {
+			spec.MaybeWarm(ctx, db, sessionID, summarizer, window, reserve, threshold, keepRecent, currentTokens)
+		}
 		return nil, nil
 	}
 
@@ -600,6 +685,8 @@ func autoCompact(
 		contextWindow:    window,
 		model:            modelName,
 		providerID:       providerID,
+		jobs:             jobsMgr,
+		speculative:      spec,
 	})
 	if errors.Is(err, errNothingToCompact) {
 		// Context is already past the compaction threshold, yet FindCut found no
@@ -612,6 +699,8 @@ func autoCompact(
 			force:            true,
 			model:            modelName,
 			providerID:       providerID,
+			jobs:             jobsMgr,
+			speculative:      spec,
 		})
 	}
 	if err != nil {
@@ -687,6 +776,22 @@ func compactBeforePromptExcluding(
 	firstPendingID string,
 	extraTokens ...int,
 ) bool {
+	return compactBeforePromptExcludingWithJobs(ctx, db, sessionID, summarizer, providerID, modelName, window, reserve, threshold, keepRecent, excludeIDs, firstPendingID, nil, extraTokens...)
+}
+
+func compactBeforePromptExcludingWithJobs(
+	ctx context.Context,
+	db *gorm.DB,
+	sessionID string,
+	summarizer llm.Provider,
+	providerID string,
+	modelName string,
+	window, reserve, threshold, keepRecent int,
+	excludeIDs map[string]bool,
+	firstPendingID string,
+	jobsMgr *jobs.Manager,
+	extraTokens ...int,
+) bool {
 	if summarizer == nil || window <= 0 {
 		return false
 	}
@@ -712,6 +817,7 @@ func compactBeforePromptExcluding(
 		providerID:       providerID,
 		excludeIDs:       excludeIDs,
 		firstPendingID:   firstPendingID,
+		jobs:             jobsMgr,
 	})
 	if errors.Is(err, errNothingToCompact) {
 		res, err = runCompaction(ctx, db, sessionID, summarizer, compactionSettings{
@@ -722,7 +828,132 @@ func compactBeforePromptExcluding(
 			providerID:       providerID,
 			excludeIDs:       excludeIDs,
 			firstPendingID:   firstPendingID,
+			jobs:             jobsMgr,
 		})
 	}
 	return err == nil && res.EntryID != ""
+}
+
+type speculativeResult struct {
+	lastFoldedID string
+	prevSummary  string
+	summary      string
+	response     *llm.Response
+}
+
+// speculativeCompactor pre-warms a compaction summary asynchronously once the
+// conversation enters the pre-compaction zone (e.g. 72% of context window) so
+// hitting the hard 80% compaction threshold commits immediately with zero wait.
+type speculativeCompactor struct {
+	mu       sync.Mutex
+	inFlight bool
+	lastCut  string
+	ready    *speculativeResult
+}
+
+func newSpeculativeCompactor() *speculativeCompactor {
+	return &speculativeCompactor{}
+}
+
+// MaybeWarm kicks off at most one background summarization pass when the
+// context is approaching the compaction threshold.
+func (s *speculativeCompactor) MaybeWarm(
+	ctx context.Context,
+	db *gorm.DB,
+	sessionID string,
+	summarizer llm.Provider,
+	contextWindow, reserve, threshold, keepRecent int,
+	currentTokens int,
+) {
+	if s == nil || summarizer == nil || contextWindow <= 0 {
+		return
+	}
+	warmThreshold := threshold - 8
+	if warmThreshold < 50 {
+		warmThreshold = 50
+	}
+	if !agent.ShouldCompact(currentTokens, contextWindow, reserve, warmThreshold) {
+		return
+	}
+	// If already at hard threshold, let synchronous autoCompact handle it.
+	if agent.ShouldCompact(currentTokens, contextWindow, reserve, threshold) {
+		return
+	}
+
+	items, previous, err := replayItems(db, sessionID)
+	if err != nil || len(items) == 0 {
+		return
+	}
+	effKeep := agent.EffectiveKeepRecentTokens(contextWindow, keepRecent)
+	cut, ok := agent.FindCut(items, effKeep)
+	if !ok || cut <= 0 || cut > len(items) {
+		return
+	}
+	toFold := items[:cut]
+	lastID := toFold[len(toFold)-1].EntryID
+
+	s.mu.Lock()
+	if s.inFlight || s.lastCut == lastID || (s.ready != nil && s.ready.lastFoldedID == lastID) {
+		s.mu.Unlock()
+		return
+	}
+	s.inFlight = true
+	s.lastCut = lastID
+	s.mu.Unlock()
+
+	templates, tErr := readTemplates(db)
+	if tErr != nil {
+		s.mu.Lock()
+		s.inFlight = false
+		s.mu.Unlock()
+		return
+	}
+
+	go func() {
+		defer func() {
+			s.mu.Lock()
+			s.inFlight = false
+			s.mu.Unlock()
+		}()
+		key := "summary"
+		if previous.Summary != "" {
+			key = "summary-update"
+		}
+		msgs := agent.SummaryRequestWithBudget(toFold, previous.Summary, contextWindow)
+		msgs[0].Content = prompts.Source(key, templates.Overrides)
+		resp, callErr := summarizer.Complete(ctx, msgs, nil)
+		if callErr != nil || resp == nil {
+			return
+		}
+		text := strings.TrimSpace(resp.Content)
+		if text == "" {
+			return
+		}
+		s.mu.Lock()
+		s.ready = &speculativeResult{
+			lastFoldedID: lastID,
+			prevSummary:  previous.Summary,
+			summary:      text,
+			response:     resp,
+		}
+		s.mu.Unlock()
+	}()
+}
+
+// Take returns and clears a pre-warmed summary if its folded prefix matches.
+func (s *speculativeCompactor) Take(lastFoldedID, prevSummary string) (speculativeResult, bool) {
+	if s == nil {
+		return speculativeResult{}, false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ready == nil {
+		return speculativeResult{}, false
+	}
+	if s.ready.lastFoldedID != lastFoldedID || s.ready.prevSummary != prevSummary {
+		return speculativeResult{}, false
+	}
+	res := *s.ready
+	s.ready = nil
+	return res, true
 }

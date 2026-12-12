@@ -319,9 +319,17 @@ var SessionFormReplyOp = huma.Operation{
 	Tags:        []string{"session"},
 }
 
+// SessionGenerateTurn is one prior ephemeral user/assistant turn passed to
+// session.generate for multi-turn /btw side conversations.
+type SessionGenerateTurn struct {
+	Role    string `json:"role" enum:"user,assistant"`
+	Content string `json:"content"`
+}
+
 // SessionGenerateRequestBody is the request body of session.generate.
 type SessionGenerateRequestBody struct {
-	Prompt string `json:"prompt"`
+	Prompt  string                `json:"prompt"`
+	History []SessionGenerateTurn `json:"history,omitempty"`
 }
 
 // SessionGenerateRequest is the request for POST /api/session/{sessionID}/generate.

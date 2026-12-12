@@ -5,8 +5,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"strings"
 
+	"auth/internal/hashline"
 	"auth/internal/piagent"
 	"auth/internal/tooling"
 )
@@ -40,14 +42,109 @@ func (t *Tool) Parameters() json.RawMessage {
 }
 
 // ExecutionMode implements piagent.AgentTool. Read-only tools may run in
-// parallel; mutating, shell, and interactive tools run sequentially to prevent
-// workspace races and overlapping user prompts.
+// parallel; mutating, shell, and interactive tools run sequentially unless
+// scheduled via DeclareEffect.
 func (t *Tool) ExecutionMode() piagent.ToolExecutionMode {
 	switch t.Tool.Definition.Name {
-	case "read", "grep", "glob", "ls", "list", "websearch", "webfetch", "canvas_inspect", "todoread", "skill":
+	case "read", "grep", "glob", "ls", "list", "websearch", "webfetch", "canvas_inspect", "todoread", "skill", "session_search", "session_read", "lsp_goto_definition", "lsp_find_references", "lsp_diagnostics":
 		return piagent.ToolExecutionParallel
 	default:
 		return piagent.ToolExecutionSequential
+	}
+}
+
+// DeclareEffect implements piagent.EffectDeclarer so disjoint file writes and
+// reads can run in parallel while same-file accesses and shell/exec calls
+// automatically serialize.
+func (t *Tool) DeclareEffect(raw json.RawMessage) piagent.ToolEffect {
+	cwd := ""
+	if t.Env != nil {
+		cwd = t.Env.CWD
+	}
+	resolvePath := func(p string) string {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			return ""
+		}
+		if strings.HasPrefix(p, "local://") && t.Env != nil && t.Env.LocalDir != "" {
+			return filepath.Clean(filepath.Join(t.Env.LocalDir, strings.TrimPrefix(p, "local://")))
+		}
+		if !filepath.IsAbs(p) && cwd != "" {
+			return filepath.Clean(filepath.Join(cwd, p))
+		}
+		return filepath.Clean(p)
+	}
+
+	var fields struct {
+		Path   string `json:"path"`
+		File   string `json:"file"`
+		Input  string `json:"input"`
+		Source string `json:"source"`
+		From   string `json:"from"`
+		Dest   string `json:"dest"`
+		To     string `json:"to"`
+	}
+	_ = json.Unmarshal(raw, &fields)
+
+	singlePath := func() []string {
+		p := fields.Path
+		if p == "" {
+			p = fields.File
+		}
+		if r := resolvePath(p); r != "" {
+			return []string{r}
+		}
+		return nil
+	}
+
+	switch t.Tool.Definition.Name {
+	case "read", "lsp_goto_definition", "lsp_find_references", "lsp_diagnostics":
+		paths := singlePath()
+		return piagent.ToolEffect{Kind: piagent.ToolEffectRead, Paths: paths, Global: len(paths) == 0}
+	case "grep", "glob", "ls", "list":
+		paths := singlePath()
+		if len(paths) > 0 {
+			return piagent.ToolEffect{Kind: piagent.ToolEffectRead, Paths: paths}
+		}
+		return piagent.ToolEffect{Kind: piagent.ToolEffectRead, Global: true}
+	case "websearch", "webfetch", "canvas_inspect", "todoread", "skill", "session_search", "session_read":
+		return piagent.ToolEffect{Kind: piagent.ToolEffectRead}
+	case "write", "apply_patch", "touch", "mkdir", "rm", "rmdir":
+		paths := singlePath()
+		return piagent.ToolEffect{Kind: piagent.ToolEffectWrite, Paths: paths, Global: len(paths) == 0}
+	case "edit":
+		if strings.TrimSpace(fields.Input) != "" {
+			patch, err := hashline.Parse(fields.Input)
+			if err != nil || len(patch.Sections) == 0 {
+				return piagent.ToolEffect{Kind: piagent.ToolEffectWrite, Global: true}
+			}
+			paths := make([]string, 0, len(patch.Sections))
+			for _, sec := range patch.Sections {
+				if r := resolvePath(sec.Path); r != "" {
+					paths = append(paths, r)
+				}
+				for _, op := range sec.Ops {
+					if op.Kind == hashline.OpMove {
+						if r := resolvePath(op.Dest); r != "" {
+							paths = append(paths, r)
+						}
+					}
+				}
+			}
+			return piagent.ToolEffect{Kind: piagent.ToolEffectWrite, Paths: paths, Global: len(paths) == 0}
+		}
+		paths := singlePath()
+		return piagent.ToolEffect{Kind: piagent.ToolEffectWrite, Paths: paths, Global: len(paths) == 0}
+	case "mv":
+		var paths []string
+		for _, candidate := range []string{fields.Source, fields.From, fields.Dest, fields.To} {
+			if r := resolvePath(candidate); r != "" {
+				paths = append(paths, r)
+			}
+		}
+		return piagent.ToolEffect{Kind: piagent.ToolEffectWrite, Paths: paths, Global: len(paths) == 0}
+	default:
+		return piagent.ToolEffect{Kind: piagent.ToolEffectExec}
 	}
 }
 

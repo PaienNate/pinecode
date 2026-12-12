@@ -450,6 +450,33 @@ const (
 	ToolExecutionParallel ToolExecutionMode = "parallel"
 )
 
+// ToolEffectKind classifies a tool call's side-effect profile for fine-grained
+// parallel batch scheduling.
+type ToolEffectKind string
+
+const (
+	// ToolEffectRead observes state without mutating the workspace.
+	ToolEffectRead ToolEffectKind = "read"
+	// ToolEffectWrite mutates specific filesystem path(s).
+	ToolEffectWrite ToolEffectKind = "write"
+	// ToolEffectExec executes arbitrary commands or interactive side effects and
+	// acts as a scheduling barrier.
+	ToolEffectExec ToolEffectKind = "exec"
+)
+
+// ToolEffect describes the concurrency footprint of one concrete tool call.
+type ToolEffect struct {
+	Kind   ToolEffectKind
+	Paths  []string
+	Global bool
+}
+
+// EffectDeclarer is an optional interface an AgentTool may implement to enable
+// fine-grained effect + file-path scheduling within a multi-tool batch.
+type EffectDeclarer interface {
+	DeclareEffect(args json.RawMessage) ToolEffect
+}
+
 // QueueMode chooses how many queued messages are injected at a drain point.
 type QueueMode string
 

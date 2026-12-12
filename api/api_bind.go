@@ -195,6 +195,13 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 	if deps.Egress != nil {
 		sup.Add(funcService("egress-proxy", deps.Egress.Serve))
 	}
+	if deps.ShellSnapshots != nil {
+		sup.Add(funcService("shell-snapshots-cleanup", func(ctx context.Context) error {
+			<-ctx.Done()
+			deps.ShellSnapshots.Close()
+			return nil
+		}))
+	}
 
 	gwRegistry := gateway.NewRegistry()
 	gatewayplatform.RegisterAll(gwRegistry)

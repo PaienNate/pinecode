@@ -2,18 +2,23 @@ package contractimpl
 
 import (
 	"context"
+	"runtime"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
+	"gorm.io/gorm"
 
 	"auth/api/contract"
 	"auth/internal/llm"
 	"auth/internal/piagent"
 	"auth/internal/piagentcoddy"
+	"auth/internal/prompts"
+	"auth/model"
 )
 
-// Side questions share the main turn's model and replay rules but never enter
-// its inbox or append messages. Only the provider's token usage is durable.
+// Side questions share the main turn's model, system prompt (for prompt-cache
+// reuse), and replay rules, but never enter its inbox or append messages.
+// Optional ephemeral History enables multi-turn /btw follow-up questions.
 func (d Deps) sessionGenerate(ctx context.Context, req *contract.SessionGenerateRequest) (*contract.SessionGenerateResponse2, error) {
 	question := strings.TrimSpace(req.Body.Prompt)
 	if question == "" {
@@ -37,7 +42,10 @@ func (d Deps) sessionGenerate(ctx context.Context, req *contract.SessionGenerate
 	if err != nil {
 		return nil, err
 	}
-	visible := make([]piagent.Message, 0, len(history))
+	visible := make([]piagent.Message, 0, len(history)+1)
+	if sysPrompt := buildSideQuestionSystemPrompt(ctx, db, *row); sysPrompt != "" {
+		visible = append(visible, piagent.SystemMessage{Content: sysPrompt})
+	}
 	for _, m := range history {
 		if msg, ok := m.(piagent.Message); ok {
 			visible = append(visible, msg)
@@ -46,6 +54,18 @@ func (d Deps) sessionGenerate(ctx context.Context, req *contract.SessionGenerate
 	messages, err := piagentcoddy.ToLLMMessages(visible)
 	if err != nil {
 		return nil, err
+	}
+	for _, turn := range req.Body.History {
+		body := strings.TrimSpace(turn.Content)
+		if body == "" {
+			continue
+		}
+		switch turn.Role {
+		case "user":
+			messages = append(messages, llm.Message{Role: llm.RoleUser, Content: body})
+		case "assistant":
+			messages = append(messages, llm.Message{Role: llm.RoleAssistant, Content: body})
+		}
 	}
 	messages = append(messages, llm.Message{Role: llm.RoleUser, Content: question})
 	response, err := p.Complete(ctx, messages, nil)
@@ -75,4 +95,25 @@ func (d Deps) sessionGenerate(ctx context.Context, req *contract.SessionGenerate
 	out := &contract.SessionGenerateResponse2{}
 	out.Body.Data = contract.SessionGenerateResponseData{Text: response.Content, Tokens: usage}
 	return out, nil
+}
+
+// buildSideQuestionSystemPrompt renders the same base system prompt prefix as
+// the main turn so /btw requests reuse the provider's prompt cache instead of
+// paying a cold prefill on the full session history.
+func buildSideQuestionSystemPrompt(ctx context.Context, db *gorm.DB, row model.SessionModel) string {
+	templates, err := readTemplates(db)
+	if err != nil {
+		return ""
+	}
+	templateData := prompts.TemplateData{
+		CWD:      row.Directory,
+		OS:       prompts.OSName(runtime.GOOS),
+		Shell:    prompts.ShellName(resolvedShellPromptName(agentConfig().Shell.Command)),
+		Language: prompts.LanguageLabel(preferredLanguage(ctx)),
+	}
+	base, err := prompts.RenderSource("agent", prompts.Source("agent", templates.Overrides), templateData)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(base)
 }

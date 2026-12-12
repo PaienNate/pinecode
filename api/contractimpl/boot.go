@@ -30,6 +30,7 @@ import (
 	"auth/internal/llm"
 	"auth/internal/lsp"
 	"auth/internal/mcp"
+	"auth/internal/platform"
 	"auth/internal/prewalk"
 	"auth/internal/search"
 	"auth/internal/snapshot"
@@ -78,6 +79,7 @@ type Deps struct {
 	Jobs           *jobs.Manager
 	Terminals      *terminal.Manager
 	Egress         *egress.Service
+	ShellSnapshots *platform.ShellSnapshotManager
 	PrewalkStartup prewalk.StartupOptions
 }
 
@@ -140,6 +142,9 @@ func PrepareDeps(d Deps) Deps {
 	}
 	if d.Egress == nil {
 		d.Egress = newEgressService(d)
+	}
+	if d.ShellSnapshots == nil {
+		d.ShellSnapshots = platform.NewShellSnapshotManager()
 	}
 	if db, err := d.db(); err == nil && db != nil {
 		syncKnownSecrets(db)

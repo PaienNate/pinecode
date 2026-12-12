@@ -3,7 +3,9 @@ package agent
 import (
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"auth/internal/piagent"
 )
@@ -217,4 +219,207 @@ func contentText(blocks piagent.ContentList) string {
 	}
 
 	return b.String()
+}
+
+type readSpan struct {
+	path   string
+	offset int // 1-based; 0 means from start
+	limit  int // 0 means full file / unbounded
+}
+
+func (r readSpan) covers(earlier readSpan) bool {
+	if r.path == "" || r.path != earlier.path {
+		return false
+	}
+	if r.offset <= 1 && r.limit == 0 {
+		// Full read supersedes any prior read of the same file.
+		return true
+	}
+	rStart := max(r.offset, 1)
+	eStart := max(earlier.offset, 1)
+	if rStart > eStart {
+		return false
+	}
+	if r.limit == 0 {
+		return true
+	}
+	if earlier.limit == 0 {
+		return false
+	}
+	return rStart+r.limit >= eStart+earlier.limit
+}
+
+// EvictSupersededReads replaces earlier non-pinned `read` tool results whose
+// file path and line span are completely covered by a later `read` call of the
+// same file. This avoids keeping stale duplicate file contents in context
+// without waiting for full compaction.
+func EvictSupersededReads(messages []piagent.AgentMessage) []piagent.AgentMessage {
+	if len(messages) == 0 {
+		return messages
+	}
+
+	readArgsByCall := make(map[string]readSpan)
+	pinned := make(map[string]bool)
+	for _, msg := range messages {
+		asst, ok := msg.(piagent.AssistantMessage)
+		if !ok {
+			continue
+		}
+		for _, block := range asst.Content {
+			call, ok := block.(piagent.ToolCall)
+			if !ok || call.ID == "" || call.Name != "read" || len(call.Arguments) == 0 {
+				continue
+			}
+			var parsed struct {
+				Path   string `json:"path"`
+				Offset int    `json:"offset"`
+				Limit  int    `json:"limit"`
+				Keep   bool   `json:"keep"`
+			}
+			if json.Unmarshal(call.Arguments, &parsed) != nil {
+				continue
+			}
+			if parsed.Keep {
+				pinned[call.ID] = true
+			}
+			p := strings.TrimSpace(parsed.Path)
+			if p == "" {
+				continue
+			}
+			readArgsByCall[call.ID] = readSpan{
+				path:   filepath.ToSlash(filepath.Clean(p)),
+				offset: parsed.Offset,
+				limit:  parsed.Limit,
+			}
+		}
+	}
+	if len(readArgsByCall) < 2 {
+		return messages
+	}
+
+	var out []piagent.AgentMessage
+	newerByPath := make(map[string][]readSpan)
+	for index := len(messages) - 1; index >= 0; index-- {
+		res, ok := messages[index].(piagent.ToolResultMessage)
+		if !ok || res.ToolName != "read" || res.IsError {
+			continue
+		}
+		span, known := readArgsByCall[res.ToolCallID]
+		if !known {
+			continue
+		}
+		if !pinned[res.ToolCallID] {
+			superseded := false
+			for _, newer := range newerByPath[span.path] {
+				if newer.covers(span) {
+					superseded = true
+					break
+				}
+			}
+			if superseded {
+				text := contentText(res.Content)
+				imgCount, _ := contentImageStats(res.Content)
+				if imgCount == 0 && len(text) > 256 {
+					if out == nil {
+						out = append([]piagent.AgentMessage(nil), messages...)
+					}
+					evicted := res
+					evicted.Content = piagent.ContentList{piagent.TextContent{
+						Text: fmt.Sprintf("[read result for %s superseded by a newer read (%d characters omitted)]", span.path, len(text)),
+					}}
+					out[index] = evicted
+				}
+				continue
+			}
+		}
+		newerByPath[span.path] = append(newerByPath[span.path], span)
+	}
+
+	if out == nil {
+		return messages
+	}
+	return out
+}
+
+// ProgressiveShake performs a zero-LLM local pass that middle-elides older
+// bulky tool outputs (outside the newest keepRecent tool results) when the
+// estimated token count still exceeds targetTokens.
+func ProgressiveShake(messages []piagent.AgentMessage, targetTokens, keepRecent int) []piagent.AgentMessage {
+	if len(messages) == 0 || targetTokens <= 0 {
+		return messages
+	}
+	if ContextTokens(messages) <= targetTokens {
+		return messages
+	}
+	if keepRecent < 0 {
+		keepRecent = 0
+	}
+	pinned := pinnedToolCallIDs(messages)
+
+	// Identify indices of the newest keepRecent tool results to leave untouched.
+	protected := make(map[int]bool)
+	seen := 0
+	for i := len(messages) - 1; i >= 0 && seen < keepRecent; i-- {
+		if _, ok := messages[i].(piagent.ToolResultMessage); ok {
+			protected[i] = true
+			seen++
+		}
+	}
+
+	const (
+		minShakeBytes = 2400
+		headKeepBytes = 700
+		tailKeepBytes = 700
+	)
+	var out []piagent.AgentMessage
+	for i := range messages {
+		if protected[i] {
+			continue
+		}
+		res, ok := messages[i].(piagent.ToolResultMessage)
+		if !ok || pinned[res.ToolCallID] {
+			continue
+		}
+		text := contentText(res.Content)
+		if len(text) < minShakeBytes {
+			continue
+		}
+		if out == nil {
+			out = append([]piagent.AgentMessage(nil), messages...)
+		}
+		elided := elideHeadTailUTF8(text, headKeepBytes, tailKeepBytes)
+		shaken := res
+		shaken.Content = piagent.ContentList{piagent.TextContent{Text: elided}}
+		out[i] = shaken
+		if EstimateMessages(out) <= targetTokens {
+			break
+		}
+	}
+
+	if out == nil {
+		return messages
+	}
+	return out
+}
+
+func elideHeadTailUTF8(text string, headBytes, tailBytes int) string {
+	if len(text) <= headBytes+tailBytes+64 {
+		return text
+	}
+	headEnd := headBytes
+	for headEnd > 0 && !utf8.RuneStart(text[headEnd]) {
+		headEnd--
+	}
+	tailStart := len(text) - tailBytes
+	for tailStart < len(text) && !utf8.RuneStart(text[tailStart]) {
+		tailStart++
+	}
+	if headEnd >= tailStart {
+		return text
+	}
+	return fmt.Sprintf("%s\n\n...[%d bytes elided locally to preserve context budget]...\n\n%s",
+		strings.TrimRight(text[:headEnd], "\r\n"),
+		tailStart-headEnd,
+		strings.TrimLeft(text[tailStart:], "\r\n"),
+	)
 }

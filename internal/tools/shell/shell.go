@@ -212,6 +212,9 @@ func execute(ctx context.Context, argsJSON string, env *tooling.Env) (string, er
 	if strings.TrimSpace(args.Command) == "" {
 		return "", errors.New("command is required")
 	}
+	if err := interceptShellCommand(args.Command, env); err != nil {
+		return "", err
+	}
 
 	// The shell comes from the agent's configuration; otherwise use the host's
 	// detected shell so Windows cmd/PowerShell and Unix sh/bash all work.
@@ -273,10 +276,12 @@ func executeManaged(ctx context.Context, args arguments, env *tooling.Env, resol
 		}
 	}
 
+	execCommand := wrapCommandWithSnapshot(args.Command, env, resolvedShell)
+
 	res, err := env.Jobs.RunOrBackground(ctx, jobs.RunOptions{
 		SessionID:      env.SessionID,
 		Shell:          resolvedShell,
-		Command:        args.Command,
+		Command:        execCommand,
 		CWD:            env.CWD,
 		Env:            sanitizedShellEnv(env.ExtraShellEnv...),
 		ForegroundWait: waitWindow,
@@ -381,7 +386,8 @@ func executeStandalone(ctx context.Context, args arguments, env *tooling.Env, re
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	executable, cmdArgs := resolvedShell.Command(args.Command)
+	execCommand := wrapCommandWithSnapshot(args.Command, env, resolvedShell)
+	executable, cmdArgs := resolvedShell.Command(execCommand)
 	cmd := exec.CommandContext(runCtx, executable, cmdArgs...) // #nosec G204 -- controlled shell command execution through resolved host/portable shell
 	var extraEnv []string
 	if env != nil {
@@ -455,4 +461,17 @@ func executeStandalone(ctx context.Context, args arguments, env *tooling.Env, re
 	}
 
 	return text, nil
+}
+
+func wrapCommandWithSnapshot(command string, env *tooling.Env, resolvedShell platform.Shell) string {
+	if env == nil || strings.TrimSpace(env.ShellSnapshotPath) == "" {
+		return command
+	}
+	switch resolvedShell.Kind {
+	case platform.ShellBash, platform.ShellZsh, platform.ShellSh:
+	default:
+		return command
+	}
+	quoted := "'" + strings.ReplaceAll(env.ShellSnapshotPath, "'", `'\''`) + "'"
+	return ". " + quoted + " 2>/dev/null || true; " + command
 }

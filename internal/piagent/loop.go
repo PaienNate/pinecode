@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
@@ -963,20 +965,100 @@ func executeToolCalls(
 	emit AgentEventSink,
 ) (toolCallBatch, error) {
 	toolCalls := assistantMessage.ToolCalls()
+	if config.ToolExecution == ToolExecutionSequential || len(toolCalls) <= 1 {
+		return executeToolCallsSequential(ctx, currentContext, assistantMessage, toolCalls, config, emit)
+	}
 
-	hasSequential := false
-	for _, toolCall := range toolCalls {
-		for _, tool := range currentContext.Tools {
-			if tool.Name() == toolCall.Name && tool.ExecutionMode() == ToolExecutionSequential {
-				hasSequential = true
+	effects := make([]ToolEffect, len(toolCalls))
+	for i, toolCall := range toolCalls {
+		effects[i] = resolveToolEffect(currentContext.Tools, toolCall)
+	}
+
+	canOverlap := false
+	for i := 0; i < len(effects) && !canOverlap; i++ {
+		for j := i + 1; j < len(effects); j++ {
+			if !effectsConflict(effects[i], effects[j]) {
+				canOverlap = true
+				break
 			}
 		}
 	}
-
-	if config.ToolExecution == ToolExecutionSequential || hasSequential {
+	if !canOverlap {
 		return executeToolCallsSequential(ctx, currentContext, assistantMessage, toolCalls, config, emit)
 	}
-	return executeToolCallsParallel(ctx, currentContext, assistantMessage, toolCalls, config, emit)
+	return executeToolCallsParallel(ctx, currentContext, assistantMessage, toolCalls, effects, config, emit)
+}
+
+func resolveToolEffect(tools []AgentTool, call ToolCall) ToolEffect {
+	for _, candidate := range tools {
+		if candidate.Name() != call.Name {
+			continue
+		}
+		if declarer, ok := candidate.(EffectDeclarer); ok {
+			eff := declarer.DeclareEffect(call.Arguments)
+			if eff.Kind != "" {
+				return eff
+			}
+		}
+		if candidate.ExecutionMode() == ToolExecutionSequential {
+			return ToolEffect{Kind: ToolEffectExec}
+		}
+		return ToolEffect{Kind: ToolEffectRead}
+	}
+	return ToolEffect{Kind: ToolEffectExec}
+}
+
+func effectsConflict(a, b ToolEffect) bool {
+	if a.Kind == ToolEffectExec || b.Kind == ToolEffectExec {
+		return true
+	}
+	if a.Kind == ToolEffectRead && b.Kind == ToolEffectRead {
+		return false
+	}
+	// At least one side is ToolEffectWrite (and neither is Exec).
+	if a.Global || b.Global {
+		return true
+	}
+	if (a.Kind == ToolEffectWrite && len(a.Paths) == 0) || (b.Kind == ToolEffectWrite && len(b.Paths) == 0) {
+		return true
+	}
+	if (a.Kind == ToolEffectRead && len(a.Paths) == 0) || (b.Kind == ToolEffectRead && len(b.Paths) == 0) {
+		return false
+	}
+	return pathsOverlap(a.Paths, b.Paths)
+}
+
+func pathsOverlap(xs, ys []string) bool {
+	for _, x := range xs {
+		nx := normalizeEffectPath(x)
+		if nx == "" {
+			return true
+		}
+		for _, y := range ys {
+			ny := normalizeEffectPath(y)
+			if ny == "" {
+				return true
+			}
+			if nx == ny || strings.HasPrefix(nx, ny+"/") || strings.HasPrefix(ny, nx+"/") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func normalizeEffectPath(p string) string {
+	p = strings.TrimSpace(p)
+	if p == "" {
+		return ""
+	}
+	cleaned := filepath.Clean(p)
+	if resolved, err := filepath.EvalSymlinks(cleaned); err == nil {
+		cleaned = resolved
+	} else if parentResolved, pErr := filepath.EvalSymlinks(filepath.Dir(cleaned)); pErr == nil {
+		cleaned = filepath.Join(parentResolved, filepath.Base(cleaned))
+	}
+	return filepath.ToSlash(cleaned)
 }
 
 // executeToolCallsSequential prepares, runs and finalizes each call before the
@@ -1021,18 +1103,24 @@ func executeToolCallsSequential(
 	return toolCallBatch{messages: messages, terminate: shouldTerminateToolBatch(finalized)}, nil
 }
 
-// executeToolCallsParallel prepares sequentially, then runs the allowed calls
-// concurrently and reports their results in completion order.
+// executeToolCallsParallel prepares sequentially, then runs non-conflicting
+// calls concurrently according to their declared effect/path dependencies and
+// emits final tool result messages in original call order.
 func executeToolCallsParallel(
 	ctx context.Context,
 	currentContext AgentContext,
 	assistantMessage AssistantMessage,
 	toolCalls []ToolCall,
+	effects []ToolEffect,
 	config AgentLoopConfig,
 	emit AgentEventSink,
 ) (toolCallBatch, error) {
 	outcomes := make([]AgentToolCallOutcome, len(toolCalls))
 	errs := make([]error, len(toolCalls))
+	done := make([]chan struct{}, len(toolCalls))
+	for i := range done {
+		done[i] = make(chan struct{})
+	}
 
 	var wg sync.WaitGroup
 	defer wg.Wait()
@@ -1043,6 +1131,9 @@ func executeToolCallsParallel(
 			ToolName:   toolCall.Name,
 			Args:       toolCall.Arguments,
 		}); err != nil {
+			for k := index; k < len(done); k++ {
+				close(done[k])
+			}
 			return toolCallBatch{}, err
 		}
 
@@ -1050,20 +1141,35 @@ func executeToolCallsParallel(
 		// the order the model asked, and only execution overlaps.
 		prepared, immediate, err := prepareToolCall(ctx, currentContext, assistantMessage, toolCall, config)
 		if err != nil {
+			for k := index; k < len(done); k++ {
+				close(done[k])
+			}
 			return toolCallBatch{}, err
 		}
 		if immediate != nil {
 			outcome := *immediate
 			if err := emitToolExecutionEnd(emit, outcome); err != nil {
+				for k := index; k < len(done); k++ {
+					close(done[k])
+				}
 				return toolCallBatch{}, err
 			}
 			outcomes[index] = outcome
+			close(done[index])
 			continue
 		}
 
+		var deps []<-chan struct{}
+		for prev := range index {
+			if effectsConflict(effects[prev], effects[index]) {
+				deps = append(deps, done[prev])
+			}
+		}
+
 		wg.Add(1)
-		go func(index int, toolCall ToolCall, prepared *preparedToolCall) {
+		go func(index int, toolCall ToolCall, prepared *preparedToolCall, deps []<-chan struct{}) {
 			defer wg.Done()
+			defer close(done[index])
 			defer func() {
 				if r := recover(); r != nil {
 					outcome := AgentToolCallOutcome{
@@ -1075,6 +1181,12 @@ func executeToolCallsParallel(
 					outcomes[index] = outcome
 				}
 			}()
+			for _, dep := range deps {
+				select {
+				case <-dep:
+				case <-ctx.Done():
+				}
+			}
 			if ctx.Err() != nil {
 				outcome := AgentToolCallOutcome{
 					ToolCall: toolCall,
@@ -1095,7 +1207,7 @@ func executeToolCallsParallel(
 				return
 			}
 			outcomes[index] = outcome
-		}(index, toolCall, prepared)
+		}(index, toolCall, prepared, deps)
 	}
 	wg.Wait()
 

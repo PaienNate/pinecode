@@ -273,9 +273,20 @@ type Result struct {
 // replay that carried the summary without them, or them without it, would be
 // describing a conversation that never happened.
 func SummaryMessage(summary string, files FileOperations) piagent.AgentMessage {
+	return SummaryMessageWithBackground(summary, files, "")
+}
+
+// SummaryMessageWithBackground wraps a compaction summary together with its
+// tracked file operations and any active or unconsumed background jobs so the
+// model retains full awareness of running servers/builds after compaction.
+func SummaryMessageWithBackground(summary string, files FileOperations, backgroundWork string) piagent.AgentMessage {
+	body := strings.TrimSpace(summary) + files.Render()
+	if bg := strings.TrimSpace(backgroundWork); bg != "" {
+		body += "\n\n<background-work>\n" + bg + "\n</background-work>"
+	}
 	return piagent.UserMessage{
 		Content: piagent.UserText(
-			"<conversation-summary>\n" + strings.TrimSpace(summary) + files.Render() + "\n</conversation-summary>",
+			"<conversation-summary>\n" + body + "\n</conversation-summary>",
 		),
 	}
 }
