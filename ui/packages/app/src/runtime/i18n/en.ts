@@ -1943,8 +1943,9 @@ export const dict = {
   "settings.general.row.shell.portableGuideDescriptionMacos":
     "macOS already includes zsh / bash / sh, so Auto (Default) works without extra setup. For a newer Bash or other portable shell, install via Homebrew or drop an executable / folder into data/shell/ with executable permission (chmod +x).",
   "settings.general.row.shell.portableDownloadsLabel": "Recommended sources:",
-  "settings.general.row.shell.download.busybox": "BusyBox for Windows (~550 KB single binary, sh + Unix tools)",
-  "settings.general.row.shell.download.portableGit": "PortableGit / Git Bash (full Bash + Git toolchain)",
+  "settings.general.row.shell.download.busybox":
+    "BusyBox for Windows (minimal fallback — download the Unicode build busybox64u.exe for UTF-8, not busybox64.exe)",
+  "settings.general.row.shell.download.portableGit": "PortableGit / Git Bash (Recommended: full Bash, UTF-8, PTY & Git toolchain)",
   "settings.general.row.shell.download.pwsh": "PowerShell 7 Portable (Windows ZIP)",
   "settings.general.row.shell.download.msys2": "MSYS2 (POSIX toolchain)",
   "settings.general.row.shell.download.busyboxLinux": "BusyBox static binaries (Linux, sh + Unix tools)",

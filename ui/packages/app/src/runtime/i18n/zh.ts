@@ -706,8 +706,9 @@ export const dict = {
   "settings.general.row.shell.portableGuideDescriptionMacos":
     "macOS 已自带 zsh / bash / sh，一般保持「自动（默认）」即可。如需新版 Bash 或其他便携 Shell，可通过 Homebrew 安装，或将可执行文件 / 目录放入 data/shell/ 并赋予可执行权限（chmod +x）。",
   "settings.general.row.shell.portableDownloadsLabel": "推荐获取地址：",
-  "settings.general.row.shell.download.busybox": "BusyBox for Windows（~550 KB 单文件，含 sh 与常用 Unix 工具）",
-  "settings.general.row.shell.download.portableGit": "PortableGit / Git Bash（完整 Bash + Git 工具链）",
+  "settings.general.row.shell.download.busybox":
+    "BusyBox for Windows（极简备用——务必下载 Unicode 版 busybox64u.exe 才支持 UTF-8，不要下 busybox64.exe）",
+  "settings.general.row.shell.download.portableGit": "PortableGit / Git Bash（推荐：完整 Bash、UTF-8、PTY 与 Git 工具链）",
   "settings.general.row.shell.download.pwsh": "PowerShell 7 便携版（Windows ZIP）",
   "settings.general.row.shell.download.msys2": "MSYS2（POSIX 工具链）",
   "settings.general.row.shell.download.busyboxLinux": "BusyBox 静态二进制（Linux，含 sh 与常用 Unix 工具）",

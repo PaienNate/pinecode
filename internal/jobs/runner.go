@@ -9,9 +9,13 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
+
+	"golang.org/x/text/encoding/simplifiedchinese"
 
 	"auth/internal/platform"
 )
@@ -89,8 +93,9 @@ func (PipeRunner) Start(ctx context.Context, spec RunSpec, out io.Writer) (Proce
 		baseEnv = os.Environ()
 	}
 	cmd.Env = platform.ApplyShellEnv(ensurePipeEnv(baseEnv), resolved)
-	cmd.Stdout = out
-	cmd.Stderr = out
+	wrappedOut := wrapWindowsUTF8Writer(out)
+	cmd.Stdout = wrappedOut
+	cmd.Stderr = wrappedOut
 	platform.DetachProcessGroup(cmd)
 
 	if err := cmd.Start(); err != nil {
@@ -163,10 +168,11 @@ func (h *pipeHandle) Close() error {
 
 // ensurePipeEnv injects non-interactive/unbuffered defaults so Python, Git, and
 // similar CLI tools flush promptly over pipes instead of buffering or hanging
-// for a TTY prompt.
+// for a TTY prompt, and provides a UTF-8 locale fallback when unset.
 func ensurePipeEnv(env []string) []string {
 	hasPythonUnbuf := false
 	hasGitPrompt := false
+	hasLocale := false
 	for _, entry := range env {
 		name, _, _ := strings.Cut(entry, "=")
 		switch strings.ToUpper(name) {
@@ -174,12 +180,14 @@ func ensurePipeEnv(env []string) []string {
 			hasPythonUnbuf = true
 		case "GIT_TERMINAL_PROMPT":
 			hasGitPrompt = true
+		case "LANG", "LC_ALL":
+			hasLocale = true
 		}
 	}
-	if hasPythonUnbuf && hasGitPrompt {
+	if hasPythonUnbuf && hasGitPrompt && hasLocale {
 		return env
 	}
-	out := make([]string, len(env), len(env)+2)
+	out := make([]string, len(env), len(env)+3)
 	copy(out, env)
 	if !hasPythonUnbuf {
 		out = append(out, "PYTHONUNBUFFERED=1")
@@ -187,5 +195,38 @@ func ensurePipeEnv(env []string) []string {
 	if !hasGitPrompt {
 		out = append(out, "GIT_TERMINAL_PROMPT=0")
 	}
+	if !hasLocale {
+		out = append(out, "LANG=C.UTF-8")
+	}
 	return out
+}
+
+type windowsUTF8Writer struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (u *windowsUTF8Writer) Write(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	chunk := p
+	if !utf8.Valid(chunk) {
+		if decoded, err := simplifiedchinese.GB18030.NewDecoder().Bytes(chunk); err == nil {
+			chunk = decoded
+		}
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if _, err := u.w.Write(chunk); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
+func wrapWindowsUTF8Writer(w io.Writer) io.Writer {
+	if w == nil || runtime.GOOS != "windows" {
+		return w
+	}
+	return &windowsUTF8Writer{w: w}
 }

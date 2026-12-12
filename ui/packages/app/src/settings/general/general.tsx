@@ -265,10 +265,6 @@ const WorkspaceDestinationSetting: Component = () => {
 const PORTABLE_SHELL_DOWNLOADS_BY_OS = {
   windows: [
     {
-      key: "settings.general.row.shell.download.busybox",
-      href: "https://frippery.org/busybox/",
-    },
-    {
       key: "settings.general.row.shell.download.portableGit",
       href: "https://git-scm.com/downloads/win",
     },
@@ -279,6 +275,10 @@ const PORTABLE_SHELL_DOWNLOADS_BY_OS = {
     {
       key: "settings.general.row.shell.download.msys2",
       href: "https://www.msys2.org/",
+    },
+    {
+      key: "settings.general.row.shell.download.busybox",
+      href: "https://frippery.org/busybox/",
     },
   ],
   linux: [

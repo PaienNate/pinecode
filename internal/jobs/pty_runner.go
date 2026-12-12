@@ -204,6 +204,7 @@ func ensurePTYEnv(env []string) []string {
 	hasTerm := false
 	hasColorTerm := false
 	hasPythonUnbuf := false
+	hasLocale := false
 	for _, entry := range env {
 		name, _, _ := strings.Cut(entry, "=")
 		switch strings.ToUpper(name) {
@@ -213,9 +214,11 @@ func ensurePTYEnv(env []string) []string {
 			hasColorTerm = true
 		case "PYTHONUNBUFFERED":
 			hasPythonUnbuf = true
+		case "LANG", "LC_ALL":
+			hasLocale = true
 		}
 	}
-	out := make([]string, len(env), len(env)+3)
+	out := make([]string, len(env), len(env)+4)
 	copy(out, env)
 	if !hasTerm {
 		out = append(out, "TERM=xterm-256color")
@@ -225,6 +228,9 @@ func ensurePTYEnv(env []string) []string {
 	}
 	if !hasPythonUnbuf {
 		out = append(out, "PYTHONUNBUFFERED=1")
+	}
+	if !hasLocale {
+		out = append(out, "LANG=C.UTF-8")
 	}
 	return out
 }
