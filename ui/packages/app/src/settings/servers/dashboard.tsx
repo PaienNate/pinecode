@@ -382,7 +382,8 @@ export const ServerSystemDashboard: Component<{ server: ServerConnection.Any }> 
       refetchInterval: rate > 0 && tabVisible ? rate : (false as const),
     }
   })
-  const metrics = () => metricsQuery.data
+  // Guard `.data` on `isPending` so initial mount never enters outer <Suspense> and flashes the settings screen.
+  const metrics = () => (metricsQuery.isPending ? undefined : metricsQuery.data)
   const loadError = () =>
     metricsQuery.error ? errorMessage(metricsQuery.error, language.t("common.requestFailed")) : undefined
   const fetchMetrics = () => metricsQuery.refetch()

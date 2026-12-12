@@ -40,8 +40,8 @@ export function SettingsGateway(props: { headerAction?: JSX.Element }) {
     refetchOnMount: "always" as const,
   }))
 
-  const channels = () => channelsQuery.data?.data ?? []
-  const bindings = () => bindingsQuery.data?.data ?? []
+  const channels = () => (channelsQuery.isPending ? [] : (channelsQuery.data?.data ?? []))
+  const bindings = () => (bindingsQuery.isPending ? [] : (bindingsQuery.data?.data ?? []))
   const loading = () => channelsQuery.isFetching || bindingsQuery.isFetching
   const loadError = () => {
     const err = channelsQuery.error ?? bindingsQuery.error

@@ -256,9 +256,11 @@ export function UsageOverview(props: { sdk: ServerSDK; onOpenSession?: (sessionI
     )
   }
 
+  const pageData = () => (page.isPending ? undefined : page.data)
+
   return (
     <div class="flex flex-col gap-3.5" data-testid="statistics-dashboard">
-      <Show when={page.isFetching && !page.data}>
+      <Show when={page.isFetching && !pageData()}>
         <div class="flex items-center justify-center py-8">
           <Loader />
         </div>
@@ -276,7 +278,7 @@ export function UsageOverview(props: { sdk: ServerSDK; onOpenSession?: (sessionI
         </div>
       </Show>
 
-      <Show when={page.data}>
+      <Show when={pageData()}>
         {(view) => (
           <Show
             when={!settingsOpen()}

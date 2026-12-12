@@ -212,8 +212,10 @@ export function RequestLogTable(props: {
     return translated === key ? src : translated
   }
 
+  const logsData = () => (logs.isPending ? undefined : logs.data)
+
   const totalPages = createMemo(() => {
-    const data = logs.data
+    const data = logsData()
     if (!data || data.total <= 0) return 1
     return Math.max(1, Math.ceil(data.total / data.pageSize))
   })
@@ -368,13 +370,13 @@ export function RequestLogTable(props: {
       </div>
 
       {/* Body */}
-      <Show when={logs.isFetching && !logs.data}>
+      <Show when={logs.isFetching && !logsData()}>
         <div class="flex justify-center py-8">
           <Loader />
         </div>
       </Show>
 
-      <Show when={logs.data}>
+      <Show when={logsData()}>
         {(data) => (
           <Show
             when={data().data.length > 0}

@@ -62,16 +62,16 @@ function PersonalDirectory(props: { server: ServerConnection.HttpBase }) {
   }))
   const [cachedRoots, setCachedRoots] = createSignal<{ label: string; path: string }[]>([])
   const [cachedHome, setCachedHome] = createSignal("")
+  const current = () => (listing.isPending ? undefined : listing.data)
   createEffect(() => {
-    const res = listing.data
+    const res = current()
     if (!res) return
     if (res.roots) setCachedRoots(res.roots)
     if (res.home) setCachedHome(res.home)
   })
-  const current = () => listing.data
   const activePath = () => current()?.path ?? folder()
-  const roots = () => listing.data?.roots ?? cachedRoots()
-  const home = () => listing.data?.home ?? cachedHome()
+  const roots = () => current()?.roots ?? cachedRoots()
+  const home = () => current()?.home ?? cachedHome()
   const canGoUp = () => {
     const item = current()
     if (!item || item.path === undefined) return false

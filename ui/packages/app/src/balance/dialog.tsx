@@ -64,9 +64,11 @@ export function BalanceDialog(props: {
     }
   })
 
+  const todaySpendData = () => (todaySpend.isPending ? undefined : todaySpend.data)
+
   const todayByProvider = createMemo(() => {
     const map = new Map<string, { costUsd: number; calls: number; tokens: number }>()
-    for (const item of todaySpend.data?.byProvider ?? []) {
+    for (const item of todaySpendData()?.byProvider ?? []) {
       map.set(item.provider.trim().toLowerCase(), item)
     }
     return map
@@ -174,7 +176,7 @@ export function BalanceDialog(props: {
               </Show>
             }
           >
-          <Show when={todaySpend.data}>
+          <Show when={todaySpendData()}>
             {(today) => (
               <section
                 class="mb-3.5 rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 p-3.5"

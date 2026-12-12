@@ -335,7 +335,7 @@ function DialogAccountManager() {
     }
   }
 
-  const usersData = () => users.data
+  const usersData = () => (users.isPending ? undefined : users.data)
 
   const totalPages = () => {
     const list = usersData()

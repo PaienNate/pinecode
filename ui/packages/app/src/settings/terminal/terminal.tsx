@@ -48,7 +48,9 @@ export const SettingsTerminal: Component<{
     }
   })
 
-  const sessions = createMemo<TerminalSession[]>(() => sessionsQuery.data?.data ?? [])
+  const sessions = createMemo<TerminalSession[]>(() =>
+    sessionsQuery.isPending ? [] : (sessionsQuery.data?.data ?? []),
+  )
 
   const targetShellLabel = createMemo(() => {
     const current = shellController.current()
