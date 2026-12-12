@@ -62,9 +62,16 @@ type ManagerConfig struct {
 	// OnChange is invoked whenever a backgrounded job is created/promoted or
 	// transitions to a terminal state.
 	OnChange func(JobSnapshot)
-	// OnComplete is invoked when a backgrounded job exits naturally (completed
-	// or error, not cancelled) and has not yet been consumed by the agent.
+	// OnComplete is invoked at most once when a backgrounded job exits naturally
+	// (completed or error, not cancelled) and has not yet been consumed by the
+	// agent.
 	OnComplete func(JobSnapshot, string)
+	// OnConsumed is invoked when a job whose completion notice was previously
+	// emitted is subsequently consumed (for example via ReadOutput to EOF or
+	// explicit cancellation), allowing callers to withdraw any pending wakeup.
+	OnConsumed func(JobSnapshot)
+	// OnEvict is invoked when a finished job is removed by Sweep.
+	OnEvict func(EvictedJob)
 }
 
 // JobSnapshot is an immutable view of a job safe for concurrent reading.
@@ -150,24 +157,27 @@ type OutputResult struct {
 }
 
 type managedJob struct {
-	mu           sync.Mutex
-	id           string
-	sessionID    string
-	kind         string
-	command      string
-	cwd          string
-	shellPath    string
-	pid          int
-	status       string
-	exitCode     int
-	errMsg       string
-	startedAt    time.Time
-	endedAt      time.Time
-	consumed     bool
-	backgrounded bool
-	pty          bool
-	timedOut     bool
-	cancelReason string
+	mu             sync.Mutex
+	id             string
+	sessionID      string
+	kind           string
+	command        string
+	cwd            string
+	shellPath      string
+	pid            int
+	status         string
+	exitCode       int
+	errMsg         string
+	startedAt      time.Time
+	endedAt        time.Time
+	hasRead        bool
+	lastReadOffset int64
+	consumed       bool
+	notified       bool
+	backgrounded   bool
+	pty            bool
+	timedOut       bool
+	cancelReason   string
 
 	output *OutputBuffer
 	handle ProcessHandle
@@ -532,8 +542,17 @@ func (m *Manager) waitJob(job *managedJob, jobCtx context.Context) {
 	default:
 		job.status = StatusCompleted
 	}
+	// If the owning session already read all produced output (e.g. via
+	// wait_for_pattern moments before process exit) and the command exited
+	// cleanly, treat it as consumed so we don't emit a redundant notice.
+	if job.status == StatusCompleted && job.hasRead && job.lastReadOffset >= job.output.Size() {
+		job.consumed = true
+	}
+	shouldNotifyComplete := job.backgrounded && !job.consumed && !job.notified && job.status != StatusCancelled
+	if shouldNotifyComplete {
+		job.notified = true
+	}
 	snap := job.snapshotLocked()
-	shouldNotifyComplete := snap.Backgrounded && !snap.Consumed && snap.Status != StatusCancelled
 	shouldNotifyChange := snap.Backgrounded
 	job.mu.Unlock()
 
@@ -728,13 +747,26 @@ func (m *Manager) ReadOutput(ctx context.Context, sessionID, id string, offset i
 		nextOffset = cursor
 	}
 
-	// Mark consumed once the job has already ended and the caller read to EOF.
+	// Track furthest offset read by the owning session and mark consumed once
+	// the job has already ended and the caller read to EOF.
 	job.mu.Lock()
+	job.hasRead = true
+	if nextOffset > job.lastReadOffset {
+		job.lastReadOffset = nextOffset
+	}
+	notifyConsumed := false
 	if job.status != StatusRunning && nextOffset >= job.output.Size() {
+		if !job.consumed && job.notified {
+			notifyConsumed = true
+		}
 		job.consumed = true
 	}
 	snap := job.snapshotLocked()
 	job.mu.Unlock()
+
+	if notifyConsumed && m.cfg.OnConsumed != nil {
+		m.cfg.OnConsumed(snap)
+	}
 
 	return OutputResult{
 		Job:         snap,
@@ -759,9 +791,13 @@ func (m *Manager) Cancel(id string) (JobSnapshot, error) {
 	m.terminateJob(job, "cancelled by user")
 	<-job.done
 	job.mu.Lock()
+	notifyConsumed := !job.consumed && job.notified
 	job.consumed = true
 	snap := job.snapshotLocked()
 	job.mu.Unlock()
+	if notifyConsumed && m.cfg.OnConsumed != nil {
+		m.cfg.OnConsumed(snap)
+	}
 	return snap, nil
 }
 
@@ -774,9 +810,13 @@ func (m *Manager) CancelForSession(sessionID, id string) (JobSnapshot, error) {
 	m.terminateJob(job, "cancelled by tool")
 	<-job.done
 	job.mu.Lock()
+	notifyConsumed := !job.consumed && job.notified
 	job.consumed = true
 	snap := job.snapshotLocked()
 	job.mu.Unlock()
+	if notifyConsumed && m.cfg.OnConsumed != nil {
+		m.cfg.OnConsumed(snap)
+	}
 	return snap, nil
 }
 
@@ -854,9 +894,7 @@ func (m *Manager) CancelSession(sessionID string) {
 // compact record in the bounded evicted history.
 func (m *Manager) Sweep(now time.Time) int {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	evictedCount := 0
+	var evicted []EvictedJob
 	for id, job := range m.jobs {
 		job.mu.Lock()
 		status := job.status
@@ -876,7 +914,7 @@ func (m *Manager) Sweep(now time.Time) int {
 			continue
 		}
 		delete(m.jobs, id)
-		m.recordEvictedLocked(EvictedJob{
+		ev := EvictedJob{
 			ID:        snap.ID,
 			SessionID: snap.SessionID,
 			Command:   snap.Command,
@@ -884,10 +922,18 @@ func (m *Manager) Sweep(now time.Time) int {
 			ExitCode:  snap.ExitCode,
 			StartedAt: snap.StartedAt,
 			EndedAt:   snap.EndedAt,
-		})
-		evictedCount++
+		}
+		m.recordEvictedLocked(ev)
+		evicted = append(evicted, ev)
 	}
-	return evictedCount
+	m.mu.Unlock()
+
+	if m.cfg.OnEvict != nil {
+		for _, ev := range evicted {
+			m.cfg.OnEvict(ev)
+		}
+	}
+	return len(evicted)
 }
 
 func (m *Manager) recordEvictedLocked(ev EvictedJob) {

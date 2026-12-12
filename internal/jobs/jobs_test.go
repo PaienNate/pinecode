@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -349,5 +350,113 @@ func TestManagerSweepAndEvictedHistory(t *testing.T) {
 	ev, ok := mgr.GetEvicted(res.Job.ID)
 	if !ok || ev.ID != res.Job.ID || ev.Status != StatusCompleted {
 		t.Fatalf("expected evicted history record, got ok=%v ev=%+v", ok, ev)
+	}
+}
+
+func TestBackgroundJobReadBeforeExitSuppressesOnComplete(t *testing.T) {
+	t.Parallel()
+
+	var completeCalls atomic.Int32
+	mgr := NewManager(ManagerConfig{
+		OnComplete: func(JobSnapshot, string) {
+			completeCalls.Add(1)
+		},
+	})
+	t.Cleanup(mgr.Shutdown)
+
+	cmd := "printf 'READY_DONE\\n'; sleep 0.25"
+	if runtime.GOOS == "windows" {
+		cmd = "echo READY_DONE && ping -n 2 127.0.0.1 >nul"
+	}
+	res, err := mgr.RunOrBackground(context.Background(), RunOptions{
+		SessionID:  "ses_read_before_exit",
+		Command:    cmd,
+		CWD:        t.TempDir(),
+		Background: true,
+	})
+	if err != nil {
+		t.Fatalf("start background job: %v", err)
+	}
+
+	out, err := mgr.ReadOutput(context.Background(), "ses_read_before_exit", res.Job.ID, 0, 4096, 3*time.Second, "READY_DONE")
+	if err != nil {
+		t.Fatalf("ReadOutput: %v", err)
+	}
+	if !out.Matched {
+		t.Fatalf("expected READY_DONE match, got %+v", out)
+	}
+
+	// Wait for the job to finish cleanly without calling ReadOutput again.
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		snap, ok := mgr.Get(res.Job.ID)
+		if ok && snap.Status != StatusRunning {
+			if snap.Status != StatusCompleted {
+				t.Fatalf("expected StatusCompleted, got %+v", snap)
+			}
+			if !snap.Consumed {
+				t.Fatalf("expected job already read to EOF before clean exit to be marked consumed")
+			}
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if got := completeCalls.Load(); got != 0 {
+		t.Fatalf("OnComplete called %d times, want 0 when caller already read all output", got)
+	}
+}
+
+func TestBackgroundJobReadAfterExitFiresOnConsumedOnce(t *testing.T) {
+	t.Parallel()
+
+	completeCh := make(chan string, 2)
+	var consumedCalls atomic.Int32
+	mgr := NewManager(ManagerConfig{
+		OnComplete: func(snap JobSnapshot, _ string) {
+			completeCh <- snap.ID
+		},
+		OnConsumed: func(JobSnapshot) {
+			consumedCalls.Add(1)
+		},
+	})
+	t.Cleanup(mgr.Shutdown)
+
+	res, err := mgr.RunOrBackground(context.Background(), RunOptions{
+		SessionID:  "ses_read_after_exit",
+		Command:    "echo FINISHED_EARLY",
+		CWD:        t.TempDir(),
+		Background: true,
+	})
+	if err != nil {
+		t.Fatalf("start background job: %v", err)
+	}
+
+	select {
+	case id := <-completeCh:
+		if id != res.Job.ID {
+			t.Fatalf("OnComplete job id = %q, want %q", id, res.Job.ID)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for OnComplete")
+	}
+
+	out, err := mgr.ReadOutput(context.Background(), "ses_read_after_exit", res.Job.ID, 0, 4096, time.Second, "")
+	if err != nil {
+		t.Fatalf("ReadOutput: %v", err)
+	}
+	if !strings.Contains(out.Output, "FINISHED_EARLY") || !out.Job.Consumed {
+		t.Fatalf("expected consumed output containing FINISHED_EARLY, got %+v", out)
+	}
+	if got := consumedCalls.Load(); got != 1 {
+		t.Fatalf("OnConsumed calls = %d, want 1", got)
+	}
+
+	// Second read must not re-fire OnConsumed.
+	if _, err := mgr.ReadOutput(context.Background(), "ses_read_after_exit", res.Job.ID, out.NextOffset, 4096, 0, ""); err != nil {
+		t.Fatalf("second ReadOutput: %v", err)
+	}
+	if got := consumedCalls.Load(); got != 1 {
+		t.Fatalf("OnConsumed calls after second read = %d, want 1", got)
 	}
 }

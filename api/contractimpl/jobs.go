@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"strings"
+	"sync"
 	"time"
 
 	"gorm.io/gorm"
@@ -16,7 +17,60 @@ import (
 	"auth/model"
 )
 
+type jobNoticeState struct {
+	inboxID  string
+	consumed bool
+}
+
+type jobNoticeTracker struct {
+	mu      sync.Mutex
+	entries map[string]jobNoticeState
+}
+
+func newJobNoticeTracker() *jobNoticeTracker {
+	return &jobNoticeTracker{entries: make(map[string]jobNoticeState)}
+}
+
+func (t *jobNoticeTracker) takeAlreadyConsumed(jobID string) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if st, ok := t.entries[jobID]; ok && st.consumed {
+		delete(t.entries, jobID)
+		return true
+	}
+	return false
+}
+
+func (t *jobNoticeTracker) recordPending(jobID, inboxID string) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if st, ok := t.entries[jobID]; ok && st.consumed {
+		delete(t.entries, jobID)
+		return false
+	}
+	t.entries[jobID] = jobNoticeState{inboxID: inboxID}
+	return true
+}
+
+func (t *jobNoticeTracker) markConsumed(jobID string) string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if st, ok := t.entries[jobID]; ok && st.inboxID != "" {
+		delete(t.entries, jobID)
+		return st.inboxID
+	}
+	t.entries[jobID] = jobNoticeState{consumed: true}
+	return ""
+}
+
+func (t *jobNoticeTracker) forget(jobID string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	delete(t.entries, jobID)
+}
+
 func newJobManager(d Deps) *jobs.Manager {
+	tracker := newJobNoticeTracker()
 	// Capture a snapshot of Deps after PrepareDeps populated shared registries
 	// (Runs, DB, Lifetime) so callbacks can publish SSE events and wake sessions.
 	return jobs.NewManager(jobs.ManagerConfig{
@@ -44,16 +98,27 @@ func newJobManager(d Deps) *jobs.Manager {
 			})
 		},
 		OnComplete: func(snap jobs.JobSnapshot, tail string) {
-			d.notifyBackgroundJobCompleted(snap, tail)
+			d.notifyBackgroundJobCompleted(tracker, snap, tail)
+		},
+		OnConsumed: func(snap jobs.JobSnapshot) {
+			if inboxID := tracker.markConsumed(snap.ID); inboxID != "" {
+				d.cancelPendingJobNotice(snap.SessionID, inboxID)
+			}
+		},
+		OnEvict: func(ev jobs.EvictedJob) {
+			tracker.forget(ev.ID)
 		},
 	})
 }
 
-func (d Deps) notifyBackgroundJobCompleted(snap jobs.JobSnapshot, tail string) {
+func (d Deps) notifyBackgroundJobCompleted(tracker *jobNoticeTracker, snap jobs.JobSnapshot, tail string) {
 	if snap.SessionID == "" {
 		return
 	}
 	if d.Lifetime != nil && d.Lifetime.Err() != nil {
+		return
+	}
+	if tracker.takeAlreadyConsumed(snap.ID) {
 		return
 	}
 	db, err := d.db()
@@ -87,12 +152,23 @@ func (d Deps) notifyBackgroundJobCompleted(snap jobs.JobSnapshot, tail string) {
 		return
 	}
 
+	inboxID := newMessageID()
 	d.Runs.admissions.Lock()
 	if reqErr := requireSession(db, snap.SessionID); reqErr != nil {
 		d.Runs.admissions.Unlock()
 		return
 	}
-	err = inboxAdmit(db, snap.SessionID, newMessageID(), "synthetic", contract.SessionInboxDeliveryQueue, time.Now().UnixMilli(), payloadMap)
+	if tracker.takeAlreadyConsumed(snap.ID) {
+		d.Runs.admissions.Unlock()
+		return
+	}
+	err = inboxAdmit(db, snap.SessionID, inboxID, "synthetic", contract.SessionInboxDeliveryQueue, time.Now().UnixMilli(), payloadMap)
+	if err == nil && !tracker.recordPending(snap.ID, inboxID) {
+		// OnConsumed raced in while admitting; cancel the synthetic notice right away.
+		_ = inboxSettle(db, snap.SessionID, inboxID, model.SessionInboxCancelled)
+		d.Runs.admissions.Unlock()
+		return
+	}
 	d.Runs.admissions.Unlock()
 	if err != nil {
 		log.Printf("admit background job completion notice for session %s job %s: %v", snap.SessionID, snap.ID, err)
@@ -104,6 +180,25 @@ func (d Deps) notifyBackgroundJobCompleted(snap jobs.JobSnapshot, tail string) {
 		wakeCtx = context.Background()
 	}
 	d.wakePrompts(wakeCtx, db, snap.SessionID)
+}
+
+func (d Deps) cancelPendingJobNotice(sessionID, inboxID string) {
+	if sessionID == "" || inboxID == "" {
+		return
+	}
+	if d.Lifetime != nil && d.Lifetime.Err() != nil {
+		return
+	}
+	db, err := d.db()
+	if err != nil {
+		return
+	}
+	d.Runs.admissions.Lock()
+	err = inboxSettle(db, sessionID, inboxID, model.SessionInboxCancelled)
+	d.Runs.admissions.Unlock()
+	if err != nil && !strings.Contains(err.Error(), errInboxItemGone.Error()) {
+		log.Printf("cancel background job completion notice %s for session %s: %v", inboxID, sessionID, err)
+	}
 }
 
 func formatJobCompletionNotice(snap jobs.JobSnapshot, duration time.Duration, tail string) string {

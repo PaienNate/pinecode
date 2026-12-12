@@ -230,3 +230,83 @@ func TestBackgroundJobCompletionAdmitsSyntheticInbox(t *testing.T) {
 	snap, _ := deps.Jobs.Get(res2.Job.ID)
 	t.Fatalf("expected job %s to be cancelled after session removal, got %+v", res2.Job.ID, snap)
 }
+
+func TestBackgroundJobReadCancelsPendingSyntheticNotice(t *testing.T) {
+	dir := t.TempDir()
+	database := newDB(t)
+	if err := database.AutoMigrate(&model.SessionInboxModel{}, &model.TurnSnapshot{}); err != nil {
+		t.Fatalf("automigrate: %v", err)
+	}
+	snapStore, err := snapshot.NewStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("snapshot store: %v", err)
+	}
+	t.Cleanup(snapStore.Close)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	deps := contractimpl.PrepareDeps(contractimpl.Deps{
+		Lifetime:  ctx,
+		Directory: dir,
+		Version:   "9.9.9-test",
+		StartedAt: time.UnixMilli(1_700_000_000_000),
+		DB:        database,
+		Snapshots: snapStore,
+	})
+	t.Cleanup(func() { deps.Jobs.Shutdown() })
+
+	app := gin.New()
+	api := humagin.New(app, huma.DefaultConfig("jobs cancel notice test", "0.0.1"))
+	contract.RegisterAll(api, contractimpl.New(deps))
+
+	row, err := session.Create(database, session.CreateInput{Directory: dir, Title: "ActiveTurn"})
+	if err != nil {
+		t.Fatalf("create session: %v", err)
+	}
+	// No provider is configured in this test DB, so wakePrompts exits before
+	// claiming inbox rows—keeping the synthetic notice pending just as during an
+	// active in-flight turn.
+
+	res, err := deps.Jobs.RunOrBackground(ctx, jobs.RunOptions{
+		SessionID:  row.ID,
+		Command:    "echo GOT:pinecode-ok",
+		CWD:        dir,
+		Background: true,
+	})
+	if err != nil {
+		t.Fatalf("RunOrBackground: %v", err)
+	}
+
+	// Wait until the synthetic notice is admitted as pending.
+	deadline := time.Now().Add(4 * time.Second)
+	var rows []model.SessionInboxModel
+	for time.Now().Before(deadline) {
+		_ = database.Where("session_id = ? AND type = ?", row.ID, "synthetic").Find(&rows).Error
+		if len(rows) > 0 {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if len(rows) != 1 || rows[0].Status != model.SessionInboxPending {
+		t.Fatalf("expected 1 pending synthetic notice before read, got %+v", rows)
+	}
+
+	// Reading the finished job output to EOF during the active turn must cancel
+	// the pending synthetic notice so no extra wakeup turn or sound fires.
+	out, err := deps.Jobs.ReadOutput(ctx, row.ID, res.Job.ID, 0, 4096, time.Second, "")
+	if err != nil {
+		t.Fatalf("ReadOutput: %v", err)
+	}
+	if !strings.Contains(out.Output, "GOT:pinecode-ok") || !out.Job.Consumed {
+		t.Fatalf("unexpected ReadOutput result: %+v", out)
+	}
+
+	var refreshed model.SessionInboxModel
+	if err := database.Where("id = ?", rows[0].ID).First(&refreshed).Error; err != nil {
+		t.Fatalf("reload inbox row: %v", err)
+	}
+	if refreshed.Status != model.SessionInboxCancelled {
+		t.Fatalf("synthetic notice status = %q, want %q after job output consumed", refreshed.Status, model.SessionInboxCancelled)
+	}
+}
