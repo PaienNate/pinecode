@@ -326,6 +326,98 @@
         },
         "type": "object"
       },
+      "ConfigBackupBundle": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "egress": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "exportedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "prompts": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "sections": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "exportedAt",
+          "sections"
+        ],
+        "type": "object"
+      },
+      "ConfigBackupImportRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "bundle": {
+            "$ref": "#/components/schemas/ConfigBackupBundle"
+          },
+          "dryRun": {
+            "type": "boolean"
+          },
+          "sections": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "bundle"
+        ],
+        "type": "object"
+      },
+      "ConfigBackupImportResult": {
+        "additionalProperties": false,
+        "properties": {
+          "applied": {
+            "type": "boolean"
+          },
+          "appliedSections": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "plannedSections": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "applied",
+          "plannedSections",
+          "appliedSections"
+        ],
+        "type": "object"
+      },
       "ConfigBrowserOption": {
         "additionalProperties": false,
         "properties": {
@@ -405,6 +497,26 @@
         "required": [
           "info",
           "type"
+        ],
+        "type": "object"
+      },
+      "ConfigEditorOption": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "path"
         ],
         "type": "object"
       },
@@ -3078,6 +3190,36 @@
           "sessionID",
           "status",
           "time"
+        ],
+        "type": "object"
+      },
+      "LocationOpenEditorRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "customCommand": {
+            "type": "string"
+          },
+          "editor": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "LocationOpenEditorResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "opened": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "opened"
         ],
         "type": "object"
       },
@@ -8176,6 +8318,9 @@
           "runtime": {
             "$ref": "#/components/schemas/ServerRuntimeMetrics"
           },
+          "sqlite": {
+            "$ref": "#/components/schemas/ServerSQLiteHealth"
+          },
           "storage": {
             "$ref": "#/components/schemas/ServerStorageMetrics"
           },
@@ -8325,6 +8470,71 @@
           "lspTotal",
           "lspRunning",
           "workers"
+        ],
+        "type": "object"
+      },
+      "ServerSQLiteHealth": {
+        "additionalProperties": false,
+        "properties": {
+          "dbBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          },
+          "freelistPages": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "inUseConnections": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "openConnections": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pageSize": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "poolWaitCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "poolWaitMs": {
+            "format": "double",
+            "type": "number"
+          },
+          "shmBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "walBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "writeLockMs": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "ok",
+          "writeLockMs",
+          "dbBytes",
+          "walBytes",
+          "shmBytes",
+          "freelistPages",
+          "pageSize",
+          "openConnections",
+          "inUseConnections",
+          "poolWaitCount",
+          "poolWaitMs"
         ],
         "type": "object"
       },
@@ -12089,12 +12299,97 @@
         ],
         "type": "object"
       },
+      "TerminalRestoreApplyRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "directory": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "TerminalRestoreApplyResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/TerminalSession"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "TerminalRestoreEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "cols": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "currentCwd": {
+            "type": "string"
+          },
+          "directory": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "shell": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "directory",
+          "currentCwd",
+          "title",
+          "shell",
+          "cols",
+          "rows",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "TerminalRestoreListResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/TerminalRestoreEntry"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
       "TerminalSession": {
         "additionalProperties": false,
         "properties": {
           "cols": {
             "format": "int64",
             "type": "integer"
+          },
+          "currentCwd": {
+            "type": "string"
           },
           "directory": {
             "type": "string"
@@ -13074,6 +13369,78 @@
         ]
       }
     },
+    "/api/config/backup/export": {
+      "get": {
+        "operationId": "config.backup.export",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigBackupBundle"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Export sanitized PineCode settings backup JSON (secrets excluded)",
+        "tags": [
+          "config"
+        ]
+      }
+    },
+    "/api/config/backup/import": {
+      "post": {
+        "operationId": "config.backup.import",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigBackupImportRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigBackupImportResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Preview (dryRun) or selectively import a PineCode settings backup JSON",
+        "tags": [
+          "config"
+        ]
+      }
+    },
     "/api/config/browsers": {
       "get": {
         "operationId": "config.browsers",
@@ -13103,6 +13470,40 @@
           }
         },
         "summary": "List detected Chromium-family browsers for desktop mode",
+        "tags": [
+          "config"
+        ]
+      }
+    },
+    "/api/config/editors": {
+      "get": {
+        "operationId": "config.editors",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ConfigEditorOption"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List locally detected IDEs/editors for one-click open",
         "tags": [
           "config"
         ]
@@ -14750,6 +15151,47 @@
           }
         },
         "summary": "Get location",
+        "tags": [
+          "location"
+        ]
+      }
+    },
+    "/api/location/open-editor": {
+      "post": {
+        "operationId": "location.openEditor",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocationOpenEditorRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationOpenEditorResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Open a local file or workspace directory in a detected or custom IDE (loopback only)",
         "tags": [
           "location"
         ]
@@ -20862,6 +21304,118 @@
           }
         },
         "summary": "Create an interactive PTY terminal",
+        "tags": [
+          "terminal"
+        ]
+      }
+    },
+    "/api/terminal/restore": {
+      "delete": {
+        "operationId": "terminal.restore.clear",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "directory",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Discard saved terminal restore snapshots",
+        "tags": [
+          "terminal"
+        ]
+      },
+      "get": {
+        "operationId": "terminal.restore.list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "directory",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminalRestoreListResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List persisted terminal tabs saved before restart",
+        "tags": [
+          "terminal"
+        ]
+      },
+      "post": {
+        "operationId": "terminal.restore.apply",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TerminalRestoreApplyRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminalRestoreApplyResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Restore persisted terminal tabs in their saved directories",
         "tags": [
           "terminal"
         ]

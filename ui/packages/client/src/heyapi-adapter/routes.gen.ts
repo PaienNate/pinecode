@@ -13,7 +13,10 @@ export type { CallOptions, FlatInput };
 export type RouteKey =
 	| "agent.list"
 	| "command.list"
+	| "config.backup.export"
+	| "config.backup.import"
 	| "config.browsers"
+	| "config.editors"
 	| "config.egress.get"
 	| "config.egress.update"
 	| "config.get"
@@ -53,6 +56,7 @@ export type RouteKey =
 	| "gateway.qq.qr.create"
 	| "gateway.qq.qr.poll"
 	| "location.get"
+	| "location.open.editor"
 	| "location.open.path"
 	| "location.pick.directory"
 	| "location.reload"
@@ -186,6 +190,9 @@ export type RouteKey =
 	| "terminal.create"
 	| "terminal.delete"
 	| "terminal.list"
+	| "terminal.restore.apply"
+	| "terminal.restore.clear"
+	| "terminal.restore.list"
 	| "terminal.update"
 	| "vcs.branch.list"
 	| "vcs.diff"
@@ -217,7 +224,10 @@ export type Route = {
 export const routes: Record<RouteKey, Route> = {
 	"agent.list": { op: "agentList", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"command.list": { op: "commandList", path: [], query: ["location[directory]"], body: false, unwrap: false },
+	"config.backup.export": { op: "configBackupExport", path: [], query: [], body: false, unwrap: false },
+	"config.backup.import": { op: "configBackupImport", path: [], query: [], body: true, unwrap: false },
 	"config.browsers": { op: "configBrowsers", path: [], query: [], body: false, unwrap: false },
+	"config.editors": { op: "configEditors", path: [], query: [], body: false, unwrap: false },
 	"config.egress.get": { op: "configEgressGet", path: [], query: [], body: false, unwrap: false },
 	"config.egress.update": { op: "configEgressUpdate", path: [], query: [], body: true, unwrap: false },
 	"config.get": { op: "configGet", path: [], query: ["location[directory]"], body: false, unwrap: false },
@@ -257,6 +267,7 @@ export const routes: Record<RouteKey, Route> = {
 	"gateway.qq.qr.create": { op: "gatewayQqQrCreate", path: [], query: [], body: false, unwrap: true },
 	"gateway.qq.qr.poll": { op: "gatewayQqQrPoll", path: ["taskID"], query: [], body: false, unwrap: true },
 	"location.get": { op: "locationGet", path: [], query: ["location[directory]"], body: false, unwrap: false },
+	"location.open.editor": { op: "locationOpenEditor", path: [], query: [], body: true, unwrap: false },
 	"location.open.path": { op: "locationOpenPath", path: [], query: [], body: true, unwrap: false },
 	"location.pick.directory": { op: "locationPickDirectory", path: [], query: [], body: true, unwrap: false },
 	"location.reload": { op: "locationReload", path: [], query: [], body: false, unwrap: false },
@@ -390,6 +401,9 @@ export const routes: Record<RouteKey, Route> = {
 	"terminal.create": { op: "terminalCreate", path: [], query: [], body: true, unwrap: true },
 	"terminal.delete": { op: "terminalDelete", path: ["id"], query: [], body: false, unwrap: false },
 	"terminal.list": { op: "terminalList", path: [], query: ["directory"], body: false, unwrap: false },
+	"terminal.restore.apply": { op: "terminalRestoreApply", path: [], query: [], body: true, unwrap: false },
+	"terminal.restore.clear": { op: "terminalRestoreClear", path: [], query: ["directory"], body: false, unwrap: false },
+	"terminal.restore.list": { op: "terminalRestoreList", path: [], query: ["directory"], body: false, unwrap: false },
 	"terminal.update": { op: "terminalUpdate", path: ["id"], query: [], body: true, unwrap: true },
 	"vcs.branch.list": { op: "vcsBranchList", path: [], query: ["limit", "location[directory]", "search"], body: false, unwrap: false },
 	"vcs.diff": { op: "vcsDiff", path: [], query: ["base", "context", "location[directory]", "mode", "untracked"], body: false, unwrap: false },
@@ -415,7 +429,12 @@ export type ContractApi = {
 		list: Operation<HeyApi.CommandListData, HeyApi.CommandListResponse>;
 	};
 	config: {
+		backup: {
+			export: Operation<HeyApi.ConfigBackupExportData, HeyApi.ConfigBackupExportResponse>;
+			import: Operation<HeyApi.ConfigBackupImportData, HeyApi.ConfigBackupImportResponse>;
+		};
 		browsers: Operation<HeyApi.ConfigBrowsersData, HeyApi.ConfigBrowsersResponse>;
+		editors: Operation<HeyApi.ConfigEditorsData, HeyApi.ConfigEditorsResponse>;
 		egress: {
 			get: Operation<HeyApi.ConfigEgressGetData, HeyApi.ConfigEgressGetResponse>;
 			update: Operation<HeyApi.ConfigEgressUpdateData, HeyApi.ConfigEgressUpdateResponse>;
@@ -500,6 +519,7 @@ export type ContractApi = {
 	location: {
 		get: Operation<HeyApi.LocationGetData, HeyApi.LocationGetResponse>;
 		open: {
+			editor: Operation<HeyApi.LocationOpenEditorData, HeyApi.LocationOpenEditorResponse>;
 			path: Operation<HeyApi.LocationOpenPathData, HeyApi.LocationOpenPathResponse>;
 		};
 		pick: {
@@ -740,6 +760,11 @@ export type ContractApi = {
 		create: Operation<HeyApi.TerminalCreateData, HeyApi.TerminalCreateResponseBody["data"]>;
 		delete: Operation<HeyApi.TerminalDeleteData, HeyApi.TerminalDeleteResponse>;
 		list: Operation<HeyApi.TerminalListData, HeyApi.TerminalListResponse>;
+		restore: {
+			apply: Operation<HeyApi.TerminalRestoreApplyData, HeyApi.TerminalRestoreApplyResponse>;
+			clear: Operation<HeyApi.TerminalRestoreClearData, HeyApi.TerminalRestoreClearResponse>;
+			list: Operation<HeyApi.TerminalRestoreListData, HeyApi.TerminalRestoreListResponse>;
+		};
 		update: Operation<HeyApi.TerminalUpdateData, HeyApi.TerminalUpdateResponseBody["data"]>;
 	};
 	vcs: {

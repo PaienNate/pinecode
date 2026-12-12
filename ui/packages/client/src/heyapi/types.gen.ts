@@ -95,6 +95,30 @@ export type ConfigAgentEncodedRequest = {
     };
 };
 
+export type ConfigBackupBundle = {
+    agent?: {};
+    egress?: {};
+    exportedAt: number;
+    prompts?: {
+        [key: string]: string;
+    };
+    sections: Array<string>;
+    version: number;
+};
+
+export type ConfigBackupImportRequestBody = {
+    bundle: ConfigBackupBundle;
+    dryRun?: boolean;
+    sections?: Array<string>;
+};
+
+export type ConfigBackupImportResult = {
+    applied: boolean;
+    appliedSections: Array<string>;
+    plannedSections: Array<string>;
+    warnings?: Array<string>;
+};
+
 export type ConfigBrowserOption = {
     name: string;
     path: string;
@@ -118,6 +142,12 @@ export type ConfigDocumentEncoded = {
     info: ConfigInfoEncoded;
     path?: string;
     type: 'document';
+};
+
+export type ConfigEditorOption = {
+    id: string;
+    name: string;
+    path: string;
 };
 
 export type ConfigEgressCredentialInput = {
@@ -868,6 +898,16 @@ export type JobVideo = {
     status: 'running' | 'completed' | 'error' | 'cancelled';
     time: JobTime;
     title?: string;
+};
+
+export type LocationOpenEditorRequestBody = {
+    customCommand?: string;
+    editor?: string;
+    path: string;
+};
+
+export type LocationOpenEditorResponseBody = {
+    opened: boolean;
 };
 
 export type LocationOpenPathRequestBody = {
@@ -2236,6 +2276,7 @@ export type ServerMetrics = {
     host: ServerHostMetrics;
     process: ServerProcessMetrics;
     runtime: ServerRuntimeMetrics;
+    sqlite?: ServerSqLiteHealth;
     storage: ServerStorageMetrics;
     timestamp: number;
 };
@@ -2266,6 +2307,21 @@ export type ServerRuntimeMetrics = {
     runningShells: number;
     sseClients: number;
     workers: number;
+};
+
+export type ServerSqLiteHealth = {
+    dbBytes: number;
+    error?: string;
+    freelistPages: number;
+    inUseConnections: number;
+    ok: boolean;
+    openConnections: number;
+    pageSize: number;
+    poolWaitCount: number;
+    poolWaitMs: number;
+    shmBytes: number;
+    walBytes: number;
+    writeLockMs: number;
 };
 
 export type ServerStorageMetrics = {
@@ -3169,8 +3225,32 @@ export type TerminalListResponseBody = {
     data: Array<TerminalSession>;
 };
 
+export type TerminalRestoreApplyRequestBody = {
+    directory?: string;
+};
+
+export type TerminalRestoreApplyResponseBody = {
+    data: Array<TerminalSession>;
+};
+
+export type TerminalRestoreEntry = {
+    cols: number;
+    currentCwd: string;
+    directory: string;
+    id: string;
+    rows: number;
+    shell: string;
+    title: string;
+    updatedAt: number;
+};
+
+export type TerminalRestoreListResponseBody = {
+    data: Array<TerminalRestoreEntry>;
+};
+
 export type TerminalSession = {
     cols: number;
+    currentCwd?: string;
     directory: string;
     exitCode: number;
     id: string;
@@ -3470,6 +3550,56 @@ export type ConfigGetResponses = {
 
 export type ConfigGetResponse = ConfigGetResponses[keyof ConfigGetResponses];
 
+export type ConfigBackupExportData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/config/backup/export';
+};
+
+export type ConfigBackupExportErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ConfigBackupExportError = ConfigBackupExportErrors[keyof ConfigBackupExportErrors];
+
+export type ConfigBackupExportResponses = {
+    /**
+     * OK
+     */
+    200: ConfigBackupBundle;
+};
+
+export type ConfigBackupExportResponse = ConfigBackupExportResponses[keyof ConfigBackupExportResponses];
+
+export type ConfigBackupImportData = {
+    body: ConfigBackupImportRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/config/backup/import';
+};
+
+export type ConfigBackupImportErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ConfigBackupImportError = ConfigBackupImportErrors[keyof ConfigBackupImportErrors];
+
+export type ConfigBackupImportResponses = {
+    /**
+     * OK
+     */
+    200: ConfigBackupImportResult;
+};
+
+export type ConfigBackupImportResponse = ConfigBackupImportResponses[keyof ConfigBackupImportResponses];
+
 export type ConfigBrowsersData = {
     body?: never;
     path?: never;
@@ -3494,6 +3624,31 @@ export type ConfigBrowsersResponses = {
 };
 
 export type ConfigBrowsersResponse = ConfigBrowsersResponses[keyof ConfigBrowsersResponses];
+
+export type ConfigEditorsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/config/editors';
+};
+
+export type ConfigEditorsErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ConfigEditorsError = ConfigEditorsErrors[keyof ConfigEditorsErrors];
+
+export type ConfigEditorsResponses = {
+    /**
+     * OK
+     */
+    200: Array<ConfigEditorOption>;
+};
+
+export type ConfigEditorsResponse = ConfigEditorsResponses[keyof ConfigEditorsResponses];
 
 export type ConfigEgressGetData = {
     body?: never;
@@ -4540,6 +4695,31 @@ export type LocationGetResponses = {
 };
 
 export type LocationGetResponse = LocationGetResponses[keyof LocationGetResponses];
+
+export type LocationOpenEditorData = {
+    body: LocationOpenEditorRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/location/open-editor';
+};
+
+export type LocationOpenEditorErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type LocationOpenEditorError = LocationOpenEditorErrors[keyof LocationOpenEditorErrors];
+
+export type LocationOpenEditorResponses = {
+    /**
+     * OK
+     */
+    200: LocationOpenEditorResponseBody;
+};
+
+export type LocationOpenEditorResponse = LocationOpenEditorResponses[keyof LocationOpenEditorResponses];
 
 export type LocationOpenPathData = {
     body: LocationOpenPathRequestBody;
@@ -8126,6 +8306,85 @@ export type TerminalCreateResponses = {
 };
 
 export type TerminalCreateResponse = TerminalCreateResponses[keyof TerminalCreateResponses];
+
+export type TerminalRestoreClearData = {
+    body?: never;
+    path?: never;
+    query?: {
+        directory?: string;
+    };
+    url: '/api/terminal/restore';
+};
+
+export type TerminalRestoreClearErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type TerminalRestoreClearError = TerminalRestoreClearErrors[keyof TerminalRestoreClearErrors];
+
+export type TerminalRestoreClearResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type TerminalRestoreClearResponse = TerminalRestoreClearResponses[keyof TerminalRestoreClearResponses];
+
+export type TerminalRestoreListData = {
+    body?: never;
+    path?: never;
+    query?: {
+        directory?: string;
+    };
+    url: '/api/terminal/restore';
+};
+
+export type TerminalRestoreListErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type TerminalRestoreListError = TerminalRestoreListErrors[keyof TerminalRestoreListErrors];
+
+export type TerminalRestoreListResponses = {
+    /**
+     * OK
+     */
+    200: TerminalRestoreListResponseBody;
+};
+
+export type TerminalRestoreListResponse = TerminalRestoreListResponses[keyof TerminalRestoreListResponses];
+
+export type TerminalRestoreApplyData = {
+    body: TerminalRestoreApplyRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/terminal/restore';
+};
+
+export type TerminalRestoreApplyErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type TerminalRestoreApplyError = TerminalRestoreApplyErrors[keyof TerminalRestoreApplyErrors];
+
+export type TerminalRestoreApplyResponses = {
+    /**
+     * OK
+     */
+    200: TerminalRestoreApplyResponseBody;
+};
+
+export type TerminalRestoreApplyResponse = TerminalRestoreApplyResponses[keyof TerminalRestoreApplyResponses];
 
 export type TerminalDeleteData = {
     body?: never;
