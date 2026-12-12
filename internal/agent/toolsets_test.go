@@ -6,7 +6,7 @@ import "testing"
 // 因此这里不写"大致包含"，而是逐项、按顺序比对。
 
 func TestLeaderToolFaceIsTheLockedList(t *testing.T) {
-	want := []string{"read", "glob", "grep", "list", "skill", "webfetch", "websearch", "todowrite", "question", "propose", "shell", "subagent", "canvas_inspect"}
+	want := []string{"read", "glob", "grep", "list", "skill", "webfetch", "websearch", "todowrite", "question", "propose", "shell", "job", "subagent", "canvas_inspect"}
 
 	got := LeaderTools()
 	if len(got) != len(want) {
@@ -49,7 +49,7 @@ func TestStaffToolFaceHasNoDelegationOrHumanChannel(t *testing.T) {
 	}
 
 	// 成员要能干活：读写跑三样都在。
-	for _, name := range []string{"read", "grep", "write", "edit", "apply_patch", "shell", "canvas_show", "canvas_inspect"} {
+	for _, name := range []string{"read", "grep", "write", "edit", "apply_patch", "shell", "job", "canvas_show", "canvas_inspect"} {
 		if !face[name] {
 			t.Errorf("the staff tool face is missing %q", name)
 		}

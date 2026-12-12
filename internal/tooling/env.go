@@ -1,6 +1,10 @@
 package tooling
 
-import "context"
+import (
+	"context"
+
+	"auth/internal/jobs"
+)
 
 // Env is what a tool call may read about the turn it runs in.
 //
@@ -84,6 +88,17 @@ type Env struct {
 	// OnProgress pushes incremental metadata updates (such as streaming shell
 	// output or a spawned subagent sessionID) while the tool is still running.
 	OnProgress func(details map[string]any)
+
+	// Jobs manages asynchronous shell jobs and process-group cleanup across the
+	// session. When nil, the shell tool falls back to foreground-only execution
+	// and the job control tool is omitted.
+	Jobs *jobs.Manager
+
+	// SteerNotify returns a channel that closes as soon as a mid-turn user
+	// steering prompt arrives after the call. Long-running foreground tools (such
+	// as shell) can select on it to promote work to the background and yield the
+	// turn immediately.
+	SteerNotify func() <-chan struct{}
 }
 
 // SetDetail records one structured metadata field for the current tool call.

@@ -3,6 +3,7 @@ package tools
 import (
 	"testing"
 
+	"auth/internal/jobs"
 	"auth/internal/tooling"
 )
 
@@ -93,5 +94,24 @@ func TestLoadoutOffersProposeOnlyInPlanMode(t *testing.T) {
 	}
 	if !has(&tooling.Env{CWD: t.TempDir(), PlanMode: true}, "propose") {
 		t.Fatal("propose was missing in plan mode")
+	}
+}
+
+func TestLoadoutOffersJobOnlyWithManager(t *testing.T) {
+	has := func(env *tooling.Env, wanted string) bool {
+		for _, tool := range Loadout(env, Face{}) {
+			if tool.Name() == wanted {
+				return true
+			}
+		}
+		return false
+	}
+	if has(&tooling.Env{CWD: t.TempDir()}, "job") {
+		t.Fatal("job was offered without a job manager")
+	}
+	mgr := jobs.NewManager(jobs.ManagerConfig{})
+	defer mgr.Shutdown()
+	if !has(&tooling.Env{CWD: t.TempDir(), Jobs: mgr}, "job") {
+		t.Fatal("job was missing when job manager is attached")
 	}
 }

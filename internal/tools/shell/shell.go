@@ -1,9 +1,4 @@
-// Package shell exposes command execution as a tool.
-//
-// Only the foreground case is ported: a turn waits for the command it ran and
-// reads its output. Detached jobs and their reaping belong to a job manager this
-// server does not have yet, and a half-ported version of it would leak processes
-// nobody can list or stop.
+// Package shell exposes command execution and background job management tools.
 package shell
 
 import (
@@ -19,13 +14,15 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"auth/internal/jobs"
 	"auth/internal/platform"
 	"auth/internal/tooling"
 )
 
-// defaultTimeout bounds a command that named none, so a hung process cannot hold
-// a turn open forever. maxTimeout caps caller-provided timeout_ms so a model
-// cannot stall a turn for hours or overflow time.Duration.
+// defaultTimeout bounds a command that named none in standalone foreground mode,
+// so a hung process cannot hold a turn open forever. maxTimeout caps
+// caller-provided timeout_ms / wait_ms so a model cannot stall a turn for hours
+// or overflow time.Duration.
 const (
 	defaultTimeout        = 2 * time.Minute
 	maxTimeout            = 10 * time.Minute
@@ -36,8 +33,11 @@ const (
 )
 
 type arguments struct {
-	Command string `json:"command"`
-	Timeout int    `json:"timeout_ms"`
+	Command    string `json:"command"`
+	Timeout    int    `json:"timeout_ms"`
+	Background bool   `json:"background"`
+	WaitMS     *int   `json:"wait_ms"`
+	// TODO(pty): 未来支持 pty: true 参数透传至 jobs.RunSpec，按需启用自定义 PTY Runner。
 }
 
 // ShellTool runs one command in the session's working directory.
@@ -46,8 +46,10 @@ func ShellTool() *tooling.Tool {
 		Definition: tooling.Definition{
 			Name: "shell",
 			Description: "Run a shell command in the session's working directory and return its combined output. " +
-				"Use it for builds, tests, git and anything else the file tools cannot express. " +
-				"State does not persist between calls: each call starts a new shell.",
+				"Use it for builds, tests, git, dev servers, and anything else the file tools cannot express. " +
+				"State does not persist between calls: each call starts a new shell. " +
+				"Commands that run longer than the foreground wait window (default 60s), or when background=true, " +
+				"are automatically promoted to background jobs without interrupting them; inspect or stop them with the job tool.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -57,7 +59,15 @@ func ShellTool() *tooling.Tool {
 					},
 					"timeout_ms": map[string]any{
 						"type":        "integer",
-						"description": "How long the command may run, in milliseconds. Defaults to two minutes.",
+						"description": "Optional hard kill timeout in milliseconds (max 600000). Omit for long-running background commands.",
+					},
+					"background": map[string]any{
+						"type":        "boolean",
+						"description": "Start the command immediately in the background and return its job_id without waiting. Use for dev servers, watchers, or long builds.",
+					},
+					"wait_ms": map[string]any{
+						"type":        "integer",
+						"description": "How long to wait in the foreground before auto-promoting to a background job, in milliseconds. Defaults to 60000; pass 0 to background immediately.",
 					},
 				},
 				"required": []any{"command"},
@@ -179,6 +189,153 @@ func execute(ctx context.Context, argsJSON string, env *tooling.Env) (string, er
 		return "", errors.New("command is required")
 	}
 
+	// The shell comes from the agent's configuration; otherwise use the host's
+	// detected shell so Windows cmd/PowerShell and Unix sh/bash all work.
+	configuredShell := ""
+	if env != nil {
+		configuredShell = env.Shell
+	}
+	resolvedShell := platform.ResolveShell(configuredShell)
+
+	if env != nil && env.Jobs != nil {
+		return executeManaged(ctx, args, env, resolvedShell)
+	}
+	return executeStandalone(ctx, args, env, resolvedShell)
+}
+
+func executeManaged(ctx context.Context, args arguments, env *tooling.Env, resolvedShell platform.Shell) (string, error) {
+	// TODO(pty): 未来支持 pty: true 参数透传至 jobs.RunSpec。
+	waitWindow := jobs.DefaultForegroundWait
+	if args.Background {
+		waitWindow = 0
+	} else if args.WaitMS != nil {
+		ms := *args.WaitMS
+		if ms < 0 {
+			ms = 0
+		}
+		if ms > maxTimeoutMS {
+			ms = maxTimeoutMS
+		}
+		waitWindow = time.Duration(ms) * time.Millisecond
+	}
+
+	var hardTimeout time.Duration
+	if args.Timeout > 0 {
+		ms := args.Timeout
+		if ms > maxTimeoutMS {
+			ms = maxTimeoutMS
+		}
+		hardTimeout = time.Duration(ms) * time.Millisecond
+		// If the caller explicitly asked for a short hard timeout without
+		// requesting backgrounding, let the hard timeout fire in the foreground
+		// instead of silently promoting to background first.
+		if !args.Background && args.WaitMS == nil && hardTimeout < waitWindow {
+			waitWindow = hardTimeout + 500*time.Millisecond
+		}
+	}
+
+	var steerCh <-chan struct{}
+	if env.SteerNotify != nil {
+		steerCh = env.SteerNotify()
+	}
+
+	var onProgress func(string)
+	if env.OnProgress != nil {
+		onProgress = func(snapshot string) {
+			env.EmitProgress(map[string]any{
+				"command": args.Command,
+				"output":  snapshot,
+				"status":  "running",
+			})
+		}
+	}
+
+	res, err := env.Jobs.RunOrBackground(ctx, jobs.RunOptions{
+		SessionID:      env.SessionID,
+		Shell:          resolvedShell,
+		Command:        args.Command,
+		CWD:            env.CWD,
+		Env:            sanitizedShellEnv(),
+		ForegroundWait: waitWindow,
+		HardTimeout:    hardTimeout,
+		Background:     args.Background,
+		SteerCh:        steerCh,
+		OnProgress:     onProgress,
+	})
+	env.SetDetail("command", args.Command)
+
+	if err != nil {
+		if res.Interrupted {
+			env.SetDetail("interrupted", true)
+			env.SetDetail("notice", "command cancelled")
+			env.SetDetail("status", "killed")
+			return res.Output, errors.New("command cancelled")
+		}
+		env.SetDetail("status", "failed")
+		return res.Output, fmt.Errorf("command failed: %w", err)
+	}
+
+	if res.Backgrounded {
+		env.SetDetail("jobID", res.Job.ID)
+		env.SetDetail("shellID", res.Job.ID)
+		env.SetDetail("background", true)
+		env.SetDetail("backgroundReason", res.BackgroundReason)
+		env.SetDetail("status", "running")
+		return formatBackgroundNotice(res), nil
+	}
+
+	text := res.Output
+	if res.Truncated {
+		text += "\n\n[output truncated at 4 MiB limit]"
+	}
+
+	if res.TimedOut {
+		env.SetDetail("status", "timeout")
+		env.SetDetail("timeout", true)
+		msg := fmt.Sprintf("[command timed out after %s]", hardTimeout)
+		if strings.TrimSpace(text) == "" {
+			return msg, nil
+		}
+		return strings.TrimRight(text, "\n") + "\n\n" + msg, nil
+	}
+
+	if res.Job.Status == jobs.StatusError {
+		code := res.Job.ExitCode
+		env.SetDetail("status", "completed")
+		env.SetDetail("exit", code)
+		if strings.TrimSpace(text) == "" {
+			return fmt.Sprintf("(no output; exited with code %d)", code), nil
+		}
+		return strings.TrimRight(text, "\n") + fmt.Sprintf("\n\n[exited with code %d]", code), nil
+	}
+
+	env.SetDetail("status", "completed")
+	env.SetDetail("exit", 0)
+	if strings.TrimSpace(text) == "" {
+		return "(no output)", nil
+	}
+	return text, nil
+}
+
+func formatBackgroundNotice(res jobs.RunResult) string {
+	var b strings.Builder
+	switch res.BackgroundReason {
+	case "steer":
+		fmt.Fprintf(&b, "Command moved to background because a new user message arrived (job_id: %s).\n", res.Job.ID)
+	case "timeout":
+		fmt.Fprintf(&b, "Command is still running after foreground wait window and was moved to background (job_id: %s).\n", res.Job.ID)
+	default:
+		fmt.Fprintf(&b, "Command started in background (job_id: %s).\n", res.Job.ID)
+	}
+	b.WriteString("Do not tight-loop polling; you will be notified automatically when it finishes, or use the `job` tool (`output`, `stop`, `list`) when you need to inspect or stop it.")
+	if trimmed := strings.TrimSpace(res.Output); trimmed != "" {
+		b.WriteString("\n\nPartial output so far:\n")
+		b.WriteString(strings.TrimRight(res.Output, "\n"))
+	}
+	return b.String()
+}
+
+func executeStandalone(ctx context.Context, args arguments, env *tooling.Env, resolvedShell platform.Shell) (string, error) {
 	timeout := defaultTimeout
 	if args.Timeout > 0 {
 		ms := args.Timeout
@@ -191,15 +348,8 @@ func execute(ctx context.Context, argsJSON string, env *tooling.Env) (string, er
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	// The shell comes from the agent's configuration; otherwise use the host's
-	// detected shell so Windows cmd/PowerShell and Unix sh/bash all work.
-	configuredShell := ""
-	if env != nil {
-		configuredShell = env.Shell
-	}
-	resolvedShell := platform.ResolveShell(configuredShell)
 	executable, cmdArgs := resolvedShell.Command(args.Command)
-	cmd := exec.CommandContext(runCtx, executable, cmdArgs...)
+	cmd := exec.CommandContext(runCtx, executable, cmdArgs...) // #nosec G204 -- controlled shell command execution through resolved host/portable shell
 	if env != nil && strings.TrimSpace(env.CWD) != "" {
 		cmd.Dir = env.CWD
 	}

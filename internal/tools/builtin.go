@@ -65,6 +65,9 @@ var planToolNames = []string{"propose"}
 // searchToolNames are offered when web search is configured on the face.
 var searchToolNames = []string{"websearch"}
 
+// jobToolNames are offered when a session has a background job manager.
+var jobToolNames = []string{"job"}
+
 // canvasToolNames are offered only to a session with a canvas, but they exist in
 // every build. A face may name them for a role that is never given a canvas
 // session: refusing the face would be rejecting a typo that is not one.
@@ -81,12 +84,13 @@ var delegatedToolNames = []string{subagent.ToolName}
 // answers "is that a real tool", which is the question a face validation asks,
 // and a session without a canvas still has the two canvas tools in the source.
 func KnownToolNames() []string {
-	names := make([]string, 0, len(builtinBuilders)+len(planToolNames)+len(searchToolNames)+len(canvasToolNames)+len(delegatedToolNames))
+	names := make([]string, 0, len(builtinBuilders)+len(planToolNames)+len(searchToolNames)+len(jobToolNames)+len(canvasToolNames)+len(delegatedToolNames))
 	for _, build := range builtinBuilders {
 		names = append(names, build().Definition.Name)
 	}
 	names = append(names, planToolNames...)
 	names = append(names, searchToolNames...)
+	names = append(names, jobToolNames...)
 	names = append(names, canvasToolNames...)
 	names = append(names, delegatedToolNames...)
 	sort.Strings(names)
@@ -168,6 +172,10 @@ func Loadout(env *tooling.Env, face Face) []piagent.AgentTool {
 
 	if env != nil && env.PlanMode {
 		registry.Register(plan.ProposeTool())
+	}
+
+	if env != nil && env.Jobs != nil {
+		registry.Register(shell.JobTool())
 	}
 
 	if env != nil && env.CanvasSession != "" {

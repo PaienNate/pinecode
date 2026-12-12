@@ -58,16 +58,22 @@
 
 ---
 
-## 3. `shell` 后台作业与进程组回收
+## 3. 自定义 PTY 执行器与交互式终端接入
 
 - **优先级**：低（按需实施）
-- **预估工作量**：中高（2–3 天，跨平台进程生命周期管理复杂）
-- **现状**
-  - `internal/tools/shell/shell.go` 仅支持前台阻塞执行（默认 2 分钟、上限 10 分钟超时）
-  - 契约层已预留 `experimental.job.list` / `experimental.job.cancel`（`api/contract/ops_experimental.go`），目前在 `api/contractimpl/boot.go` 中固定返回空列表以兼容前端轮询
-- **评估**
-  - 完整实现需要跨平台进程树回收（Linux PGID / Windows Job Object）、输出缓冲与流式查询、会话退出/服务关闭时的孤儿进程清理，以及前端作业管理面板对接
-  - 仅在有明确「启动长期 dev server / 后台监听任务并在多轮对话中持续交互」诉求时再投入；当前编码代理场景下前台超时机制已覆盖绝大多数构建与测试命令
+- **预估工作量**：中（1–2 天，核心作业管理与进程树回收已就位，只需接入 PTY 后端与前端交互终端）
+- **已完成前置基础**
+  - 纯 Go 异步后台作业内核已落地于 `internal/jobs`（`PipeRunner` 管道执行 + `OutputBuffer` 4 MiB 游标缓冲 + `Manager` 并发上限/淘汰回收 + `suture` 根监管树优雅停机）
+  - `shell` 工具支持 `background` / `wait_ms`、默认 60s 前台窗口到期自动转后台、以及用户中途 Steer 时自动转后台不丢进度；新增 `job` 控制工具（`list` / `output` + `wait_for_pattern` / `stop`）
+  - 后台作业完成通过 `synthetic` 收件箱自动唤醒会话；`experimental.job.list` / `cancel`、`experimental.job.updated` SSE 及 `shell.*` 接口镜像已打通
+- **后续 PTY 接入抓手（代码已留 `TODO(pty)` 锚点）**
+  1. **执行器插拔点**：`internal/jobs/runner.go`
+     - 实现自定义 `PTYRunner` 满足 `jobs.ProcessRunner`，按 `RunSpec.PTY` 分发（Windows ConPTY / Unix ptmx 或自定义 PTY 后端）
+     - 通过可选扩展接口（如 `InteractiveHandle`：`WriteInput([]byte) error`、`Resize(cols, rows int) error`）对 `ProcessHandle` 做类型断言，无需改动 `Manager`、自动转后台、inbox 回注与前端作业列表
+  2. **工具参数透传**：`internal/tools/shell/shell.go`
+     - 在 `arguments` 与 `executeManaged` 中透传 `pty: true` 至 `jobs.RunSpec`
+  3. **Web 交互终端**：`api/contractimpl/shell_http.go`
+     - 新增 WebSocket/SSE 交互式输入与 resize 端点时，直接复用 `d.Jobs` 托管生命周期、会话隔离与跨平台进程组回收
 
 ---
 
