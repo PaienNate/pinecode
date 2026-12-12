@@ -55,3 +55,42 @@ test('binary file requests preserve bytes and address the selected file', async 
   await api.experimental.fs.write({...input,payload:new File([bytes],'a b.bin')})
   assert.deepEqual(await api.fs.read(input),bytes)
 })
+
+test('operations expose typed queryKey, queryOptions, and mutationOptions', async () => {
+  const seenSignals: boolean[] = []
+  const api = createApi({
+    baseUrl: 'http://query.invalid/',
+    fetch: async (input, init) => {
+      const r = new Request(input, init)
+      seenSignals.push(r.signal.aborted)
+      if (r.url.includes('/api/session/ses_1')) {
+        return Response.json({ data: { id: 'ses_1', title: 'Demo' } })
+      }
+      return Response.json({ data: { ok: true } })
+    },
+  })
+
+  assert.deepEqual(api.server.info.queryKey(), ['http://query.invalid', 'server.info'])
+  assert.deepEqual(api.session.get.queryKey(), ['http://query.invalid', 'session.get'])
+  assert.deepEqual(api.session.get.queryKey({ sessionID: 'ses_1' }), [
+    'http://query.invalid',
+    'session.get',
+    { sessionID: 'ses_1' },
+  ])
+
+  const getOpts = api.session.get.queryOptions({ sessionID: 'ses_1' })
+  assert.deepEqual(getOpts.queryKey, ['http://query.invalid', 'session.get', { sessionID: 'ses_1' }])
+  const controller = new AbortController()
+  const session = await getOpts.queryFn({ signal: controller.signal })
+  assert.equal((session as unknown as { id: string }).id, 'ses_1')
+  assert.deepEqual(seenSignals, [false])
+
+  const infoOpts = api.server.info.queryOptions()
+  await infoOpts.queryFn({ signal: AbortSignal.abort() })
+  assert.deepEqual(seenSignals, [false, true])
+
+  const mutOpts = api.session.get.mutationOptions()
+  assert.deepEqual(mutOpts.mutationKey, ['http://query.invalid', 'session.get'])
+  const mutRes = await mutOpts.mutationFn({ sessionID: 'ses_1' })
+  assert.equal((mutRes as unknown as { id: string }).id, 'ses_1')
+})

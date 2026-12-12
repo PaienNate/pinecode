@@ -14,7 +14,9 @@ import type { ContractApi } from "../heyapi-adapter/index.js"
 
 type Options = NonNullable<MediaRequestOptions> & { headers?: HeadersInit; signal?: AbortSignal }
 
-type MediaCall<F> = F extends (input: infer I) => infer R ? (input: I, options?: Options) => R : never
+type MediaCall<F> = F extends (input: infer I) => infer R
+  ? ((input: I, options?: Options) => R) & { readonly [K in keyof F]: F[K] }
+  : never
 
 /** A contract client whose three media reads can also ask for inline bytes. */
 export type MediaClient<T extends { session: object }> = Omit<T, "session"> & {
@@ -29,18 +31,40 @@ export type MediaClient<T extends { session: object }> = Omit<T, "session"> & {
   }
 }
 
+type OperationMeta<I, O> = {
+  readonly queryKey: (input?: I) => readonly unknown[]
+  readonly queryOptions: (input: I, options?: Options) => { readonly queryKey: readonly unknown[]; readonly queryFn: (context: { signal: AbortSignal }) => Promise<O> }
+  readonly mutationOptions: (options?: Options) => { readonly mutationKey: readonly unknown[]; readonly mutationFn: (input: I) => Promise<O> }
+}
+
 /** Negotiate references only when the caller can resolve them. */
-export function withMediaRefs<T extends ContractApi>(api: T) {
-  function media<I, O>(call: (input: I, options?: Options) => Promise<O>) {
-    return (input: I, options?: Options) => {
+export function withMediaRefs<T extends ContractApi>(api: T): MediaClient<T> {
+  function media<I, O>(call: ((input: I, options?: Options) => Promise<O>) & OperationMeta<I, O>) {
+    const wrapped = (input: I, options?: Options) => {
       const { mediaRefs, ...rest } = options ?? {}
       const headers = new Headers(rest.headers)
       if (mediaRefs !== false) headers.set("x-opencode-capabilities", "experimental-media-uri")
       return call(input, { ...rest, headers })
     }
+    Object.defineProperties(wrapped, {
+      queryKey: { value: call.queryKey },
+      queryOptions: {
+        value: (input: I, options?: Options) => ({
+          queryKey: call.queryKey(input),
+          queryFn: ({ signal }: { signal: AbortSignal }) => wrapped(input, { ...options, signal: options?.signal ?? signal }),
+        }),
+      },
+      mutationOptions: {
+        value: (options?: Options) => ({
+          mutationKey: call.queryKey(),
+          mutationFn: (input: I) => wrapped(input, options),
+        }),
+      },
+    })
+    return wrapped
   }
   return { ...api, session: { ...api.session,
     message: { ...api.session.message, list: media(api.session.message.list), get: media(api.session.message.get) },
     inbox: { ...api.session.inbox, list: media(api.session.inbox.list) },
-  } }
+  } } as unknown as MediaClient<T>
 }

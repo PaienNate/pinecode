@@ -7,7 +7,7 @@ test("exposes the PineCode HTTP groups without retired upstream groups", () => {
   expect(Object.keys(client).sort()).toEqual([
     "agent", "command", "config", "credential", "event", "experimental", "form", "fs", "gateway", "integration",
     "location", "lsp", "mcp", "migration", "model", "permission", "personal", "prewalk", "project", "provider",
-    "search", "server", "session", "shell", "skill", "statistics", "team", "vcs", "websearch", "worktree",
+    "search", "server", "session", "shell", "skill", "statistics", "team", "terminal", "vcs", "websearch", "worktree",
   ])
   expect(Object.keys(client.session.message).sort()).toEqual(["get", "list"])
   expect(Object.keys(client.fs).sort()).toEqual(["find", "list", "read", "upload"])

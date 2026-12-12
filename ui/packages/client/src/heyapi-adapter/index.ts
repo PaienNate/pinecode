@@ -17,6 +17,16 @@ import { routes, type ContractApi } from "./routes.gen"
 export type { ContractApi }
 export { ContractError, call } from "./call"
 export type { Route, RouteKey } from "./routes.gen"
+export type {
+	CallOptions,
+	FlatInput,
+	Operation,
+	OperationMutationOptions,
+	OperationQueryKey,
+	OperationQueryKeyPrefix,
+	OperationQueryKeyWithInput,
+	OperationQueryOptions,
+} from "./types"
 
 /** ApiConfig is how a caller points the client at one server. */
 export type ApiConfig = {
@@ -42,8 +52,9 @@ export function apiBaseUrl(value: string) {
 export function createApi(config?: ApiConfig, compatibility?: false): ContractApi
 export function createApi(config: ApiConfig, compatibility: true): ContractApi & ConsoleApi
 export function createApi(config: ApiConfig = {}, compatibility = false) {
+	const normalizedBaseUrl = apiBaseUrl(config.baseUrl ?? "")
 	const client = createClient(createConfig({
-		baseUrl: apiBaseUrl(config.baseUrl ?? ""),
+		baseUrl: normalizedBaseUrl,
 		headers: config.headers,
 		querySerializer(query) {
 			const params = new URLSearchParams()
@@ -64,14 +75,37 @@ export function createApi(config: ApiConfig = {}, compatibility = false) {
 			if (typeof node[part] !== "object" || node[part] === null) node[part] = {}
 			node = node[part] as Record<string, unknown>
 		}
-		node[parts[parts.length - 1]] = (
+		const noInput = !route.path.length && !route.query.length && !route.body
+		const invoke = (
 			input?: unknown,
 			options?: { headers?: HeadersInit; signal?: AbortSignal },
 		) => {
-			const noInput = !route.path.length && !route.query.length && !route.body
 			const requestOptions = options ?? (noInput ? input as typeof options : undefined)
 			return call(route, (input ?? {}) as Record<string, unknown>, requestOptions, client, "method" in route ? route : undefined)
 		}
+		const queryKey = (input?: unknown) =>
+			noInput || input === undefined ? ([normalizedBaseUrl, key] as const) : ([normalizedBaseUrl, key, input] as const)
+		const queryOptions = (input?: unknown, options?: { headers?: HeadersInit; signal?: AbortSignal }) => {
+			const reqOptions = noInput ? (input as { headers?: HeadersInit; signal?: AbortSignal } | undefined) : options
+			const reqInput = noInput ? undefined : input
+			return {
+				queryKey: queryKey(reqInput),
+				queryFn: ({ signal }: { signal: AbortSignal }) =>
+					noInput
+						? invoke({ ...reqOptions, signal: reqOptions?.signal ?? signal })
+						: invoke(reqInput, { ...reqOptions, signal: reqOptions?.signal ?? signal }),
+			}
+		}
+		const mutationOptions = (options?: { headers?: HeadersInit; signal?: AbortSignal }) => ({
+			mutationKey: [normalizedBaseUrl, key] as const,
+			mutationFn: (input?: unknown) => (noInput ? invoke(options) : invoke(input, options)),
+		})
+		Object.defineProperties(invoke, {
+			queryKey: { value: queryKey },
+			queryOptions: { value: queryOptions },
+			mutationOptions: { value: mutationOptions },
+		})
+		node[parts[parts.length - 1]] = invoke
 	}
 
 	return api as unknown as ContractApi

@@ -2358,7 +2358,8 @@ function handleEvent(event: OpenCodeEvent) {
             const fetched: SessionMessageInfo[] = []
             let next: string | undefined = cursor
             do {
-              const response = await api().session.message.list(
+              const response: Awaited<ReturnType<OpenCodeClient["session"]["message"]["list"]>> =
+                await api().session.message.list(
                 {
                   sessionID,
                   limit: String(options?.all ? 200 : messagePageLimit),
