@@ -361,6 +361,33 @@ export type ConfigShellOption = {
     portable?: boolean;
 };
 
+export type ConfigShellTestCheck = {
+    durationMs: number;
+    error?: string;
+    exitCode: number;
+    interactiveOk?: boolean;
+    isTty?: boolean;
+    ok: boolean;
+    output: string;
+    utf8Ok: boolean;
+};
+
+export type ConfigShellTestRequestBody = {
+    mode?: 'basic' | 'pty' | 'all';
+    shell?: string;
+};
+
+export type ConfigShellTestResult = {
+    acceptable: boolean;
+    basic?: ConfigShellTestCheck;
+    hostOS: string;
+    portable: boolean;
+    pty?: ConfigShellTestCheck;
+    shellKind: string;
+    shellName: string;
+    shellPath: string;
+};
+
 export type ConfigWorktree = {
     directory: string;
 };
@@ -3523,6 +3550,31 @@ export type ConfigShellsResponses = {
 };
 
 export type ConfigShellsResponse = ConfigShellsResponses[keyof ConfigShellsResponses];
+
+export type ConfigShellTestData = {
+    body: ConfigShellTestRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/config/shell/test';
+};
+
+export type ConfigShellTestErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ConfigShellTestError = ConfigShellTestErrors[keyof ConfigShellTestErrors];
+
+export type ConfigShellTestResponses = {
+    /**
+     * OK
+     */
+    200: ConfigShellTestResult;
+};
+
+export type ConfigShellTestResponse = ConfigShellTestResponses[keyof ConfigShellTestResponses];
 
 export type EventSubscribeData = {
     body?: never;

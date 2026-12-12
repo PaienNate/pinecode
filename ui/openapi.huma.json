@@ -1173,6 +1173,100 @@
         ],
         "type": "object"
       },
+      "ConfigShellTestCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "durationMs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          },
+          "exitCode": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "interactiveOk": {
+            "type": "boolean"
+          },
+          "isTty": {
+            "type": "boolean"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "output": {
+            "type": "string"
+          },
+          "utf8Ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "durationMs",
+          "exitCode",
+          "ok",
+          "output",
+          "utf8Ok"
+        ],
+        "type": "object"
+      },
+      "ConfigShellTestRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "enum": [
+              "basic",
+              "pty",
+              "all"
+            ],
+            "type": "string"
+          },
+          "shell": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ConfigShellTestResult": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptable": {
+            "type": "boolean"
+          },
+          "basic": {
+            "$ref": "#/components/schemas/ConfigShellTestCheck"
+          },
+          "hostOS": {
+            "type": "string"
+          },
+          "portable": {
+            "type": "boolean"
+          },
+          "pty": {
+            "$ref": "#/components/schemas/ConfigShellTestCheck"
+          },
+          "shellKind": {
+            "type": "string"
+          },
+          "shellName": {
+            "type": "string"
+          },
+          "shellPath": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "acceptable",
+          "hostOS",
+          "portable",
+          "shellKind",
+          "shellName",
+          "shellPath"
+        ],
+        "type": "object"
+      },
       "ConfigWorktree": {
         "additionalProperties": false,
         "properties": {
@@ -12961,6 +13055,47 @@
           }
         },
         "summary": "List available shells",
+        "tags": [
+          "config"
+        ]
+      }
+    },
+    "/api/config/shell/test": {
+      "post": {
+        "operationId": "config.shell.test",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigShellTestRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigShellTestResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Run basic and PTY self-tests against the configured or specified shell",
         "tags": [
           "config"
         ]
