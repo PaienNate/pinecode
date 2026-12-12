@@ -432,15 +432,25 @@ func (s *Session) Close() error {
 	if cancel != nil {
 		cancel()
 	}
-	if cmd != nil {
-		_ = platform.TerminateProcessGroup(cmd, terminateGrace)
-	}
+	// Close the PTY master first so interactive shells (bash/zsh) receive SIGHUP
+	// and EOF immediately instead of ignoring SIGTERM and stalling for terminateGrace.
 	if ptyDev != nil {
 		_ = ptyDev.Close()
 	}
+	exited := false
 	select {
 	case <-s.done:
-	case <-time.After(terminateGrace + time.Second):
+		exited = true
+	case <-time.After(150 * time.Millisecond):
+	}
+	if !exited && cmd != nil {
+		_ = platform.TerminateProcessGroup(cmd, terminateGrace)
+	}
+	if !exited {
+		select {
+		case <-s.done:
+		case <-time.After(terminateGrace + time.Second):
+		}
 	}
 	return nil
 }

@@ -11,10 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/charmbracelet/x/xpty"
-	"golang.org/x/text/encoding/simplifiedchinese"
 
 	"auth/internal/platform"
 )
@@ -77,18 +75,24 @@ func (PTYRunner) Start(ctx context.Context, spec RunSpec, out io.Writer) (Proces
 	go func() {
 		defer close(readDone)
 		buf := make([]byte, 32*1024)
+		var dec utf8FallbackDecoder
 		for {
 			n, readErr := ptyDev.Read(buf)
 			if n > 0 && out != nil {
 				chunk := buf[:n]
-				if runtime.GOOS == "windows" && !utf8.Valid(chunk) {
-					if decoded, decErr := simplifiedchinese.GB18030.NewDecoder().Bytes(chunk); decErr == nil {
-						chunk = decoded
-					}
+				if runtime.GOOS == "windows" {
+					chunk = dec.Decode(chunk)
 				}
-				_, _ = out.Write(chunk)
+				if len(chunk) > 0 {
+					_, _ = out.Write(chunk)
+				}
 			}
 			if readErr != nil {
+				if runtime.GOOS == "windows" && out != nil {
+					if rest := dec.Flush(); len(rest) > 0 {
+						_, _ = out.Write(rest)
+					}
+				}
 				return
 			}
 		}

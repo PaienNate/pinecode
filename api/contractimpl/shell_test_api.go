@@ -206,6 +206,9 @@ func runPTYShellCheck(parentCtx context.Context, shell platform.Shell, cwd strin
 	waitCh := make(chan waitResult, 1)
 	go func() {
 		code, wErr := handle.Wait()
+		// Close buf as soon as the process exits (and its read loop has drained)
+		// so buf.WaitChange wakes immediately instead of stalling for readyCtx.
+		buf.Close()
 		waitCh <- waitResult{exitCode: code, err: wErr}
 	}()
 

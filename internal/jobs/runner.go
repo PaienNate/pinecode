@@ -9,13 +9,9 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
-
-	"golang.org/x/text/encoding/simplifiedchinese"
 
 	"auth/internal/platform"
 )
@@ -93,7 +89,7 @@ func (PipeRunner) Start(ctx context.Context, spec RunSpec, out io.Writer) (Proce
 		baseEnv = os.Environ()
 	}
 	cmd.Env = platform.ApplyShellEnv(ensurePipeEnv(baseEnv), resolved)
-	wrappedOut := wrapWindowsUTF8Writer(out)
+	wrappedOut, flushOut := wrapWindowsUTF8Writer(out)
 	cmd.Stdout = wrappedOut
 	cmd.Stderr = wrappedOut
 	platform.DetachProcessGroup(cmd)
@@ -107,6 +103,7 @@ func (PipeRunner) Start(ctx context.Context, spec RunSpec, out io.Writer) (Proce
 		cmd:       cmd,
 		pid:       cmd.Process.Pid,
 		closeTree: closeTree,
+		flushOut:  flushOut,
 	}, nil
 }
 
@@ -114,6 +111,7 @@ type pipeHandle struct {
 	cmd       *exec.Cmd
 	pid       int
 	closeTree func()
+	flushOut  func()
 
 	waitOnce sync.Once
 	exitCode int
@@ -129,6 +127,9 @@ func (h *pipeHandle) PID() int {
 func (h *pipeHandle) Wait() (int, error) {
 	h.waitOnce.Do(func() {
 		err := h.cmd.Wait()
+		if h.flushOut != nil {
+			h.flushOut()
+		}
 		if h.closeTree != nil {
 			h.closeTree()
 		}
@@ -199,34 +200,4 @@ func ensurePipeEnv(env []string) []string {
 		out = append(out, "LANG=C.UTF-8")
 	}
 	return out
-}
-
-type windowsUTF8Writer struct {
-	mu sync.Mutex
-	w  io.Writer
-}
-
-func (u *windowsUTF8Writer) Write(p []byte) (int, error) {
-	if len(p) == 0 {
-		return 0, nil
-	}
-	chunk := p
-	if !utf8.Valid(chunk) {
-		if decoded, err := simplifiedchinese.GB18030.NewDecoder().Bytes(chunk); err == nil {
-			chunk = decoded
-		}
-	}
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	if _, err := u.w.Write(chunk); err != nil {
-		return 0, err
-	}
-	return len(p), nil
-}
-
-func wrapWindowsUTF8Writer(w io.Writer) io.Writer {
-	if w == nil || runtime.GOOS != "windows" {
-		return w
-	}
-	return &windowsUTF8Writer{w: w}
 }
