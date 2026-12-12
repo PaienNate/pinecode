@@ -9,8 +9,71 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/gorilla/websocket"
+	"github.com/lxzan/gws"
 )
+
+func isWSUpgradeRequest(r *http.Request) bool {
+	return strings.EqualFold(strings.TrimSpace(r.Header.Get("Upgrade")), "websocket")
+}
+
+type testResponsesWSServerHandler struct {
+	gws.BuiltinEventHandler
+	t                *testing.T
+	mu               *sync.Mutex
+	callNum          *int
+	receivedPayloads *[]map[string]any
+}
+
+func (h *testResponsesWSServerHandler) OnMessage(socket *gws.Conn, msg *gws.Message) {
+	defer func() { _ = msg.Close() }()
+	var payload map[string]any
+	if err := json.Unmarshal(msg.Bytes(), &payload); err != nil {
+		h.t.Errorf("unmarshal create payload: %v", err)
+		return
+	}
+	h.mu.Lock()
+	*h.callNum++
+	n := *h.callNum
+	*h.receivedPayloads = append(*h.receivedPayloads, payload)
+	h.mu.Unlock()
+
+	writeEvent := func(v map[string]any) {
+		raw, _ := json.Marshal(v)
+		_ = socket.WriteMessage(gws.OpcodeText, raw)
+	}
+
+	if n == 1 {
+		writeEvent(map[string]any{
+			"type": "response.output_item.done",
+			"item": map[string]any{
+				"type":      "function_call",
+				"id":        "fc_1",
+				"call_id":   "call_1",
+				"name":      "read",
+				"arguments": `{"path":"a.go"}`,
+			},
+		})
+		writeEvent(map[string]any{
+			"type": "response.completed",
+			"response": map[string]any{
+				"id":    "resp_ws_1",
+				"usage": map[string]any{"input_tokens": 10, "output_tokens": 4},
+			},
+		})
+	} else {
+		writeEvent(map[string]any{
+			"type":  "response.output_text.delta",
+			"delta": "done!",
+		})
+		writeEvent(map[string]any{
+			"type": "response.completed",
+			"response": map[string]any{
+				"id":    "resp_ws_2",
+				"usage": map[string]any{"input_tokens": 12, "output_tokens": 3},
+			},
+		})
+	}
+}
 
 func TestOpenAIResponsesStickyPromptCacheKeyAndTurnState(t *testing.T) {
 	t.Parallel()
@@ -51,7 +114,7 @@ func TestOpenAIResponsesStickyPromptCacheKeyAndTurnState(t *testing.T) {
 		t.Fatalf("turn1 step2: %v", err)
 	}
 
-	// Turn 2: fresh ResponsesTurnState resets x-codex-turn-state while keeping prompt_cache_key.
+	// Turn 2: fresh ResponsesTurnState resets X-Codex-Turn-State while keeping prompt_cache_key.
 	turn2Ctx := WithResponsesTurnState(WithSessionCacheKey(context.Background(), "ses_42"), NewResponsesTurnState())
 	if _, err := prov.Stream(turn2Ctx, []Message{{Role: RoleUser, Content: "next turn"}}, nil, nil); err != nil {
 		t.Fatalf("turn2: %v", err)
@@ -75,67 +138,32 @@ func TestOpenAIResponsesStickyPromptCacheKeyAndTurnState(t *testing.T) {
 func TestOpenAIResponsesWebSocketIncrementalChaining(t *testing.T) {
 	t.Parallel()
 
-	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
 	var mu sync.Mutex
 	var receivedPayloads []map[string]any
 	callNum := 0
 
+	respHeader := http.Header{}
+	respHeader.Set(responsesTurnStateHeader, "ws-sticky-1")
+	upgrader := gws.NewUpgrader(&testResponsesWSServerHandler{
+		t:                t,
+		mu:               &mu,
+		callNum:          &callNum,
+		receivedPayloads: &receivedPayloads,
+	}, &gws.ServerOption{
+		ResponseHeader: respHeader,
+	})
+
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !websocket.IsWebSocketUpgrade(r) {
+		if !isWSUpgradeRequest(r) {
 			http.Error(w, "expected websocket", http.StatusUpgradeRequired)
 			return
 		}
-		respHeader := http.Header{}
-		respHeader.Set(responsesTurnStateHeader, "ws-sticky-1")
-		conn, err := upgrader.Upgrade(w, r, respHeader)
+		socket, err := upgrader.Upgrade(w, r)
 		if err != nil {
 			t.Errorf("upgrade: %v", err)
 			return
 		}
-		defer func() { _ = conn.Close() }()
-
-		var payload map[string]any
-		if err := conn.ReadJSON(&payload); err != nil {
-			t.Errorf("read create payload: %v", err)
-			return
-		}
-		mu.Lock()
-		callNum++
-		n := callNum
-		receivedPayloads = append(receivedPayloads, payload)
-		mu.Unlock()
-
-		if n == 1 {
-			_ = conn.WriteJSON(map[string]any{
-				"type": "response.output_item.done",
-				"item": map[string]any{
-					"type":      "function_call",
-					"id":        "fc_1",
-					"call_id":   "call_1",
-					"name":      "read",
-					"arguments": `{"path":"a.go"}`,
-				},
-			})
-			_ = conn.WriteJSON(map[string]any{
-				"type": "response.completed",
-				"response": map[string]any{
-					"id":    "resp_ws_1",
-					"usage": map[string]any{"input_tokens": 10, "output_tokens": 4},
-				},
-			})
-		} else {
-			_ = conn.WriteJSON(map[string]any{
-				"type":  "response.output_text.delta",
-				"delta": "done!",
-			})
-			_ = conn.WriteJSON(map[string]any{
-				"type": "response.completed",
-				"response": map[string]any{
-					"id":    "resp_ws_2",
-					"usage": map[string]any{"input_tokens": 12, "output_tokens": 3},
-				},
-			})
-		}
+		go socket.ReadLoop()
 	}))
 	defer srv.Close()
 
@@ -187,7 +215,6 @@ func TestOpenAIResponsesWebSocketIncrementalChaining(t *testing.T) {
 	if prevID, _ := receivedPayloads[1]["previous_response_id"].(string); prevID != "resp_ws_1" {
 		t.Fatalf("expected payload 1 previous_response_id=resp_ws_1, got %q", prevID)
 	}
-	// Payload 1 input should only carry delta items (assistant call + tool output), not original user prompt!
 	rawInput, _ := json.Marshal(receivedPayloads[1]["input"])
 	if strings.Contains(string(rawInput), "read a.go") {
 		t.Fatalf("expected incremental WS delta to omit already-sent user prompt, got: %s", string(rawInput))
@@ -206,7 +233,7 @@ func TestOpenAIResponsesWebSocketFallsBackToHTTPSSEAndRemoteCompact(t *testing.T
 			_, _ = w.Write([]byte(`{"summary":"compacted summary text"}`))
 			return
 		}
-		if websocket.IsWebSocketUpgrade(r) {
+		if isWSUpgradeRequest(r) {
 			mu.Lock()
 			wsAttempts++
 			mu.Unlock()
@@ -229,12 +256,10 @@ func TestOpenAIResponsesWebSocketFallsBackToHTTPSSEAndRemoteCompact(t *testing.T
 	}, srv.Client())
 	prov.forceWS = true
 
-	// Call 1 probes WS (404), learns endpoint is WS-unsupported, and falls back to HTTP SSE.
 	res1, err := prov.Stream(context.Background(), []Message{{Role: RoleUser, Content: "hello"}}, nil, nil)
 	if err != nil || res1.Content != "sse-ok" {
 		t.Fatalf("call 1 fallback failed: res=%+v err=%v", res1, err)
 	}
-	// Call 2 skips WS probe completely and goes straight to HTTP SSE.
 	res2, err := prov.Stream(context.Background(), []Message{{Role: RoleUser, Content: "again"}}, nil, nil)
 	if err != nil || res2.Content != "sse-ok" {
 		t.Fatalf("call 2 failed: res=%+v err=%v", res2, err)
@@ -247,7 +272,6 @@ func TestOpenAIResponsesWebSocketFallsBackToHTTPSSEAndRemoteCompact(t *testing.T
 		t.Fatalf("expected 1 WS probe + 2 HTTP SSE calls, got ws=%d http=%d", wsCount, httpCount)
 	}
 
-	// Verify /responses/compact hook.
 	summary, err := prov.CompactRemote(context.Background(), []Message{{Role: RoleUser, Content: "long history"}})
 	if err != nil || summary != "compacted summary text" {
 		t.Fatalf("CompactRemote: summary=%q err=%v", summary, err)

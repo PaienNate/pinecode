@@ -38,10 +38,10 @@ require (
 	github.com/charmbracelet/x/xpty v0.1.3
 	github.com/earthboundkid/versioninfo/v2 v2.24.1
 	github.com/fy0/bluge v0.10.0
-	github.com/gorilla/websocket v1.5.3
 	github.com/klauspost/compress v1.20.5
 	github.com/larksuite/oapi-sdk-go/v3 v3.14.0
 	github.com/lestrrat-go/file-rotatelogs v2.4.0+incompatible
+	github.com/lxzan/gws v1.10.2
 	github.com/nalgeon/redka v1.0.1
 	github.com/odvcencio/gotreesitter v0.59.0
 	github.com/open-dingtalk/dingtalk-stream-sdk-go v0.9.1
@@ -79,12 +79,12 @@ require (
 	github.com/gogo/protobuf v1.3.2 // indirect
 	github.com/golang/snappy v1.0.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
+	github.com/gorilla/websocket v1.5.3 // indirect
 	github.com/jellydator/ttlcache/v3 v3.1.0 // indirect
 	github.com/jonboulle/clockwork v0.5.0 // indirect
 	github.com/kamstrup/intmap v0.5.2 // indirect
 	github.com/lestrrat-go/strftime v1.2.3 // indirect
 	github.com/lufia/plan9stats v0.0.0-20211012122336-39d0f177ccd0 // indirect
-	github.com/lxzan/gws v1.10.2 // indirect
 	github.com/mschoch/smat v0.2.0 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/power-devops/perfstat v0.0.0-20240221224432-82ca36839d55 // indirect

@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gorilla/websocket"
+	"github.com/lxzan/gws"
 	"github.com/openai/openai-go/responses"
 )
 
@@ -22,6 +22,7 @@ const (
 	responsesTurnStateHeader = "X-Codex-Turn-State"
 	responsesWSBetaHeader    = "responses_websockets=2026-02-06"
 	responsesWSDialTimeout   = 10 * time.Second
+	responsesWSMaxPayload    = 16 * 1024 * 1024
 )
 
 // responsesWSUnsupported caches base URLs whose upstream rejected WebSocket
@@ -87,7 +88,42 @@ func buildResponsesWSURL(baseURL string) (string, error) {
 	return u.String(), nil
 }
 
-// streamWebSocket sends a Responses request over WebSocket (chaining
+type responsesWSClientHandler struct {
+	ctx      context.Context
+	msgs     chan []byte
+	closed   chan error
+	closeOne sync.Once
+}
+
+func (h *responsesWSClientHandler) OnOpen(*gws.Conn) {}
+
+func (h *responsesWSClientHandler) OnPing(socket *gws.Conn, payload []byte) {
+	_ = socket.WritePong(payload)
+}
+
+func (h *responsesWSClientHandler) OnPong(*gws.Conn, []byte) {}
+
+func (h *responsesWSClientHandler) OnMessage(_ *gws.Conn, msg *gws.Message) {
+	defer func() { _ = msg.Close() }()
+	raw := msg.Bytes()
+	cp := make([]byte, len(raw))
+	copy(cp, raw)
+	select {
+	case h.msgs <- cp:
+	case <-h.ctx.Done():
+	}
+}
+
+func (h *responsesWSClientHandler) OnClose(_ *gws.Conn, err error) {
+	h.closeOne.Do(func() {
+		if err != nil {
+			h.closed <- err
+		}
+		close(h.closed)
+	})
+}
+
+// streamWebSocket sends a Responses request over gws WebSocket (chaining
 // previous_response_id with incremental delta inputs when TurnState matches a
 // prior completed response in the same turn). Returns (resp, fallbackToHTTP, err).
 func (p *openAIResponsesProvider) streamWebSocket(
@@ -118,13 +154,21 @@ func (p *openAIResponsesProvider) streamWebSocket(
 		reqHeaders.Set(responsesTurnStateHeader, sticky)
 	}
 
-	dialer := websocket.Dialer{
-		HandshakeTimeout: responsesWSDialTimeout,
-		Proxy:            http.ProxyFromEnvironment,
+	readCtx, cancelRead := context.WithCancel(ctx)
+	defer cancelRead()
+
+	handler := &responsesWSClientHandler{
+		ctx:    readCtx,
+		msgs:   make(chan []byte, 64),
+		closed: make(chan error, 1),
 	}
-	dialCtx, cancelDial := context.WithTimeout(ctx, responsesWSDialTimeout)
-	conn, httpResp, dialErr := dialer.DialContext(dialCtx, wsURL, reqHeaders)
-	cancelDial()
+
+	conn, httpResp, dialErr := gws.NewClient(handler, &gws.ClientOption{
+		Addr:               wsURL,
+		RequestHeader:      reqHeaders,
+		HandshakeTimeout:   responsesWSDialTimeout,
+		ReadMaxPayloadSize: responsesWSMaxPayload,
+	})
 	if httpResp != nil && httpResp.Body != nil {
 		defer func() { _ = httpResp.Body.Close() }()
 	}
@@ -139,7 +183,17 @@ func (p *openAIResponsesProvider) streamWebSocket(
 		turnState.MarkWSFailed()
 		return nil, true, dialErr
 	}
-	defer func() { _ = conn.Close() }()
+
+	readDone := make(chan struct{})
+	go func() {
+		defer close(readDone)
+		conn.ReadLoop()
+	}()
+	defer func() {
+		cancelRead()
+		_ = conn.NetConn().Close()
+		<-readDone
+	}()
 
 	if httpResp != nil {
 		if token := httpResp.Header.Get(responsesTurnStateHeader); token != "" {
@@ -152,21 +206,14 @@ func (p *openAIResponsesProvider) streamWebSocket(
 	if err != nil {
 		return nil, true, err
 	}
-	if err := conn.WriteJSON(payloadMap); err != nil {
+	payloadBytes, err := json.Marshal(payloadMap)
+	if err != nil {
+		return nil, true, err
+	}
+	if err := conn.WriteMessage(gws.OpcodeText, payloadBytes); err != nil {
 		turnState.MarkWSFailed()
 		return nil, true, err
 	}
-
-	// Cancel blocked reads promptly when ctx cancels.
-	stopWatch := make(chan struct{})
-	defer close(stopWatch)
-	go func() {
-		select {
-		case <-ctx.Done():
-			_ = conn.SetReadDeadline(time.Now())
-		case <-stopWatch:
-		}
-	}()
 
 	var fullContent, reasoning string
 	var toolCalls []ToolCall
@@ -189,16 +236,23 @@ func (p *openAIResponsesProvider) streamWebSocket(
 	}
 
 	for {
-		_, rawMsg, readErr := conn.ReadMessage()
-		if readErr != nil {
+		var rawMsg []byte
+		select {
+		case rawMsg = <-handler.msgs:
+		case closeErr := <-handler.closed:
 			if ctx.Err() != nil {
 				return nil, false, fmt.Errorf("openai responses ws: %w", ctx.Err())
 			}
+			if closeErr == nil {
+				closeErr = io.ErrUnexpectedEOF
+			}
 			if !emitted {
 				turnState.MarkWSFailed()
-				return nil, true, readErr
+				return nil, true, closeErr
 			}
-			return nil, false, fmt.Errorf("openai responses ws: %w", &streamTransportError{cause: readErr, emitted: true})
+			return nil, false, fmt.Errorf("openai responses ws: %w", &streamTransportError{cause: closeErr, emitted: true})
+		case <-ctx.Done():
+			return nil, false, fmt.Errorf("openai responses ws: %w", ctx.Err())
 		}
 
 		var ev responses.ResponseStreamEventUnion
