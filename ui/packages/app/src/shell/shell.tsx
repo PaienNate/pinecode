@@ -317,6 +317,7 @@ function MainShell(props: ParentProps) {
       >
         <A href="/files" class="shrink-0 whitespace-nowrap rounded px-2 py-1 text-xs sm:text-sm hover:bg-surface-base-hover" activeClass="font-semibold">{language.t("personalFiles.title")}</A>
         <A href="/search" class="shrink-0 whitespace-nowrap rounded px-2 py-1 text-xs sm:text-sm hover:bg-surface-base-hover" activeClass="font-semibold">{language.t("search.title")}</A>
+        <A href="/ssh" class="shrink-0 whitespace-nowrap rounded px-2 py-1 text-xs sm:text-sm hover:bg-surface-base-hover" activeClass="font-semibold">{language.t("ssh.title")}</A>
       </nav>
       <div class="relative flex flex-1 min-h-0 min-w-0 flex-row">
         {/* The empty inset above the panels moves the window, as the titlebar does. */}

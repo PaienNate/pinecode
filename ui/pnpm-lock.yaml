@@ -193,6 +193,9 @@ importers:
       '@opencode/session-ui':
         specifier: workspace:*
         version: link:../session-ui
+      '@opencode/ssh-ui':
+        specifier: workspace:*
+        version: link:../ssh-ui
       '@opencode/ui':
         specifier: workspace:*
         version: link:../ui
@@ -548,6 +551,46 @@ importers:
       '@typescript/native':
         specifier: 'catalog:'
         version: typescript@7.1.0-beta
+      vite:
+        specifier: 'catalog:'
+        version: 8.2.4(@types/node@24.12.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.0)(yaml@2.9.1)
+
+  packages/ssh-ui:
+    dependencies:
+      '@tanstack/solid-query':
+        specifier: 5.91.4
+        version: 5.91.4(solid-js@1.9.17)
+      '@xterm/addon-fit':
+        specifier: ^0.11.0
+        version: 0.11.0
+      '@xterm/addon-search':
+        specifier: ^0.16.0
+        version: 0.16.0
+      '@xterm/addon-web-links':
+        specifier: ^0.12.0
+        version: 0.12.0
+      '@xterm/xterm':
+        specifier: ^6.0.0
+        version: 6.0.0
+      solid-js:
+        specifier: 'catalog:'
+        version: 1.9.17
+    devDependencies:
+      '@iconify-json/lucide':
+        specifier: ^1.2.165
+        version: 1.2.165
+      '@tsconfig/node22':
+        specifier: 'catalog:'
+        version: 22.0.2
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.12.2
+      '@typescript/native':
+        specifier: 'catalog:'
+        version: typescript@7.1.0-beta
+      unplugin-icons:
+        specifier: ^24.0.0
+        version: 24.0.0(esbuild@0.28.2)(rolldown@1.2.19)(vite@8.2.4(@types/node@24.12.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.0)(yaml@2.9.1))
       vite:
         specifier: 'catalog:'
         version: 8.2.4(@types/node@24.12.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.0)(yaml@2.9.1)

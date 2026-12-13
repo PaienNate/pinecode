@@ -87,7 +87,11 @@ export default defineConfig([
 
   // Enforce TanStack Solid Query for async data fetching in app & GUI plugins.
   {
-    files: ["packages/app/src/**/*.{ts,tsx}", "packages/gui-plugins/src/**/*.{ts,tsx}"],
+    files: [
+      "packages/app/src/**/*.{ts,tsx}",
+      "packages/gui-plugins/src/**/*.{ts,tsx}",
+      "packages/ssh-ui/src/**/*.{ts,tsx}",
+    ],
     rules: {
       "no-restricted-imports": [
         "error",
