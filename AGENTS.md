@@ -2,7 +2,7 @@
 
 本文件面向在 PineCode 仓库中协作的开发者与 AI 代理，约定构建命令、目录结构、代码规范及常见排坑要点。
 
-> 前端组件、状态机、Suspense、字体、滚动条与时间线性能等细则另见 [`ui/packages/app/AGENTS.md`](ui/packages/app/AGENTS.md)（其中关于 i18n 仅写英文的上游条款已被本文件「国际化」规则覆盖）。
+> 前端状态边界、Suspense、字体、滚动条与时间线性能等细则另见 [`ui/packages/app/AGENTS.md`](ui/packages/app/AGENTS.md)。
 
 ---
 
@@ -243,9 +243,13 @@ cd ui/packages/<pkg> && ./node_modules/.bin/tsc --noEmit
   - **新增或修改界面文案时，必须同时更新 `ui/packages/app/src/runtime/i18n/en.ts` 与 `zh.ts`**（产品面向中文界面，不可只加英文）。
 - **非安全上下文兼容（局域网 HTTP）**：
   - 严禁在浏览器代码直接调用 `crypto.randomUUID()`，一律使用 `@opencode/util/uuid` 的 `uuid()`；其他 `[SecureContext]` API（如 `navigator.clipboard`）需提供降级处理。
-- **架构与渲染稳定性**（详见 `ui/packages/app/AGENTS.md`）：
-  - 复杂生命周期（加载、提交、重试、队列等）使用纯函数状态机（`machine.ts`）驱动，避免分散布尔标志。
-  - 渲染期读取 async resource 前必须检查 `resource.state === "ready" || resource.state === "refreshing"`，防止无意触发 Suspense 闪烁。
+- **架构、状态边界与渲染稳定性**（详见 `ui/packages/app/AGENTS.md`）：
+  - **四层状态管理边界（避免 `machine.ts` 泛滥）**：
+    1. 请求状态（拉取、轮询、保存、删除、乐观回滚、重试）→ 一律 `@tanstack/solid-query`（不再手写 `load/save/delete/probe-machine.ts`）。
+    2. 控件交互（弹窗、浮层、菜单、下拉、抽屉、拖拽）→ 一律复用已安装的 `@kobalte/core` / `@corvu/drawer` / `@dnd-kit/solid`（不手搓控件状态机，也不叠加 Zag.js）。
+    3. 复杂多字段表单（联动校验、脏状态、数组项增删、提交锁）→ 需要时按需引入 `@tanstack/solid-form` + `zod`。
+    4. 仅前三层覆盖不住的多阶段复杂交互（如输入队列、流式编辑器、Tab 拖拽、时间线节流、Worker 调度）→ 才写纯函数 `machine.ts` + Vitest；“鼠标 hover 行、弹窗开没开”等单值 UI 状态直接 `createSignal` / `createStore` 一两行搞定；**严禁引入 `XState`**。
+  - 渲染期读取异步数据必须防 Suspense 闪烁：`useQuery` 使用 `query.isPending ? undefined : query.data`，存量 `createResource` 检查 `resource.state === "ready" || resource.state === "refreshing"`。
   - 禁止硬编码字体族名、禁止随意设置 `scrollbar-width: thin/auto`；时间线虚拟列表注意焦点保护与滚动读写分离。
 - **保留依赖与活代码**：
   - 勿删除 `ui/packages/session-ui` 的 `vite` devDependency（支撑 `vite/client` 的 `?raw` 与 `import.meta.glob` 类型）。

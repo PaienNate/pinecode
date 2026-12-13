@@ -99,6 +99,11 @@ export default defineConfig([
               message:
                 "Use @tanstack/solid-query (with sdk.*.queryOptions()) for REST/async data fetching; reserve createResource only for intentional local Suspense/non-HTTP boundaries.",
             },
+            {
+              name: "xstate",
+              message:
+                "Do not introduce XState: use @tanstack/solid-query for async requests, @kobalte/core for controls, @tanstack/solid-form + zod for complex forms, createSignal/createStore for simple UI flags, and pure-function machine.ts only for genuine multi-phase custom workflows.",
+            },
           ],
         },
       ],

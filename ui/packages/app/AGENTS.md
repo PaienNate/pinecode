@@ -8,11 +8,10 @@
 
 ## Local Dev
 
-- `opencode dev web` proxies `https://app.opencode.ai`, so local UI/CSS changes will not show there.
-- For local UI changes, run the backend and app dev servers separately.
-- Backend (from the repository root): `go run .` (default port 4007)
-- App (from `packages/app`): `pnpm dev --port 4444`
-- Open `http://localhost:4444` to verify UI changes (it targets the backend at `http://localhost:4096`).
+- Run the backend and Vite dev server separately for local UI changes.
+- Backend (from the repository root): `go run . --no-auth` (default port `4007`).
+- App (from the repository root): `PINECODE_BACKEND=http://127.0.0.1:4007 pnpm -C ui dev` (default port `3000`, proxies `/api` to the backend).
+- Note: ensure Node `>= 24.14.0` (`node -v`); if non-login bash resolves an older Node, invoke `pnpm` via a login shell (`zsh -lic '...'`).
 
 ## Insecure Origins (HTTP LAN)
 
@@ -25,14 +24,29 @@ The Web UI is served over plain HTTP on non-localhost LAN and Tailscale origins 
 
 - Always prefer `createStore` over multiple `createSignal` calls
 
-## State Machines
+## State Management & State Machines
 
-This section is the single source for lifecycle state across `app`, `ui`, `session-ui` and `gui-plugins`. Anything that moves through phases (loading, submitting, connecting, retrying, dragging, revealing, quitting) is an explicit state machine. Precedents: `src/composer/machine.ts`, `src/session/requests/auto-approve-machine.ts`, `packages/ui/src/hooks/list-machine.ts`.
+This section is the single source for state-management boundaries across `app`, `ui`, `session-ui` and `gui-plugins`. Pure-function state machines are great when complexity genuinely requires them, **not** for standardized CRUD, form, or single-flag UI state. Follow this four-tier boundary strictly:
+
+1. **Server / async request state → always `@tanstack/solid-query`**:
+   - Fetching, polling, mutations, optimistic rollback, retries, and cache invalidation belong in `useQuery` / `useMutation` backed by `sdk.api.*.queryOptions()` / `queryKey()` / `mutationOptions()` (realtime session streams live in `@opencode/client/solid`).
+   - Do **not** hand-write `load-machine.ts`, `save-machine.ts`, `delete-machine.ts`, `rename-machine.ts`, or `probe-machine.ts` to reimplement request lifecycles.
+2. **Standard UI control & overlay interactions → always existing headless libraries**:
+   - Dialogs, popovers, dropdowns, menus, selects, tabs, drawers, and drag-and-drop use the already-installed primitives (`@kobalte/core`, `@corvu/drawer`, `@dnd-kit/solid`).
+   - Do **not** build bespoke focus/dismiss/menu machines or introduce overlapping libraries (such as Zag.js).
+3. **Complex multi-field forms → `@tanstack/solid-form` + `zod` (on demand)**:
+   - When authoring or substantially refactoring a multi-field form with cross-field validation, dirty/touched tracking, dynamic array items, or submit locks, introduce `@tanstack/solid-form` + `zod` instead of stacking manual field signals or a bespoke `form-machine.ts`.
+4. **Custom multi-phase workflows only → pure-function `machine.ts` (+ Vitest)**:
+   - Reserve explicit `machine.ts` modules for genuinely custom, multi-event-source or hot-path workflows that tiers 1–3 do not cover: e.g. composer & queue serialization (`src/composer/machine.ts`, `src/session/composer/queue-machine.ts`), tab-group drag (`src/shell/titlebar/tab-group-drag-machine.ts`), virtualized timeline / auto-scroll pacing, or worker coordination.
+   - **Simple single-value UI state** (hovered row index, modal/panel open boolean, active tab id, local input draft) belongs in plain `createSignal` / `createStore` in a couple of lines — do **not** extract a `machine.ts` for it.
+   - **Never introduce `XState`** (enforced by ESLint): it adds bundle weight and API drift without simplifying these workflows.
+
+When a feature genuinely qualifies for tier 4 (`machine.ts`), follow these rules:
 
 - Model the lifecycle as one discriminated union (`type` or `status` tag) in its own module next to the feature (`machine.ts`, or `<feature>-machine.ts` when the folder already has one). It is the single source of truth: no booleans, nullable "in-flight" fields, `WeakSet`s, generation counters or closure variables beside it that also encode the phase. Data that exists only in a phase lives inside that phase's variant.
 - Write one pure `transition(state, event)` over a closed event union that returns the next state, or `{ state, effects }`. No I/O, timers, signals, `await` or `Date.now()` inside it. An event that does not apply to the current state returns the same state object, so it is visible in the code and writes no signal.
 - Keep only phases the user can observe. Merge phases nothing distinguishes, and model a variation as a field, not a new variant (for example a `gesture` field instead of one variant per input device). Fewer, real variants beat a faithful copy of every step.
-- Derive the UI with pure selectors or a `view(state)`: disabled, busy, spinner, error text, which panel or tab shows. Components read selectors; they never branch on side flags or re-check the phase themselves. In the main process, every consumer (quit handlers, menus, IPC) branches only on selectors of the machine.
+- Derive the UI with pure selectors or a `view(state)`: disabled, busy, spinner, error text, which panel or tab shows. Components read selectors; they never branch on side flags or re-check the phase themselves.
 - Run async work in a thin driver at the edge. The driver turns effects into calls, dispatches the results back as events, and owns timers and abort controllers. Tie its cleanup to the owner's lifetime (`onCleanup`, `ctx.onCleanup`), and dispatch a `disposed` event rather than keeping a disposed flag.
 - Reject stale results inside the machine. Carry an attempt id in the state variant and in each result event, and ignore a result whose id is not current. A machine that only moves forward can match on the phase instead; each timeout event names its phase.
 - Claim work synchronously. Leave `idle` in the same event that starts the work, before the first `await` (image resolution, a request, a dynamic import). A guard checked before an `await` and set after it lets a second Enter, click or retry through.
@@ -40,7 +54,7 @@ This section is the single source for lifecycle state across `app`, `ui`, `sessi
 - A result that arrives late can still have side effects. When the user went back but the server already saved the change (a key, a credential), keep the state and emit only the refresh effect. When a timeout cuts a batch short, report the real outcome of the parts that finished and time out only the rest.
 - Serialize operations that touch the same data through one queue in the machine (`active` plus `pending`), including actions that look independent (steer, remove, reorder, undo). A side path that skips the queue can resurrect what another operation removed.
 - On an identity change (another session, server, window or credential), move to a new target with a new attempt instead of carrying the previous target's error, controller or result forward.
-- On hot paths (scroll, pointer, resize, streaming), keep the machine allocation-free: return the same object when nothing changes, reuse event objects, and keep frozen singleton states. Benchmark with strobe as the Priorities section requires. Shared or frozen singleton states are safe only in signals and plain variables. Solid store writes (`setStore(path, obj)`, `reconcile`) merge into the object already in the store, so state written into a store never shares an object between two entries or with a module constant: replace it whole (`produce` replacement, or a signal), or build fresh objects with a factory (`createFileTreeState()`), and test through the real store with two entries.
+- On hot paths (scroll, pointer, resize, streaming), keep the machine allocation-free: return the same object when nothing changes, reuse event objects, and keep frozen singleton states. Shared or frozen singleton states are safe only in signals and plain variables. Solid store writes (`setStore(path, obj)`, `reconcile`) merge into the object already in the store, so state written into a store never shares an object between two entries or with a module constant: replace it whole (`produce` replacement, or a signal), or build fresh objects with a factory (`createFileTreeState()`), and test through the real store with two entries.
 - Test the pure transition. Replay the bug's event sequence as a regression that fails on the old logic, then cover stale attempts and every exit (success, failure, timeout, cancel, dispose). Build events the way production builds them (through the real decoder, without fields the wire never carries), or the test passes on routes production never takes. These tests need no DOM, timers or mocks.
 - Name new driver inputs so they cannot collide with existing ones (`appState`, not a second `state`), and wire Solid reads of machine state into `<Match>` and `<Show>` with keyed matches or memos so a branch never reads a value another branch already narrowed.
 
@@ -48,8 +62,13 @@ This section is the single source for lifecycle state across `app`, `ui`, `sessi
 
 A flash, a blanked area, a dialog that resizes or a reset scroll on first open almost always means a read entered Suspense. Do not ship UI that reads async data without the guard below.
 
-- Reading `resource()` suspends while it loads. So does `resource.latest` until the resource has resolved once: before the first value, `latest` behaves like a plain read. `resource.loading` and `resource.state` never suspend.
-- Guard every render-time read on state, and show the data you already have until then:
+- **`@tanstack/solid-query` (`useQuery`)**: reading `query.data` while `query.isPending` is `true` suspends to the nearest `<Suspense>` boundary (often the whole settings tab or dialog, causing a visible flicker). Always guard render-time reads:
+
+  ```ts
+  const remote = () => (query.isPending ? undefined : query.data)
+  ```
+
+- **Legacy / local `createResource`**: reading `resource()` suspends while it loads. So does `resource.latest` until the resource has resolved once: before the first value, `latest` behaves like a plain read. `resource.loading` and `resource.state` never suspend. Guard every render-time read on state, and show the data you already have until then:
 
   ```ts
   const loaded = () => resource.state === "ready" || resource.state === "refreshing"
@@ -190,8 +209,8 @@ This section is the single source for what may move or restyle the session timel
 
 ## Localization
 
-- NEVER hardcode user-visible English strings in production code. ALWAYS use an i18n key for visible copy, placeholders, accessible labels, tooltips, menus, dialogs, toasts, empty states, and displayed errors.
-- Feature work adds English source strings only. Leave non-English keys absent so the runtime English fallback applies; translations land separately after language review.
+- NEVER hardcode user-visible strings in production code. ALWAYS use an i18n key for visible copy, placeholders, accessible labels, tooltips, menus, dialogs, toasts, empty states, and displayed errors.
+- **Always update both `src/runtime/i18n/en.ts` and `src/runtime/i18n/zh.ts`** whenever adding or changing UI copy (PineCode ships a Chinese-first interface; never leave `zh.ts` missing new keys).
 - Render count-sensitive copy only through `language.plural(baseKey, count, params)`. Never select or pass `.zero`, `.one`, `.two`, `.few`, `.many`, or `.other` variants to `language.t(...)`.
 - When migrating existing copy to i18n, preserve the English text byte-for-byte unless the task explicitly requests a copy change.
 - NEVER change existing English text or English keys to facilitate translation. English is intentional, designer-written source copy; adapt locale-specific translations and i18n mechanics around it.
