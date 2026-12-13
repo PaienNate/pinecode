@@ -2495,6 +2495,231 @@ export type Run = {
     trigger: string;
 };
 
+export type SshFolder = {
+    createdAt: number;
+    id: string;
+    name: string;
+    parentId: string;
+    sortOrder: number;
+    updatedAt: number;
+};
+
+export type SshFolderCreateRequestBody = {
+    name: string;
+    parentId?: string;
+    sortOrder?: number;
+};
+
+export type SshFolderCreateResponseBody = {
+    data: SshFolder;
+};
+
+export type SshFolderListResponseBody = {
+    data: Array<SshFolder>;
+};
+
+export type SshFolderUpdateRequestBody = {
+    name?: string;
+    parentId?: string;
+    sortOrder?: number;
+};
+
+export type SshFolderUpdateResponseBody = {
+    data: SshFolder;
+};
+
+export type SshHost = {
+    aiPolicy: 'readonly' | 'ask-write' | 'allow-all' | 'deny';
+    authType: 'password' | 'key';
+    connected: boolean;
+    createdAt: number;
+    folderId: string;
+    hasPassphrase: boolean;
+    hasPassword: boolean;
+    hasPrivateKey: boolean;
+    hasProxyPass: boolean;
+    host: string;
+    hostFingerprint: string;
+    id: string;
+    jumpHostId: string;
+    lastConnectedAt: number;
+    name: string;
+    note: string;
+    port: number;
+    proxyHost: string;
+    proxyPort: number;
+    proxyType: 'none' | 'socks5' | 'http' | 'jump';
+    proxyUser: string;
+    updatedAt: number;
+    username: string;
+};
+
+export type SshHostCreateResponseBody = {
+    data: SshHost;
+};
+
+export type SshHostImportConfigRequestBody = {
+    configPath?: string;
+    folderId?: string;
+};
+
+export type SshHostImportConfigResponseBody = {
+    data: Array<SshHost>;
+};
+
+export type SshHostListResponseBody = {
+    data: Array<SshHost>;
+};
+
+export type SshHostMetricsResponseBody = {
+    data: SshMetrics;
+};
+
+export type SshHostTestRequestBody = {
+    draft?: SshHostUpsertBody;
+    hostId?: string;
+};
+
+export type SshHostTestResponseBody = {
+    data: SshTestResult;
+};
+
+export type SshHostUpdateResponseBody = {
+    data: SshHost;
+};
+
+export type SshHostUpsertBody = {
+    aiPolicy?: 'readonly' | 'ask-write' | 'allow-all' | 'deny';
+    authType?: 'password' | 'key';
+    clearPassphrase?: boolean;
+    clearPassword?: boolean;
+    clearPrivateKey?: boolean;
+    clearProxyPass?: boolean;
+    folderId?: string;
+    host: string;
+    jumpHostId?: string;
+    name?: string;
+    note?: string;
+    passphrase?: string;
+    password?: string;
+    port?: number;
+    privateKey?: string;
+    proxyHost?: string;
+    proxyPass?: string;
+    proxyPort?: number;
+    proxyType?: 'none' | 'socks5' | 'http' | 'jump';
+    proxyUser?: string;
+    resetHostKey?: boolean;
+    username?: string;
+};
+
+export type SshMetrics = {
+    cpuCores: number;
+    cpuPercent: number;
+    diskMount: string;
+    diskTotalBytes: number;
+    diskUsedBytes: number;
+    hostname: string;
+    load1: number;
+    load15: number;
+    load5: number;
+    memTotalBytes: number;
+    memUsedBytes: number;
+    netRxBytesPerSec: number;
+    netTxBytesPerSec: number;
+    os: string;
+    swapTotalBytes: number;
+    swapUsedBytes: number;
+    timestamp: number;
+    uptimeSec: number;
+};
+
+export type SshsftpDeleteRequestBody = {
+    path: string;
+};
+
+export type SshsftpEntry = {
+    gid: number;
+    group: string;
+    isDir: boolean;
+    isSymlink: boolean;
+    modTime: number;
+    mode: string;
+    name: string;
+    owner: string;
+    path: string;
+    permissions: number;
+    size: number;
+    uid: number;
+};
+
+export type SshsftpListResponseBody = {
+    data: Array<SshsftpEntry>;
+    home: string;
+    parent: string;
+    path: string;
+};
+
+export type SshsftpMkdirRequestBody = {
+    path: string;
+};
+
+export type SshsftpReadResponseBody = {
+    content: string;
+    path: string;
+    truncated: boolean;
+};
+
+export type SshsftpRenameRequestBody = {
+    newPath: string;
+    oldPath: string;
+};
+
+export type SshsftpWriteRequestBody = {
+    content: string;
+    path: string;
+};
+
+export type SshsftpWriteResponseBody = {
+    bytes: number;
+    path: string;
+};
+
+export type SshShell = {
+    cols: number;
+    createdAt: number;
+    cwd: string;
+    exitCode: number;
+    hostId: string;
+    hostName: string;
+    id: string;
+    rows: number;
+    status: 'running' | 'exited' | 'closed';
+    title: string;
+};
+
+export type SshShellCreateRequestBody = {
+    cols?: number;
+    hostId: string;
+    rows?: number;
+};
+
+export type SshShellCreateResponseBody = {
+    data: SshShell;
+};
+
+export type SshShellListResponseBody = {
+    data: Array<SshShell>;
+};
+
+export type SshTestResult = {
+    error?: string;
+    fingerprint?: string;
+    latencyMs: number;
+    ok: boolean;
+    serverVersion?: string;
+};
+
 export type SearchSettingsUpdateRequestBody = {
     enabled?: boolean;
 };
@@ -8940,6 +9165,534 @@ export type SkillEnableResponses = {
 };
 
 export type SkillEnableResponse = SkillEnableResponses[keyof SkillEnableResponses];
+
+export type SshFolderListData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/ssh/folders';
+};
+
+export type SshFolderListErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SshFolderListError = SshFolderListErrors[keyof SshFolderListErrors];
+
+export type SshFolderListResponses = {
+    /**
+     * OK
+     */
+    200: SshFolderListResponseBody;
+};
+
+export type SshFolderListResponse = SshFolderListResponses[keyof SshFolderListResponses];
+
+export type SshFolderCreateData = {
+    body: SshFolderCreateRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/ssh/folders';
+};
+
+export type SshFolderCreateErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SshFolderCreateError = SshFolderCreateErrors[keyof SshFolderCreateErrors];
+
+export type SshFolderCreateResponses = {
+    /**
+     * OK
+     */
+    200: SshFolderCreateResponseBody;
+};
+
+export type SshFolderCreateResponse = SshFolderCreateResponses[keyof SshFolderCreateResponses];
+
+export type SshFolderDeleteData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/ssh/folders/{id}';
+};
+
+export type SshFolderDeleteErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SshFolderDeleteError = SshFolderDeleteErrors[keyof SshFolderDeleteErrors];
+
+export type SshFolderDeleteResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type SshFolderDeleteResponse = SshFolderDeleteResponses[keyof SshFolderDeleteResponses];
+
+export type SshFolderUpdateData = {
+    body: SshFolderUpdateRequestBody;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/ssh/folders/{id}';
+};
+
+export type SshFolderUpdateErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SshFolderUpdateError = SshFolderUpdateErrors[keyof SshFolderUpdateErrors];
+
+export type SshFolderUpdateResponses = {
+    /**
+     * OK
+     */
+    200: SshFolderUpdateResponseBody;
+};
+
+export type SshFolderUpdateResponse = SshFolderUpdateResponses[keyof SshFolderUpdateResponses];
+
+export type SshHostListData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/ssh/hosts';
+};
+
+export type SshHostListErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SshHostListError = SshHostListErrors[keyof SshHostListErrors];
+
+export type SshHostListResponses = {
+    /**
+     * OK
+     */
+    200: SshHostListResponseBody;
+};
+
+export type SshHostListResponse = SshHostListResponses[keyof SshHostListResponses];
+
+export type SshHostCreateData = {
+    body: SshHostUpsertBody;
+    path?: never;
+    query?: never;
+    url: '/api/ssh/hosts';
+};
+
+export type SshHostCreateErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SshHostCreateError = SshHostCreateErrors[keyof SshHostCreateErrors];
+
+export type SshHostCreateResponses = {
+    /**
+     * OK
+     */
+    200: SshHostCreateResponseBody;
+};
+
+export type SshHostCreateResponse = SshHostCreateResponses[keyof SshHostCreateResponses];
+
+export type SshHostImportConfigData = {
+    body: SshHostImportConfigRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/ssh/hosts/import';
+};
+
+export type SshHostImportConfigErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SshHostImportConfigError = SshHostImportConfigErrors[keyof SshHostImportConfigErrors];
+
+export type SshHostImportConfigResponses = {
+    /**
+     * OK
+     */
+    200: SshHostImportConfigResponseBody;
+};
+
+export type SshHostImportConfigResponse = SshHostImportConfigResponses[keyof SshHostImportConfigResponses];
+
+export type SshHostTestData = {
+    body: SshHostTestRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/ssh/hosts/test';
+};
+
+export type SshHostTestErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SshHostTestError = SshHostTestErrors[keyof SshHostTestErrors];
+
+export type SshHostTestResponses = {
+    /**
+     * OK
+     */
+    200: SshHostTestResponseBody;
+};
+
+export type SshHostTestResponse = SshHostTestResponses[keyof SshHostTestResponses];
+
+export type SshHostDeleteData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/ssh/hosts/{id}';
+};
+
+export type SshHostDeleteErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SshHostDeleteError = SshHostDeleteErrors[keyof SshHostDeleteErrors];
+
+export type SshHostDeleteResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type SshHostDeleteResponse = SshHostDeleteResponses[keyof SshHostDeleteResponses];
+
+export type SshHostUpdateData = {
+    body: SshHostUpsertBody;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/ssh/hosts/{id}';
+};
+
+export type SshHostUpdateErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SshHostUpdateError = SshHostUpdateErrors[keyof SshHostUpdateErrors];
+
+export type SshHostUpdateResponses = {
+    /**
+     * OK
+     */
+    200: SshHostUpdateResponseBody;
+};
+
+export type SshHostUpdateResponse = SshHostUpdateResponses[keyof SshHostUpdateResponses];
+
+export type SshHostMetricsData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/ssh/hosts/{id}/metrics';
+};
+
+export type SshHostMetricsErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SshHostMetricsError = SshHostMetricsErrors[keyof SshHostMetricsErrors];
+
+export type SshHostMetricsResponses = {
+    /**
+     * OK
+     */
+    200: SshHostMetricsResponseBody;
+};
+
+export type SshHostMetricsResponse = SshHostMetricsResponses[keyof SshHostMetricsResponses];
+
+export type SshSftpDeleteData = {
+    body: SshsftpDeleteRequestBody;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/ssh/hosts/{id}/sftp/delete';
+};
+
+export type SshSftpDeleteErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SshSftpDeleteError = SshSftpDeleteErrors[keyof SshSftpDeleteErrors];
+
+export type SshSftpDeleteResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type SshSftpDeleteResponse = SshSftpDeleteResponses[keyof SshSftpDeleteResponses];
+
+export type SshSftpListData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: {
+        path?: string;
+    };
+    url: '/api/ssh/hosts/{id}/sftp/list';
+};
+
+export type SshSftpListErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SshSftpListError = SshSftpListErrors[keyof SshSftpListErrors];
+
+export type SshSftpListResponses = {
+    /**
+     * OK
+     */
+    200: SshsftpListResponseBody;
+};
+
+export type SshSftpListResponse = SshSftpListResponses[keyof SshSftpListResponses];
+
+export type SshSftpMkdirData = {
+    body: SshsftpMkdirRequestBody;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/ssh/hosts/{id}/sftp/mkdir';
+};
+
+export type SshSftpMkdirErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SshSftpMkdirError = SshSftpMkdirErrors[keyof SshSftpMkdirErrors];
+
+export type SshSftpMkdirResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type SshSftpMkdirResponse = SshSftpMkdirResponses[keyof SshSftpMkdirResponses];
+
+export type SshSftpReadData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query: {
+        path: string;
+    };
+    url: '/api/ssh/hosts/{id}/sftp/read';
+};
+
+export type SshSftpReadErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SshSftpReadError = SshSftpReadErrors[keyof SshSftpReadErrors];
+
+export type SshSftpReadResponses = {
+    /**
+     * OK
+     */
+    200: SshsftpReadResponseBody;
+};
+
+export type SshSftpReadResponse = SshSftpReadResponses[keyof SshSftpReadResponses];
+
+export type SshSftpRenameData = {
+    body: SshsftpRenameRequestBody;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/ssh/hosts/{id}/sftp/rename';
+};
+
+export type SshSftpRenameErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SshSftpRenameError = SshSftpRenameErrors[keyof SshSftpRenameErrors];
+
+export type SshSftpRenameResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type SshSftpRenameResponse = SshSftpRenameResponses[keyof SshSftpRenameResponses];
+
+export type SshSftpWriteData = {
+    body: SshsftpWriteRequestBody;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/ssh/hosts/{id}/sftp/write';
+};
+
+export type SshSftpWriteErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SshSftpWriteError = SshSftpWriteErrors[keyof SshSftpWriteErrors];
+
+export type SshSftpWriteResponses = {
+    /**
+     * OK
+     */
+    200: SshsftpWriteResponseBody;
+};
+
+export type SshSftpWriteResponse = SshSftpWriteResponses[keyof SshSftpWriteResponses];
+
+export type SshShellListData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/ssh/shells';
+};
+
+export type SshShellListErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SshShellListError = SshShellListErrors[keyof SshShellListErrors];
+
+export type SshShellListResponses = {
+    /**
+     * OK
+     */
+    200: SshShellListResponseBody;
+};
+
+export type SshShellListResponse = SshShellListResponses[keyof SshShellListResponses];
+
+export type SshShellCreateData = {
+    body: SshShellCreateRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/ssh/shells';
+};
+
+export type SshShellCreateErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SshShellCreateError = SshShellCreateErrors[keyof SshShellCreateErrors];
+
+export type SshShellCreateResponses = {
+    /**
+     * OK
+     */
+    200: SshShellCreateResponseBody;
+};
+
+export type SshShellCreateResponse = SshShellCreateResponses[keyof SshShellCreateResponses];
+
+export type SshShellDeleteData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/ssh/shells/{id}';
+};
+
+export type SshShellDeleteErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SshShellDeleteError = SshShellDeleteErrors[keyof SshShellDeleteErrors];
+
+export type SshShellDeleteResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type SshShellDeleteResponse = SshShellDeleteResponses[keyof SshShellDeleteResponses];
 
 export type StatisticsClearData = {
     body?: never;

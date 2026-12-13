@@ -9131,6 +9131,837 @@
         ],
         "type": "object"
       },
+      "SSHFolder": {
+        "additionalProperties": false,
+        "properties": {
+          "createdAt": {
+            "format": "double",
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "updatedAt": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "parentId",
+          "sortOrder",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "SSHFolderCreateRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "SSHFolderCreateResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SSHFolder"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "SSHFolderListResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/SSHFolder"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "SSHFolderUpdateRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "SSHFolderUpdateResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SSHFolder"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "SSHHost": {
+        "additionalProperties": false,
+        "properties": {
+          "aiPolicy": {
+            "enum": [
+              "readonly",
+              "ask-write",
+              "allow-all",
+              "deny"
+            ],
+            "type": "string"
+          },
+          "authType": {
+            "enum": [
+              "password",
+              "key"
+            ],
+            "type": "string"
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "format": "double",
+            "type": "number"
+          },
+          "folderId": {
+            "type": "string"
+          },
+          "hasPassphrase": {
+            "type": "boolean"
+          },
+          "hasPassword": {
+            "type": "boolean"
+          },
+          "hasPrivateKey": {
+            "type": "boolean"
+          },
+          "hasProxyPass": {
+            "type": "boolean"
+          },
+          "host": {
+            "type": "string"
+          },
+          "hostFingerprint": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "jumpHostId": {
+            "type": "string"
+          },
+          "lastConnectedAt": {
+            "format": "double",
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "proxyHost": {
+            "type": "string"
+          },
+          "proxyPort": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "proxyType": {
+            "enum": [
+              "none",
+              "socks5",
+              "http",
+              "jump"
+            ],
+            "type": "string"
+          },
+          "proxyUser": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "double",
+            "type": "number"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "folderId",
+          "name",
+          "host",
+          "port",
+          "username",
+          "authType",
+          "hasPassword",
+          "hasPrivateKey",
+          "hasPassphrase",
+          "proxyType",
+          "proxyHost",
+          "proxyPort",
+          "proxyUser",
+          "hasProxyPass",
+          "jumpHostId",
+          "note",
+          "aiPolicy",
+          "hostFingerprint",
+          "lastConnectedAt",
+          "createdAt",
+          "updatedAt",
+          "connected"
+        ],
+        "type": "object"
+      },
+      "SSHHostCreateResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SSHHost"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "SSHHostImportConfigRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "configPath": {
+            "type": "string"
+          },
+          "folderId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SSHHostImportConfigResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/SSHHost"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "SSHHostListResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/SSHHost"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "SSHHostMetricsResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SSHMetrics"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "SSHHostTestRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "draft": {
+            "$ref": "#/components/schemas/SSHHostUpsertBody"
+          },
+          "hostId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SSHHostTestResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SSHTestResult"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "SSHHostUpdateResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SSHHost"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "SSHHostUpsertBody": {
+        "additionalProperties": false,
+        "properties": {
+          "aiPolicy": {
+            "enum": [
+              "readonly",
+              "ask-write",
+              "allow-all",
+              "deny"
+            ],
+            "type": "string"
+          },
+          "authType": {
+            "enum": [
+              "password",
+              "key"
+            ],
+            "type": "string"
+          },
+          "clearPassphrase": {
+            "type": "boolean"
+          },
+          "clearPassword": {
+            "type": "boolean"
+          },
+          "clearPrivateKey": {
+            "type": "boolean"
+          },
+          "clearProxyPass": {
+            "type": "boolean"
+          },
+          "folderId": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "jumpHostId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "passphrase": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "privateKey": {
+            "type": "string"
+          },
+          "proxyHost": {
+            "type": "string"
+          },
+          "proxyPass": {
+            "type": "string"
+          },
+          "proxyPort": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "proxyType": {
+            "enum": [
+              "none",
+              "socks5",
+              "http",
+              "jump"
+            ],
+            "type": "string"
+          },
+          "proxyUser": {
+            "type": "string"
+          },
+          "resetHostKey": {
+            "type": "boolean"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "host"
+        ],
+        "type": "object"
+      },
+      "SSHMetrics": {
+        "additionalProperties": false,
+        "properties": {
+          "cpuCores": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "cpuPercent": {
+            "format": "double",
+            "type": "number"
+          },
+          "diskMount": {
+            "type": "string"
+          },
+          "diskTotalBytes": {
+            "format": "double",
+            "type": "number"
+          },
+          "diskUsedBytes": {
+            "format": "double",
+            "type": "number"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "load1": {
+            "format": "double",
+            "type": "number"
+          },
+          "load15": {
+            "format": "double",
+            "type": "number"
+          },
+          "load5": {
+            "format": "double",
+            "type": "number"
+          },
+          "memTotalBytes": {
+            "format": "double",
+            "type": "number"
+          },
+          "memUsedBytes": {
+            "format": "double",
+            "type": "number"
+          },
+          "netRxBytesPerSec": {
+            "format": "double",
+            "type": "number"
+          },
+          "netTxBytesPerSec": {
+            "format": "double",
+            "type": "number"
+          },
+          "os": {
+            "type": "string"
+          },
+          "swapTotalBytes": {
+            "format": "double",
+            "type": "number"
+          },
+          "swapUsedBytes": {
+            "format": "double",
+            "type": "number"
+          },
+          "timestamp": {
+            "format": "double",
+            "type": "number"
+          },
+          "uptimeSec": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "timestamp",
+          "hostname",
+          "os",
+          "uptimeSec",
+          "load1",
+          "load5",
+          "load15",
+          "cpuPercent",
+          "cpuCores",
+          "memTotalBytes",
+          "memUsedBytes",
+          "swapTotalBytes",
+          "swapUsedBytes",
+          "diskMount",
+          "diskTotalBytes",
+          "diskUsedBytes",
+          "netRxBytesPerSec",
+          "netTxBytesPerSec"
+        ],
+        "type": "object"
+      },
+      "SSHSFTPDeleteRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "SSHSFTPEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "gid": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "group": {
+            "type": "string"
+          },
+          "isDir": {
+            "type": "boolean"
+          },
+          "isSymlink": {
+            "type": "boolean"
+          },
+          "modTime": {
+            "format": "double",
+            "type": "number"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "permissions": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "size": {
+            "format": "double",
+            "type": "number"
+          },
+          "uid": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "path",
+          "isDir",
+          "isSymlink",
+          "size",
+          "modTime",
+          "mode",
+          "permissions",
+          "owner",
+          "group",
+          "uid",
+          "gid"
+        ],
+        "type": "object"
+      },
+      "SSHSFTPListResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/SSHSFTPEntry"
+            },
+            "type": "array"
+          },
+          "home": {
+            "type": "string"
+          },
+          "parent": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "parent",
+          "home",
+          "data"
+        ],
+        "type": "object"
+      },
+      "SSHSFTPMkdirRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "SSHSFTPReadResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "content",
+          "truncated"
+        ],
+        "type": "object"
+      },
+      "SSHSFTPRenameRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "newPath": {
+            "type": "string"
+          },
+          "oldPath": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "oldPath",
+          "newPath"
+        ],
+        "type": "object"
+      },
+      "SSHSFTPWriteRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "content"
+        ],
+        "type": "object"
+      },
+      "SSHSFTPWriteResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "format": "double",
+            "type": "number"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "bytes"
+        ],
+        "type": "object"
+      },
+      "SSHShell": {
+        "additionalProperties": false,
+        "properties": {
+          "cols": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "createdAt": {
+            "format": "double",
+            "type": "number"
+          },
+          "cwd": {
+            "type": "string"
+          },
+          "exitCode": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "hostId": {
+            "type": "string"
+          },
+          "hostName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "exited",
+              "closed"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "hostId",
+          "hostName",
+          "title",
+          "cols",
+          "rows",
+          "cwd",
+          "status",
+          "exitCode",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "SSHShellCreateRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "cols": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "hostId": {
+            "type": "string"
+          },
+          "rows": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hostId"
+        ],
+        "type": "object"
+      },
+      "SSHShellCreateResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SSHShell"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "SSHShellListResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/SSHShell"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "SSHTestResult": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "latencyMs": {
+            "format": "double",
+            "type": "number"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "serverVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "latencyMs"
+        ],
+        "type": "object"
+      },
       "SearchSettingsUpdateRequestBody": {
         "additionalProperties": false,
         "properties": {
@@ -23026,6 +23857,821 @@
         "summary": "Enable a skill",
         "tags": [
           "skill"
+        ]
+      }
+    },
+    "/api/ssh/folders": {
+      "get": {
+        "operationId": "ssh.folder.list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SSHFolderListResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List SSH session folders",
+        "tags": [
+          "ssh"
+        ]
+      },
+      "post": {
+        "operationId": "ssh.folder.create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SSHFolderCreateRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SSHFolderCreateResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Create an SSH session folder",
+        "tags": [
+          "ssh"
+        ]
+      }
+    },
+    "/api/ssh/folders/{id}": {
+      "delete": {
+        "operationId": "ssh.folder.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete an SSH session folder",
+        "tags": [
+          "ssh"
+        ]
+      },
+      "patch": {
+        "operationId": "ssh.folder.update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SSHFolderUpdateRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SSHFolderUpdateResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Update an SSH session folder",
+        "tags": [
+          "ssh"
+        ]
+      }
+    },
+    "/api/ssh/hosts": {
+      "get": {
+        "operationId": "ssh.host.list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SSHHostListResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List configured SSH hosts",
+        "tags": [
+          "ssh"
+        ]
+      },
+      "post": {
+        "operationId": "ssh.host.create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SSHHostUpsertBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SSHHostCreateResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Create an SSH host",
+        "tags": [
+          "ssh"
+        ]
+      }
+    },
+    "/api/ssh/hosts/import": {
+      "post": {
+        "operationId": "ssh.host.importConfig",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SSHHostImportConfigRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SSHHostImportConfigResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Import SSH hosts from local ~/.ssh/config",
+        "tags": [
+          "ssh"
+        ]
+      }
+    },
+    "/api/ssh/hosts/test": {
+      "post": {
+        "operationId": "ssh.host.test",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SSHHostTestRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SSHHostTestResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Test connectivity to an SSH host",
+        "tags": [
+          "ssh"
+        ]
+      }
+    },
+    "/api/ssh/hosts/{id}": {
+      "delete": {
+        "operationId": "ssh.host.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete an SSH host",
+        "tags": [
+          "ssh"
+        ]
+      },
+      "patch": {
+        "operationId": "ssh.host.update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SSHHostUpsertBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SSHHostUpdateResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Update an SSH host",
+        "tags": [
+          "ssh"
+        ]
+      }
+    },
+    "/api/ssh/hosts/{id}/metrics": {
+      "get": {
+        "operationId": "ssh.host.metrics",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SSHHostMetricsResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Sample remote monitoring metrics for an SSH host",
+        "tags": [
+          "ssh"
+        ]
+      }
+    },
+    "/api/ssh/hosts/{id}/sftp/delete": {
+      "post": {
+        "operationId": "ssh.sftp.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SSHSFTPDeleteRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete a remote file or directory via SFTP",
+        "tags": [
+          "ssh"
+        ]
+      }
+    },
+    "/api/ssh/hosts/{id}/sftp/list": {
+      "get": {
+        "operationId": "ssh.sftp.list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SSHSFTPListResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List remote directory entries via SFTP",
+        "tags": [
+          "ssh"
+        ]
+      }
+    },
+    "/api/ssh/hosts/{id}/sftp/mkdir": {
+      "post": {
+        "operationId": "ssh.sftp.mkdir",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SSHSFTPMkdirRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Create a remote directory via SFTP",
+        "tags": [
+          "ssh"
+        ]
+      }
+    },
+    "/api/ssh/hosts/{id}/sftp/read": {
+      "get": {
+        "operationId": "ssh.sftp.read",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SSHSFTPReadResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read a remote text file via SFTP",
+        "tags": [
+          "ssh"
+        ]
+      }
+    },
+    "/api/ssh/hosts/{id}/sftp/rename": {
+      "post": {
+        "operationId": "ssh.sftp.rename",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SSHSFTPRenameRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Rename or move a remote file/directory via SFTP",
+        "tags": [
+          "ssh"
+        ]
+      }
+    },
+    "/api/ssh/hosts/{id}/sftp/write": {
+      "post": {
+        "operationId": "ssh.sftp.write",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SSHSFTPWriteRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SSHSFTPWriteResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Write a remote text file via SFTP",
+        "tags": [
+          "ssh"
+        ]
+      }
+    },
+    "/api/ssh/shells": {
+      "get": {
+        "operationId": "ssh.shell.list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SSHShellListResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List active interactive SSH shell tabs",
+        "tags": [
+          "ssh"
+        ]
+      },
+      "post": {
+        "operationId": "ssh.shell.create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SSHShellCreateRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SSHShellCreateResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Open an interactive SSH shell tab",
+        "tags": [
+          "ssh"
+        ]
+      }
+    },
+    "/api/ssh/shells/{id}": {
+      "delete": {
+        "operationId": "ssh.shell.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Close an interactive SSH shell tab",
+        "tags": [
+          "ssh"
         ]
       }
     },

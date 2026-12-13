@@ -35,9 +35,11 @@ import (
 	"auth/internal/security/shellpolicy"
 	"auth/internal/workspace/hashline"
 	"auth/internal/workspace/skills"
+	"auth/internal/workspace/sshbox"
 	"auth/internal/workspace/tooling"
 	"auth/internal/workspace/tools"
 	"auth/internal/workspace/tools/fs"
+	"auth/internal/workspace/tools/sshtool"
 	"auth/model"
 	"auth/service/provider"
 	"auth/service/session"
@@ -434,6 +436,9 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	if cfg.Memory.IsEnabled() && d.Memory != nil {
 		toolEnv.Memory = d.Memory
 	}
+	if d.SSH != nil {
+		toolEnv.SSH = d.SSH
+	}
 
 	// Plan mode: a read-only phase that ends when a plan is approved. Its local
 	// root is per session, so two sessions planning at once cannot overwrite each
@@ -626,6 +631,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	if cfg.Memory.IsEnabled() && d.Memory != nil {
 		coreMemoryBlock = d.Memory.RenderCorePrompt(runCtx, row.ProjectID)
 	}
+	sshHostBlock := sshtool.RenderHostDirectory(runCtx, d.SSH)
 	renderTurnPrompt := func(activeTools []piagent.AgentTool) (string, error) {
 		effectiveTools := toolsForModel(currentModel, activeTools)
 		profile := models.ProfileFor(modelID).WithContextWindow(contextWindow)
@@ -633,6 +639,9 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		prompt = appendMCPInstructions(prompt, mcpInstructions)
 		if coreMemoryBlock != "" {
 			prompt = strings.TrimRight(prompt, "\n") + "\n\n" + coreMemoryBlock
+		}
+		if sshHostBlock != "" {
+			prompt = strings.TrimRight(prompt, "\n") + "\n\n" + sshHostBlock
 		}
 		if turnTeam != nil {
 			var teamErr error
@@ -796,6 +805,64 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 				action = "shell_dangerous"
 				save = nil
 				meta["dangerReason"] = analysis.DangerReason
+			}
+		}
+		if toolName == "ssh_exec" || toolName == "ssh_sftp_write" {
+			var fields map[string]any
+			if len(rawArgs) > 0 {
+				_ = json.Unmarshal(rawArgs, &fields)
+			}
+			hostQuery := textField(fields, "host")
+			if d.SSH != nil && hostQuery != "" {
+				if host, resolveErr := d.SSH.ResolveHost(ctx, hostQuery); resolveErr == nil {
+					meta["sshHost"] = host.Name
+					meta["sshPolicy"] = string(host.EffectiveAIPolicy())
+					switch host.EffectiveAIPolicy() {
+					case sshbox.AIPolicyDeny:
+						return piagent.BeforeToolCallResult{
+							Block:  true,
+							Reason: fmt.Sprintf("AI access is denied on SSH host %q (aiPolicy=deny).", host.Name),
+						}
+					case sshbox.AIPolicyReadOnly:
+						if toolName == "ssh_sftp_write" {
+							return piagent.BeforeToolCallResult{
+								Block:  true,
+								Reason: fmt.Sprintf("SSH host %q is readonly for AI; refusing SFTP write.", host.Name),
+							}
+						}
+						if !sshtool.IsReadOnlyCommand(textField(fields, "command")) {
+							return piagent.BeforeToolCallResult{
+								Block:  true,
+								Reason: fmt.Sprintf("SSH host %q is readonly for AI; refusing non-readonly command.", host.Name),
+							}
+						}
+						action = "read"
+					case sshbox.AIPolicyAskWrite:
+						if toolName == "ssh_exec" {
+							cmd := textField(fields, "command")
+							analysis := shellpolicy.Analyze(cmd)
+							if analysis.Dangerous {
+								action = "ssh_dangerous"
+								save = nil
+								meta["dangerReason"] = analysis.DangerReason
+							} else if sshtool.IsReadOnlyCommand(cmd) {
+								action = "read"
+							}
+						}
+					case sshbox.AIPolicyAllowAll:
+						if toolName == "ssh_exec" {
+							if analysis := shellpolicy.Analyze(textField(fields, "command")); analysis.Dangerous {
+								action = "ssh_dangerous"
+								save = nil
+								meta["dangerReason"] = analysis.DangerReason
+							} else {
+								action = "read"
+							}
+						} else {
+							action = "read"
+						}
+					}
+				}
 			}
 		}
 		decision := permissions.Ask(ctx, permission.Request{
@@ -1193,10 +1260,10 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 				ResumeExternal:        resumeExternal,
 				ForkFromSessionID:     forkID,
 				ForkAfterDigest:       forkDigest,
-				MCPServers:            acpMCPServersWithMemory(d.mcpPool(), row.Directory, d.MemoryMCP, row.ProjectID),
+				MCPServers:            acpMCPServersWithBuiltins(d.mcpPool(), row.Directory, d.MemoryMCP, d.SSHMCP, row.ProjectID),
 				MCPBridge:             acpMCPBridge(d.mcpPool(), row.Directory),
 				AdditionalDirectories: acpAdditionalDirectories(db, row, d.Directory),
-				SystemPromptAppend:    acpSystemPromptAppend(ctx, db, sessionID, d.Memory, row.ProjectID),
+				SystemPromptAppend:    acpSystemPromptAppend(ctx, db, sessionID, d.Memory, d.SSH, row.ProjectID),
 				SteerWake:             run.steerCh,
 				ClaimSteer: func() ([]llm.Message, error) {
 					claimed, cerr := d.claimPrompts(db, sessionID, "steer")
@@ -1751,8 +1818,34 @@ func permissionForTool(name string, args json.RawMessage, cwd string) (string, [
 		}
 		return "read", []string{"*"}, []string{"*"}
 
-	case "skill", "webfetch", "websearch", "canvas_inspect", "codemode_search", "memory_search", "memory_read":
+	case "skill", "webfetch", "websearch", "canvas_inspect", "codemode_search", "memory_search", "memory_read", "ssh_list_hosts", "ssh_sftp_list", "ssh_sftp_read":
 		return "read", []string{"*"}, []string{"*"}
+
+	case "ssh_sftp_write":
+		host := textField(fields, "host")
+		p := textField(fields, "path")
+		res := "*"
+		if host != "" || p != "" {
+			res = host + ":" + p
+		}
+		return "ssh_write", []string{res}, []string{"*"}
+
+	case "ssh_exec":
+		host := textField(fields, "host")
+		cmd := textField(fields, "command")
+		analysis := shellpolicy.Analyze(cmd)
+		if len(analysis.Resources) == 0 {
+			return "ssh_exec", []string{host + ":*"}, []string{"*"}
+		}
+		resources := make([]string, 0, len(analysis.Resources))
+		for _, r := range analysis.Resources {
+			if host != "" {
+				resources = append(resources, host+":"+r)
+			} else {
+				resources = append(resources, r)
+			}
+		}
+		return "ssh_exec", resources, analysis.SavePrefixes
 
 	case "memory_note", "memory_edit":
 		return "memory", []string{"*"}, []string{"*"}

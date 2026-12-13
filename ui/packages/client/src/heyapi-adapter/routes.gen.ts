@@ -201,6 +201,26 @@ export type RouteKey =
 	| "skill.enable"
 	| "skill.get"
 	| "skill.list"
+	| "ssh.folder.create"
+	| "ssh.folder.delete"
+	| "ssh.folder.list"
+	| "ssh.folder.update"
+	| "ssh.host.create"
+	| "ssh.host.delete"
+	| "ssh.host.import.config"
+	| "ssh.host.list"
+	| "ssh.host.metrics"
+	| "ssh.host.test"
+	| "ssh.host.update"
+	| "ssh.sftp.delete"
+	| "ssh.sftp.list"
+	| "ssh.sftp.mkdir"
+	| "ssh.sftp.read"
+	| "ssh.sftp.rename"
+	| "ssh.sftp.write"
+	| "ssh.shell.create"
+	| "ssh.shell.delete"
+	| "ssh.shell.list"
 	| "statistics.clear"
 	| "statistics.logs"
 	| "statistics.page"
@@ -435,6 +455,26 @@ export const routes: Record<RouteKey, Route> = {
 	"skill.enable": { op: "skillEnable", path: ["name"], query: ["location[directory]"], body: false, unwrap: false },
 	"skill.get": { op: "skillGet", path: ["name"], query: ["location[directory]"], body: false, unwrap: true },
 	"skill.list": { op: "skillList", path: [], query: ["location[directory]"], body: false, unwrap: false },
+	"ssh.folder.create": { op: "sshFolderCreate", path: [], query: [], body: true, unwrap: true },
+	"ssh.folder.delete": { op: "sshFolderDelete", path: ["id"], query: [], body: false, unwrap: false },
+	"ssh.folder.list": { op: "sshFolderList", path: [], query: [], body: false, unwrap: false },
+	"ssh.folder.update": { op: "sshFolderUpdate", path: ["id"], query: [], body: true, unwrap: true },
+	"ssh.host.create": { op: "sshHostCreate", path: [], query: [], body: true, unwrap: true },
+	"ssh.host.delete": { op: "sshHostDelete", path: ["id"], query: [], body: false, unwrap: false },
+	"ssh.host.import.config": { op: "sshHostImportConfig", path: [], query: [], body: true, unwrap: false },
+	"ssh.host.list": { op: "sshHostList", path: [], query: [], body: false, unwrap: false },
+	"ssh.host.metrics": { op: "sshHostMetrics", path: ["id"], query: [], body: false, unwrap: true },
+	"ssh.host.test": { op: "sshHostTest", path: [], query: [], body: true, unwrap: true },
+	"ssh.host.update": { op: "sshHostUpdate", path: ["id"], query: [], body: true, unwrap: true },
+	"ssh.sftp.delete": { op: "sshSftpDelete", path: ["id"], query: [], body: true, unwrap: false },
+	"ssh.sftp.list": { op: "sshSftpList", path: ["id"], query: ["path"], body: false, unwrap: false },
+	"ssh.sftp.mkdir": { op: "sshSftpMkdir", path: ["id"], query: [], body: true, unwrap: false },
+	"ssh.sftp.read": { op: "sshSftpRead", path: ["id"], query: ["path"], body: false, unwrap: false },
+	"ssh.sftp.rename": { op: "sshSftpRename", path: ["id"], query: [], body: true, unwrap: false },
+	"ssh.sftp.write": { op: "sshSftpWrite", path: ["id"], query: [], body: true, unwrap: false },
+	"ssh.shell.create": { op: "sshShellCreate", path: [], query: [], body: true, unwrap: true },
+	"ssh.shell.delete": { op: "sshShellDelete", path: ["id"], query: [], body: false, unwrap: false },
+	"ssh.shell.list": { op: "sshShellList", path: [], query: [], body: false, unwrap: false },
 	"statistics.clear": { op: "statisticsClear", path: [], query: ["keep"], body: false, unwrap: false },
 	"statistics.logs": { op: "statisticsLogs", path: [], query: ["from", "model", "page", "pageSize", "project", "provider", "source", "status", "timezone", "to"], body: false, unwrap: false },
 	"statistics.page": { op: "statisticsPage", path: [], query: ["from", "model", "project", "provider", "source", "timezone", "to"], body: false, unwrap: false },
@@ -825,6 +865,38 @@ export type ContractApi = {
 		enable: Operation<HeyApi.SkillEnableData, HeyApi.SkillEnableResponse>;
 		get: Operation<HeyApi.SkillGetData, HeyApi.SkillGetResponseBody["data"]>;
 		list: Operation<HeyApi.SkillListData, HeyApi.SkillListResponse>;
+	};
+	ssh: {
+		folder: {
+			create: Operation<HeyApi.SshFolderCreateData, HeyApi.SshFolderCreateResponseBody["data"]>;
+			delete: Operation<HeyApi.SshFolderDeleteData, HeyApi.SshFolderDeleteResponse>;
+			list: Operation<HeyApi.SshFolderListData, HeyApi.SshFolderListResponse>;
+			update: Operation<HeyApi.SshFolderUpdateData, HeyApi.SshFolderUpdateResponseBody["data"]>;
+		};
+		host: {
+			create: Operation<HeyApi.SshHostCreateData, HeyApi.SshHostCreateResponseBody["data"]>;
+			delete: Operation<HeyApi.SshHostDeleteData, HeyApi.SshHostDeleteResponse>;
+			import: {
+				config: Operation<HeyApi.SshHostImportConfigData, HeyApi.SshHostImportConfigResponse>;
+			};
+			list: Operation<HeyApi.SshHostListData, HeyApi.SshHostListResponse>;
+			metrics: Operation<HeyApi.SshHostMetricsData, HeyApi.SshHostMetricsResponseBody["data"]>;
+			test: Operation<HeyApi.SshHostTestData, HeyApi.SshHostTestResponseBody["data"]>;
+			update: Operation<HeyApi.SshHostUpdateData, HeyApi.SshHostUpdateResponseBody["data"]>;
+		};
+		sftp: {
+			delete: Operation<HeyApi.SshSftpDeleteData, HeyApi.SshSftpDeleteResponse>;
+			list: Operation<HeyApi.SshSftpListData, HeyApi.SshSftpListResponse>;
+			mkdir: Operation<HeyApi.SshSftpMkdirData, HeyApi.SshSftpMkdirResponse>;
+			read: Operation<HeyApi.SshSftpReadData, HeyApi.SshSftpReadResponse>;
+			rename: Operation<HeyApi.SshSftpRenameData, HeyApi.SshSftpRenameResponse>;
+			write: Operation<HeyApi.SshSftpWriteData, HeyApi.SshSftpWriteResponse>;
+		};
+		shell: {
+			create: Operation<HeyApi.SshShellCreateData, HeyApi.SshShellCreateResponseBody["data"]>;
+			delete: Operation<HeyApi.SshShellDeleteData, HeyApi.SshShellDeleteResponse>;
+			list: Operation<HeyApi.SshShellListData, HeyApi.SshShellListResponse>;
+		};
 	};
 	statistics: {
 		clear: Operation<HeyApi.StatisticsClearData, HeyApi.StatisticsClearResponse>;

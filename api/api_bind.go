@@ -70,13 +70,25 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 	router.Use(gin.Recovery())
 
 	// 先限制原始网络请求体大小，再经由 aurowora/compress 解压并二次限制解压后大小（防 zip bomb）。
+	// SFTP 大文件流式上传接口在各自 handler 内单独应用 512 MiB 上限。
+	isSFTPUpload := func(p string) bool {
+		return strings.HasPrefix(p, "/api/ssh/hosts/") && strings.HasSuffix(p, "/sftp/upload")
+	}
 	router.Use(func(c *gin.Context) {
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, int64(bodyLimit))
+		limit := int64(bodyLimit)
+		if isSFTPUpload(c.Request.URL.Path) {
+			limit = maxSFTPUploadSize
+		}
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
 		c.Next()
 	})
 	router.Use(compress.Middleware())
 	router.Use(func(c *gin.Context) {
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, int64(bodyLimit))
+		limit := int64(bodyLimit)
+		if isSFTPUpload(c.Request.URL.Path) {
+			limit = maxSFTPUploadSize
+		}
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
 		c.Next()
 	})
 	router.Use(func(c *gin.Context) {
@@ -207,6 +219,21 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 			slog.Default().WarnContext(ctx, "内置记忆 MCP 回环服务启动失败", "error", err)
 		} else {
 			sup.Add(funcService("memory-mcp", deps.MemoryMCP.Serve))
+		}
+	}
+	if deps.SSH != nil {
+		sup.Add(funcService("ssh-manager", deps.SSH.Serve))
+		sshWS := newSSHWSServer(deps.SSH)
+		sup.Add(funcService("ssh-ws", sshWS.Serve))
+		router.GET("/api/ssh/shell/ws/:id", sshWS.ginHandler(noAuth))
+		router.GET("/api/ssh/hosts/:id/sftp/download", sshSFTPDownloadHandler(deps.SSH, noAuth))
+		router.POST("/api/ssh/hosts/:id/sftp/upload", sshSFTPUploadHandler(deps.SSH, noAuth))
+	}
+	if deps.SSHMCP != nil {
+		if err := deps.SSHMCP.Start(); err != nil {
+			slog.Default().WarnContext(ctx, "内置 SSH MCP 回环服务启动失败", "error", err)
+		} else {
+			sup.Add(funcService("ssh-mcp", deps.SSHMCP.Serve))
 		}
 	}
 

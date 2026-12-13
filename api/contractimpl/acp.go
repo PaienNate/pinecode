@@ -21,7 +21,9 @@ import (
 	"auth/internal/host/config"
 	"auth/internal/llm"
 	"auth/internal/workspace/mcp"
+	"auth/internal/workspace/sshbox"
 	"auth/internal/workspace/tools/memorytool"
+	"auth/internal/workspace/tools/sshtool"
 	"auth/model"
 	"auth/service/provider"
 	"auth/service/session"
@@ -824,6 +826,16 @@ func (d Deps) providerACPStatus(in any) (any, error) {
 			})
 		}
 	}
+	if d.SSHMCP != nil && d.SSHMCP.Active() {
+		if u, hdrs, ok := d.SSHMCP.Endpoint(); ok {
+			mcpSpecs = append(mcpSpecs, mcp.ACPServerSpec{
+				Name:      sshtool.MCPServerName,
+				Transport: "http",
+				URL:       u,
+				Headers:   hdrs,
+			})
+		}
+	}
 
 	snapshots := llm.ACPRuntimeSnapshots()
 	snapByName := map[string]llm.ACPRuntimeSnapshot{}
@@ -1101,12 +1113,22 @@ func acpMCPServers(pool *mcp.Pool, dir string) []llm.ACPMCPServer {
 	return out
 }
 
-func acpMCPServersWithMemory(pool *mcp.Pool, dir string, memMCP *memorytool.MCPServer, projectID string) []llm.ACPMCPServer {
+func acpMCPServersWithBuiltins(pool *mcp.Pool, dir string, memMCP *memorytool.MCPServer, sshMCP *sshtool.MCPServer, projectID string) []llm.ACPMCPServer {
 	out := acpMCPServers(pool, dir)
 	if memMCP != nil {
 		if u, hdrs, ok := memMCP.Endpoint(projectID); ok {
 			out = append(out, llm.ACPMCPServer{
 				Name:      memorytool.MCPServerName,
+				Transport: "http",
+				URL:       u,
+				Headers:   hdrs,
+			})
+		}
+	}
+	if sshMCP != nil && sshMCP.Active() {
+		if u, hdrs, ok := sshMCP.Endpoint(); ok {
+			out = append(out, llm.ACPMCPServer{
+				Name:      sshtool.MCPServerName,
 				Transport: "http",
 				URL:       u,
 				Headers:   hdrs,
@@ -1353,7 +1375,7 @@ func (d Deps) providerACPSessionsDelete(ctx context.Context, in any) (any, error
 
 const acpCustomPromptAppendMaxBytes = 4 << 10
 
-func acpSystemPromptAppend(ctx context.Context, db *gorm.DB, sessionID string, mem *memory.Manager, projectID string) string {
+func acpSystemPromptAppend(ctx context.Context, db *gorm.DB, sessionID string, mem *memory.Manager, sshMgr *sshbox.Manager, projectID string) string {
 	var sections []string
 	if lang := strings.TrimSpace(preferredLanguage(ctx)); lang != "" {
 		sections = append(sections, "Preferred user interface language: "+lang+".")
@@ -1383,6 +1405,10 @@ func acpSystemPromptAppend(ctx context.Context, db *gorm.DB, sessionID string, m
 			sections = append(sections, coreBlock)
 		}
 		sections = append(sections, "PineCode long-term memory MCP server (`pinecode-memory`) is connected: use `memory_search` / `memory_read` / `memory_core` to recall user preferences or past decisions, and use `memory_note` / `memory_edit` when the user asks to remember something or establishes a durable preference/correction.")
+	}
+	if sshBlock := strings.TrimSpace(sshtool.RenderHostDirectory(ctx, sshMgr)); sshBlock != "" {
+		sections = append(sections, sshBlock)
+		sections = append(sections, "PineCode managed SSH MCP server (`pinecode-ssh`) is connected: use `ssh_list_hosts`, `ssh_exec`, `ssh_sftp_list`, `ssh_sftp_read`, and `ssh_sftp_write` to operate on configured servers without ever asking the user for passwords or private keys.")
 	}
 	return strings.Join(sections, "\n\n")
 }

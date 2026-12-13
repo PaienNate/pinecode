@@ -58,6 +58,7 @@ var Features = []Feature{
 	{Name: "search", Enabled: true, Register: RegisterSearch},               // 5 ops
 	{Name: "memory", Enabled: true, Register: RegisterMemory},               // 16 ops
 	{Name: "gateway", Enabled: true, Register: RegisterGateway},             // 9 ops
+	{Name: "ssh", Enabled: true, Register: RegisterSSH},                     // 20 ops
 }
 
 // RegisterAll mounts every enabled domain.

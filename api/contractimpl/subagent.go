@@ -29,6 +29,7 @@ import (
 	"auth/internal/workspace/tooling"
 	"auth/internal/workspace/tools"
 	"auth/internal/workspace/tools/memorytool"
+	"auth/internal/workspace/tools/sshtool"
 	"auth/internal/workspace/tools/subagent"
 	"auth/model"
 	"auth/service/provider"
@@ -206,6 +207,7 @@ func (d Deps) subagentTool(db *gorm.DB, row *model.SessionModel, team agentconfi
 			statistics:            d.Statistics,
 			mcpPool:               d.mcpPool(),
 			memoryMCP:             d.MemoryMCP,
+			sshMCP:                d.SSHMCP,
 			runs:                  d.Runs,
 			jobs:                  d.Jobs,
 			parentID:              parentID,
@@ -263,6 +265,7 @@ type memberRun struct {
 	statistics            *statistics.Store
 	mcpPool               *mcp.Pool
 	memoryMCP             *memorytool.MCPServer
+	sshMCP                *sshtool.MCPServer
 	runs                  *runRegistry
 	jobs                  *jobs.Manager
 	parentID              string
@@ -545,7 +548,7 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 				CWD:            in.directory,
 				Mode:           "agent",
 				PermissionMode: readPermissionMode(),
-				MCPServers:     acpMCPServersWithMemory(in.mcpPool, in.directory, in.memoryMCP, in.projectID),
+				MCPServers:     acpMCPServersWithBuiltins(in.mcpPool, in.directory, in.memoryMCP, in.sshMCP, in.projectID),
 				MCPBridge:      acpMCPBridge(in.mcpPool, in.directory),
 				OnNotice: func(notice llm.ACPNotice) {
 					publishACPNotice(in.child.ID, notice)

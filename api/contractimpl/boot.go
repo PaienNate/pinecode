@@ -39,8 +39,10 @@ import (
 	"auth/internal/workspace/mcp"
 	"auth/internal/workspace/plugins"
 	"auth/internal/workspace/snapshot"
+	"auth/internal/workspace/sshbox"
 	"auth/internal/workspace/terminal"
 	"auth/internal/workspace/tools/memorytool"
+	"auth/internal/workspace/tools/sshtool"
 	"auth/internal/workspace/tools/web"
 	"auth/model"
 	"auth/service/balance"
@@ -72,22 +74,25 @@ type Deps struct {
 	// Runs owns each session's live turn. It is a pointer because the dispatcher
 	// has a value receiver: the registry has to outlive any one copy of Deps, or
 	// Stop would look in a map no turn ever wrote to.
-	Runs           *runRegistry
-	ProviderAuth   *providerAuthRegistry
-	WebSearch      *web.SearchStore
-	Search         *search.Manager
-	Gateway        *gateway.Manager
-	QQQRBind       *qqbot.QRBindManager
-	Sysmon         *sysmon.Monitor
-	Snapshots      *snapshot.Store
-	Jobs           *jobs.Manager
-	Terminals      *terminal.Manager
-	Egress         *egress.Service
-	ShellSnapshots *platform.ShellSnapshotManager
-	Memory         *memory.Manager
-	MemoryMCP      *memorytool.MCPServer
-	Plugins        *plugins.Manager
-	PrewalkStartup prewalk.StartupOptions
+	Runs            *runRegistry
+	ProviderAuth    *providerAuthRegistry
+	WebSearch       *web.SearchStore
+	Search          *search.Manager
+	Gateway         *gateway.Manager
+	QQQRBind        *qqbot.QRBindManager
+	Sysmon          *sysmon.Monitor
+	Snapshots       *snapshot.Store
+	Jobs            *jobs.Manager
+	Terminals       *terminal.Manager
+	Egress          *egress.Service
+	ShellSnapshots  *platform.ShellSnapshotManager
+	Memory          *memory.Manager
+	MemoryMCP       *memorytool.MCPServer
+	SSH             *sshbox.Manager
+	SSHMCP          *sshtool.MCPServer
+	SSHMetricsCache *sshMetricsSampleCache
+	Plugins         *plugins.Manager
+	PrewalkStartup  prewalk.StartupOptions
 }
 
 var (
@@ -158,6 +163,15 @@ func PrepareDeps(d Deps) Deps {
 	}
 	if d.MemoryMCP == nil && d.Memory != nil {
 		d.MemoryMCP = memorytool.NewMCPServer(d.Memory)
+	}
+	if d.SSH == nil {
+		d.SSH = newSSHManager(d)
+	}
+	if d.SSHMCP == nil && d.SSH != nil {
+		d.SSHMCP = sshtool.NewMCPServer(d.SSH)
+	}
+	if d.SSHMetricsCache == nil {
+		d.SSHMetricsCache = newSSHMetricsSampleCache()
 	}
 	if d.Plugins == nil {
 		d.Plugins = plugins.NewManager(agentconfig.Home())
@@ -348,6 +362,46 @@ func New(d Deps) contract.Handler {
 			return d.gatewayBindingList(in.(*contract.GatewayBindingListRequest))
 		case "gateway.binding.delete":
 			return d.gatewayBindingDelete(in.(*contract.GatewayBindingDeleteRequest))
+		case "ssh.folder.list":
+			return d.sshFolderList(ctx)
+		case "ssh.folder.create":
+			return d.sshFolderCreate(ctx, in.(*contract.SSHFolderCreateRequest))
+		case "ssh.folder.update":
+			return d.sshFolderUpdate(ctx, in.(*contract.SSHFolderUpdateRequest))
+		case "ssh.folder.delete":
+			return d.sshFolderDelete(ctx, in.(*contract.SSHFolderDeleteRequest))
+		case "ssh.host.list":
+			return d.sshHostList(ctx)
+		case "ssh.host.create":
+			return d.sshHostCreate(ctx, in.(*contract.SSHHostCreateRequest))
+		case "ssh.host.update":
+			return d.sshHostUpdate(ctx, in.(*contract.SSHHostUpdateRequest))
+		case "ssh.host.delete":
+			return d.sshHostDelete(ctx, in.(*contract.SSHHostDeleteRequest))
+		case "ssh.host.test":
+			return d.sshHostTest(ctx, in.(*contract.SSHHostTestRequest))
+		case "ssh.host.importConfig":
+			return d.sshHostImportConfig(ctx, in.(*contract.SSHHostImportConfigRequest))
+		case "ssh.host.metrics":
+			return d.sshHostMetrics(ctx, in.(*contract.SSHHostMetricsRequest))
+		case "ssh.shell.list":
+			return d.sshShellList()
+		case "ssh.shell.create":
+			return d.sshShellCreate(ctx, in.(*contract.SSHShellCreateRequest))
+		case "ssh.shell.delete":
+			return d.sshShellDelete(in.(*contract.SSHShellDeleteRequest))
+		case "ssh.sftp.list":
+			return d.sshSFTPList(ctx, in.(*contract.SSHSFTPListRequest))
+		case "ssh.sftp.mkdir":
+			return d.sshSFTPMkdir(ctx, in.(*contract.SSHSFTPMkdirRequest))
+		case "ssh.sftp.rename":
+			return d.sshSFTPRename(ctx, in.(*contract.SSHSFTPRenameRequest))
+		case "ssh.sftp.delete":
+			return d.sshSFTPDelete(ctx, in.(*contract.SSHSFTPDeleteRequest))
+		case "ssh.sftp.read":
+			return d.sshSFTPRead(ctx, in.(*contract.SSHSFTPReadRequest))
+		case "ssh.sftp.write":
+			return d.sshSFTPWrite(ctx, in.(*contract.SSHSFTPWriteRequest))
 		case "websearch.settings.update":
 			return d.webSearchUpdate(in.(*contract.WebSearchUpdateRequest))
 		case "websearch.test":
