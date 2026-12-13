@@ -589,8 +589,25 @@ export function createData(config: CreateDataInput) {
     })
   }
 
+  let eventClock = 0
+  const liveClock = new Map<string, Map<string, number>>()
+
+  function touchLiveMessage(sessionID: string, messageID: string) {
+    let sessionClock = liveClock.get(sessionID)
+    if (!sessionClock) {
+      sessionClock = new Map()
+      liveClock.set(sessionID, sessionClock)
+    }
+    sessionClock.set(messageID, ++eventClock)
+  }
+
+  function forgetLiveMessage(sessionID: string, messageID: string) {
+    liveClock.get(sessionID)?.delete(messageID)
+  }
+
   function materializeInboxMessage(item: SessionInboxInfo) {
     if (item.type !== "user" && item.type !== "synthetic") return
+    touchLiveMessage(item.sessionID, item.id)
     message.update(item.sessionID, (draft, index) => {
       const row =
         item.type === "user"
@@ -605,6 +622,7 @@ export function createData(config: CreateDataInput) {
   // Remove an inbox item from pending, input, and the visible transcript.
   // Used by the inbox.cancelled handler and by optimistic rollback.
   function retractLocal(sessionID: string, inboxID: string) {
+    forgetLiveMessage(sessionID, inboxID)
     batch(() => {
       removePending(sessionID, inboxID)
       if (!messageIndex.get(sessionID)?.has(inboxID)) return
@@ -649,7 +667,40 @@ export function createData(config: CreateDataInput) {
     // A missing target means the row was never loaded or was evicted; the event is dropped.
     editAssistant(sessionID: string, messageID: string, fn: (assistant: SessionMessageAssistant) => void) {
       if (!messageIndex.get(sessionID)?.has(messageID)) return
+      touchLiveMessage(sessionID, messageID)
       message.update(sessionID, (draft, index) => {
+        const position = index.get(messageID)
+        const item = position === undefined ? undefined : draft[position]
+        if (item?.type === "assistant") fn(item)
+      })
+    },
+    // Defensive recovery for loaded, actively running sessions whose step.started
+    // was missed across a reconnect or reload: materialize a minimal assistant row
+    // so incoming text/reasoning/tool events are never silently dropped.
+    ensureAssistant(
+      sessionID: string,
+      messageID: string,
+      created: number,
+      fn: (assistant: SessionMessageAssistant) => void,
+    ) {
+      if (messageIndex.get(sessionID)?.has(messageID)) {
+        message.editAssistant(sessionID, messageID, fn)
+        return
+      }
+      if (!anchored.has(sessionID) || store.session.active[sessionID] !== "running") return
+      const info = store.session.info[sessionID]
+      touchLiveMessage(sessionID, messageID)
+      message.update(sessionID, (draft, index) => {
+        if (!index.has(messageID)) {
+          message.append(draft, index, {
+            id: messageID,
+            type: "assistant",
+            agent: info?.agent ?? "build",
+            model: info?.model ?? { providerID: "", id: "" },
+            content: [],
+            time: { created },
+          })
+        }
         const position = index.get(messageID)
         const item = position === undefined ? undefined : draft[position]
         if (item?.type === "assistant") fn(item)
@@ -774,6 +825,7 @@ export function createData(config: CreateDataInput) {
     const pending = store.session.pending[sessionID]?.filter((item) => outbox.has(item.id)) ?? []
     const messages = store.session.message[sessionID]?.filter((item) => outbox.has(item.id)) ?? []
     messageIndex.delete(sessionID)
+    liveClock.delete(sessionID)
     if (messages.length) messageIndex.set(sessionID, new Map(messages.map((item, index) => [item.id, index])))
     setStore(
       "session",
@@ -823,6 +875,7 @@ export function createData(config: CreateDataInput) {
     removeJobTree(sessionID)
     store.session.pending[sessionID]?.forEach((item) => outbox.delete(item.id))
     messageIndex.delete(sessionID)
+    liveClock.delete(sessionID)
     anchored.delete(sessionID)
     stranded.delete(sessionID)
     sync.invalidate(`session:${sessionID}`)
@@ -1077,6 +1130,7 @@ function handleEvent(event: OpenCodeEvent) {
       }
       case "session.inbox.delivered": {
         const admitted = result.session.input.has(event.data.sessionID, event.data.inboxID)
+        touchLiveMessage(event.data.sessionID, event.data.inboxID)
         removePending(event.data.sessionID, event.data.inboxID)
         message.update(event.data.sessionID, (draft, index) => {
           const position = index.get(event.data.inboxID)
@@ -1168,6 +1222,7 @@ function handleEvent(event: OpenCodeEvent) {
         })
         return
       case "session.step.started":
+        touchLiveMessage(event.data.sessionID, event.data.assistantMessageID)
         message.update(event.data.sessionID, (draft, index) => {
           const position = index.get(event.data.assistantMessageID)
           const existing = position === undefined ? undefined : draft[position]
@@ -1204,17 +1259,17 @@ function handleEvent(event: OpenCodeEvent) {
         })
         return
       case "session.step.streamed":
-        message.editAssistant(event.data.sessionID, event.data.assistantMessageID, (assistant) => {
+        message.ensureAssistant(event.data.sessionID, event.data.assistantMessageID, event.created, (assistant) => {
           assistant.time.streamed = event.created
         })
         return
       case "session.step.first-token":
-        message.editAssistant(event.data.sessionID, event.data.assistantMessageID, (assistant) => {
+        message.ensureAssistant(event.data.sessionID, event.data.assistantMessageID, event.created, (assistant) => {
           assistant.time.firstToken = event.created
         })
         return
       case "session.step.ended": {
-        message.editAssistant(event.data.sessionID, event.data.assistantMessageID, (assistant) => {
+        message.ensureAssistant(event.data.sessionID, event.data.assistantMessageID, event.created, (assistant) => {
           assistant.time.completed = event.created
           assistant.finish = event.data.finish
           assistant.rawFinish = event.data.rawFinish
@@ -1238,7 +1293,7 @@ function handleEvent(event: OpenCodeEvent) {
           (event.data.error.type === "provider.budget-limit" || event.data.error.type === "provider.model-budget-limit")
         )
           refreshUsageLimits(event.location)
-        message.editAssistant(event.data.sessionID, event.data.assistantMessageID, (assistant) => {
+        message.ensureAssistant(event.data.sessionID, event.data.assistantMessageID, event.created, (assistant) => {
           assistant.time.completed = event.created
           assistant.finish = event.data.finish ?? "error"
           assistant.rawFinish = event.data.rawFinish
@@ -1252,7 +1307,7 @@ function handleEvent(event: OpenCodeEvent) {
         })
         return
       case "session.text.started":
-        message.editAssistant(event.data.sessionID, event.data.assistantMessageID, (assistant) => {
+        message.ensureAssistant(event.data.sessionID, event.data.assistantMessageID, event.created, (assistant) => {
           streaming.add(streamKey("text", event.data))
           assistant.content.push({ type: "text", text: "" })
         })
@@ -1265,12 +1320,17 @@ function handleEvent(event: OpenCodeEvent) {
         return
       case "session.text.ended":
         streaming.delete(streamKey("text", event.data))
-        message.editText(event.data.sessionID, event.data.assistantMessageID, (text) => {
-          text.text = event.data.text
+        message.ensureAssistant(event.data.sessionID, event.data.assistantMessageID, event.created, (assistant) => {
+          const text = assistant.content.findLast((item): item is SessionMessageAssistantText => item.type === "text")
+          if (text) {
+            text.text = event.data.text
+            return
+          }
+          assistant.content.push({ type: "text", text: event.data.text })
         })
         return
       case "session.tool.input.started":
-        message.editAssistant(event.data.sessionID, event.data.assistantMessageID, (assistant) => {
+        message.ensureAssistant(event.data.sessionID, event.data.assistantMessageID, event.created, (assistant) => {
           const existing = assistant.content.findLast(
             (item): item is SessionMessageAssistantTool => item.type === "tool" && item.id === event.data.id,
           )
@@ -1348,7 +1408,7 @@ function handleEvent(event: OpenCodeEvent) {
         })
         return
       case "session.reasoning.started":
-        message.editAssistant(event.data.sessionID, event.data.assistantMessageID, (assistant) => {
+        message.ensureAssistant(event.data.sessionID, event.data.assistantMessageID, event.created, (assistant) => {
           streaming.add(streamKey("reasoning", event.data))
           assistant.content.push({
             type: "reasoning",
@@ -1366,14 +1426,26 @@ function handleEvent(event: OpenCodeEvent) {
         return
       case "session.reasoning.ended":
         streaming.delete(streamKey("reasoning", event.data))
-        message.editReasoning(event.data.sessionID, event.data.assistantMessageID, (reasoning) => {
-          reasoning.text = event.data.text
-          reasoning.time = { created: reasoning.time?.created ?? event.created, completed: event.created }
-          if (event.data.native !== undefined) reasoning.native = jsonRecord(event.data.native)
+        message.ensureAssistant(event.data.sessionID, event.data.assistantMessageID, event.created, (assistant) => {
+          const reasoning = assistant.content.findLast(
+            (item): item is SessionMessageAssistantReasoning => item.type === "reasoning" && !item.time?.completed,
+          )
+          if (reasoning) {
+            reasoning.text = event.data.text
+            reasoning.time = { created: reasoning.time?.created ?? event.created, completed: event.created }
+            if (event.data.native !== undefined) reasoning.native = jsonRecord(event.data.native)
+            return
+          }
+          assistant.content.push({
+            type: "reasoning",
+            text: event.data.text,
+            native: jsonRecord(event.data.native),
+            time: { created: event.created, completed: event.created },
+          })
         })
         return
       case "session.retry.scheduled":
-        message.editAssistant(event.data.sessionID, event.data.assistantMessageID, (assistant) => {
+        message.ensureAssistant(event.data.sessionID, event.data.assistantMessageID, event.created, (assistant) => {
           assistant.retry = { attempt: event.data.attempt, at: event.data.at, error: event.data.error }
         })
         return
@@ -1460,20 +1532,60 @@ function handleEvent(event: OpenCodeEvent) {
         result.location.vcs.invalidate(event.location)
         refresh(() => result.location.vcs.sync(event.location))
         return
-      case "session.revert.committed":
-        if (store.session.info[event.data.sessionID]) {
-          setStore("session", "info", event.data.sessionID, "revert", undefined)
+      case "session.revert.committed": {
+        const sid = event.data.sessionID
+        if (store.session.info[sid]) {
+          setStore("session", "info", sid, "revert", undefined)
         }
-        result.session.pending.invalidate(event.data.sessionID)
-        refresh(() => result.session.pending.sync(event.data.sessionID))
-        message.update(event.data.sessionID, (draft, index) => {
-          const position = index.get(event.data.to)
-          if (position === undefined) return
-          for (const item of draft.splice(position)) index.delete(item.id)
-        })
-        result.session.message.invalidate(event.data.sessionID)
-        refresh(() => result.session.message.sync(event.data.sessionID))
+        if (store.session.pending[sid]) {
+          setStore("session", "pending", sid, (items) =>
+            items?.filter((item) => item.id < event.data.to || outbox.has(item.id)),
+          )
+        }
+        if (messageIndex.get(sid)?.has(event.data.to)) {
+          message.update(sid, (draft, index) => {
+            const position = index.get(event.data.to)
+            if (position === undefined) return
+            const removed = draft.splice(position)
+            const preserved: SessionMessageInfo[] = []
+            for (const item of removed) {
+              if (outbox.has(item.id)) {
+                preserved.push(item)
+              } else {
+                index.delete(item.id)
+                forgetLiveMessage(sid, item.id)
+              }
+            }
+            if (preserved.length > 0) {
+              draft.push(...preserved)
+              message.reindex(draft, index, position)
+            }
+          })
+          return
+        }
+        if (store.session.message[sid]) {
+          message.update(sid, (draft, index) => {
+            const preserved = draft.filter((item) => outbox.has(item.id))
+            draft.splice(0, draft.length, ...preserved)
+            index.clear()
+            liveClock.delete(sid)
+            for (let i = 0; i < preserved.length; i++) {
+              const item = preserved[i]
+              if (item) {
+                index.set(item.id, i)
+                touchLiveMessage(sid, item.id)
+              }
+            }
+          })
+        }
+        anchored.delete(sid)
+        stranded.delete(sid)
+        result.session.pending.invalidate(sid)
+        refresh(() => result.session.pending.sync(sid))
+        result.session.message.invalidate(sid)
+        refresh(() => result.session.message.sync(sid))
         return
+      }
       case "session.compaction.delta":
         if (!store.session.message[event.data.sessionID]) return
         message.update(event.data.sessionID, (draft) => {
@@ -2228,6 +2340,7 @@ function handleEvent(event: OpenCodeEvent) {
         sync(sessionID: string) {
           return sync.run(`session.message:${sessionID}`, async () => {
             const started = deletionEpoch
+            const syncClock = eventClock
             // The loaded messages that are where the server has them, oldest first. An input's row sits where it was
             // admitted until its delivery moves it, so it is not history.
             const history = () => {
@@ -2280,9 +2393,14 @@ function handleEvent(event: OpenCodeEvent) {
               ),
             )
             const inFlight = new Set<string>()
+            const sessionLiveClock = liveClock.get(sessionID)
             const local = (store.session.message[sessionID] ?? []).filter((item) => {
               if (ids.has(item.id)) return false
               if (outbox.has(item.id) || admitted.has(item.id)) return true
+              if ((sessionLiveClock?.get(item.id) ?? 0) > syncClock) {
+                if (item.type === "assistant" && item.time.completed === undefined) inFlight.add(item.id)
+                return true
+              }
               // Protect an in-progress streamed assistant row during mid-stream SSE
               // reconnects: it is not persisted in SQLite until EventMessageEnd, so
               // wiping it here would cause all remaining text/tool deltas to drop.

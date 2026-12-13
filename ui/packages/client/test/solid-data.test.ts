@@ -2493,3 +2493,208 @@ test("re-projecting an active tool updates its name in place instead of pushing 
     setup.dispose()
   }
 })
+
+test("revert.committed truncates in place without wiping an optimistic re-send", async () => {
+  const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
+  let messageListCalls = 0
+  const api = OpenCode.make({
+    baseUrl: "http://opencode.local",
+    fetch: async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url
+      if (url.includes("/message")) {
+        messageListCalls++
+        return Response.json({
+          data: [
+            {
+              id: "msg_003_asst",
+              type: "assistant",
+              agent: "build",
+              model: { providerID: "p", id: "m" },
+              time: { created: 3, completed: 4 },
+              content: [{ type: "text", text: "old reply" }],
+            },
+            { id: "msg_002_user", type: "user", text: "old prompt", time: { created: 2 } },
+            { id: "msg_001_user", type: "user", text: "first prompt", time: { created: 1 } },
+          ],
+          cursor: {},
+        })
+      }
+      return Response.json({
+        data: {
+          id: "msg_004_new",
+          sessionID: "ses_rev",
+          type: "user",
+          delivery: "steer",
+          payload: { text: "resent prompt" },
+          time: { created: 5 },
+        },
+      })
+    },
+  })
+  const setup = createRoot((dispose) => ({
+    data: createData({
+      api: () => api,
+      directory: "/project",
+      event: {
+        on: () => () => {},
+        listen(handler) {
+          listeners.add(handler)
+          return () => listeners.delete(handler)
+        },
+      },
+    }),
+    dispose,
+  }))
+  let seq = 0
+  const emit = (type: string, data: object) => {
+    const event = {
+      id: `evt_${++seq}`,
+      created: seq,
+      type,
+      durable: { aggregateID: "ses_rev", seq, version: 1 },
+      data: { sessionID: "ses_rev", ...data },
+    } as OpenCodeEvent
+    listeners.forEach((listener) => listener({ name: event.type, details: event }))
+  }
+  try {
+    await setup.data.session.message.sync("ses_rev")
+    expect(messageListCalls).toBe(1)
+
+    // Optimistic prompt admitted before the delayed revert.committed SSE arrives.
+    const promptReq = setup.data.session.prompt({
+      sessionID: "ses_rev",
+      id: "msg_004_new",
+      text: "resent prompt",
+      delivery: "steer",
+    })
+    emit("session.revert.committed", { to: "msg_002_user" })
+    await promptReq
+
+    // Must not trigger a racy GET /message when the revert boundary was loaded.
+    expect(messageListCalls).toBe(1)
+    expect(setup.data.session.message.list("ses_rev").map((m) => m.id)).toEqual(["msg_001_user", "msg_004_new"])
+  } finally {
+    setup.dispose()
+  }
+})
+
+test("stale message.sync response cannot erase a newly delivered user message", async () => {
+  const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
+  const holdSync = Promise.withResolvers<void>()
+  let call = 0
+  const api = OpenCode.make({
+    baseUrl: "http://opencode.local",
+    fetch: async () => {
+      call++
+      if (call === 2) await holdSync.promise
+      return Response.json({
+        data: [{ id: "msg_001_user", type: "user", text: "first", time: { created: 1 } }],
+        cursor: {},
+      })
+    },
+  })
+  const setup = createRoot((dispose) => ({
+    data: createData({
+      api: () => api,
+      directory: "/project",
+      event: {
+        on: () => () => {},
+        listen(handler) {
+          listeners.add(handler)
+          return () => listeners.delete(handler)
+        },
+      },
+    }),
+    dispose,
+  }))
+  let seq = 0
+  const emit = (type: string, data: object) => {
+    const event = {
+      id: `evt_${++seq}`,
+      created: seq + 10,
+      type,
+      durable: { aggregateID: "ses_race", seq, version: 1 },
+      data: { sessionID: "ses_race", ...data },
+    } as OpenCodeEvent
+    listeners.forEach((listener) => listener({ name: event.type, details: event }))
+  }
+  try {
+    await setup.data.session.message.sync("ses_race")
+    setup.data.session.message.invalidate("ses_race")
+    const staleSync = setup.data.session.message.sync("ses_race")
+
+    // While GET /message is in-flight, M_new is enqueued AND delivered (removing it from outbox & pending).
+    emit("session.inbox.enqueued", {
+      inboxID: "msg_002_new",
+      item: { type: "user", delivery: "steer", payload: { text: "new prompt" } },
+    })
+    emit("session.inbox.delivered", { inboxID: "msg_002_new" })
+
+    holdSync.resolve()
+    await staleSync
+
+    expect(setup.data.session.message.list("ses_race").map((m) => m.id)).toEqual(["msg_001_user", "msg_002_new"])
+  } finally {
+    holdSync.resolve()
+    setup.dispose()
+  }
+})
+
+test("loaded running session auto-vivifies assistant row when step.started was missed", async () => {
+  const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
+  const api = OpenCode.make({
+    baseUrl: "http://opencode.local",
+    fetch: async () =>
+      Response.json({
+        data: [{ id: "msg_001_user", type: "user", text: "go", time: { created: 1 } }],
+        cursor: {},
+      }),
+  })
+  const setup = createRoot((dispose) => ({
+    data: createData({
+      api: () => api,
+      directory: "/project",
+      event: {
+        on: () => () => {},
+        listen(handler) {
+          listeners.add(handler)
+          return () => listeners.delete(handler)
+        },
+      },
+    }),
+    dispose,
+  }))
+  let seq = 0
+  const emit = (type: string, data: object) => {
+    const event = {
+      id: `evt_${++seq}`,
+      created: seq + 10,
+      type,
+      durable: { aggregateID: "ses_vivify", seq, version: 1 },
+      data: { sessionID: "ses_vivify", ...data },
+    } as OpenCodeEvent
+    listeners.forEach((listener) => listener({ name: event.type, details: event }))
+  }
+  try {
+    await setup.data.session.message.sync("ses_vivify")
+    emit("session.execution.started", {})
+
+    // No session.step.started was received; live events for msg_asst_live still render.
+    emit("session.reasoning.started", { assistantMessageID: "msg_asst_live", ordinal: 0 })
+    emit("session.reasoning.delta", { assistantMessageID: "msg_asst_live", ordinal: 0, delta: "plan" })
+    emit("session.reasoning.ended", { assistantMessageID: "msg_asst_live", ordinal: 0, text: "plan" })
+    emit("session.text.started", { assistantMessageID: "msg_asst_live", ordinal: 1 })
+    emit("session.text.delta", { assistantMessageID: "msg_asst_live", ordinal: 1, delta: "done" })
+
+    const assistant = setup.data.session.message.get("ses_vivify", "msg_asst_live")
+    expect(assistant?.type).toBe("assistant")
+    if (assistant?.type === "assistant") {
+      expect(assistant.content).toMatchObject([
+        { type: "reasoning", text: "plan" },
+        { type: "text", text: "done" },
+      ])
+    }
+  } finally {
+    setup.dispose()
+  }
+})
