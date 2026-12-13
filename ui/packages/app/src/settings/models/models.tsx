@@ -33,6 +33,8 @@ import { SettingsRow } from "@/settings/row"
 import { SettingsServerDataScope } from "@/settings/server-scope"
 import { CONSOLE_GROUP_KEY, consoleModelGroup, ProviderModelSections } from "@/providers/models/provider-group"
 import { DialogSelectModel } from "@/providers/models/select-dialog"
+import { DialogModelLeaderboard } from "@/providers/models/leaderboard-dialog"
+import { BaselineChip, IntelligenceMeter } from "@/providers/models/intelligence-meter"
 import { DialogModelParams, type FallbackModelOption } from "@/providers/models/params-dialog"
 import { formatServerError } from "@/runtime/server/errors"
 import { showToast } from "@/shell/notifications/toast"
@@ -149,6 +151,16 @@ export const SettingsModels: Component<{
 
     return item ? item.name : raw
   })
+
+  const openLeaderboard = () => {
+    void dialog.show(() => (
+      <SettingsServerDataScope server={server.conn} directory={props.directory}>
+        <LocationProvider directory={props.directory ?? ""}>
+          <DialogModelLeaderboard />
+        </LocationProvider>
+      </SettingsServerDataScope>
+    ))
+  }
 
   const openTitleModelPicker = () => {
     void dialog.show(() => (
@@ -269,23 +281,26 @@ export const SettingsModels: Component<{
             })
 
             return (
-              <SettingsRow title={item.name} description={item.benchmark?.summary ?? ""}>
+              <SettingsRow
+                title={
+                  <span class="inline-flex min-w-0 items-center gap-2">
+                    <IntelligenceMeter
+                      score={item.benchmark?.intelligence}
+                      modelKey={`${item.provider.id}:${item.id}`}
+                      modelName={item.name}
+                      calibratable
+                    />
+                    <span
+                      class="min-w-0 truncate"
+                      classList={{ "opacity-60": item.plan?.eligible === false }}
+                    >
+                      {item.name}
+                    </span>
+                  </span>
+                }
+                description={item.benchmark?.summary ?? ""}
+              >
                 <div class="settings-model-controls">
-                  <Show when={item.benchmark?.intelligence}>
-                    {(score) => (
-                      <span
-                        class="inline-flex shrink-0 items-center rounded bg-v2-overlay-simple-overlay-hover px-1.5 py-0.5 font-mono text-11-medium tabular-nums"
-                        classList={{
-                          "text-v2-text-text-base": score() >= 45,
-                          "text-v2-text-text-muted": score() < 45,
-                        }}
-                        title={language.t("model.benchmark.tooltip", { score: score().toFixed(1) })}
-                        data-testid="model-intelligence-badge"
-                      >
-                        {language.t("model.benchmark.intelligence", { score: score().toFixed(1) })}
-                      </span>
-                    )}
-                  </Show>
                   <Show when={item.plan}>
                     {(plan) => (
                       <span
@@ -574,30 +589,37 @@ export const SettingsModels: Component<{
           }}
           placeholder={language.t("dialog.model.search.placeholder")}
         />
-        <div class="mt-2 flex flex-wrap items-center gap-2">
-          <Button
-            size="small"
-            variant={sortByIntel() ? "contrast" : "ghost-muted"}
-            onClick={() => setSortByIntel((prev) => !prev)}
-          >
-            <Icon name="sort" size="small" />
-            {language.t(sortByIntel() ? "settings.models.sort.intelligence" : "settings.models.sort.name")}
-          </Button>
-          <Show when={hasPlanMetadata()}>
+        <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
             <Button
               size="small"
-              variant={planEligibleOnly() ? "contrast" : "ghost-muted"}
-              onClick={() => setPlanEligibleOnly((prev) => !prev)}
+              variant={sortByIntel() ? "contrast" : "ghost-muted"}
+              onClick={() => setSortByIntel((prev) => !prev)}
             >
-              <Icon name="check-small" size="small" />
-              {language.t("settings.models.filter.planEligibleOnly")}
+              <Icon name="sort" size="small" />
+              {language.t(sortByIntel() ? "settings.models.sort.intelligence" : "settings.models.sort.name")}
             </Button>
-          </Show>
-          <Show when={visibleIneligibleModels().length > 0}>
-            <Button size="small" variant="ghost-muted" onClick={hideIneligibleFromPicker}>
-              {language.t("settings.models.filter.hideIneligible")} ({visibleIneligibleModels().length})
+            <Button size="small" variant="ghost-muted" onClick={openLeaderboard}>
+              <Icon name="outline-brain" size="small" />
+              {language.t("model.leaderboard.open")}
             </Button>
-          </Show>
+            <Show when={hasPlanMetadata()}>
+              <Button
+                size="small"
+                variant={planEligibleOnly() ? "contrast" : "ghost-muted"}
+                onClick={() => setPlanEligibleOnly((prev) => !prev)}
+              >
+                <Icon name="check-small" size="small" />
+                {language.t("settings.models.filter.planEligibleOnly")}
+              </Button>
+            </Show>
+            <Show when={visibleIneligibleModels().length > 0}>
+              <Button size="small" variant="ghost-muted" onClick={hideIneligibleFromPicker}>
+                {language.t("settings.models.filter.hideIneligible")} ({visibleIneligibleModels().length})
+              </Button>
+            </Show>
+          </div>
+          <BaselineChip />
         </div>
       </div>
 

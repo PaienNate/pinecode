@@ -34,6 +34,8 @@ import { Tooltip } from "@opencode/ui/tooltip"
 import { TextInput } from "@opencode/ui/text-input"
 import { ModelTooltip } from "./tooltip"
 import { ModelDetails } from "./details"
+import { IntelligenceMeter } from "./intelligence-meter"
+import { DialogModelLeaderboard } from "./leaderboard-dialog"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ExternalLink } from "@/runtime/platform/external-link"
 import { useData } from "@/runtime/server/current"
@@ -734,6 +736,10 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
     toggleFavorite(item, input)
   }
 
+  const openLeaderboard = () => {
+    void dialog.push(() => <DialogModelLeaderboard />)
+  }
+
   const manage = async () => {
     const { DialogManageModels } = await import("./manage")
     void dialog.show(() => <DialogManageModels />)
@@ -1160,6 +1166,13 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
           data-slot="model-dialog-name"
           classList={{ "opacity-60": item().plan?.eligible === false }}
         >
+          <IntelligenceMeter
+            score={item().benchmark?.intelligence}
+            modelKey={row.model.id}
+            modelName={item().name}
+            calibratable
+            compact
+          />
           <span class="min-w-0 truncate">
             <SearchHighlight text={item().name} />
           </span>
@@ -1169,20 +1182,6 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
             <Show when={labels.workspace(item().provider)}>
               {(workspace) => <Badge class="shrink-0">{workspace()}</Badge>}
             </Show>
-          </Show>
-          <Show when={item().benchmark?.intelligence}>
-            {(score) => (
-              <span
-                class="inline-flex shrink-0 items-center rounded bg-v2-overlay-simple-overlay-hover px-1.5 py-0.5 font-mono text-[11px] leading-none tabular-nums"
-                classList={{
-                  "text-v2-text-text-base font-medium": score() >= 45,
-                  "text-v2-text-text-muted": score() < 45,
-                }}
-                title={language.t("model.benchmark.tooltip", { score: score().toFixed(1) })}
-              >
-                {score().toFixed(1)}
-              </span>
-            )}
           </Show>
           <Show when={item().plan}>
             {(plan) => (
@@ -1278,6 +1277,19 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
                     />
                   </Tooltip>
                 </Show>
+                <Tooltip
+                  placement="top"
+                  gutter={4}
+                  value={language.t("model.leaderboard.open")}
+                  ignoreSafeArea={false}
+                >
+                  <IconButton
+                    variant="ghost-muted"
+                    icon={<Icon name="outline-brain" />}
+                    aria-label={language.t("model.leaderboard.open")}
+                    onClick={openLeaderboard}
+                  />
+                </Tooltip>
                 <Tooltip
                   placement="top"
                   gutter={4}

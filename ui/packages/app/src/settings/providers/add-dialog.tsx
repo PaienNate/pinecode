@@ -36,6 +36,7 @@ import { transitionProbe, type ProbeEvent, type ProbeState } from "./probe-machi
 import { balanceDraft, balancePayload } from "./balance-form"
 import { BalanceFields } from "./balance-fields"
 import { ProxyFields } from "./proxy-fields"
+import { IntelligenceMeter } from "@/providers/models/intelligence-meter"
 import { AcpFields } from "./acp-fields"
 import { ProviderAuthField } from "./auth-field"
 import {
@@ -1226,26 +1227,19 @@ export const AddProviderDialog: Component<{
                         class="flex items-center gap-2 px-2.5 py-1 hover:bg-v2-overlay-simple-overlay-hover"
                         classList={{ "opacity-60": model.plan?.eligible === false }}
                       >
+                        <IntelligenceMeter
+                          score={model.benchmark?.intelligence}
+                          modelKey={`probe:${model.id}`}
+                          modelName={model.name || model.id}
+                          calibratable
+                          compact
+                        />
                         <span
                           class="min-w-0 flex-1 truncate text-13-regular"
                           title={model.benchmark?.summary || model.id}
                         >
                           {model.name || model.id}
                         </span>
-                        <Show when={model.benchmark?.intelligence}>
-                          {(score) => (
-                            <span
-                              class="shrink-0 rounded bg-v2-overlay-simple-overlay-hover px-1.5 py-0.5 font-mono text-11-medium tabular-nums"
-                              classList={{
-                                "text-v2-text-text-base": score() >= 45,
-                                "text-v2-text-text-muted": score() < 45,
-                              }}
-                              title={language.t("model.benchmark.tooltip", { score: score().toFixed(1) })}
-                            >
-                              {language.t("model.benchmark.intelligence", { score: score().toFixed(1) })}
-                            </span>
-                          )}
-                        </Show>
                         <Show when={model.plan}>
                           {(plan) => (
                             <span
