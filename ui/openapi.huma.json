@@ -8376,6 +8376,9 @@
       "ProviderModel": {
         "additionalProperties": false,
         "properties": {
+          "benchmark": {
+            "$ref": "#/components/schemas/ModelBenchmarkInfo"
+          },
           "context_window": {
             "format": "int64",
             "type": "integer"
@@ -8388,6 +8391,9 @@
           },
           "name": {
             "type": "string"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/ModelPlanInfo"
           },
           "reasoning_levels": {
             "items": {

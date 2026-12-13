@@ -110,24 +110,7 @@ func (d Deps) modelList(in any) (any, error) {
 		for _, entry := range provider.KeptModels(row) {
 			settings, _ := agentConfig().ModelSettingsFor(modelReference(row, entry.ID))
 			dto := modelDTO(row, entry, settings)
-			if hasPlan {
-				if allowance, ok := models.LookupPlanAllowance(planBinding.Vendor, planBinding.Plan, entry.ID, entry.Name); ok {
-					label := planBinding.PlanLabel
-					if label == "" {
-						label = strings.ToUpper(planBinding.Plan)
-					}
-					planInfo := &contract.ModelPlanInfo{
-						Plan:     label,
-						Eligible: allowance.Eligible,
-						Free:     allowance.Free,
-					}
-					if allowance.MonthlyCredits != "" {
-						mc := allowance.MonthlyCredits
-						planInfo.MonthlyCredits = &mc
-					}
-					dto.Plan = planInfo
-				}
-			}
+			dto.Plan = planDTO(planBinding, hasPlan, entry.ID, entry.Name)
 			data = append(data, dto)
 		}
 	}
@@ -138,6 +121,58 @@ func (d Deps) modelList(in any) (any, error) {
 		Location: contract.LocationPublicRef{Directory: contract.AbsolutePath(dir)},
 	}
 	return out, nil
+}
+
+func benchmarkDTO(modelID, name string) *contract.ModelBenchmarkInfo {
+	b, ok := models.LookupBenchmark(modelID, name)
+	if !ok {
+		return nil
+	}
+	bi := &contract.ModelBenchmarkInfo{}
+	if b.Intelligence > 0 {
+		v := b.Intelligence
+		bi.Intelligence = &v
+	}
+	if b.Coding > 0 {
+		v := b.Coding
+		bi.Coding = &v
+	}
+	if b.Summary != "" {
+		s := b.Summary
+		bi.Summary = &s
+	}
+	if b.Source != "" {
+		src := b.Source
+		bi.Source = &src
+	}
+	if bi.Intelligence == nil && bi.Coding == nil && bi.Summary == nil {
+		return nil
+	}
+	return bi
+}
+
+func planDTO(binding models.ProviderPlanBinding, hasPlan bool, modelID, name string) *contract.ModelPlanInfo {
+	if !hasPlan {
+		return nil
+	}
+	allowance, ok := models.LookupPlanAllowance(binding.Vendor, binding.Plan, modelID, name)
+	if !ok {
+		return nil
+	}
+	label := binding.PlanLabel
+	if label == "" {
+		label = strings.ToUpper(binding.Plan)
+	}
+	planInfo := &contract.ModelPlanInfo{
+		Plan:     label,
+		Eligible: allowance.Eligible,
+		Free:     allowance.Free,
+	}
+	if allowance.MonthlyCredits != "" {
+		mc := allowance.MonthlyCredits
+		planInfo.MonthlyCredits = &mc
+	}
+	return planInfo
 }
 
 func isCommandCodeProvider(row model.ProviderModel) bool {
@@ -271,12 +306,18 @@ func providerDTO(row model.ProviderModel) contract.ProviderInfo {
 	info.Headers = provider.HTTPHeaders(row)
 
 	kept := make([]contract.ProviderModel, 0, len(provider.KeptModels(row)))
+	planBinding, hasPlan := models.ProviderPlan(row.ID)
 	for _, entry := range provider.KeptModels(row) {
 		label := entry.Name
 		if label == "" {
 			label = entry.ID
 		}
-		item := contract.ProviderModel{ID: entry.ID, Name: &label}
+		item := contract.ProviderModel{
+			ID:        entry.ID,
+			Name:      &label,
+			Benchmark: benchmarkDTO(entry.ID, label),
+			Plan:      planDTO(planBinding, hasPlan, entry.ID, label),
+		}
 		// A row cached before windows were stored has none; the catalog still
 		// knows the model, and this is the read every client round-trips.
 		if window := provider.Window(row, entry.ID); window > 0 {
@@ -413,33 +454,9 @@ func modelDTO(row model.ProviderModel, entry provider.Model, settings agentconfi
 		compat = modelCompatibilityFor(variants, spec)
 	}
 
-	var benchmark *contract.ModelBenchmarkInfo
-	if b, ok := models.LookupBenchmark(entry.ID, name); ok {
-		bi := &contract.ModelBenchmarkInfo{}
-		if b.Intelligence > 0 {
-			v := b.Intelligence
-			bi.Intelligence = &v
-		}
-		if b.Coding > 0 {
-			v := b.Coding
-			bi.Coding = &v
-		}
-		if b.Summary != "" {
-			s := b.Summary
-			bi.Summary = &s
-		}
-		if b.Source != "" {
-			src := b.Source
-			bi.Source = &src
-		}
-		if bi.Intelligence != nil || bi.Coding != nil || bi.Summary != nil {
-			benchmark = bi
-		}
-	}
-
 	return contract.ModelInfo{
 		// The id is unique across providers; modelID is the provider's own name.
-		Benchmark:  benchmark,
+		Benchmark:  benchmarkDTO(entry.ID, name),
 		ID:         row.ID + "/" + entry.ID,
 		ModelID:    entry.ID,
 		Name:       name,
@@ -789,7 +806,7 @@ func (d Deps) providerProbe(ctx context.Context, in any) (any, error) {
 			return nil, err
 		}
 	}
-	models, err := provider.ProbeModels(ctx, provider.Input{
+	probed, err := provider.ProbeModels(ctx, provider.Input{
 		Name:             body.Name,
 		Type:             body.Type,
 		Mode:             derefString(body.Mode),
@@ -819,9 +836,21 @@ func (d Deps) providerProbe(ctx context.Context, in any) (any, error) {
 		// Adapter errors may contain upstream response bodies or credentials.
 		return nil, humaBadRequest("could not discover models; check the provider type, address and credentials")
 	}
-	out := &contract.ProviderProbeResponse{Body: make([]contract.ProviderModel, 0, len(models))}
-	for _, entry := range models {
-		item := contract.ProviderModel{ID: entry.ID, Name: &entry.Name}
+	var (
+		planBinding models.ProviderPlanBinding
+		hasPlan     bool
+	)
+	if stored != nil {
+		planBinding, hasPlan = resolveProviderPlanBinding(d, *stored)
+	}
+	out := &contract.ProviderProbeResponse{Body: make([]contract.ProviderModel, 0, len(probed))}
+	for _, entry := range probed {
+		item := contract.ProviderModel{
+			ID:        entry.ID,
+			Name:      &entry.Name,
+			Benchmark: benchmarkDTO(entry.ID, entry.Name),
+			Plan:      planDTO(planBinding, hasPlan, entry.ID, entry.Name),
+		}
 		if entry.ContextWindow > 0 {
 			window := int64(entry.ContextWindow)
 			item.ContextWindow = &window
@@ -852,7 +881,7 @@ func (d Deps) providerModels(ctx context.Context, in any) (any, error) {
 	}
 	id := string(req.ProviderID)
 
-	models, err := provider.RefreshModels(ctx, db, id)
+	refreshed, err := provider.RefreshModels(ctx, db, id)
 	if err != nil {
 		if errors.Is(err, provider.ErrNotFound) {
 			return nil, humaNotFound(fmt.Sprintf("provider not found: %s", id))
@@ -868,11 +897,14 @@ func (d Deps) providerModels(ctx context.Context, in any) (any, error) {
 	}
 
 	announceProviderChange()
+	planBinding, hasPlan := resolveProviderPlanBinding(d, *row)
 	out := &contract.ProviderModelsResponse{}
-	out.Body = make(contract.ProviderModelsResponseBody, 0, len(models))
-	for _, model := range models {
-		settings, _ := agentConfig().ModelSettingsFor(modelReference(*row, model.ID))
-		out.Body = append(out.Body, modelDTO(*row, model, settings))
+	out.Body = make(contract.ProviderModelsResponseBody, 0, len(refreshed))
+	for _, item := range refreshed {
+		settings, _ := agentConfig().ModelSettingsFor(modelReference(*row, item.ID))
+		dto := modelDTO(*row, item, settings)
+		dto.Plan = planDTO(planBinding, hasPlan, item.ID, item.Name)
+		out.Body = append(out.Body, dto)
 	}
 	return out, nil
 }

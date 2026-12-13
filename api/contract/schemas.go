@@ -1273,11 +1273,13 @@ type ProviderInfo struct {
 
 // ProviderModel mirrors the contract schema "Provider.Model".
 type ProviderModel struct {
+	Benchmark *ModelBenchmarkInfo `json:"benchmark,omitempty"`
 	// ContextWindow is the window in tokens the provider reports, else the one the
 	// built-in catalog knows for this model id. Absent when neither says.
-	ContextWindow *int64  `json:"context_window,omitempty"`
-	ID            string  `json:"id"`
-	Name          *string `json:"name,omitempty"`
+	ContextWindow *int64         `json:"context_window,omitempty"`
+	ID            string         `json:"id"`
+	Name          *string        `json:"name,omitempty"`
+	Plan          *ModelPlanInfo `json:"plan,omitempty"`
 	// ReasoningLevels and DefaultReasoning carry provider-advertised thinking
 	// levels (such as ACP per-model thought_level options or Kimi levels).
 	ReasoningLevels  []string `json:"reasoning_levels,omitempty"`

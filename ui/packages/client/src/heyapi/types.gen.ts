@@ -2304,10 +2304,12 @@ export type ProviderLocalServer = {
 };
 
 export type ProviderModel = {
+    benchmark?: ModelBenchmarkInfo;
     context_window?: number;
     default_reasoning?: string;
     id: string;
     name?: string;
+    plan?: ModelPlanInfo;
     reasoning_levels?: Array<string>;
 };
 
