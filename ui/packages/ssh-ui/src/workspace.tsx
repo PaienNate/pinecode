@@ -432,7 +432,7 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
 
         {/* Resizable splitter */}
         <div
-          class="w-1 shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-sky-500/40"
+          class="w-1 shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-surface-interactive-weak"
           onMouseDown={() => {
             draggingSplitter = true
             document.body.style.cursor = "col-resize"
@@ -459,10 +459,9 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
                       onClick={() => setActiveTabId(sh.id)}
                     >
                       <span
-                        class="size-1.5 shrink-0 rounded-full"
-                        classList={{
-                          "bg-emerald-400": !isExited(),
-                          "bg-amber-400": isExited(),
+                        class="size-2 shrink-0 rounded-full"
+                        style={{
+                          "background-color": isExited() ? "var(--ssh-warning)" : "var(--ssh-success)",
                         }}
                       />
                       <span class="truncate">{sh.title || sh.hostName}</span>
@@ -529,7 +528,13 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
           {/* Terminal stack / Empty state */}
           <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
             <Show when={connectingHostId()}>
-              <div class="absolute inset-x-0 top-0 z-10 flex items-center justify-center gap-2 bg-sky-500/15 py-1.5 text-xs text-sky-300">
+              <div
+                class="absolute inset-x-0 top-0 z-10 flex items-center justify-center gap-2 py-1.5 text-xs font-medium"
+                style={{
+                  "background-color": "var(--ssh-info-soft)",
+                  color: "var(--ssh-info)",
+                }}
+              >
                 <IconLoader2 class="size-3.5 animate-spin" />
                 <span>{labels().connecting}</span>
               </div>

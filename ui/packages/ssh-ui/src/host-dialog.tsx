@@ -180,7 +180,8 @@ export function HostDialog(props: HostDialogProps) {
   return (
     <Portal>
       <div
-        class="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-4"
+        class="fixed inset-0 z-[70] flex items-center justify-center p-4 backdrop-blur-[2px]"
+        style={{ "background-color": "var(--ssh-backdrop)" }}
         onClick={(e) => {
           if (e.target === e.currentTarget && !saving()) props.onClose()
         }}
@@ -202,7 +203,16 @@ export function HostDialog(props: HostDialogProps) {
 
         <div class="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3">
           <Show when={error()}>
-            <div class="rounded border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">{error()}</div>
+            <div
+              class="rounded border px-3 py-2 text-xs"
+              style={{
+                "border-color": "var(--ssh-danger-border)",
+                "background-color": "var(--ssh-danger-soft)",
+                color: "var(--ssh-danger)",
+              }}
+            >
+              {error()}
+            </div>
           </Show>
 
           {/* Primary connection target first (MobaXterm style) */}
@@ -536,10 +546,19 @@ export function HostDialog(props: HostDialogProps) {
             {(res) => (
               <div
                 class="flex items-start gap-2 rounded border px-3 py-2 text-xs"
-                classList={{
-                  "border-emerald-500/40 bg-emerald-500/10 text-emerald-400": res().ok,
-                  "border-rose-500/40 bg-rose-500/10 text-rose-400": !res().ok,
-                }}
+                style={
+                  res().ok
+                    ? {
+                        "border-color": "var(--ssh-success-border)",
+                        "background-color": "var(--ssh-success-soft)",
+                        color: "var(--ssh-success)",
+                      }
+                    : {
+                        "border-color": "var(--ssh-danger-border)",
+                        "background-color": "var(--ssh-danger-soft)",
+                        color: "var(--ssh-danger)",
+                      }
+                }
               >
                 <Show when={res().ok} fallback={<IconXCircle class="mt-0.5 size-4 shrink-0" />}>
                   <IconCheckCircle2 class="mt-0.5 size-4 shrink-0" />
@@ -594,7 +613,11 @@ export function HostDialog(props: HostDialogProps) {
             </Show>
             <button
               type="submit"
-              class="inline-flex items-center gap-1.5 rounded bg-sky-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-50"
+              class="inline-flex items-center gap-1.5 rounded px-3.5 py-1.5 text-xs font-medium hover:opacity-90 disabled:opacity-50"
+              style={{
+                "background-color": "var(--ssh-accent)",
+                color: "var(--ssh-on-accent)",
+              }}
               disabled={saving()}
             >
               <Show

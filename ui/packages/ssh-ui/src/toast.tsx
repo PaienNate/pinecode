@@ -18,6 +18,16 @@ type ToastHostProps = {
   onDismiss: (id: number) => void
 }
 
+function toastStyle(kind: SSHToastKind): Record<string, string> {
+  if (kind === "success") {
+    return { "border-color": "var(--ssh-success-border)", color: "var(--ssh-success)" }
+  }
+  if (kind === "error") {
+    return { "border-color": "var(--ssh-danger-border)", color: "var(--ssh-danger)" }
+  }
+  return { "border-color": "var(--ssh-info-border)", color: "var(--ssh-info)" }
+}
+
 export function SSHToastHost(props: ToastHostProps) {
   return (
     <Show when={props.items.length > 0}>
@@ -27,12 +37,8 @@ export function SSHToastHost(props: ToastHostProps) {
             {(item) => (
               <div
                 role="status"
-                class="pointer-events-auto flex items-center gap-2 rounded-lg border px-3 py-2 text-xs shadow-xl backdrop-blur-sm"
-                classList={{
-                  "border-emerald-500/40 bg-v2-background-bg-base text-emerald-400": item.kind === "success",
-                  "border-sky-500/40 bg-v2-background-bg-base text-sky-400": item.kind === "info",
-                  "border-rose-500/40 bg-v2-background-bg-base text-rose-400": item.kind === "error",
-                }}
+                class="pointer-events-auto flex items-center gap-2 rounded-lg border bg-v2-background-bg-base px-3 py-2 text-xs shadow-xl backdrop-blur-sm"
+                style={toastStyle(item.kind)}
               >
                 <Show when={item.kind === "success"}>
                   <IconCheckCircle2 class="size-3.5 shrink-0" />

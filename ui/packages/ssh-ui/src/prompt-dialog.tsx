@@ -45,7 +45,8 @@ export function PromptDialog(props: PromptDialogProps) {
   return (
     <Portal>
       <div
-        class="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-4"
+        class="fixed inset-0 z-[70] flex items-center justify-center p-4 backdrop-blur-[2px]"
+        style={{ "background-color": "var(--ssh-backdrop)" }}
         onClick={(e) => {
           if (e.target === e.currentTarget && !busy()) props.onClose()
         }}
@@ -91,7 +92,11 @@ export function PromptDialog(props: PromptDialogProps) {
             </button>
             <button
               type="submit"
-              class="rounded bg-sky-600 px-3.5 py-1 text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-40"
+              class="rounded px-3.5 py-1 text-xs font-medium hover:opacity-90 disabled:opacity-40"
+              style={{
+                "background-color": "var(--ssh-accent)",
+                color: "var(--ssh-on-accent)",
+              }}
               disabled={busy() || !value().trim()}
             >
               {props.confirmLabel}
@@ -132,7 +137,8 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
   return (
     <Portal>
       <div
-        class="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-4"
+        class="fixed inset-0 z-[70] flex items-center justify-center p-4 backdrop-blur-[2px]"
+        style={{ "background-color": "var(--ssh-backdrop)" }}
         onClick={(e) => {
           if (e.target === e.currentTarget && !busy()) props.onClose()
         }}
@@ -162,10 +168,10 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
             </button>
             <button
               type="button"
-              class="rounded px-3.5 py-1 text-xs font-medium disabled:opacity-40"
-              classList={{
-                "bg-rose-600 text-white hover:bg-rose-500": Boolean(props.danger),
-                "bg-sky-600 text-white hover:bg-sky-500": !props.danger,
+              class="rounded px-3.5 py-1 text-xs font-medium hover:opacity-90 disabled:opacity-40"
+              style={{
+                "background-color": props.danger ? "var(--ssh-danger-solid)" : "var(--ssh-accent)",
+                color: "var(--ssh-on-accent)",
               }}
               disabled={busy()}
               onClick={() => void handleConfirm()}

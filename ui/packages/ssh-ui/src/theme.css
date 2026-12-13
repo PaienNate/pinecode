@@ -1,0 +1,51 @@
+/* Semantic color tokens for @opencode/ssh-ui.
+ * PineCode's Tailwind v4 theme resets --color-*: initial, so default Tailwind
+ * palettes (sky-*, emerald-*, amber-*, rose-*, black, white) are intentionally
+ * disabled. Defining self-contained custom properties backed by PineCode's
+ * semantic variables (with crisp hex fallbacks) ensures rich, balanced colors
+ * in both dark and light themes AND keeps @opencode/ssh-ui 100% standalone.
+ */
+:root {
+  --ssh-accent: var(--surface-interactive-base, #2563eb);
+  --ssh-accent-hover: var(--surface-interactive-hover, #1d4ed8);
+  --ssh-accent-soft: var(--surface-interactive-weak, rgba(59, 130, 246, 0.16));
+  --ssh-accent-text: var(--icon-info-base, #38bdf8);
+  --ssh-on-accent: var(--text-on-interactive-base, #ffffff);
+
+  --ssh-success: var(--icon-success-base, #22c55e);
+  --ssh-success-soft: rgba(34, 197, 94, 0.16);
+  --ssh-success-border: rgba(34, 197, 94, 0.38);
+
+  --ssh-warning: var(--icon-warning-base, #f59e0b);
+  --ssh-warning-soft: rgba(245, 158, 11, 0.16);
+  --ssh-warning-border: rgba(245, 158, 11, 0.38);
+
+  --ssh-danger: var(--icon-critical-base, #ef4444);
+  --ssh-danger-solid: var(--surface-critical-strong, #dc2626);
+  --ssh-danger-soft: rgba(239, 68, 68, 0.15);
+  --ssh-danger-border: rgba(239, 68, 68, 0.38);
+
+  --ssh-info: var(--icon-info-base, #38bdf8);
+  --ssh-info-soft: rgba(56, 189, 248, 0.15);
+  --ssh-info-border: rgba(56, 189, 248, 0.38);
+
+  --ssh-track: var(--surface-strong, rgba(148, 163, 184, 0.22));
+  --ssh-backdrop: rgba(0, 0, 0, 0.58);
+  --ssh-idle-dot: rgba(148, 163, 184, 0.55);
+
+  /* File extension icon colors */
+  --ssh-file-folder: #f59e0b;
+  --ssh-file-symlink: #06b6d4;
+  --ssh-file-code: #38bdf8;
+  --ssh-file-markup: #f472b6;
+  --ssh-file-script: #34d399;
+  --ssh-file-json: #eab308;
+  --ssh-file-config: #a78bfa;
+  --ssh-file-text: #94a3b8;
+  --ssh-file-image: #22d3ee;
+  --ssh-file-video: #c084fc;
+  --ssh-file-audio: #818cf8;
+  --ssh-file-sheet: #4ade80;
+  --ssh-file-archive: #fb923c;
+  --ssh-file-key: #fb7185;
+}

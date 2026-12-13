@@ -14,7 +14,6 @@ import IconFileText from "~icons/lucide/file-text"
 import IconFolder from "~icons/lucide/folder"
 import IconFolderPlus from "~icons/lucide/folder-plus"
 import IconHome from "~icons/lucide/home"
-import IconLink from "~icons/lucide/link"
 import IconLoader2 from "~icons/lucide/loader-2"
 import IconMoreVertical from "~icons/lucide/more-vertical"
 import IconPencil from "~icons/lucide/pencil"
@@ -23,6 +22,7 @@ import IconTrash2 from "~icons/lucide/trash-2"
 import IconUpload from "~icons/lucide/upload"
 import IconXCircle from "~icons/lucide/x-circle"
 import { ContextMenu, type ContextMenuEntry } from "./context-menu"
+import { getFileVisual } from "./file-icons"
 import { FileViewerModal } from "./file-viewer-modal"
 import { errorMessage, formatBytes, formatBytesPerSec, formatDateTime, joinRemotePath } from "./format"
 import { type SSHLabels } from "./labels"
@@ -381,8 +381,17 @@ export function SFTPPanel(props: SFTPPanelProps) {
         }}
       >
         <Show when={dragging()}>
-          <div class="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded border-2 border-dashed border-sky-400 bg-sky-500/15 backdrop-blur-[1px]">
-            <div class="flex items-center gap-2 rounded bg-v2-background-bg-base px-3 py-2 text-xs font-medium text-sky-300 shadow">
+          <div
+            class="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded border-2 border-dashed backdrop-blur-[1px]"
+            style={{
+              "border-color": "var(--ssh-info)",
+              "background-color": "var(--ssh-info-soft)",
+            }}
+          >
+            <div
+              class="flex items-center gap-2 rounded bg-v2-background-bg-base px-3 py-2 text-xs font-medium shadow"
+              style={{ color: "var(--ssh-info)" }}
+            >
               <IconUpload class="size-4" />
               {props.labels.sftpDropHint}
             </div>
@@ -528,7 +537,14 @@ export function SFTPPanel(props: SFTPPanelProps) {
         </div>
 
         <Show when={actionError() || listing.error}>
-          <div class="border-b border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-400 break-all">
+          <div
+            class="border-b px-2.5 py-1.5 text-[11px] break-all"
+            style={{
+              "border-color": "var(--ssh-danger-border)",
+              "background-color": "var(--ssh-danger-soft)",
+              color: "var(--ssh-danger)",
+            }}
+          >
             {actionError() || errorMessage(listing.error)}
           </div>
         </Show>
@@ -557,13 +573,17 @@ export function SFTPPanel(props: SFTPPanelProps) {
               <Show when={data()?.parent}>
                 {(parentPath) => (
                   <tr
-                    class="cursor-pointer text-v2-text-text-muted hover:bg-surface-base-hover"
+                    class="cursor-pointer text-v2-text-text-muted select-none"
+                    classList={{
+                      "bg-surface-base-active": selectedPath() === "..",
+                      "hover:bg-surface-base-hover": selectedPath() !== "..",
+                    }}
+                    onClick={() => setSelectedPath("..")}
                     onDblClick={() => navigate(parentPath())}
-                    onClick={() => navigate(parentPath())}
                   >
                     <td class="px-2 py-1 font-medium" colSpan={7}>
                       <span class="inline-flex items-center gap-1.5">
-                        <IconFolder class="size-3.5 text-amber-400/80" />
+                        <IconFolder class="size-3.5" style={{ color: "var(--ssh-file-folder)" }} />
                         ..
                       </span>
                     </td>
@@ -594,9 +614,11 @@ export function SFTPPanel(props: SFTPPanelProps) {
                   <For each={entries()}>
                     {(entry) => {
                       const isSel = () => selectedPath() === entry.path
+                      const visual = getFileVisual(entry.name, entry.isDir, entry.isSymlink)
+                      const FileIcon = visual.icon
                       return (
                         <tr
-                          class="group cursor-pointer text-v2-text-text-base"
+                          class="group cursor-pointer text-v2-text-text-base select-none"
                           classList={{
                             "bg-surface-base-active": isSel(),
                             "hover:bg-surface-base-hover": !isSel(),
@@ -615,19 +637,7 @@ export function SFTPPanel(props: SFTPPanelProps) {
                         >
                           <td class="max-w-[180px] truncate px-2 py-1 text-v2-text-text-strong" title={entry.path}>
                             <span class="inline-flex items-center gap-1.5">
-                              <Show
-                                when={entry.isDir}
-                                fallback={
-                                  <Show
-                                    when={entry.isSymlink}
-                                    fallback={<IconFileText class="size-3.5 shrink-0 text-v2-text-text-muted" />}
-                                  >
-                                    <IconLink class="size-3.5 shrink-0 text-sky-400" />
-                                  </Show>
-                                }
-                              >
-                                <IconFolder class="size-3.5 shrink-0 text-amber-400/85" />
-                              </Show>
+                              <FileIcon class="size-3.5 shrink-0" style={{ color: visual.color }} />
                               <span class="truncate">{entry.name}</span>
                             </span>
                           </td>
@@ -690,12 +700,21 @@ export function SFTPPanel(props: SFTPPanelProps) {
                 class="inline-flex items-center gap-1.5 font-medium text-v2-text-text-strong hover:opacity-80"
                 onClick={() => setUploadsExpanded((v) => !v)}
               >
-                <IconUpload class={`size-3 ${activeUploadCount() > 0 ? "text-sky-400 animate-pulse" : "text-v2-text-text-muted"}`} />
+                <IconUpload
+                  class={`size-3 ${activeUploadCount() > 0 ? "animate-pulse" : ""}`}
+                  style={{ color: activeUploadCount() > 0 ? "var(--ssh-info)" : "var(--text-weak)" }}
+                />
                 <span>
                   {props.labels.sftpUploadHistory} ({uploads.length})
                 </span>
                 <Show when={activeUploadCount() > 0}>
-                  <span class="rounded bg-sky-500/20 px-1 py-0 text-[10px] text-sky-300">
+                  <span
+                    class="rounded px-1.5 py-0 text-[10px] font-medium"
+                    style={{
+                      "background-color": "var(--ssh-info-soft)",
+                      color: "var(--ssh-info)",
+                    }}
+                  >
                     {activeUploadCount()}
                   </span>
                 </Show>
@@ -722,34 +741,40 @@ export function SFTPPanel(props: SFTPPanelProps) {
                       <div class="flex items-center justify-between gap-2">
                         <span class="flex min-w-0 flex-1 items-center gap-1.5" title={u.remotePath}>
                           <Show when={u.status === "uploading"}>
-                            <IconLoader2 class="size-3 shrink-0 animate-spin text-sky-400" />
+                            <IconLoader2 class="size-3 shrink-0 animate-spin" style={{ color: "var(--ssh-info)" }} />
                           </Show>
                           <Show when={u.status === "done"}>
-                            <IconCheckCircle2 class="size-3 shrink-0 text-emerald-400" />
+                            <IconCheckCircle2 class="size-3 shrink-0" style={{ color: "var(--ssh-success)" }} />
                           </Show>
                           <Show when={u.status === "error"}>
-                            <IconXCircle class="size-3 shrink-0 text-rose-400" />
+                            <IconXCircle class="size-3 shrink-0" style={{ color: "var(--ssh-danger)" }} />
                           </Show>
                           <span class="truncate font-medium text-v2-text-text-strong">{u.filename}</span>
                         </span>
                         <span class="shrink-0 font-mono text-[10px] text-v2-text-text-muted">
                           <Show when={u.status === "uploading"}>
-                            <span class="text-sky-400">{formatBytesPerSec(u.bytesPerSec)}</span> · {u.percent}%
+                            <span style={{ color: "var(--ssh-info)" }}>{formatBytesPerSec(u.bytesPerSec)}</span> · {u.percent}%
                           </Show>
                           <Show when={u.status === "done"}>
                             {formatBytes(u.size)}
                             <Show when={u.bytesPerSec > 0}> · {formatBytesPerSec(u.bytesPerSec)}</Show>
                           </Show>
                           <Show when={u.status === "error"}>
-                            <span class="text-rose-400">{u.error || "Error"}</span>
+                            <span style={{ color: "var(--ssh-danger)" }}>{u.error || "Error"}</span>
                           </Show>
                         </span>
                       </div>
 
                       <Show when={u.status === "uploading"}>
                         <div class="flex items-center gap-2">
-                          <div class="h-1 flex-1 overflow-hidden rounded-full bg-surface-base-hover">
-                            <div class="h-full bg-sky-400 transition-all duration-150" style={{ width: `${u.percent}%` }} />
+                          <div
+                            class="h-1.5 flex-1 overflow-hidden rounded-full"
+                            style={{ "background-color": "var(--ssh-track)" }}
+                          >
+                            <div
+                              class="h-full rounded-full transition-all duration-150"
+                              style={{ width: `${u.percent}%`, "background-color": "var(--ssh-info)" }}
+                            />
                           </div>
                           <span class="shrink-0 font-mono text-[9px] text-v2-text-text-muted">
                             {formatBytes(u.loaded)} / {formatBytes(u.size)}

@@ -146,7 +146,8 @@ export function FileViewerModal(props: FileViewerModalProps) {
   return (
     <Portal>
       <div
-        class="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4"
+        class="fixed inset-0 z-[70] flex items-center justify-center p-4 backdrop-blur-[2px]"
+        style={{ "background-color": "var(--ssh-backdrop)" }}
         onClick={(e) => {
           if (e.target === e.currentTarget && !props.saving) props.onClose()
         }}
@@ -159,7 +160,13 @@ export function FileViewerModal(props: FileViewerModalProps) {
                 {props.path}
               </span>
               <Show when={dirty()}>
-                <span class="shrink-0 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-300">
+                <span
+                  class="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium"
+                  style={{
+                    "background-color": "var(--ssh-warning-soft)",
+                    color: "var(--ssh-warning)",
+                  }}
+                >
                   {props.labels.fileUnsaved}
                 </span>
               </Show>
@@ -219,18 +226,33 @@ export function FileViewerModal(props: FileViewerModalProps) {
 
           {/* Notices: Truncated / Large file performance mode */}
           <Show when={props.truncated}>
-            <div class="border-b border-amber-500/30 bg-amber-500/10 px-4 py-1.5 text-xs text-amber-300">
+            <div
+              class="border-b px-4 py-1.5 text-xs"
+              style={{
+                "border-color": "var(--ssh-warning-border)",
+                "background-color": "var(--ssh-warning-soft)",
+                color: "var(--ssh-warning)",
+              }}
+            >
               {props.labels.sftpTruncatedNotice}
             </div>
           </Show>
 
           <Show when={!props.loading && mode() === "preview" && isLargeFile() && !forceHighlight()}>
-            <div class="flex items-center justify-between gap-2 border-b border-sky-500/30 bg-sky-500/10 px-4 py-1.5 text-xs text-sky-300">
+            <div
+              class="flex items-center justify-between gap-2 border-b px-4 py-1.5 text-xs"
+              style={{
+                "border-color": "var(--ssh-info-border)",
+                "background-color": "var(--ssh-info-soft)",
+                color: "var(--ssh-info)",
+              }}
+            >
               <span>{props.labels.fileLargePerfNotice}</span>
               <Show when={canForceHighlight() && props.highlightCode}>
                 <button
                   type="button"
-                  class="inline-flex shrink-0 items-center gap-1 rounded border border-sky-400/40 px-2 py-0.5 text-[11px] hover:bg-sky-500/20"
+                  class="inline-flex shrink-0 items-center gap-1 rounded border px-2 py-0.5 text-[11px] hover:opacity-85"
+                  style={{ "border-color": "var(--ssh-info-border)" }}
                   onClick={() => setForceHighlight(true)}
                 >
                   <IconSparkles class="size-3" />
@@ -341,7 +363,11 @@ export function FileViewerModal(props: FileViewerModalProps) {
               <Show when={mode() === "edit" || dirty()}>
                 <button
                   type="button"
-                  class="inline-flex items-center gap-1.5 rounded bg-sky-600 px-3.5 py-1 text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-50"
+                  class="inline-flex items-center gap-1.5 rounded px-3.5 py-1 text-xs font-medium hover:opacity-90 disabled:opacity-50"
+                  style={{
+                    "background-color": "var(--ssh-accent)",
+                    color: "var(--ssh-on-accent)",
+                  }}
                   disabled={props.loading || props.saving || props.truncated}
                   onClick={() => void handleSave()}
                 >

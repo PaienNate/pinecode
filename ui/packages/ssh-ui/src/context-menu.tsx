@@ -88,10 +88,10 @@ export function ContextMenu(props: ContextMenuProps) {
                     type="button"
                     role="menuitem"
                     disabled={item.disabled}
-                    class="flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-xs transition-colors disabled:opacity-40"
+                    class="flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-xs transition-colors disabled:opacity-40 hover:bg-surface-base-hover"
+                    style={item.danger ? { color: "var(--ssh-danger)" } : undefined}
                     classList={{
-                      "text-rose-400 hover:bg-rose-500/15": Boolean(item.danger),
-                      "text-v2-text-text-base hover:bg-surface-base-hover hover:text-v2-text-text-strong": !item.danger,
+                      "text-v2-text-text-base hover:text-v2-text-text-strong": !item.danger,
                     }}
                     onClick={(e) => {
                       e.stopPropagation()

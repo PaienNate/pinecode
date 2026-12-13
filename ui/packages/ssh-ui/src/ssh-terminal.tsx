@@ -345,13 +345,21 @@ export function SSHTerminal(props: SSHTerminalProps) {
       </Show>
 
       <Show when={connState() === "disconnected" || connState() === "exited"}>
-        <div class="flex items-center justify-between border-b border-border-weak-base bg-amber-500/10 px-3 py-1 text-xs text-amber-300">
+        <div
+          class="flex items-center justify-between border-b px-3 py-1 text-xs"
+          style={{
+            "border-color": "var(--ssh-warning-border)",
+            "background-color": "var(--ssh-warning-soft)",
+            color: "var(--ssh-warning)",
+          }}
+        >
           <span>
             {connState() === "exited" ? props.labels.exited(exitCode() ?? 0) : props.labels.disconnected}
           </span>
           <button
             type="button"
-            class="inline-flex items-center gap-1 rounded border border-amber-400/40 px-2 py-0.5 text-[11px] hover:bg-amber-400/15"
+            class="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] hover:opacity-85"
+            style={{ "border-color": "var(--ssh-warning-border)" }}
             onClick={() => connect()}
           >
             <IconRefreshCw class="size-3" />

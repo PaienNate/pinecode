@@ -54,13 +54,41 @@ type MenuState = MenuTarget & { x: number; y: number }
 const aiPolicyBadge = (policy: SSHHost["aiPolicy"]) => {
   switch (policy) {
     case "readonly":
-      return { text: "RO", cls: "bg-sky-500/15 text-sky-400 border-sky-500/30" }
+      return {
+        text: "RO",
+        style: {
+          "background-color": "var(--ssh-info-soft)",
+          color: "var(--ssh-info)",
+          "border-color": "var(--ssh-info-border)",
+        },
+      }
     case "allow-all":
-      return { text: "ALL", cls: "bg-amber-500/15 text-amber-400 border-amber-500/30" }
+      return {
+        text: "ALL",
+        style: {
+          "background-color": "var(--ssh-warning-soft)",
+          color: "var(--ssh-warning)",
+          "border-color": "var(--ssh-warning-border)",
+        },
+      }
     case "deny":
-      return { text: "OFF", cls: "bg-rose-500/15 text-rose-400 border-rose-500/30" }
+      return {
+        text: "OFF",
+        style: {
+          "background-color": "var(--ssh-danger-soft)",
+          color: "var(--ssh-danger)",
+          "border-color": "var(--ssh-danger-border)",
+        },
+      }
     default:
-      return { text: "ASK", cls: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30" }
+      return {
+        text: "ASK",
+        style: {
+          "background-color": "var(--ssh-success-soft)",
+          color: "var(--ssh-success)",
+          "border-color": "var(--ssh-success-border)",
+        },
+      }
   }
 }
 
@@ -201,14 +229,14 @@ export function SessionsTree(props: SessionsTreeProps) {
           if (e.dataTransfer) e.dataTransfer.effectAllowed = "move"
         }}
         onClick={() => setSelectedHostId(host.id)}
-        onDblClick={(e) => {
+        onDblClick={() => {
           setSelectedHostId(host.id)
-          props.onConnect(host, e.ctrlKey || e.metaKey)
+          props.onConnect(host, true)
         }}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
             e.preventDefault()
-            props.onConnect(host, e.ctrlKey || e.metaKey)
+            props.onConnect(host, true)
           }
         }}
         onContextMenu={(e) => {
@@ -218,13 +246,15 @@ export function SessionsTree(props: SessionsTreeProps) {
           setMenu({ kind: "host", x: e.clientX, y: e.clientY, host })
         }}
       >
-        <span class="relative flex shrink-0 items-center justify-center text-v2-text-text-muted">
-          <IconServer class="size-3.5" />
+        <span class="relative flex shrink-0 items-center justify-center">
+          <IconServer
+            class="size-3.5"
+            style={{ color: host.connected || isOpen() ? "var(--ssh-info)" : "var(--text-weak)" }}
+          />
           <span
             class="absolute -bottom-0.5 -right-0.5 size-1.5 rounded-full border border-v2-background-bg-base"
-            classList={{
-              "bg-emerald-400": host.connected || isOpen(),
-              "bg-neutral-500/50": !host.connected && !isOpen(),
+            style={{
+              "background-color": host.connected || isOpen() ? "var(--ssh-success)" : "var(--ssh-idle-dot)",
             }}
           />
         </span>
@@ -237,7 +267,12 @@ export function SessionsTree(props: SessionsTreeProps) {
                 {host.proxyType}
               </span>
             </Show>
-            <span class={`shrink-0 rounded border px-1 py-0 text-[9px] font-medium ${badge.cls}`}>{badge.text}</span>
+            <span
+              class="shrink-0 rounded border px-1 py-0 text-[9px] font-medium"
+              style={badge.style}
+            >
+              {badge.text}
+            </span>
           </div>
           <div class="truncate text-[10px] text-v2-text-text-muted">
             {host.username}@{host.host}:{host.port}
@@ -296,7 +331,14 @@ export function SessionsTree(props: SessionsTreeProps) {
       <Show when={!normalizedQuery() || total() > 0}>
         <div
           class="rounded-md transition-colors"
-          classList={{ "bg-sky-500/10 ring-1 ring-sky-400/40": isDragTarget() }}
+          style={
+            isDragTarget()
+              ? {
+                  "background-color": "var(--ssh-info-soft)",
+                  outline: "1px solid var(--ssh-info-border)",
+                }
+              : undefined
+          }
           onDragOver={(e) => {
             e.preventDefault()
             e.stopPropagation()
@@ -322,7 +364,7 @@ export function SessionsTree(props: SessionsTreeProps) {
                 <IconChevronRight class="size-3.5" />
               </Show>
             </span>
-            <span class="shrink-0 text-amber-400/85">
+            <span class="shrink-0" style={{ color: "var(--ssh-file-folder)" }}>
               <Show when={isCollapsed()} fallback={<IconFolderOpen class="size-3.5" />}>
                 <IconFolder class="size-3.5" />
               </Show>
@@ -357,7 +399,8 @@ export function SessionsTree(props: SessionsTreeProps) {
         <div class="flex items-center gap-0.5">
           <button
             type="button"
-            class="rounded p-1 text-sky-400 hover:bg-surface-base-hover"
+            class="rounded p-1 hover:bg-surface-base-hover"
+            style={{ color: "var(--ssh-info)" }}
             title={props.labels.newHost}
             onClick={() => props.onCreateHost("")}
           >

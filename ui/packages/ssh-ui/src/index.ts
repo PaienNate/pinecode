@@ -1,4 +1,5 @@
 import "@xterm/xterm/css/xterm.css"
+import "./theme.css"
 
 export { SSHWorkspace } from "./workspace"
 export { defaultSSHLabels, type SSHLabels } from "./labels"
