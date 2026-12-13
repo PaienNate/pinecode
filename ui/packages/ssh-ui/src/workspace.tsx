@@ -309,27 +309,40 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
     }
   }
 
-  // Drag splitter for resizable MobaXterm left sidebar
+  // Drag splitter for resizable MobaXterm left sidebar (delta-based so PineCode's outer sidebar offset never causes jumps)
+  let workspaceEl: HTMLDivElement | undefined
   let draggingSplitter = false
-  const onPointerMove = (e: MouseEvent) => {
+  let dragStartX = 0
+  let dragStartWidth = 300
+  let prevUserSelect = ""
+
+  const onPointerMove = (e: PointerEvent) => {
     if (!draggingSplitter) return
-    const next = Math.min(680, Math.max(220, e.clientX))
+    const delta = e.clientX - dragStartX
+    const containerW = workspaceEl?.clientWidth ?? 1200
+    const maxWidth = Math.max(360, Math.min(840, containerW - 280))
+    const next = Math.round(Math.min(maxWidth, Math.max(220, dragStartWidth + delta)))
     setSidebarWidth(next)
   }
   const onPointerUp = () => {
     if (!draggingSplitter) return
     draggingSplitter = false
     document.body.style.cursor = ""
+    document.body.style.userSelect = prevUserSelect
   }
-  window.addEventListener("mousemove", onPointerMove)
-  window.addEventListener("mouseup", onPointerUp)
+  window.addEventListener("pointermove", onPointerMove)
+  window.addEventListener("pointerup", onPointerUp)
+  window.addEventListener("pointercancel", onPointerUp)
+  window.addEventListener("blur", onPointerUp)
   onCleanup(() => {
-    window.removeEventListener("mousemove", onPointerMove)
-    window.removeEventListener("mouseup", onPointerUp)
+    window.removeEventListener("pointermove", onPointerMove)
+    window.removeEventListener("pointerup", onPointerUp)
+    window.removeEventListener("pointercancel", onPointerUp)
+    window.removeEventListener("blur", onPointerUp)
   })
 
   return (
-    <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
+    <div ref={workspaceEl} class="flex min-h-0 flex-1 flex-col overflow-hidden">
       <div class="flex min-h-0 flex-1 overflow-hidden">
         {/* Left Sidebar: Sessions / SFTP dual tabs */}
         <aside
@@ -432,9 +445,15 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
 
         {/* Resizable splitter */}
         <div
-          class="w-1 shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-surface-interactive-weak"
-          onMouseDown={() => {
+          class="w-1.5 shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-surface-interactive-weak"
+          onPointerDown={(e) => {
+            if (e.button !== 0) return
+            e.preventDefault()
             draggingSplitter = true
+            dragStartX = e.clientX
+            dragStartWidth = sidebarWidth()
+            prevUserSelect = document.body.style.userSelect
+            document.body.style.userSelect = "none"
             document.body.style.cursor = "col-resize"
           }}
         />
