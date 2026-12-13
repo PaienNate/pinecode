@@ -75,6 +75,7 @@ export type LayoutRoute =
   | { type: "settings" }
   | { type: "files" }
   | { type: "search" }
+  | { type: "ssh" }
   | { type: "connect" }
   | { type: "draft"; draftID: string }
   | { type: "session"; sessionId: string; server: ServerConnection.Key }
@@ -87,6 +88,7 @@ export const currentRoute = (pathname: string, search: string): LayoutRoute => {
   if (parts[0] === "settings") return { type: "settings" }
   if (parts[0] === "files" && parts.length === 1) return { type: "files" }
   if (parts[0] === "search" && parts.length === 1) return { type: "search" }
+  if (parts[0] === "ssh" && parts.length === 1) return { type: "ssh" }
 
   if (parts[0] === "connect") return { type: "connect" }
 

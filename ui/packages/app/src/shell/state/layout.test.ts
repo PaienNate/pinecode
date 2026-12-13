@@ -11,7 +11,7 @@ test("the retired automations route is not a layout destination", () => {
   expect(() => currentRoute("/automations", "")).toThrow("Unrecognised route")
 })
 
-test.each(["settings", "connect"] as const)("%s has its own layout route", (type) => {
+test.each(["settings", "connect", "files", "search", "ssh"] as const)("%s has its own layout route", (type) => {
   expect(currentRoute(`/${type}`, "")).toEqual({ type })
 })
 
