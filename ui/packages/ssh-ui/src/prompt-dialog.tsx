@@ -56,10 +56,10 @@ export function PromptDialog(props: PromptDialogProps) {
           onSubmit={(e) => void handleSubmit(e)}
         >
           <div class="flex items-center justify-between border-b border-border-weak-base px-4 py-2.5">
-            <h3 class="text-sm font-semibold text-v2-text-text-strong">{props.title}</h3>
+            <h3 class="text-sm font-semibold text-v2-text-text-base">{props.title}</h3>
             <button
               type="button"
-              class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-strong"
+              class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-base"
               onClick={() => props.onClose()}
             >
               <IconX class="size-4" />
@@ -71,7 +71,7 @@ export function PromptDialog(props: PromptDialogProps) {
             <input
               ref={inputRef}
               type="text"
-              class="w-full rounded border border-border-weak-base bg-v2-background-bg-deep px-2.5 py-1.5 text-xs text-v2-text-text-strong placeholder:text-v2-text-text-muted focus:border-border-strong-base focus:outline-none"
+              class="w-full rounded border border-border-weak-base bg-v2-background-bg-deep px-2.5 py-1.5 text-xs text-v2-text-text-base placeholder:text-v2-text-text-muted focus:border-border-strong-base focus:outline-none"
               value={value()}
               placeholder={props.placeholder}
               onInput={(e) => setValue(e.currentTarget.value)}
@@ -145,10 +145,10 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
       >
         <div class="w-full max-w-sm overflow-hidden rounded-lg border border-border-weak-base bg-v2-background-bg-base shadow-2xl">
           <div class="flex items-center justify-between border-b border-border-weak-base px-4 py-2.5">
-            <h3 class="text-sm font-semibold text-v2-text-text-strong">{props.title}</h3>
+            <h3 class="text-sm font-semibold text-v2-text-text-base">{props.title}</h3>
             <button
               type="button"
-              class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-strong"
+              class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-base"
               onClick={() => props.onClose()}
             >
               <IconX class="size-4" />

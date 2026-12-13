@@ -335,6 +335,10 @@ export const dict = {
   "search.result.showMore": "展开该会话其余 {{count}} 条命中",
   "search.result.showLess": "收起更多命中",
   "search.result.untitled": "未命名会话",
+  "search.recent.queries": "最近搜索",
+  "search.recent.clearQueries": "清空记录",
+  "search.recent.sessions": "最新会话",
+  "search.recent.empty": "当前筛选条件下暂无最新会话。",
   "search.error.failed": "搜索操作失败：",
 
 

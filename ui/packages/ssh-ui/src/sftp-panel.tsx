@@ -402,7 +402,7 @@ export function SFTPPanel(props: SFTPPanelProps) {
         <div class="flex flex-wrap items-center gap-1 border-b border-border-weak-base px-2 py-1.5">
           <button
             type="button"
-            class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-strong disabled:opacity-40"
+            class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-base disabled:opacity-40"
             title={props.labels.sftpUp}
             disabled={!data()?.parent}
             onClick={() => {
@@ -414,7 +414,7 @@ export function SFTPPanel(props: SFTPPanelProps) {
           </button>
           <button
             type="button"
-            class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-strong"
+            class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-base"
             title={props.labels.sftpHome}
             onClick={() => navigate(data()?.home || "~")}
           >
@@ -422,7 +422,7 @@ export function SFTPPanel(props: SFTPPanelProps) {
           </button>
           <button
             type="button"
-            class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-strong"
+            class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-base"
             title={props.labels.refresh}
             onClick={() => refresh()}
           >
@@ -430,8 +430,8 @@ export function SFTPPanel(props: SFTPPanelProps) {
           </button>
           <button
             type="button"
-            class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-strong"
-            classList={{ "bg-surface-base-active text-v2-text-text-strong": showHidden() }}
+            class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-base"
+            classList={{ "bg-surface-base-active text-v2-text-text-base": showHidden() }}
             title={props.labels.sftpShowHidden}
             onClick={() => setShowHidden((v) => !v)}
           >
@@ -441,7 +441,7 @@ export function SFTPPanel(props: SFTPPanelProps) {
           </button>
           <button
             type="button"
-            class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-strong"
+            class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-base"
             title={props.labels.sftpNewFolder}
             onClick={() => setMkdirOpen(true)}
           >
@@ -486,7 +486,7 @@ export function SFTPPanel(props: SFTPPanelProps) {
           >
             <input
               type="text"
-              class="min-w-0 flex-1 bg-transparent px-2 py-1 font-mono text-[11px] text-v2-text-text-strong placeholder:text-v2-text-text-muted focus:outline-none"
+              class="min-w-0 flex-1 bg-transparent px-2 py-1 font-mono text-[11px] text-v2-text-text-base placeholder:text-v2-text-text-muted focus:outline-none"
               placeholder={props.labels.sftpPathPlaceholder}
               value={pathInput()}
               onInput={(e) => setPathInput(e.currentTarget.value)}
@@ -497,7 +497,7 @@ export function SFTPPanel(props: SFTPPanelProps) {
             />
             <button
               type="button"
-              class="shrink-0 px-1.5 py-1 text-v2-text-text-muted hover:text-v2-text-text-strong"
+              class="shrink-0 px-1.5 py-1 text-v2-text-text-muted hover:text-v2-text-text-base"
               title={props.labels.sftpPathHistory}
               onClick={() => setHistoryOpen((v) => !v)}
             >
@@ -521,7 +521,7 @@ export function SFTPPanel(props: SFTPPanelProps) {
                       type="button"
                       class="flex w-full items-center gap-1.5 px-2.5 py-1 text-left font-mono text-[11px] transition-colors"
                       classList={{
-                        "bg-surface-base-active text-v2-text-text-strong font-medium": histPath === activePath(),
+                        "bg-surface-base-active text-v2-text-text-base font-medium": histPath === activePath(),
                         "text-v2-text-text-base hover:bg-surface-base-hover": histPath !== activePath(),
                       }}
                       onClick={() => navigate(histPath)}
@@ -635,7 +635,7 @@ export function SFTPPanel(props: SFTPPanelProps) {
                             setMenu({ x: e.clientX, y: e.clientY, entry })
                           }}
                         >
-                          <td class="max-w-[180px] truncate px-2 py-1 text-v2-text-text-strong" title={entry.path}>
+                          <td class="max-w-[180px] truncate px-2 py-1 text-v2-text-text-base" title={entry.path}>
                             <span class="inline-flex items-center gap-1.5">
                               <FileIcon class="size-3.5 shrink-0" style={{ color: visual.color }} />
                               <span class="truncate">{entry.name}</span>
@@ -661,7 +661,7 @@ export function SFTPPanel(props: SFTPPanelProps) {
                               <Show when={!entry.isDir}>
                                 <button
                                   type="button"
-                                  class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-active hover:text-v2-text-text-strong"
+                                  class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-active hover:text-v2-text-text-base"
                                   title={props.labels.sftpDownload}
                                   onClick={() => triggerDownload(entry)}
                                 >
@@ -670,7 +670,7 @@ export function SFTPPanel(props: SFTPPanelProps) {
                               </Show>
                               <button
                                 type="button"
-                                class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-active hover:text-v2-text-text-strong"
+                                class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-active hover:text-v2-text-text-base"
                                 title={props.labels.moreActions}
                                 onClick={(e) => {
                                   const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
@@ -697,7 +697,7 @@ export function SFTPPanel(props: SFTPPanelProps) {
             <div class="flex items-center justify-between px-2.5 py-1">
               <button
                 type="button"
-                class="inline-flex items-center gap-1.5 font-medium text-v2-text-text-strong hover:opacity-80"
+                class="inline-flex items-center gap-1.5 font-medium text-v2-text-text-base hover:opacity-80"
                 onClick={() => setUploadsExpanded((v) => !v)}
               >
                 <IconUpload
@@ -725,7 +725,7 @@ export function SFTPPanel(props: SFTPPanelProps) {
               <Show when={activeUploadCount() === 0}>
                 <button
                   type="button"
-                  class="text-[10px] text-v2-text-text-muted hover:text-v2-text-text-strong"
+                  class="text-[10px] text-v2-text-text-muted hover:text-v2-text-text-base"
                   onClick={() => setUploads([])}
                 >
                   {props.labels.sftpClearHistory}
@@ -749,7 +749,7 @@ export function SFTPPanel(props: SFTPPanelProps) {
                           <Show when={u.status === "error"}>
                             <IconXCircle class="size-3 shrink-0" style={{ color: "var(--ssh-danger)" }} />
                           </Show>
-                          <span class="truncate font-medium text-v2-text-text-strong">{u.filename}</span>
+                          <span class="truncate font-medium text-v2-text-text-base">{u.filename}</span>
                         </span>
                         <span class="shrink-0 font-mono text-[10px] text-v2-text-text-muted">
                           <Show when={u.status === "uploading"}>

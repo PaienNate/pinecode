@@ -103,7 +103,7 @@ export function FileViewerModal(props: FileViewerModalProps) {
           {/* Header */}
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border-weak-base px-4 py-2.5">
             <div class="flex min-w-0 flex-1 items-center gap-2">
-              <span class="truncate font-mono text-xs font-medium text-v2-text-text-strong" title={props.path}>
+              <span class="truncate font-mono text-xs font-medium text-v2-text-text-base" title={props.path}>
                 {props.path}
               </span>
               <Show when={dirty()}>
@@ -130,7 +130,7 @@ export function FileViewerModal(props: FileViewerModalProps) {
                   type="button"
                   class="inline-flex items-center gap-1 rounded px-2 py-0.5 transition-colors"
                   classList={{
-                    "bg-surface-base-active text-v2-text-text-strong font-medium": mode() === "preview",
+                    "bg-surface-base-active text-v2-text-text-base font-medium": mode() === "preview",
                     "text-v2-text-text-muted hover:text-v2-text-text-base": mode() !== "preview",
                   }}
                   onClick={() => setMode("preview")}
@@ -142,7 +142,7 @@ export function FileViewerModal(props: FileViewerModalProps) {
                   type="button"
                   class="inline-flex items-center gap-1 rounded px-2 py-0.5 transition-colors disabled:opacity-40"
                   classList={{
-                    "bg-surface-base-active text-v2-text-text-strong font-medium": mode() === "edit",
+                    "bg-surface-base-active text-v2-text-text-base font-medium": mode() === "edit",
                     "text-v2-text-text-muted hover:text-v2-text-text-base": mode() !== "edit",
                   }}
                   disabled={props.truncated}
@@ -197,7 +197,7 @@ export function FileViewerModal(props: FileViewerModalProps) {
 
               <button
                 type="button"
-                class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-strong"
+                class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-base"
                 onClick={() => props.onClose()}
               >
                 <IconX class="size-4" />

@@ -49,10 +49,10 @@ export function SSHToastHost(props: ToastHostProps) {
                 <Show when={item.kind === "error"}>
                   <IconXCircle class="size-3.5 shrink-0" />
                 </Show>
-                <span class="min-w-0 flex-1 break-all text-v2-text-text-strong">{item.text}</span>
+                <span class="min-w-0 flex-1 break-all text-v2-text-text-base">{item.text}</span>
                 <button
                   type="button"
-                  class="shrink-0 rounded p-0.5 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-strong"
+                  class="shrink-0 rounded p-0.5 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-base"
                   onClick={() => props.onDismiss(item.id)}
                 >
                   <IconX class="size-3" />

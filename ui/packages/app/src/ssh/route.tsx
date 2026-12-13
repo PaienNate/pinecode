@@ -476,10 +476,10 @@ export default function SSHRoute() {
       <Title>{`${t("ssh.title")} · PineCode`}</Title>
       <Show when={servers.list.length > 1}>
         <header class="flex items-center justify-between gap-2 border-b border-border-weak-base px-3 py-1.5">
-          <span class="text-xs font-medium text-v2-text-text-strong">{t("ssh.title")}</span>
+          <span class="text-xs font-medium text-v2-text-text-base">{t("ssh.title")}</span>
           <select
             aria-label={t("personalFiles.server")}
-            class="max-w-full min-w-0 rounded border border-border-weak-base bg-v2-background-bg-base px-2 py-0.5 text-xs text-v2-text-text-strong"
+            class="max-w-full min-w-0 rounded border border-border-weak-base bg-v2-background-bg-base px-2 py-0.5 text-xs text-v2-text-text-base"
             value={selected() && ServerConnection.key(selected())}
             onChange={(event) => setServerKey(event.currentTarget.value)}
           >

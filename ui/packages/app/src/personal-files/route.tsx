@@ -172,10 +172,10 @@ export default function PersonalFilesRoute() {
       <Title>{`${language.t("personalFiles.title")} · PineCode`}</Title>
       <Show when={servers.list.length > 1}>
         <header class="flex shrink-0 items-center justify-between gap-2 border-b border-border-weak-base px-3 py-1.5">
-          <span class="text-xs font-medium text-v2-text-text-strong">{language.t("personalFiles.title")}</span>
+          <span class="text-xs font-medium text-v2-text-text-base">{language.t("personalFiles.title")}</span>
           <select
             aria-label={language.t("personalFiles.server")}
-            class="max-w-full min-w-0 rounded border border-border-weak-base bg-v2-background-bg-base px-2 py-0.5 text-xs text-v2-text-text-strong"
+            class="max-w-full min-w-0 rounded border border-border-weak-base bg-v2-background-bg-base px-2 py-0.5 text-xs text-v2-text-text-base"
             value={selected() && ServerConnection.key(selected())}
             onChange={(event) => setServerKey(event.currentTarget.value)}
           >
@@ -537,7 +537,7 @@ function PersonalWorkspace(props: { server: ServerConnection.HttpBase }) {
                     type="button"
                     class="shrink-0 rounded px-2 py-0.5 text-[11px] font-medium transition-colors"
                     classList={{
-                      "bg-surface-base-active text-v2-text-text-strong": resolvedRoot() === root.path,
+                      "bg-surface-base-active text-v2-text-text-base": resolvedRoot() === root.path,
                       "text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-base":
                         resolvedRoot() !== root.path,
                     }}
@@ -572,7 +572,7 @@ function PersonalWorkspace(props: { server: ServerConnection.HttpBase }) {
               <IconArrowUp class="size-3.5" />
             </button>
             <input
-              class="h-6 min-w-0 flex-1 rounded border border-border-weak-base bg-v2-background-bg-deep px-2 font-mono text-[11px] text-v2-text-text-strong focus:outline-none"
+              class="h-6 min-w-0 flex-1 rounded border border-border-weak-base bg-v2-background-bg-deep px-2 font-mono text-[11px] text-v2-text-text-base focus:outline-none"
               aria-label={t("personalFiles.path")}
               placeholder={home() || "/"}
               value={pathInput()}
@@ -594,7 +594,7 @@ function PersonalWorkspace(props: { server: ServerConnection.HttpBase }) {
               <IconSearch class="pointer-events-none absolute left-2 size-3 text-v2-text-text-muted" />
               <input
                 type="text"
-                class="h-6 w-full rounded border border-border-weak-base bg-v2-background-bg-deep pl-6 pr-6 text-[11px] text-v2-text-text-strong placeholder:text-v2-text-text-muted/70 focus:outline-none"
+                class="h-6 w-full rounded border border-border-weak-base bg-v2-background-bg-deep pl-6 pr-6 text-[11px] text-v2-text-text-base placeholder:text-v2-text-text-muted/70 focus:outline-none"
                 placeholder={t("personalFiles.filterPlaceholder")}
                 value={filter()}
                 onInput={(e) => setFilter(e.currentTarget.value)}
@@ -653,7 +653,7 @@ function PersonalWorkspace(props: { server: ServerConnection.HttpBase }) {
               }}
             >
               <input
-                class="h-6 min-w-0 flex-1 rounded border border-border-weak-base bg-v2-background-bg-deep px-2 text-[11px] text-v2-text-text-strong focus:outline-none"
+                class="h-6 min-w-0 flex-1 rounded border border-border-weak-base bg-v2-background-bg-deep px-2 text-[11px] text-v2-text-text-base focus:outline-none"
                 aria-label={t("personalFiles.folderName")}
                 placeholder={`${t("personalFiles.folderName")} (${basename(activeTargetDir())})`}
                 value={mkdirName()}
@@ -727,7 +727,7 @@ function PersonalWorkspace(props: { server: ServerConnection.HttpBase }) {
             <div class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
               <IconFolderOpen class="size-10 text-v2-text-text-muted/50" />
               <div class="flex flex-col gap-1">
-                <span class="font-mono text-xs font-medium text-v2-text-text-strong">{resolvedRoot() || "/"}</span>
+                <span class="font-mono text-xs font-medium text-v2-text-text-base">{resolvedRoot() || "/"}</span>
                 <span class="text-xs text-v2-text-text-muted">
                   {t("personalFiles.summary", {
                     dirs: rootEntryCounts().dirs,
@@ -756,7 +756,7 @@ function PersonalWorkspace(props: { server: ServerConnection.HttpBase }) {
                 <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border-weak-base bg-v2-background-bg-base px-4 py-2">
                   <div class="flex min-w-0 flex-1 items-center gap-2">
                     <FileIcon node={{ path: activePath(), type: "file" }} class="size-4 shrink-0" />
-                    <span class="truncate text-xs font-medium text-v2-text-text-strong" title={activePath()}>
+                    <span class="truncate text-xs font-medium text-v2-text-text-base" title={activePath()}>
                       {basename(activePath())}
                     </span>
                     <span
@@ -936,7 +936,7 @@ function PersonalWorkspace(props: { server: ServerConnection.HttpBase }) {
                       <div class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
                         <FileIcon node={{ path: cur.path, type: "file" }} class="size-10" />
                         <div class="flex flex-col gap-1">
-                          <span class="text-sm font-medium text-v2-text-text-strong">{basename(cur.path)}</span>
+                          <span class="text-sm font-medium text-v2-text-text-base">{basename(cur.path)}</span>
                           <span class="text-xs text-v2-text-text-muted">
                             {cur.reason === "too-large"
                               ? t("personalFiles.tooLargeNotice", { size: formatBytes(cur.bytes) })

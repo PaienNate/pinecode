@@ -86,20 +86,20 @@ export function SearchStatsPanel(props: {
       <div class="grid grid-cols-1 gap-2.5 sm:gap-3 md:grid-cols-3">
         {/* Column 1: Index Coverage & Progress */}
         <div class="min-w-0 rounded-lg border border-border-weak-base bg-v2-background-bg-base p-3">
-          <div class="mb-2 font-medium text-v2-text-text-strong">{t("search.stats.sectionIndex")}</div>
+          <div class="mb-2 font-medium text-v2-text-text-base">{t("search.stats.sectionIndex")}</div>
           <dl class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 text-v2-text-text-muted">
             <dt class="min-w-0">{t("search.stats.indexedDocs")}</dt>
-            <dd class="text-right font-mono text-v2-text-text-strong">
+            <dd class="text-right font-mono text-v2-text-text-base">
               {props.status.index.indexedDocs.toLocaleString()} / {props.status.index.totalDBMessages.toLocaleString()}
             </dd>
             <dt>{t("search.stats.userAssistant")}</dt>
-            <dd class="font-mono text-v2-text-text-strong">
+            <dd class="font-mono text-v2-text-text-base">
               {props.status.index.userDocs.toLocaleString()} / {props.status.index.assistantDocs.toLocaleString()}
             </dd>
             <dt>{t("search.stats.titleDocs")}</dt>
-            <dd class="font-mono text-v2-text-text-strong">{props.status.index.sessionTitleDocs.toLocaleString()}</dd>
+            <dd class="font-mono text-v2-text-text-base">{props.status.index.sessionTitleDocs.toLocaleString()}</dd>
             <dt>{t("search.stats.sessions")}</dt>
-            <dd class="font-mono text-v2-text-text-strong">
+            <dd class="font-mono text-v2-text-text-base">
               {props.status.index.indexedSessions.toLocaleString()} / {props.status.index.totalDBSessions.toLocaleString()}
             </dd>
             <dt>{t("search.stats.skippedDocs")}</dt>
@@ -113,12 +113,12 @@ export function SearchStatsPanel(props: {
 
         {/* Column 2: Storage & Sync */}
         <div class="min-w-0 rounded-lg border border-border-weak-base bg-v2-background-bg-base p-3">
-          <div class="mb-2 font-medium text-v2-text-text-strong">{t("search.stats.sectionDisk")}</div>
+          <div class="mb-2 font-medium text-v2-text-text-base">{t("search.stats.sectionDisk")}</div>
           <dl class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 text-v2-text-text-muted">
             <dt class="min-w-0">{t("search.stats.diskUsage")}</dt>
-            <dd class="text-right font-mono text-v2-text-text-strong">{formatBytes(props.status.index.diskBytes)}</dd>
+            <dd class="text-right font-mono text-v2-text-text-base">{formatBytes(props.status.index.diskBytes)}</dd>
             <dt class="min-w-0">{t("search.stats.indexFiles")}</dt>
-            <dd class="text-right font-mono text-v2-text-text-strong">{props.status.index.indexFiles.toLocaleString()}</dd>
+            <dd class="text-right font-mono text-v2-text-text-base">{props.status.index.indexFiles.toLocaleString()}</dd>
             <dt class="min-w-0">{t("search.stats.lastBuild")}</dt>
             <dd class="text-right font-mono">{formatDurationMs(props.status.index.lastBuildMs)}</dd>
             <dt class="min-w-0">{t("search.stats.syncBatches")}</dt>
@@ -130,18 +130,18 @@ export function SearchStatsPanel(props: {
 
         {/* Column 3: Search Hits & Latency */}
         <div class="min-w-0 rounded-lg border border-border-weak-base bg-v2-background-bg-base p-3">
-          <div class="mb-2 font-medium text-v2-text-text-strong">{t("search.stats.sectionQuery")}</div>
+          <div class="mb-2 font-medium text-v2-text-text-base">{t("search.stats.sectionQuery")}</div>
           <dl class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 text-v2-text-text-muted">
             <dt class="min-w-0">{t("search.stats.totalQueries")}</dt>
-            <dd class="text-right font-mono text-v2-text-text-strong">{props.status.query.totalQueries.toLocaleString()}</dd>
+            <dd class="text-right font-mono text-v2-text-text-base">{props.status.query.totalQueries.toLocaleString()}</dd>
             <dt class="min-w-0">{t("search.stats.hitMiss")}</dt>
-            <dd class="text-right font-mono text-v2-text-text-strong">
+            <dd class="text-right font-mono text-v2-text-text-base">
               {props.status.query.hitQueries.toLocaleString()} / {props.status.query.zeroHitQueries.toLocaleString()}
             </dd>
             <dt class="min-w-0">{t("search.stats.hitRate")}</dt>
-            <dd class="text-right font-mono text-v2-text-text-strong">{props.status.query.hitRate.toFixed(1)}%</dd>
+            <dd class="text-right font-mono text-v2-text-text-base">{props.status.query.hitRate.toFixed(1)}%</dd>
             <dt class="min-w-0">{t("search.stats.latency")}</dt>
-            <dd class="text-right font-mono text-v2-text-text-strong">
+            <dd class="text-right font-mono text-v2-text-text-base">
               {props.status.query.avgLatencyMs.toFixed(1)} / {props.status.query.p95LatencyMs.toFixed(1)} /{" "}
               {props.status.query.lastLatencyMs.toFixed(1)} ms
             </dd>

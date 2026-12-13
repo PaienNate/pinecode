@@ -72,7 +72,7 @@ export function MonitorBar(props: MonitorBarProps) {
         <div class="flex min-w-0 flex-wrap items-center gap-3">
           <button
             type="button"
-            class="inline-flex items-center gap-1.5 font-medium text-v2-text-text-strong hover:opacity-80"
+            class="inline-flex items-center gap-1.5 font-medium text-v2-text-text-base hover:opacity-80"
             onClick={() => props.onToggleExpanded()}
             title={props.expanded ? props.labels.monitorCollapse : props.labels.monitorExpand}
           >
@@ -243,7 +243,7 @@ export function MonitorBar(props: MonitorBarProps) {
               {/* Network, RTT & Host */}
               <div class="space-y-1">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="truncate font-medium text-v2-text-text-strong">{m().hostname || props.hostName}</span>
+                  <span class="truncate font-medium text-v2-text-text-base">{m().hostname || props.hostName}</span>
                   <span
                     class="shrink-0 font-mono text-[10px] font-semibold"
                     style={{ color: latencyColor(latencyMs()) }}
@@ -270,7 +270,7 @@ export function MonitorBar(props: MonitorBarProps) {
               <div class="flex items-center justify-between px-3 py-1">
                 <button
                   type="button"
-                  class="inline-flex items-center gap-1.5 text-[11px] font-medium text-v2-text-text-muted hover:text-v2-text-text-strong"
+                  class="inline-flex items-center gap-1.5 text-[11px] font-medium text-v2-text-text-muted hover:text-v2-text-text-base"
                   onClick={() => setShowProcesses((v) => !v)}
                 >
                   <IconListOrdered class="size-3" style={{ color: "var(--ssh-info)" }} />
@@ -288,7 +288,7 @@ export function MonitorBar(props: MonitorBarProps) {
                       type="button"
                       class="rounded px-2 py-0.5 transition-colors"
                       classList={{
-                        "bg-surface-base-active text-v2-text-text-strong font-medium": sortBy() === "cpu",
+                        "bg-surface-base-active text-v2-text-text-base font-medium": sortBy() === "cpu",
                         "text-v2-text-text-muted hover:text-v2-text-text-base": sortBy() !== "cpu",
                       }}
                       onClick={() => setSortBy("cpu")}
@@ -299,7 +299,7 @@ export function MonitorBar(props: MonitorBarProps) {
                       type="button"
                       class="rounded px-2 py-0.5 transition-colors"
                       classList={{
-                        "bg-surface-base-active text-v2-text-text-strong font-medium": sortBy() === "mem",
+                        "bg-surface-base-active text-v2-text-text-base font-medium": sortBy() === "mem",
                         "text-v2-text-text-muted hover:text-v2-text-text-base": sortBy() !== "mem",
                       }}
                       onClick={() => setSortBy("mem")}
@@ -353,7 +353,7 @@ export function MonitorBar(props: MonitorBarProps) {
                               <td class="whitespace-nowrap px-2 py-0.5 text-right text-v2-text-text-muted">
                                 {formatBytes(proc.rssBytes)}
                               </td>
-                              <td class="max-w-[420px] truncate px-2.5 py-0.5 text-v2-text-text-strong">
+                              <td class="max-w-[420px] truncate px-2.5 py-0.5 text-v2-text-text-base">
                                 {proc.command}
                               </td>
                             </tr>

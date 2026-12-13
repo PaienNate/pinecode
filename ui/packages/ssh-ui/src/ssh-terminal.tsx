@@ -300,7 +300,7 @@ export function SSHTerminal(props: SSHTerminalProps) {
           <input
             ref={searchInput}
             type="text"
-            class="w-44 bg-transparent text-xs text-v2-text-text-strong placeholder:text-v2-text-text-muted focus:outline-none"
+            class="w-44 bg-transparent text-xs text-v2-text-text-base placeholder:text-v2-text-text-muted focus:outline-none"
             placeholder={props.labels.searchPlaceholder}
             value={searchQuery()}
             onInput={(e) => {
@@ -319,21 +319,21 @@ export function SSHTerminal(props: SSHTerminalProps) {
           />
           <button
             type="button"
-            class="rounded p-0.5 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-strong"
+            class="rounded p-0.5 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-base"
             onClick={() => runSearch(false)}
           >
             <IconChevronUp class="size-3.5" />
           </button>
           <button
             type="button"
-            class="rounded p-0.5 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-strong"
+            class="rounded p-0.5 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-base"
             onClick={() => runSearch(true)}
           >
             <IconChevronDown class="size-3.5" />
           </button>
           <button
             type="button"
-            class="rounded p-0.5 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-strong"
+            class="rounded p-0.5 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-base"
             onClick={() => {
               setSearchOpen(false)
               term?.focus()

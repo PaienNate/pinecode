@@ -1,8 +1,14 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js"
+import { useQuery } from "@tanstack/solid-query"
 import { Title } from "@solidjs/meta"
 import { useNavigate } from "@solidjs/router"
 import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
+import IconClock from "~icons/lucide/clock"
+import IconDatabase from "~icons/lucide/database"
+import IconMessageSquare from "~icons/lucide/message-square"
+import IconMessagesSquare from "~icons/lucide/messages-square"
+import IconX from "~icons/lucide/x"
 import { useLanguage } from "@/runtime/i18n/language"
 import { createApiForServer } from "@/runtime/server/api"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
@@ -68,7 +74,36 @@ type SortMode = "relevance" | "newest"
 type ViewMode = "session" | "message"
 type TimeRange = "all" | "7d" | "30d" | "90d"
 
+const RECENT_QUERIES_KEY = "pinecode.search.recentQueries.v1"
+const MAX_RECENT_QUERIES = 8
+
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+function loadRecentQueries(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_QUERIES_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as unknown
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter((item): item is string => typeof item === "string" && item.trim().length > 0).slice(0, MAX_RECENT_QUERIES)
+  } catch {
+    return []
+  }
+}
+
+function saveRecentQueries(list: readonly string[]) {
+  try {
+    localStorage.setItem(RECENT_QUERIES_KEY, JSON.stringify(list.slice(0, MAX_RECENT_QUERIES)))
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function dirBasename(path?: string): string {
+  if (!path) return ""
+  const trimmed = path.length > 1 ? path.replace(/\/+$/, "") : path
+  return trimmed.split("/").at(-1) || trimmed
+}
 
 function HighlightedText(props: { segments: HighlightSegment[]; fallback?: string }) {
   return (
@@ -77,7 +112,15 @@ function HighlightedText(props: { segments: HighlightSegment[]; fallback?: strin
         <For each={props.segments}>
           {(seg) => (
             <Show when={seg.match} fallback={<span>{seg.text}</span>}>
-              <mark class="rounded bg-amber-300/60 px-0.5 text-inherit dark:bg-amber-500/35">{seg.text}</mark>
+              <mark
+                class="rounded px-0.5 font-medium"
+                style={{
+                  "background-color": "rgba(245, 158, 11, 0.28)",
+                  color: "var(--v2-text-text-base)",
+                }}
+              >
+                {seg.text}
+              </mark>
             </Show>
           )}
         </For>
@@ -128,8 +171,6 @@ function SearchWorkspace(props: {
   const navigate = useNavigate()
   const api = createApiForServer({ server: props.server })
 
-  // Plain signals instead of createResource so background status polling and searches
-  // never trigger outer <Suspense> boundaries or unmount/remount the UI.
   const [status, setStatus] = createSignal<SearchStatusData | undefined>(undefined)
   const [projects, setProjects] = createSignal<ProjectOption[]>([])
   const [results, setResults] = createSignal<SearchMessagesPayload | undefined>(undefined)
@@ -141,6 +182,7 @@ function SearchWorkspace(props: {
 
   const [inputQuery, setInputQuery] = createSignal("")
   const [activeQuery, setActiveQuery] = createSignal("")
+  const [recentQueries, setRecentQueries] = createSignal<string[]>(loadRecentQueries())
   const [role, setRole] = createSignal<RoleFilter>("all")
   const [projectID, setProjectID] = createSignal("")
   const [timeRange, setTimeRange] = createSignal<TimeRange>("all")
@@ -153,6 +195,47 @@ function SearchWorkspace(props: {
   onCleanup(() => {
     disposed = true
   })
+
+  // Recent sessions shown by default before the user enters a search query
+  const recentSessionsQuery = useQuery(() => ({
+    ...api.session.list.queryOptions({ parentID: null, archived: false, order: "desc", limit: 24 }),
+    staleTime: 15_000,
+    retry: false,
+  }))
+
+  const projectNameById = createMemo(() => {
+    const map = new Map<string, string>()
+    for (const p of projects()) {
+      map.set(p.id, p.name || p.canonical || p.id)
+    }
+    return map
+  })
+
+  const filteredRecentSessions = createMemo(() => {
+    const list = recentSessionsQuery.isPending ? [] : (recentSessionsQuery.data?.data ?? [])
+    const pid = projectID()
+    const from = fromTimestamp() ? Number(fromTimestamp()) : 0
+    return list.filter((item) => {
+      if (pid && item.projectID !== pid) return false
+      if (from > 0 && (item.time?.updated ?? item.time?.created ?? 0) < from) return false
+      return true
+    })
+  })
+
+  const recordRecentQuery = (q: string) => {
+    const clean = q.trim()
+    if (!clean) return
+    setRecentQueries((prev) => {
+      const next = [clean, ...prev.filter((item) => item !== clean)].slice(0, MAX_RECENT_QUERIES)
+      saveRecentQueries(next)
+      return next
+    })
+  }
+
+  const clearRecentQueries = () => {
+    setRecentQueries([])
+    saveRecentQueries([])
+  }
 
   const refreshStatus = async () => {
     if (statusInFlight || disposed) return
@@ -177,12 +260,10 @@ function SearchWorkspace(props: {
       .catch(() => {})
   })
 
-  // Primitive boolean memos prevent DOM teardown or effect restarts when status numbers tick.
   const hasStatus = createMemo(() => status() !== undefined)
   const isEnabled = createMemo(() => !!status()?.enabled)
   const isIndexing = createMemo(() => status()?.state === "indexing")
 
-  // Sequential polling while historical indexing is running (never overlaps, zero flicker).
   createEffect(() => {
     if (!isIndexing()) return
     let stopped = false
@@ -205,7 +286,6 @@ function SearchWorkspace(props: {
     })
   })
 
-  // Debounce live search when user types.
   createEffect(() => {
     const q = inputQuery().trim()
     const timer = window.setTimeout(() => {
@@ -253,6 +333,7 @@ function SearchWorkspace(props: {
       .then((res) => {
         if (disposed || seq !== searchSeq) return
         setResults(res)
+        if (res.totalHits > 0) recordRecentQuery(q)
         void refreshStatus()
       })
       .catch((err) => {
@@ -320,13 +401,22 @@ function SearchWorkspace(props: {
     return `${t("search.status.ready")} · ${st.index.indexedDocs.toLocaleString()} · ${formatBytes(st.index.diskBytes)}`
   })
 
+  const statusDotColor = createMemo(() => {
+    const st = status()
+    if (!st || !st.enabled) return "var(--v2-text-text-faint, #94a3b8)"
+    if (st.state === "ready") return "var(--icon-success-base, #22c55e)"
+    if (st.state === "indexing") return "var(--icon-warning-base, #f59e0b)"
+    if (st.state === "error") return "var(--icon-critical-base, #ef4444)"
+    return "var(--v2-text-text-faint, #94a3b8)"
+  })
+
   return (
     <>
       {/* Header */}
       <header class="flex flex-wrap items-center justify-between gap-2.5 border-b border-border-weak-base px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3">
         <div class="flex min-w-0 flex-wrap items-center gap-2 sm:gap-2.5">
           <Icon name="magnifying-glass" class="shrink-0 text-v2-icon-icon-muted" />
-          <h1 class="text-base font-medium text-v2-text-text-strong">{t("search.title")}</h1>
+          <h1 class="text-base font-medium text-v2-text-text-base">{t("search.title")}</h1>
           <Show when={hasStatus()}>
             <span
               class="inline-flex max-w-full items-center gap-1.5 truncate rounded-full border border-border-weak-base px-2.5 py-0.5 text-xs text-v2-text-text-muted"
@@ -335,11 +425,9 @@ function SearchWorkspace(props: {
               <span
                 class="size-1.5 shrink-0 rounded-full"
                 classList={{
-                  "bg-emerald-500": isEnabled() && status()?.state === "ready",
-                  "bg-amber-500 animate-pulse": isEnabled() && status()?.state === "indexing",
-                  "bg-red-500": status()?.state === "error",
-                  "bg-neutral-400": !isEnabled(),
+                  "animate-pulse": isEnabled() && status()?.state === "indexing",
                 }}
+                style={{ "background-color": statusDotColor() }}
               />
               <span class="truncate">{statusPillText()}</span>
             </span>
@@ -350,7 +438,7 @@ function SearchWorkspace(props: {
           <Show when={props.servers.length > 1}>
             <select
               aria-label={t("search.server")}
-              class="max-w-full min-w-0 rounded border border-border-weak-base bg-v2-background-bg-base px-2 py-1 text-xs text-v2-text-text-strong"
+              class="max-w-full min-w-0 rounded border border-border-weak-base bg-v2-background-bg-base px-2 py-1 text-xs text-v2-text-text-base"
               value={props.serverKey}
               onChange={(event) => props.onSelectServer(event.currentTarget.value)}
             >
@@ -370,7 +458,11 @@ function SearchWorkspace(props: {
 
       <Show when={error()}>
         {(detail) => (
-          <div role="alert" class="break-words border-b border-border-weak-base bg-red-500/10 px-3 py-2 text-xs text-text-critical-base sm:px-4">
+          <div
+            role="alert"
+            class="break-words border-b border-border-weak-base px-3 py-2 text-xs text-text-critical-base sm:px-4"
+            style={{ "background-color": "rgba(239, 68, 68, 0.12)" }}
+          >
             {t("search.error.failed")} {detail()}
           </div>
         )}
@@ -383,7 +475,7 @@ function SearchWorkspace(props: {
             /* Disabled onboarding view */
             <div class="flex min-h-0 flex-1 items-start justify-center overflow-y-auto p-3 sm:items-center sm:p-6" data-scrollable>
               <div class="w-full max-w-xl rounded-xl border border-border-weak-base bg-surface-raised-base/40 p-4 sm:p-6">
-                <div class="mb-2 flex items-center gap-2 text-base font-medium text-v2-text-text-strong">
+                <div class="mb-2 flex items-center gap-2 text-base font-medium text-v2-text-text-base">
                   <Icon name="magnifying-glass" />
                   <span>{t("search.disabled.heading")}</span>
                 </div>
@@ -397,7 +489,7 @@ function SearchWorkspace(props: {
                     })}
                   </div>
                   <Show when={(status()?.index.indexExists ?? false) && (status()?.index.diskBytes ?? 0) > 0}>
-                    <div class="text-v2-text-text-strong">
+                    <div class="text-v2-text-text-base">
                       {t("search.disabled.preserved", { size: formatBytes(status()?.index.diskBytes ?? 0) })}
                     </div>
                   </Show>
@@ -417,10 +509,13 @@ function SearchWorkspace(props: {
             </div>
           }
         >
-          {/* Indexing progress banner — updates numbers & bar width in place without remounting */}
+          {/* Indexing progress banner */}
           <Show when={isIndexing()}>
-            <div class="border-b border-border-weak-base bg-amber-500/10 px-4 py-2.5 text-xs">
-              <div class="flex flex-wrap items-center justify-between gap-2 text-v2-text-text-strong">
+            <div
+              class="border-b border-border-weak-base px-4 py-2.5 text-xs"
+              style={{ "background-color": "rgba(245, 158, 11, 0.12)" }}
+            >
+              <div class="flex flex-wrap items-center justify-between gap-2 text-v2-text-text-base">
                 <span>
                   {t("search.banner.indexing", {
                     done: (status()?.progress.processedRows ?? 0).toLocaleString(),
@@ -435,8 +530,11 @@ function SearchWorkspace(props: {
               </div>
               <div class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-border-weak-base">
                 <div
-                  class="h-full rounded-full bg-amber-500 transition-[width] duration-300"
-                  style={{ width: `${Math.min(100, Math.max(2, status()?.progress.percent ?? 0))}%` }}
+                  class="h-full rounded-full transition-[width] duration-300"
+                  style={{
+                    width: `${Math.min(100, Math.max(2, status()?.progress.percent ?? 0))}%`,
+                    "background-color": "var(--icon-warning-base, #f59e0b)",
+                  }}
                 />
               </div>
             </div>
@@ -460,7 +558,9 @@ function SearchWorkspace(props: {
               class="flex items-center gap-2"
               onSubmit={(event) => {
                 event.preventDefault()
-                setActiveQuery(inputQuery().trim())
+                const q = inputQuery().trim()
+                setActiveQuery(q)
+                if (q) recordRecentQuery(q)
               }}
             >
               <div class="relative flex min-w-0 flex-1 items-center">
@@ -470,9 +570,13 @@ function SearchWorkspace(props: {
                   class="pointer-events-none absolute left-3 text-v2-icon-icon-muted"
                 />
                 <input
-                  type="search"
+                  type="text"
                   data-testid="global-search-input"
-                  class="w-full min-w-0 rounded-lg border border-border-weak-base bg-transparent py-2 pl-9 pr-3 text-base text-v2-text-text-strong outline-none focus:border-v2-border-border-focus sm:text-sm"
+                  class="w-full min-w-0 rounded-lg border border-border-weak-base bg-v2-background-bg-deep py-2 pl-9 pr-9 text-base text-v2-text-text-base placeholder:text-v2-text-text-muted outline-none transition-colors focus:border-v2-border-border-focus sm:text-sm"
+                  style={{
+                    color: "var(--v2-text-text-base)",
+                    "caret-color": "var(--v2-text-text-accent, #38bdf8)",
+                  }}
                   placeholder={t("search.placeholder")}
                   value={inputQuery()}
                   onInput={(event) => setInputQuery(event.currentTarget.value)}
@@ -483,6 +587,19 @@ function SearchWorkspace(props: {
                     }
                   }}
                 />
+                <Show when={inputQuery()}>
+                  <button
+                    type="button"
+                    aria-label={t("common.clear")}
+                    class="absolute right-2.5 inline-flex size-5 items-center justify-center rounded text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-base"
+                    onClick={() => {
+                      setInputQuery("")
+                      setActiveQuery("")
+                    }}
+                  >
+                    <IconX class="size-3.5" />
+                  </button>
+                </Show>
               </div>
               <Button type="submit" size="small" variant="neutral" class="shrink-0" disabled={!inputQuery().trim()}>
                 {t("search.submit")}
@@ -492,7 +609,7 @@ function SearchWorkspace(props: {
             <div class="grid grid-cols-2 gap-1.5 text-xs sm:flex sm:flex-wrap sm:items-center sm:gap-2">
               <select
                 aria-label={t("search.filter.role")}
-                class="min-w-0 w-full rounded border border-border-weak-base bg-v2-background-bg-base px-2 py-1.5 text-v2-text-text-strong sm:w-auto sm:py-1"
+                class="min-w-0 w-full rounded border border-border-weak-base bg-v2-background-bg-deep px-2 py-1.5 text-v2-text-text-base sm:w-auto sm:py-1"
                 value={role()}
                 onChange={(e) => setRole(e.currentTarget.value as RoleFilter)}
               >
@@ -503,7 +620,7 @@ function SearchWorkspace(props: {
 
               <select
                 aria-label={t("search.filter.project")}
-                class="min-w-0 w-full rounded border border-border-weak-base bg-v2-background-bg-base px-2 py-1.5 text-v2-text-text-strong sm:w-auto sm:max-w-[200px] sm:py-1"
+                class="min-w-0 w-full rounded border border-border-weak-base bg-v2-background-bg-deep px-2 py-1.5 text-v2-text-text-base sm:w-auto sm:max-w-[200px] sm:py-1"
                 value={projectID()}
                 onChange={(e) => setProjectID(e.currentTarget.value)}
               >
@@ -515,7 +632,7 @@ function SearchWorkspace(props: {
 
               <select
                 aria-label={t("search.filter.time")}
-                class="min-w-0 w-full rounded border border-border-weak-base bg-v2-background-bg-base px-2 py-1.5 text-v2-text-text-strong sm:w-auto sm:py-1"
+                class="min-w-0 w-full rounded border border-border-weak-base bg-v2-background-bg-deep px-2 py-1.5 text-v2-text-text-base sm:w-auto sm:py-1"
                 value={timeRange()}
                 onChange={(e) => setTimeRange(e.currentTarget.value as TimeRange)}
               >
@@ -527,7 +644,7 @@ function SearchWorkspace(props: {
 
               <select
                 aria-label={t("search.filter.sort")}
-                class="min-w-0 w-full rounded border border-border-weak-base bg-v2-background-bg-base px-2 py-1.5 text-v2-text-text-strong sm:w-auto sm:py-1"
+                class="min-w-0 w-full rounded border border-border-weak-base bg-v2-background-bg-deep px-2 py-1.5 text-v2-text-text-base sm:w-auto sm:py-1"
                 value={sort()}
                 onChange={(e) => setSort(e.currentTarget.value as SortMode)}
               >
@@ -537,7 +654,7 @@ function SearchWorkspace(props: {
 
               <select
                 aria-label={t("search.filter.view")}
-                class="col-span-2 min-w-0 w-full rounded border border-border-weak-base bg-v2-background-bg-base px-2 py-1.5 text-v2-text-text-strong sm:col-span-1 sm:w-auto sm:py-1"
+                class="col-span-2 min-w-0 w-full rounded border border-border-weak-base bg-v2-background-bg-deep px-2 py-1.5 text-v2-text-text-base sm:col-span-1 sm:w-auto sm:py-1"
                 value={groupBy()}
                 onChange={(e) => setGroupBy(e.currentTarget.value as ViewMode)}
               >
@@ -559,11 +676,159 @@ function SearchWorkspace(props: {
           </div>
 
           {/* Results Area */}
-          <div class="min-h-0 flex-1 overflow-y-auto px-3 py-2.5 sm:px-4 sm:py-3" data-scrollable>
+          <div class="min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-4 sm:py-4" data-scrollable>
             <Show
               when={activeQuery()}
               fallback={
-                <div class="py-12 text-center text-sm text-v2-text-text-muted">{t("search.result.emptyPrompt")}</div>
+                /* Default Discovery View: Index Overview + Recent Queries + Latest Sessions */
+                <div class="mx-auto flex max-w-4xl flex-col gap-5">
+                  {/* Index Overview Cards */}
+                  <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                    <div class="flex items-center gap-3 rounded-lg border border-border-weak-base bg-v2-background-bg-deep/70 px-3.5 py-2.5">
+                      <IconMessageSquare
+                        class="size-4 shrink-0"
+                        style={{ color: "var(--icon-info-base, #38bdf8)" }}
+                      />
+                      <div class="min-w-0">
+                        <div class="text-[11px] text-v2-text-text-muted">{t("search.stats.indexedDocs")}</div>
+                        <div class="font-mono text-sm font-semibold text-v2-text-text-base">
+                          {(status()?.index.indexedDocs ?? 0).toLocaleString()}
+                        </div>
+                      </div>
+                    </div>
+                    <div class="flex items-center gap-3 rounded-lg border border-border-weak-base bg-v2-background-bg-deep/70 px-3.5 py-2.5">
+                      <IconMessagesSquare
+                        class="size-4 shrink-0"
+                        style={{ color: "var(--icon-success-base, #22c55e)" }}
+                      />
+                      <div class="min-w-0">
+                        <div class="text-[11px] text-v2-text-text-muted">{t("search.stats.sessions")}</div>
+                        <div class="font-mono text-sm font-semibold text-v2-text-text-base">
+                          {(status()?.index.indexedSessions ?? 0).toLocaleString()}
+                        </div>
+                      </div>
+                    </div>
+                    <div class="flex items-center gap-3 rounded-lg border border-border-weak-base bg-v2-background-bg-deep/70 px-3.5 py-2.5">
+                      <IconDatabase
+                        class="size-4 shrink-0"
+                        style={{ color: "var(--icon-warning-base, #f59e0b)" }}
+                      />
+                      <div class="min-w-0">
+                        <div class="text-[11px] text-v2-text-text-muted">{t("search.stats.diskUsage")}</div>
+                        <div class="font-mono text-sm font-semibold text-v2-text-text-base">
+                          {formatBytes(status()?.index.diskBytes ?? 0)}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Recent Search Queries */}
+                  <Show when={recentQueries().length > 0}>
+                    <div class="flex flex-col gap-2">
+                      <div class="flex items-center justify-between">
+                        <span class="flex items-center gap-1.5 text-xs font-medium text-v2-text-text-muted">
+                          <IconClock class="size-3.5" />
+                          {t("search.recent.queries")}
+                        </span>
+                        <button
+                          type="button"
+                          class="text-[11px] text-v2-text-text-muted hover:text-v2-text-text-base hover:underline"
+                          onClick={clearRecentQueries}
+                        >
+                          {t("search.recent.clearQueries")}
+                        </button>
+                      </div>
+                      <div class="flex flex-wrap gap-1.5">
+                        <For each={recentQueries()}>
+                          {(q) => (
+                            <button
+                              type="button"
+                              class="rounded-full border border-border-weak-base bg-v2-background-bg-deep px-2.5 py-1 text-xs text-v2-text-text-base transition-colors hover:bg-surface-base-hover"
+                              onClick={() => {
+                                setInputQuery(q)
+                                setActiveQuery(q)
+                              }}
+                            >
+                              {q}
+                            </button>
+                          )}
+                        </For>
+                      </div>
+                    </div>
+                  </Show>
+
+                  {/* Latest Active Sessions */}
+                  <div class="flex flex-col gap-2">
+                    <div class="flex items-center justify-between">
+                      <span class="text-xs font-medium text-v2-text-text-muted">
+                        {t("search.recent.sessions")}
+                      </span>
+                      <span class="text-[11px] text-v2-text-text-muted">
+                        {t("search.result.emptyPrompt")}
+                      </span>
+                    </div>
+
+                    <Show
+                      when={!recentSessionsQuery.isPending}
+                      fallback={
+                        <div class="py-8 text-center text-xs text-v2-text-text-muted">
+                          {t("search.result.loading")}
+                        </div>
+                      }
+                    >
+                      <Show
+                        when={filteredRecentSessions().length > 0}
+                        fallback={
+                          <div class="rounded-lg border border-border-weak-base py-8 text-center text-xs text-v2-text-text-muted">
+                            {t("search.recent.empty")}
+                          </div>
+                        }
+                      >
+                        <div class="divide-y divide-border-weak-base overflow-hidden rounded-xl border border-border-weak-base bg-v2-background-bg-deep/50">
+                          <For each={filteredRecentSessions()}>
+                            {(session) => {
+                              const projectLabel = () =>
+                                projectNameById().get(session.projectID) || dirBasename(session.location?.directory)
+                              const updatedAt = () => session.time?.updated || session.time?.created || 0
+                              return (
+                                <button
+                                  type="button"
+                                  class="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-surface-base-hover"
+                                  onClick={() => jumpToSession(session.id)}
+                                >
+                                  <div class="flex min-w-0 flex-1 items-center gap-2">
+                                    <span class="truncate text-sm font-medium text-v2-text-text-base">
+                                      {session.title || t("search.result.untitled")}
+                                    </span>
+                                    <Show when={projectLabel()}>
+                                      <span class="shrink-0 truncate rounded border border-border-weak-base px-1.5 py-0.5 text-[11px] text-v2-text-text-muted">
+                                        {projectLabel()}
+                                      </span>
+                                    </Show>
+                                    <Show when={session.outcome === "failed"}>
+                                      <span
+                                        class="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium"
+                                        style={{
+                                          "background-color": "rgba(239, 68, 68, 0.16)",
+                                          color: "var(--icon-critical-base, #ef4444)",
+                                        }}
+                                      >
+                                        {t("search.status.error")}
+                                      </span>
+                                    </Show>
+                                  </div>
+                                  <span class="shrink-0 font-mono text-[11px] text-v2-text-text-muted">
+                                    {formatTimestamp(updatedAt())}
+                                  </span>
+                                </button>
+                              )
+                            }}
+                          </For>
+                        </div>
+                      </Show>
+                    </Show>
+                  </div>
+                </div>
               }
             >
               <Show when={searching() && !results()}>
@@ -584,7 +849,7 @@ function SearchWorkspace(props: {
                         })}
                       </span>
                       <Show when={res().partial}>
-                        <span class="text-amber-600 dark:text-amber-400">
+                        <span style={{ color: "var(--icon-warning-base, #f59e0b)" }}>
                           {t("search.banner.partialResult", { percent: res().progressPercent.toFixed(0) })}
                         </span>
                       </Show>
@@ -612,10 +877,28 @@ function SearchWorkspace(props: {
                                 >
                                   <div class="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-v2-text-text-muted">
                                     <div class="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
-                                      <span class="shrink-0 rounded bg-surface-raised-base px-1.5 py-0.5 font-medium text-v2-text-text-strong">
+                                      <span
+                                        class="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium"
+                                        style={
+                                          msg.role === "user"
+                                            ? {
+                                                "background-color": "rgba(56, 189, 248, 0.16)",
+                                                color: "var(--icon-info-base, #38bdf8)",
+                                              }
+                                            : msg.role === "assistant"
+                                              ? {
+                                                  "background-color": "rgba(34, 197, 94, 0.16)",
+                                                  color: "var(--icon-success-base, #22c55e)",
+                                                }
+                                              : {
+                                                  "background-color": "rgba(245, 158, 11, 0.16)",
+                                                  color: "var(--icon-warning-base, #f59e0b)",
+                                                }
+                                        }
+                                      >
                                         {roleLabel(msg.role)}
                                       </span>
-                                      <span class="min-w-0 truncate font-medium text-v2-text-text-strong">
+                                      <span class="min-w-0 truncate font-medium text-v2-text-text-base">
                                         {msg.sessionTitle || t("search.result.untitled")}
                                       </span>
                                       <Show when={msg.projectName}>
@@ -629,7 +912,7 @@ function SearchWorkspace(props: {
                                       <span>{formatTimestamp(msg.created)}</span>
                                     </div>
                                   </div>
-                                  <div class="break-words text-sm leading-relaxed text-v2-text-text-strong">
+                                  <div class="break-words text-sm leading-relaxed text-v2-text-text-base">
                                     <HighlightedText segments={msg.snippet} />
                                   </div>
                                 </button>
@@ -656,7 +939,7 @@ function SearchWorkspace(props: {
                                     <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 sm:gap-2">
                                       <button
                                         type="button"
-                                        class="max-w-full truncate text-left text-sm font-medium text-v2-text-text-strong hover:underline"
+                                        class="max-w-full truncate text-left text-sm font-medium text-v2-text-text-base hover:underline"
                                         onClick={() =>
                                           jumpToSession(
                                             group.sessionID,
@@ -670,7 +953,13 @@ function SearchWorkspace(props: {
                                         />
                                       </button>
                                       <Show when={group.titleMatched}>
-                                        <span class="rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                                        <span
+                                          class="rounded px-1.5 py-0.5 text-[11px] font-medium"
+                                          style={{
+                                            "background-color": "rgba(245, 158, 11, 0.16)",
+                                            color: "var(--icon-warning-base, #f59e0b)",
+                                          }}
+                                        >
                                           {t("search.result.titleMatched")}
                                         </span>
                                       </Show>
@@ -720,12 +1009,17 @@ function SearchWorkspace(props: {
                                             <div class="flex w-full items-center justify-between gap-2 sm:w-auto sm:shrink-0">
                                               <span
                                                 class="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium sm:mt-0.5"
-                                                classList={{
-                                                  "bg-blue-500/15 text-blue-700 dark:text-blue-300":
-                                                    match.role === "user",
-                                                  "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300":
-                                                    match.role === "assistant",
-                                                }}
+                                                style={
+                                                  match.role === "user"
+                                                    ? {
+                                                        "background-color": "rgba(56, 189, 248, 0.16)",
+                                                        color: "var(--icon-info-base, #38bdf8)",
+                                                      }
+                                                    : {
+                                                        "background-color": "rgba(34, 197, 94, 0.16)",
+                                                        color: "var(--icon-success-base, #22c55e)",
+                                                      }
+                                                }
                                               >
                                                 {roleLabel(match.role)}
                                               </span>
@@ -733,7 +1027,7 @@ function SearchWorkspace(props: {
                                                 {formatTimestamp(match.created)}
                                               </span>
                                             </div>
-                                            <div class="min-w-0 flex-1 break-words text-sm leading-relaxed text-v2-text-text-strong">
+                                            <div class="min-w-0 flex-1 break-words text-sm leading-relaxed text-v2-text-text-base">
                                               <HighlightedText segments={match.snippet} />
                                             </div>
                                             <span class="hidden shrink-0 font-mono text-[11px] text-v2-text-text-muted sm:inline">
@@ -749,7 +1043,7 @@ function SearchWorkspace(props: {
                                     <div class="border-t border-border-weak-base/70 px-3.5 py-1.5">
                                       <button
                                         type="button"
-                                        class="text-xs text-v2-text-text-muted hover:text-v2-text-text-strong hover:underline"
+                                        class="text-xs text-v2-text-text-muted hover:text-v2-text-text-base hover:underline"
                                         onClick={() => toggleExpand(group.sessionID)}
                                       >
                                         {isExpanded()

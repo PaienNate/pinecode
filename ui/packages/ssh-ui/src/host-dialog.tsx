@@ -174,7 +174,7 @@ export function HostDialog(props: HostDialogProps) {
   }
 
   const inputCls =
-    "w-full rounded border border-border-weak-base bg-v2-background-bg-deep px-2.5 py-1.5 text-xs text-v2-text-text-strong placeholder:text-v2-text-text-muted focus:border-border-strong-base focus:outline-none"
+    "w-full rounded border border-border-weak-base bg-v2-background-bg-deep px-2.5 py-1.5 text-xs text-v2-text-text-base placeholder:text-v2-text-text-muted focus:border-border-strong-base focus:outline-none"
   const labelCls = "block text-[11px] font-medium text-v2-text-text-muted mb-1"
 
   return (
@@ -191,10 +191,10 @@ export function HostDialog(props: HostDialogProps) {
         onSubmit={handleSubmit}
       >
         <div class="flex items-center justify-between border-b border-border-weak-base px-4 py-3">
-          <h2 class="text-sm font-semibold text-v2-text-text-strong">{dialogTitle()}</h2>
+          <h2 class="text-sm font-semibold text-v2-text-text-base">{dialogTitle()}</h2>
           <button
             type="button"
-            class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-strong"
+            class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-base"
             onClick={() => props.onClose()}
           >
             <IconX class="size-4" />
@@ -275,13 +275,13 @@ export function HostDialog(props: HostDialogProps) {
           {/* Authentication */}
           <div class="rounded border border-border-weak-base p-3 space-y-3">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-medium text-v2-text-text-strong">{props.labels.authSection}</span>
+              <span class="text-xs font-medium text-v2-text-text-base">{props.labels.authSection}</span>
               <div class="inline-flex rounded border border-border-weak-base bg-v2-background-bg-deep p-0.5 text-[11px]">
                 <button
                   type="button"
                   class="flex items-center gap-1 rounded px-2 py-0.5 transition-colors"
                   classList={{
-                    "bg-surface-base-active text-v2-text-text-strong font-medium": authType() === "password",
+                    "bg-surface-base-active text-v2-text-text-base font-medium": authType() === "password",
                     "text-v2-text-text-muted hover:text-v2-text-text-base": authType() !== "password",
                   }}
                   onClick={() => setAuthType("password")}
@@ -293,7 +293,7 @@ export function HostDialog(props: HostDialogProps) {
                   type="button"
                   class="flex items-center gap-1 rounded px-2 py-0.5 transition-colors"
                   classList={{
-                    "bg-surface-base-active text-v2-text-text-strong font-medium": authType() === "key",
+                    "bg-surface-base-active text-v2-text-text-base font-medium": authType() === "key",
                     "text-v2-text-text-muted hover:text-v2-text-text-base": authType() !== "key",
                   }}
                   onClick={() => setAuthType("key")}
@@ -604,7 +604,7 @@ export function HostDialog(props: HostDialogProps) {
             <Show when={!existing() && !isDuplicate()}>
               <button
                 type="button"
-                class="rounded border border-border-weak-base px-3 py-1.5 text-xs text-v2-text-text-strong hover:bg-surface-base-hover disabled:opacity-50"
+                class="rounded border border-border-weak-base px-3 py-1.5 text-xs text-v2-text-text-base hover:bg-surface-base-hover disabled:opacity-50"
                 disabled={saving()}
                 onClick={() => void doSave(false)}
               >

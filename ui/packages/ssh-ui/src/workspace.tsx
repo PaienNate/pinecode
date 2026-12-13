@@ -354,7 +354,7 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
               type="button"
               class="flex flex-1 items-center justify-center gap-1.5 rounded px-2 py-1 transition-colors"
               classList={{
-                "bg-v2-background-bg-base text-v2-text-text-strong font-medium shadow-xs": sidebarTab() === "sessions",
+                "bg-v2-background-bg-base text-v2-text-text-base font-medium shadow-xs": sidebarTab() === "sessions",
                 "text-v2-text-text-muted hover:text-v2-text-text-base": sidebarTab() !== "sessions",
               }}
               onClick={() => setSidebarTab("sessions")}
@@ -366,7 +366,7 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
               type="button"
               class="flex flex-1 items-center justify-center gap-1.5 rounded px-2 py-1 transition-colors"
               classList={{
-                "bg-v2-background-bg-base text-v2-text-text-strong font-medium shadow-xs": sidebarTab() === "sftp",
+                "bg-v2-background-bg-base text-v2-text-text-base font-medium shadow-xs": sidebarTab() === "sftp",
                 "text-v2-text-text-muted hover:text-v2-text-text-base": sidebarTab() !== "sftp",
               }}
               onClick={() => setSidebarTab("sftp")}
@@ -471,7 +471,7 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
                     <div
                       class="group flex max-w-[200px] shrink-0 cursor-pointer items-center gap-1.5 rounded border px-2.5 py-1 text-xs transition-colors"
                       classList={{
-                        "border-border-strong-base bg-v2-background-bg-deep text-v2-text-text-strong font-medium": isActive(),
+                        "border-border-strong-base bg-v2-background-bg-deep text-v2-text-text-base font-medium": isActive(),
                         "border-transparent text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-base":
                           !isActive(),
                       }}
@@ -507,7 +507,7 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
                       {(h) => (
                         <button
                           type="button"
-                          class="shrink-0 rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-strong"
+                          class="shrink-0 rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-base"
                           title={labels().newTabForHost}
                           onClick={() => void openShellForHost(h(), true)}
                         >
@@ -525,7 +525,7 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
                 <div class="flex shrink-0 items-center gap-1">
                   <button
                     type="button"
-                    class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-strong"
+                    class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-base"
                     title={labels().searchTerminal}
                     onClick={() => termHandles.get(sh().id)?.toggleSearch()}
                   >
@@ -533,7 +533,7 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
                   </button>
                   <button
                     type="button"
-                    class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-strong"
+                    class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-base"
                     title={labels().reconnect}
                     onClick={() => termHandles.get(sh().id)?.reconnect()}
                   >
@@ -567,7 +567,7 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
                     <div class="flex size-12 items-center justify-center rounded-xl border border-border-weak-base bg-v2-background-bg-base">
                       <IconTerminal class="size-6 text-v2-text-text-muted" />
                     </div>
-                    <h2 class="text-sm font-semibold text-v2-text-text-strong">{labels().noOpenTabs}</h2>
+                    <h2 class="text-sm font-semibold text-v2-text-text-base">{labels().noOpenTabs}</h2>
                     <p class="max-w-md text-xs text-v2-text-text-muted">{labels().noOpenTabsHint}</p>
                   </div>
 
@@ -586,7 +586,7 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
                             >
                               <IconServer class="size-4 shrink-0 text-v2-text-text-muted" />
                               <div class="min-w-0 flex-1">
-                                <div class="truncate text-xs font-medium text-v2-text-text-strong">{h.name}</div>
+                                <div class="truncate text-xs font-medium text-v2-text-text-base">{h.name}</div>
                                 <div class="truncate text-[10px] text-v2-text-text-muted">
                                   {h.username}@{h.host}:{h.port}
                                 </div>

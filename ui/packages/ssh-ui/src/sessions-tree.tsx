@@ -215,7 +215,7 @@ export function SessionsTree(props: SessionsTreeProps) {
         draggable={true}
         class="group flex items-center gap-1.5 rounded-md px-1.5 py-1.5 text-xs transition-colors cursor-pointer select-none"
         classList={{
-          "bg-surface-base-active text-v2-text-text-strong": isActive() || isSelected(),
+          "bg-surface-base-active text-v2-text-text-base": isActive() || isSelected(),
           "hover:bg-surface-base-hover text-v2-text-text-base": !isActive() && !isSelected(),
         }}
         style={{ "padding-left": `${depth * 14 + 8}px` }}
@@ -293,7 +293,7 @@ export function SessionsTree(props: SessionsTreeProps) {
         >
           <button
             type="button"
-            class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-active hover:text-v2-text-text-strong"
+            class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-active hover:text-v2-text-text-base"
             title={props.labels.connect}
             onClick={() => props.onConnect(host, false)}
           >
@@ -301,7 +301,7 @@ export function SessionsTree(props: SessionsTreeProps) {
           </button>
           <button
             type="button"
-            class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-active hover:text-v2-text-text-strong"
+            class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-active hover:text-v2-text-text-base"
             title={props.labels.browseSFTP}
             onClick={() => props.onBrowseSFTP(host)}
           >
@@ -309,7 +309,7 @@ export function SessionsTree(props: SessionsTreeProps) {
           </button>
           <button
             type="button"
-            class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-active hover:text-v2-text-text-strong"
+            class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-active hover:text-v2-text-text-base"
             title={props.labels.moreActions}
             onClick={(e) => openMenuAtButton(e, { kind: "host", host })}
           >
@@ -373,7 +373,7 @@ export function SessionsTree(props: SessionsTreeProps) {
             <span class="shrink-0 text-[10px] text-v2-text-text-muted">{total()}</span>
             <button
               type="button"
-              class="shrink-0 rounded p-0.5 text-v2-text-text-muted opacity-0 transition-opacity hover:bg-surface-base-active hover:text-v2-text-text-strong group-hover:opacity-100"
+              class="shrink-0 rounded p-0.5 text-v2-text-text-muted opacity-0 transition-opacity hover:bg-surface-base-active hover:text-v2-text-text-base group-hover:opacity-100"
               title={props.labels.moreActions}
               onClick={(e) => openMenuAtButton(e, { kind: "folder", folder })}
             >
@@ -408,7 +408,7 @@ export function SessionsTree(props: SessionsTreeProps) {
           </button>
           <button
             type="button"
-            class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-strong"
+            class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-base"
             title={props.labels.newFolder}
             onClick={() => props.onCreateFolder("")}
           >
@@ -416,7 +416,7 @@ export function SessionsTree(props: SessionsTreeProps) {
           </button>
           <button
             type="button"
-            class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-strong disabled:opacity-40"
+            class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-base disabled:opacity-40"
             title={props.labels.importSSHConfig}
             disabled={props.importing}
             onClick={() => props.onImportConfig()}
@@ -425,7 +425,7 @@ export function SessionsTree(props: SessionsTreeProps) {
           </button>
           <button
             type="button"
-            class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-strong"
+            class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-base"
             title={props.labels.refresh}
             onClick={() => props.onRefresh()}
           >
@@ -440,7 +440,7 @@ export function SessionsTree(props: SessionsTreeProps) {
           <IconSearch class="pointer-events-none absolute left-2 size-3.5 text-v2-text-text-muted" />
           <input
             type="text"
-            class="w-full rounded border border-border-weak-base bg-v2-background-bg-deep py-1 pl-7 pr-6 text-xs text-v2-text-text-strong placeholder:text-v2-text-text-muted focus:border-border-strong-base focus:outline-none"
+            class="w-full rounded border border-border-weak-base bg-v2-background-bg-deep py-1 pl-7 pr-6 text-xs text-v2-text-text-base placeholder:text-v2-text-text-muted focus:border-border-strong-base focus:outline-none"
             placeholder={props.labels.searchHosts}
             value={query()}
             onInput={(e) => setQuery(e.currentTarget.value)}
@@ -448,7 +448,7 @@ export function SessionsTree(props: SessionsTreeProps) {
           <Show when={query()}>
             <button
               type="button"
-              class="absolute right-1.5 rounded p-0.5 text-v2-text-text-muted hover:text-v2-text-text-strong"
+              class="absolute right-1.5 rounded p-0.5 text-v2-text-text-muted hover:text-v2-text-text-base"
               onClick={() => setQuery("")}
             >
               <IconX class="size-3" />
@@ -475,12 +475,12 @@ export function SessionsTree(props: SessionsTreeProps) {
           fallback={
             <div class="flex flex-col items-center justify-center gap-2 px-4 py-10 text-center">
               <IconServer class="size-8 text-v2-text-text-muted opacity-50" />
-              <div class="text-xs font-medium text-v2-text-text-strong">{props.labels.noHosts}</div>
+              <div class="text-xs font-medium text-v2-text-text-base">{props.labels.noHosts}</div>
               <div class="text-[11px] text-v2-text-text-muted">{props.labels.noHostsHint}</div>
               <div class="mt-2 flex flex-wrap justify-center gap-1.5">
                 <button
                   type="button"
-                  class="rounded bg-surface-base-active px-2.5 py-1 text-xs font-medium text-v2-text-text-strong hover:bg-surface-base-hover"
+                  class="rounded bg-surface-base-active px-2.5 py-1 text-xs font-medium text-v2-text-text-base hover:bg-surface-base-hover"
                   onClick={() => props.onCreateHost("")}
                 >
                   {props.labels.newHost}
