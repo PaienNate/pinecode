@@ -1188,7 +1188,7 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
               <Show
                 when={plan().eligible}
                 fallback={
-                  <span class="inline-flex shrink-0 items-center rounded bg-v2-state-bg-danger-subtle px-1.5 py-0.5 text-[11px] leading-none text-v2-state-fg-danger">
+                  <span class="inline-flex shrink-0 items-center rounded bg-v2-state-bg-danger px-1.5 py-0.5 text-[11px] leading-none text-v2-state-fg-danger">
                     {language.t("model.plan.ineligible")}
                   </span>
                 }

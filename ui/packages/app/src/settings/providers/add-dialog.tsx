@@ -1247,7 +1247,7 @@ export const AddProviderDialog: Component<{
                               classList={{
                                 "bg-v2-overlay-simple-overlay-hover text-v2-state-fg-success": plan().eligible && plan().free,
                                 "bg-v2-overlay-simple-overlay-hover text-v2-text-text-muted": plan().eligible && !plan().free,
-                                "bg-v2-state-bg-danger-subtle text-v2-state-fg-danger": !plan().eligible,
+                                "bg-v2-state-bg-danger text-v2-state-fg-danger": !plan().eligible,
                               }}
                             >
                               {plan().free

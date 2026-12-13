@@ -180,7 +180,7 @@ export const DialogModelLeaderboard: Component = () => {
                         />
                         <div class="flex min-w-0 flex-1 flex-col gap-0.5">
                           <div class="flex min-w-0 items-center gap-1.5">
-                            <span class="truncate text-13-medium text-v2-text-text-strong">{entry.name}</span>
+                            <span class="truncate text-13-medium text-v2-text-text-base">{entry.name}</span>
                             <Show when={entry.coding}>
                               {(code) => (
                                 <span class="shrink-0 rounded bg-v2-overlay-simple-overlay-hover px-1.5 py-0.5 font-mono text-[10px] text-v2-text-text-muted tabular-nums">
@@ -204,7 +204,7 @@ export const DialogModelLeaderboard: Component = () => {
                                 <span
                                   class="inline-flex items-center rounded px-1.5 py-0.5 text-[11px] leading-none"
                                   classList={{
-                                    "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400": match.eligible,
+                                    "bg-v2-state-bg-success text-v2-state-fg-success": match.eligible,
                                     "bg-v2-overlay-simple-overlay-hover text-v2-text-text-faint": !match.eligible,
                                   }}
                                   title={match.planLabel ? `${match.providerName} · ${match.planLabel}` : match.providerName}

@@ -90,49 +90,59 @@ export function normalizeMatchName(raw: string): string {
 
 type BatteryTier = {
   bars: number
-  fillClass: string
-  borderClass: string
-  textClass: string
+  /** Vibrant fill color for lit battery segments and terminal nub. */
+  fillColor: string
+  /** Border color of the battery shell. */
+  borderColor: string
+  /** Score text color (theme-aware CSS variable). */
+  textColor: string
+  /** Subtle tint inside the battery body so lit bars pop clearly. */
+  shellBg: string
 }
 
 function batteryTierFor(score: number | undefined): BatteryTier {
   if (score === undefined || !Number.isFinite(score) || score <= 0) {
     return {
       bars: 0,
-      fillClass: "bg-v2-border-border-muted",
-      borderClass: "border-v2-border-border-muted",
-      textClass: "text-v2-text-text-faint",
+      fillColor: "var(--v2-border-border-base)",
+      borderColor: "var(--v2-border-border-base)",
+      textColor: "var(--v2-text-text-faint)",
+      shellBg: "transparent",
     }
   }
   if (score >= 52) {
     return {
       bars: 4,
-      fillClass: "bg-emerald-500",
-      borderClass: "border-emerald-500/60",
-      textClass: "text-emerald-600 dark:text-emerald-400 font-medium",
+      fillColor: "#10b981",
+      borderColor: "#10b981",
+      textColor: "var(--v2-state-fg-success)",
+      shellBg: "rgba(16, 185, 129, 0.12)",
     }
   }
   if (score >= 40) {
     return {
       bars: 3,
-      fillClass: "bg-sky-500",
-      borderClass: "border-sky-500/60",
-      textClass: "text-v2-text-text-base font-medium",
+      fillColor: "#0ea5e9",
+      borderColor: "#0ea5e9",
+      textColor: "var(--v2-state-fg-info)",
+      shellBg: "rgba(14, 165, 233, 0.12)",
     }
   }
   if (score >= 28) {
     return {
       bars: 2,
-      fillClass: "bg-amber-500",
-      borderClass: "border-amber-500/60",
-      textClass: "text-v2-text-text-muted",
+      fillColor: "#f59e0b",
+      borderColor: "#f59e0b",
+      textColor: "var(--v2-state-fg-warning)",
+      shellBg: "rgba(245, 158, 11, 0.12)",
     }
   }
   return {
     bars: 1,
-    fillClass: "bg-v2-text-text-faint",
-    borderClass: "border-v2-border-border-base",
-    textClass: "text-v2-text-text-faint",
+    fillColor: "#ef4444",
+    borderColor: "#ef4444",
+    textColor: "var(--v2-state-fg-danger)",
+    shellBg: "rgba(239, 68, 68, 0.12)",
   }
 }
 
@@ -198,37 +208,55 @@ export const IntelligenceMeter: Component<{
       classList={{
         "rounded px-1 py-0.5 transition-colors hover:bg-v2-overlay-simple-overlay-hover":
           Boolean(props.calibratable && hasScore()),
-        "ring-1 ring-v2-border-border-focus bg-v2-overlay-simple-overlay-hover": isBase(),
+        "bg-v2-state-bg-info": isBase(),
       }}
+      style={isBase() ? { "box-shadow": "inset 0 0 0 1px var(--v2-state-border-info)" } : undefined}
       title={tooltipText()}
       data-testid="model-intelligence-meter"
     >
       {/* Battery-style 4-cell intelligence gauge */}
-      <span class="inline-flex shrink-0 items-center" aria-hidden="true">
+      <span
+        class="inline-flex shrink-0 items-center"
+        style={{ opacity: hasScore() ? 1 : 0.45 }}
+        aria-hidden="true"
+      >
         <span
-          class={`inline-flex h-[11px] w-[20px] items-center gap-[1.5px] rounded-[2.5px] border p-[1.5px] ${tier().borderClass}`}
+          class="inline-flex h-[13px] w-[26px] items-center gap-[1.5px] rounded-[3px] p-[2px]"
+          style={{
+            border: `1.5px solid ${tier().borderColor}`,
+            "background-color": tier().shellBg,
+          }}
         >
           <For each={SEGMENTS}>
             {(index) => (
               <span
                 class="h-full flex-1 rounded-[1px]"
-                classList={{
-                  [tier().fillClass]: index <= tier().bars,
-                  "bg-v2-overlay-simple-overlay-hover": index > tier().bars,
+                style={{
+                  "background-color":
+                    index <= tier().bars ? tier().fillColor : "var(--v2-border-border-muted)",
                 }}
               />
             )}
           </For>
         </span>
-        <span class={`h-[5px] w-[2px] rounded-r-[1px] ${tier().bars > 0 ? tier().fillClass : "bg-v2-border-border-muted"}`} />
+        <span
+          class="h-[6px] w-[2.5px] rounded-r-[1.5px]"
+          style={{
+            "background-color": tier().bars > 0 ? tier().fillColor : "var(--v2-border-border-base)",
+          }}
+        />
       </span>
 
-      <span class={`w-[28px] text-right font-mono text-[11px] leading-none tabular-nums ${tier().textClass}`}>
+      <span
+        class="w-[30px] text-right font-mono text-[11px] leading-none tabular-nums"
+        classList={{ "font-semibold": hasScore() }}
+        style={{ color: tier().textColor }}
+      >
         {hasScore() ? props.score!.toFixed(1) : "—"}
       </span>
 
       <Show when={baseline.current()}>
-        <span class="inline-flex w-[44px] justify-end font-mono text-[10px] leading-none tabular-nums">
+        <span class="inline-flex w-[48px] justify-end font-mono text-[10px] leading-none tabular-nums">
           <Show
             when={isBase()}
             fallback={
@@ -242,8 +270,8 @@ export const IntelligenceMeter: Component<{
                     <span
                       class="rounded px-1 py-0.5"
                       classList={{
-                        "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 font-medium": stronger,
-                        "bg-v2-state-bg-danger-subtle text-v2-state-fg-danger": weaker,
+                        "bg-v2-state-bg-success text-v2-state-fg-success font-semibold": stronger,
+                        "bg-v2-state-bg-danger text-v2-state-fg-danger font-medium": weaker,
                         "text-v2-text-text-faint": !stronger && !weaker,
                       }}
                     >
@@ -254,7 +282,7 @@ export const IntelligenceMeter: Component<{
               </Show>
             }
           >
-            <span class="rounded bg-v2-overlay-simple-overlay-hover px-1 py-0.5 font-sans text-[10px] font-medium text-v2-text-text-strong">
+            <span class="rounded bg-v2-state-bg-info px-1 py-0.5 font-sans text-[10px] font-semibold text-v2-state-fg-info">
               {language.t("model.baseline.tag")}
             </span>
           </Show>
