@@ -44,28 +44,30 @@ export const DialogManageModels: Component = () => {
 
   const hasPlanMetadata = createMemo(() => local.model.list().some((item) => item.plan !== undefined))
 
+  const compareModels = (a: ModelItem, b: ModelItem, byIntel: boolean) => {
+    if (byIntel) {
+      const aIneligible = a.plan?.eligible === false ? 1 : 0
+      const bIneligible = b.plan?.eligible === false ? 1 : 0
+      if (aIneligible !== bIneligible) return aIneligible - bIneligible
+      const aScore = a.benchmark?.intelligence ?? -1
+      const bScore = b.benchmark?.intelligence ?? -1
+      if (aScore !== bScore) return bScore - aScore
+    }
+    return a.name.localeCompare(b.name)
+  }
+
   const filteredItems = createMemo(() => {
-    void sortByIntel()
+    const byIntel = sortByIntel()
     const eligibleOnly = planEligibleOnly()
-    const base = local.model.list()
-    return eligibleOnly ? base.filter((item) => item.plan?.eligible !== false) : base
+    const base = eligibleOnly ? local.model.list().filter((item) => item.plan?.eligible !== false) : local.model.list()
+    return base.toSorted((a, b) => compareModels(a, b, byIntel))
   })
 
   const list = useFilteredList<ModelItem>({
     items: () => filteredItems(),
     key: (x) => `${x.provider.id}:${x.id}`,
     filterKeys: ["provider.name", "name", "id"],
-    sortBy: (a, b) => {
-      if (sortByIntel()) {
-        const aIneligible = a.plan?.eligible === false ? 1 : 0
-        const bIneligible = b.plan?.eligible === false ? 1 : 0
-        if (aIneligible !== bIneligible) return aIneligible - bIneligible
-        const aScore = a.benchmark?.intelligence ?? -1
-        const bScore = b.benchmark?.intelligence ?? -1
-        if (aScore !== bScore) return bScore - aScore
-      }
-      return a.name.localeCompare(b.name)
-    },
+    sortBy: (a, b) => compareModels(a, b, sortByIntel()),
     groupBy: (x) => x.provider.id,
     sortGroupsBy: (a, b) => {
       const aRank = popularProviders.indexOf(a.category)

@@ -191,29 +191,31 @@ export const SettingsModels: Component<{
     })
   }
 
+  const compareModels = (a: ModelItem, b: ModelItem, byIntel: boolean) => {
+    if (byIntel) {
+      const aIneligible = a.plan?.eligible === false ? 1 : 0
+      const bIneligible = b.plan?.eligible === false ? 1 : 0
+      if (aIneligible !== bIneligible) return aIneligible - bIneligible
+      const aScore = a.benchmark?.intelligence ?? -1
+      const bScore = b.benchmark?.intelligence ?? -1
+      if (aScore !== bScore) return bScore - aScore
+    }
+    return a.name.localeCompare(b.name)
+  }
+
   const filteredItems = createMemo(() => {
-    // Track sortByIntel inside items() so useFilteredList's reaction re-runs sortBy immediately on toggle.
-    void sortByIntel()
+    const byIntel = sortByIntel()
     const eligibleOnly = planEligibleOnly()
-    const base = models.listed()
-    return eligibleOnly ? base.filter((item) => item.plan?.eligible !== false) : base
+    const base = eligibleOnly ? models.listed().filter((item) => item.plan?.eligible !== false) : models.listed()
+    // Always return a newly sorted array reference so createMemo equality never suppresses useFilteredList reloads.
+    return base.toSorted((a, b) => compareModels(a, b, byIntel))
   })
 
   const list = useFilteredList<ModelItem>({
     items: (_filter) => filteredItems(),
     key: (x) => `${x.provider.id}:${x.id}`,
     filterKeys: ["provider.name", "name", "id"],
-    sortBy: (a, b) => {
-      if (sortByIntel()) {
-        const aIneligible = a.plan?.eligible === false ? 1 : 0
-        const bIneligible = b.plan?.eligible === false ? 1 : 0
-        if (aIneligible !== bIneligible) return aIneligible - bIneligible
-        const aScore = a.benchmark?.intelligence ?? -1
-        const bScore = b.benchmark?.intelligence ?? -1
-        if (aScore !== bScore) return bScore - aScore
-      }
-      return a.name.localeCompare(b.name)
-    },
+    sortBy: (a, b) => compareModels(a, b, sortByIntel()),
     groupBy: (x) => x.provider.id,
     sortGroupsBy: (a, b) => {
       const aIndex = popularProviders.indexOf(a.category)
