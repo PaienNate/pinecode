@@ -3,7 +3,9 @@ package contractimpl
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
+	"sync"
 	"time"
 
 	"auth/api/contract"
@@ -58,7 +60,38 @@ func capToolOutputUTF8(text string, limit int) string {
 		fmt.Sprintf("\n\n[output truncated: showing first %d of %d bytes]", cut, len(text))
 }
 
+type livePartKey struct {
+	kind    string
+	ordinal int
+}
+
+type liveStreamPart struct {
+	kind          string // "text", "reasoning", "tool", "agent_tool"
+	ordinal       int
+	text          strings.Builder
+	created       int64
+	completed     int64
+	toolID        string
+	toolName      string
+	toolStatus    string // "streaming", "running", "completed", "error"
+	toolInputRaw  strings.Builder
+	toolInput     map[string]any
+	toolMeta      map[string]any
+	toolContent   []map[string]any
+	toolErrType   string
+	toolErrMsg    string
+	toolRan       int64
+	toolCompleted int64
+	toolExecuted  bool
+}
+
+type pendingStreamEvent struct {
+	eventType string
+	data      map[string]any
+}
+
 type streamTurn struct {
+	mu        sync.Mutex
 	sessionID string
 	cwd       string
 	agent     contract.AgentID
@@ -80,32 +113,145 @@ type streamTurn struct {
 	reasoningTimes map[int][2]int64
 	agentTools     []*storedAgentTool
 	agentToolByID  map[string]*storedAgentTool
+	// liveParts mirrors the active step's in-flight content blocks in order so
+	// a client that reloads mid-turn receives the partial assistant message
+	// from sessionMessageList and continues applying live SSE deltas.
+	liveParts    []*liveStreamPart
+	liveByKey    map[livePartKey]*liveStreamPart
+	liveToolByID map[string]*liveStreamPart
+}
+
+func (t *streamTurn) messageID() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.id
+}
+
+func (t *streamTurn) currentModel() contract.ModelRef {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.model
+}
+
+func (t *streamTurn) setModel(m contract.ModelRef) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.model = m
+}
+
+func (t *streamTurn) markAppended() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.appended = true
+}
+
+func (t *streamTurn) isAppended() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.appended
 }
 
 // start mints the message id and tells the client to create the row.
 func (t *streamTurn) start() {
+	t.mu.Lock()
 	t.firstTokenSet, t.firstToken, t.streamed = false, 0, 0
 	t.toolInputs = make(map[string]bool)
 	t.reasoningTimes = make(map[int][2]int64)
 	t.agentTools = nil
 	t.agentToolByID = make(map[string]*storedAgentTool)
+	t.liveParts = nil
+	t.liveByKey = make(map[livePartKey]*liveStreamPart)
+	t.liveToolByID = make(map[string]*liveStreamPart)
 	t.id = newMessageID()
 	t.appended = false
 	t.started = time.Now().UnixMilli()
+	id, started, agent, model, sessionID := t.id, t.started, t.agent, t.model, t.sessionID
+	t.mu.Unlock()
+
 	contract.PublishTypedEvent("session.step.started", map[string]any{
-		"sessionID":          t.sessionID,
-		"assistantMessageID": t.id,
-		"agent":              t.agent,
-		"model":              t.model,
-		"started":            t.started,
+		"sessionID":          sessionID,
+		"assistantMessageID": id,
+		"agent":              agent,
+		"model":              model,
+		"started":            started,
 	})
 }
 
 // publish sends one event about this turn's message.
 func (t *streamTurn) publish(eventType string, data map[string]any) {
-	data["sessionID"] = t.sessionID
-	data["assistantMessageID"] = t.id
+	t.mu.Lock()
+	sessionID, id := t.sessionID, t.id
+	t.mu.Unlock()
+	publishTurnEvent(sessionID, id, eventType, data)
+}
+
+func publishTurnEvent(sessionID, id, eventType string, data map[string]any) {
+	data["sessionID"] = sessionID
+	data["assistantMessageID"] = id
 	contract.PublishTypedEvent(eventType, data)
+}
+
+func (t *streamTurn) ensureLiveTextPartLocked(kind string, ordinal int, now int64) *liveStreamPart {
+	if t.liveByKey == nil {
+		t.liveByKey = make(map[livePartKey]*liveStreamPart)
+	}
+	key := livePartKey{kind: kind, ordinal: ordinal}
+	if existing, ok := t.liveByKey[key]; ok {
+		return existing
+	}
+	part := &liveStreamPart{
+		kind:    kind,
+		ordinal: ordinal,
+		created: now,
+	}
+	t.liveByKey[key] = part
+	t.liveParts = append(t.liveParts, part)
+	return part
+}
+
+func cloneAnyMap(in map[string]any) map[string]any {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make(map[string]any, len(in))
+	maps.Copy(out, in)
+	return out
+}
+
+// recordToolProgress updates the live snapshot metadata for a running native tool.
+func (t *streamTurn) recordToolProgress(toolID string, metadata map[string]any) {
+	if toolID == "" {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if part := t.liveToolByID[toolID]; part != nil && part.toolStatus == "running" {
+		part.toolMeta = cloneAnyMap(metadata)
+	}
+}
+
+// recordToolResult settles a native tool call inside the live snapshot.
+func (t *streamTurn) recordToolResult(toolID string, isError bool, errType, errMsg string, metadata map[string]any, content []map[string]any) {
+	if toolID == "" {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	part := t.liveToolByID[toolID]
+	if part == nil {
+		return
+	}
+	part.toolCompleted = time.Now().UnixMilli()
+	part.toolMeta = cloneAnyMap(metadata)
+	part.toolExecuted = true
+	if isError {
+		part.toolStatus = "error"
+		part.toolErrType = errType
+		part.toolErrMsg = errMsg
+		return
+	}
+	part.toolStatus = "completed"
+	part.toolContent = content
 }
 
 // stream maps one delta of the model response onto the events the client reads.
@@ -115,7 +261,7 @@ func (t *streamTurn) publish(eventType string, data map[string]any) {
 // (session.text.*, session.reasoning.*, session.tool.*). This is the one place
 // that translates between them.
 func (t *streamTurn) stream(event piagent.AssistantStreamEvent) {
-	if t.id == "" {
+	if t.messageID() == "" {
 		return
 	}
 
@@ -127,29 +273,61 @@ func (t *streamTurn) stream(event piagent.AssistantStreamEvent) {
 		t.markOutput()
 	}
 
+	now := time.Now().UnixMilli()
 	switch event.Type {
 	case "text_start":
+		t.mu.Lock()
+		t.ensureLiveTextPartLocked("text", event.ContentIndex, now)
+		t.mu.Unlock()
 		t.publish("session.text.started", map[string]any{"ordinal": event.ContentIndex})
 	case "text_delta":
+		t.mu.Lock()
+		part := t.ensureLiveTextPartLocked("text", event.ContentIndex, now)
+		part.text.WriteString(event.Delta)
+		t.mu.Unlock()
 		t.publish("session.text.delta", map[string]any{"ordinal": event.ContentIndex, "delta": event.Delta})
 	case "text_end":
+		t.mu.Lock()
+		part := t.ensureLiveTextPartLocked("text", event.ContentIndex, now)
+		if event.Content != "" {
+			part.text.Reset()
+			part.text.WriteString(event.Content)
+		}
+		part.completed = now
+		t.mu.Unlock()
 		t.publish("session.text.ended", map[string]any{"ordinal": event.ContentIndex, "text": event.Content})
 
 	case "thinking_start":
+		t.mu.Lock()
 		if t.reasoningTimes == nil {
 			t.reasoningTimes = make(map[int][2]int64)
 		}
-		t.reasoningTimes[event.ContentIndex] = [2]int64{time.Now().UnixMilli(), 0}
+		t.reasoningTimes[event.ContentIndex] = [2]int64{now, 0}
+		part := t.ensureLiveTextPartLocked("reasoning", event.ContentIndex, now)
+		part.created = now
+		t.mu.Unlock()
 		t.publish("session.reasoning.started", map[string]any{"ordinal": event.ContentIndex})
 	case "thinking_delta":
+		t.mu.Lock()
+		part := t.ensureLiveTextPartLocked("reasoning", event.ContentIndex, now)
+		part.text.WriteString(event.Delta)
+		t.mu.Unlock()
 		t.publish("session.reasoning.delta", map[string]any{"ordinal": event.ContentIndex, "delta": event.Delta})
 	case "thinking_end":
+		t.mu.Lock()
 		if t.reasoningTimes != nil {
 			if span, ok := t.reasoningTimes[event.ContentIndex]; ok {
-				span[1] = time.Now().UnixMilli()
+				span[1] = now
 				t.reasoningTimes[event.ContentIndex] = span
 			}
 		}
+		part := t.ensureLiveTextPartLocked("reasoning", event.ContentIndex, now)
+		if event.Content != "" {
+			part.text.Reset()
+			part.text.WriteString(event.Content)
+		}
+		part.completed = now
+		t.mu.Unlock()
 		t.publish("session.reasoning.ended", map[string]any{"ordinal": event.ContentIndex, "text": event.Content})
 
 	case "toolcall_start", "toolcall_delta", "toolcall_end":
@@ -157,28 +335,78 @@ func (t *streamTurn) stream(event piagent.AssistantStreamEvent) {
 		if call == nil || call.ID == "" {
 			return
 		}
+		var events []pendingStreamEvent
+		t.mu.Lock()
+		if t.toolInputs == nil {
+			t.toolInputs = make(map[string]bool)
+		}
+		if t.liveToolByID == nil {
+			t.liveToolByID = make(map[string]*liveStreamPart)
+		}
+		sessionID, msgID := t.sessionID, t.id
 		if !t.toolInputs[call.ID] {
 			if call.Name == "" {
+				t.mu.Unlock()
 				return
 			}
 			t.toolInputs[call.ID] = true
-			t.publish("session.tool.input.started", map[string]any{"id": call.ID, "name": call.Name})
+			part := &liveStreamPart{
+				kind:       "tool",
+				toolID:     call.ID,
+				toolName:   call.Name,
+				toolStatus: "streaming",
+				created:    now,
+			}
+			t.liveToolByID[call.ID] = part
+			t.liveParts = append(t.liveParts, part)
+			events = append(events, pendingStreamEvent{
+				eventType: "session.tool.input.started",
+				data:      map[string]any{"id": call.ID, "name": call.Name},
+			})
 		}
+		part := t.liveToolByID[call.ID]
 		switch event.Type {
 		case "toolcall_start":
-			return
+			// No extra delta yet.
 		case "toolcall_delta":
-			t.publish("session.tool.input.delta", map[string]any{"id": call.ID, "delta": event.Delta})
-			return
+			if part != nil && part.toolStatus == "streaming" {
+				part.toolInputRaw.WriteString(event.Delta)
+			}
+			events = append(events, pendingStreamEvent{
+				eventType: "session.tool.input.delta",
+				data:      map[string]any{"id": call.ID, "delta": event.Delta},
+			})
+		case "toolcall_end":
+			inputObj := objectOf(call.Arguments)
+			if part != nil {
+				part.toolInputRaw.Reset()
+				part.toolInputRaw.WriteString(string(call.Arguments))
+				part.toolInput = mapOfAny(inputObj)
+				part.toolStatus = "running"
+				part.toolRan = now
+				part.toolExecuted = true
+			}
+			// The arguments are partial JSON until the call ends, so the client
+			// renders the streamed text and only parses the whole input here.
+			events = append(events,
+				pendingStreamEvent{
+					eventType: "session.tool.input.ended",
+					data:      map[string]any{"id": call.ID, "text": string(call.Arguments)},
+				},
+				pendingStreamEvent{
+					eventType: "session.tool.called",
+					data: map[string]any{
+						"id":       call.ID,
+						"input":    inputObj,
+						"executed": true,
+					},
+				},
+			)
 		}
-		// The arguments are partial JSON until the call ends, so the client
-		// renders the streamed text and only parses the whole input here.
-		t.publish("session.tool.input.ended", map[string]any{"id": call.ID, "text": string(call.Arguments)})
-		t.publish("session.tool.called", map[string]any{
-			"id":       call.ID,
-			"input":    objectOf(call.Arguments),
-			"executed": true,
-		})
+		t.mu.Unlock()
+		for _, ev := range events {
+			publishTurnEvent(sessionID, msgID, ev.eventType, ev.data)
+		}
 
 	case "agent_tool":
 		if event.AgentTool != nil {
@@ -192,9 +420,6 @@ func (t *streamTurn) streamAgentTool(ev piagent.AgentToolEvent) {
 	if id == "" {
 		return
 	}
-	if t.agentToolByID == nil {
-		t.agentToolByID = make(map[string]*storedAgentTool)
-	}
 	now := time.Now().UnixMilli()
 	rawInputMap := map[string]any{}
 	if strings.TrimSpace(ev.Input) != "" {
@@ -204,6 +429,12 @@ func (t *streamTurn) streamAgentTool(ev piagent.AgentToolEvent) {
 	}
 	cleanTitle := acpSingleLine(ev.Title, 200)
 
+	var events []pendingStreamEvent
+	t.mu.Lock()
+	sessionID, msgID := t.sessionID, t.id
+	if t.agentToolByID == nil {
+		t.agentToolByID = make(map[string]*storedAgentTool)
+	}
 	row, exists := t.agentToolByID[id]
 	var projected acpProjectedTool
 	if !exists {
@@ -231,17 +462,25 @@ func (t *streamTurn) streamAgentTool(ev piagent.AgentToolEvent) {
 		}
 		t.agentToolByID[id] = row
 		t.agentTools = append(t.agentTools, row)
+		t.liveParts = append(t.liveParts, &liveStreamPart{
+			kind:    "agent_tool",
+			toolID:  id,
+			created: now,
+		})
 
 		rawInput, _ := json.Marshal(projected.Input)
-		t.publish("session.tool.input.started", map[string]any{"id": id, "name": projected.Name})
-		t.publish("session.tool.input.ended", map[string]any{"id": id, "text": string(rawInput)})
-		t.publish("session.tool.called", map[string]any{
-			"id":       id,
-			"input":    projected.Input,
-			"executed": true,
-		})
+		events = append(events,
+			pendingStreamEvent{eventType: "session.tool.input.started", data: map[string]any{"id": id, "name": projected.Name}},
+			pendingStreamEvent{eventType: "session.tool.input.ended", data: map[string]any{"id": id, "text": string(rawInput)}},
+			pendingStreamEvent{eventType: "session.tool.called", data: map[string]any{
+				"id":       id,
+				"input":    projected.Input,
+				"executed": true,
+			}},
+		)
 	} else {
 		if row.ended {
+			t.mu.Unlock()
 			return
 		}
 		if strings.TrimSpace(ev.Name) != "" {
@@ -280,19 +519,21 @@ func (t *streamTurn) streamAgentTool(ev piagent.AgentToolEvent) {
 		row.Name = projected.Name
 		row.Input = projected.Input
 		if prevName != projected.Name {
-			t.publish("session.tool.input.started", map[string]any{"id": id, "name": projected.Name})
-			t.publish("session.tool.input.ended", map[string]any{"id": id, "text": string(nextInputJSON)})
-			t.publish("session.tool.called", map[string]any{
-				"id":       id,
-				"input":    projected.Input,
-				"executed": true,
-			})
+			events = append(events,
+				pendingStreamEvent{eventType: "session.tool.input.started", data: map[string]any{"id": id, "name": projected.Name}},
+				pendingStreamEvent{eventType: "session.tool.input.ended", data: map[string]any{"id": id, "text": string(nextInputJSON)}},
+				pendingStreamEvent{eventType: "session.tool.called", data: map[string]any{
+					"id":       id,
+					"input":    projected.Input,
+					"executed": true,
+				}},
+			)
 		} else if string(prevInputJSON) != string(nextInputJSON) {
-			t.publish("session.tool.called", map[string]any{
+			events = append(events, pendingStreamEvent{eventType: "session.tool.called", data: map[string]any{
 				"id":       id,
 				"input":    projected.Input,
 				"executed": true,
-			})
+			}})
 		}
 	}
 	if ev.Output != "" {
@@ -328,12 +569,12 @@ func (t *streamTurn) streamAgentTool(ev piagent.AgentToolEvent) {
 		if strings.TrimSpace(outText) == "" {
 			outText = "(no output)"
 		}
-		t.publish("session.tool.success", map[string]any{
+		events = append(events, pendingStreamEvent{eventType: "session.tool.success", data: map[string]any{
 			"id":       id,
 			"metadata": meta,
 			"content":  []map[string]any{{"type": "text", "text": outText}},
 			"executed": true,
-		})
+		}})
 	case "failed", "cancelled":
 		status := strings.ToLower(strings.TrimSpace(ev.Status))
 		row.Status = status
@@ -352,28 +593,34 @@ func (t *streamTurn) streamAgentTool(ev piagent.AgentToolEvent) {
 		} else if errMsg == "" {
 			errMsg = "Tool failed"
 		}
-		t.publish("session.tool.failed", map[string]any{
+		events = append(events, pendingStreamEvent{eventType: "session.tool.failed", data: map[string]any{
 			"id":       id,
 			"error":    map[string]any{"type": errType, "message": errMsg},
 			"metadata": meta,
 			"executed": true,
-		})
+		}})
 	default:
 		if row.Output != "" {
 			meta["output"] = row.Output
 		}
 		if exists {
-			t.publish("session.tool.progress", map[string]any{
+			events = append(events, pendingStreamEvent{eventType: "session.tool.progress", data: map[string]any{
 				"id":       id,
 				"metadata": meta,
-			})
+			}})
 		}
+	}
+	t.mu.Unlock()
+	for _, pe := range events {
+		publishTurnEvent(sessionID, msgID, pe.eventType, pe.data)
 	}
 }
 
 // hasOpenAgentTools reports whether any ACP agent tool in this turn is still
 // running (not yet settled as completed/failed/cancelled).
 func (t *streamTurn) hasOpenAgentTools() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
 	for _, row := range t.agentTools {
 		if !row.ended {
 			return true
@@ -385,10 +632,14 @@ func (t *streamTurn) hasOpenAgentTools() bool {
 // closeOpenAgentTools settles any ACP agent tools that were still running when
 // the step finished or was aborted so their cards never spin indefinitely.
 func (t *streamTurn) closeOpenAgentTools(aborted bool) {
+	t.mu.Lock()
 	if len(t.agentTools) == 0 {
+		t.mu.Unlock()
 		return
 	}
+	sessionID, msgID := t.sessionID, t.id
 	now := time.Now().UnixMilli()
+	var events []pendingStreamEvent
 	for _, row := range t.agentTools {
 		if row.ended {
 			continue
@@ -412,12 +663,12 @@ func (t *streamTurn) closeOpenAgentTools(aborted bool) {
 			if errMsg == "" {
 				errMsg = "Step interrupted"
 			}
-			t.publish("session.tool.failed", map[string]any{
+			events = append(events, pendingStreamEvent{eventType: "session.tool.failed", data: map[string]any{
 				"id":       row.ID,
 				"error":    map[string]any{"type": "aborted", "message": errMsg},
 				"metadata": meta,
 				"executed": true,
-			})
+			}})
 			continue
 		}
 		row.Status = "completed"
@@ -425,37 +676,285 @@ func (t *streamTurn) closeOpenAgentTools(aborted bool) {
 		if strings.TrimSpace(outText) == "" {
 			outText = "(no output)"
 		}
-		t.publish("session.tool.success", map[string]any{
+		events = append(events, pendingStreamEvent{eventType: "session.tool.success", data: map[string]any{
 			"id":       row.ID,
 			"metadata": meta,
 			"content":  []map[string]any{{"type": "text", "text": outText}},
 			"executed": true,
-		})
+		}})
+	}
+	t.mu.Unlock()
+	for _, pe := range events {
+		publishTurnEvent(sessionID, msgID, pe.eventType, pe.data)
 	}
 }
 
 // markOutput records the first token once per message.
 func (t *streamTurn) markOutput() {
+	t.mu.Lock()
 	if t.firstTokenSet {
+		t.mu.Unlock()
 		return
 	}
 	t.firstTokenSet = true
 	t.firstToken = time.Now().UnixMilli()
-	t.publish("session.step.first-token", map[string]any{})
+	sessionID, msgID := t.sessionID, t.id
+	t.mu.Unlock()
+	publishTurnEvent(sessionID, msgID, "session.step.first-token", map[string]any{})
 }
 
 func (t *streamTurn) finishStream() {
+	t.mu.Lock()
 	if !t.firstTokenSet {
+		t.mu.Unlock()
 		return
 	}
 	t.streamed = time.Now().UnixMilli()
-	t.publish("session.step.streamed", map[string]any{})
+	sessionID, msgID := t.sessionID, t.id
+	t.mu.Unlock()
+	publishTurnEvent(sessionID, msgID, "session.step.streamed", map[string]any{})
+}
+
+// snapshot returns an immutable contract projection of the currently in-flight
+// assistant message (with Time.Completed == nil), or nil once persisted or before
+// start() has minted an ID.
+func (t *streamTurn) snapshot() *contract.SessionMessageAssistant {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.id == "" || t.appended {
+		return nil
+	}
+	agent := t.agent
+	if agent == "" {
+		agent = defaultAgent().ID
+	}
+	msgTime := contract.SessionMessageAssistantTime{
+		Created: float64(t.started),
+	}
+	if t.firstToken > 0 {
+		ft := float64(t.firstToken)
+		msgTime.FirstToken = &ft
+	}
+	if t.streamed > 0 {
+		st := float64(t.streamed)
+		msgTime.Streamed = &st
+	}
+	msg := &contract.SessionMessageAssistant{
+		ID:      messageID(t.id),
+		Type:    "assistant",
+		Model:   t.model,
+		Agent:   agent,
+		Content: make([]contract.SessionMessageAssistantContent, 0, len(t.liveParts)),
+		Time:    msgTime,
+	}
+	for _, part := range t.liveParts {
+		switch part.kind {
+		case "text":
+			msg.Content = append(msg.Content, contentOf(contract.SessionMessageAssistantText{
+				Type: "text",
+				Text: part.text.String(),
+			}))
+		case "reasoning":
+			r := contract.SessionMessageAssistantReasoning{
+				Type: "reasoning",
+				Text: part.text.String(),
+			}
+			if part.created > 0 {
+				rt := &contract.SessionMessageAssistantReasoningTime{Created: float64(part.created)}
+				if part.completed > 0 {
+					c := float64(part.completed)
+					rt.Completed = &c
+				}
+				r.Time = rt
+			}
+			msg.Content = append(msg.Content, contentOf(r))
+		case "tool":
+			msg.Content = append(msg.Content, contentOf(snapshotNativeTool(part)))
+		case "agent_tool":
+			if row := t.agentToolByID[part.toolID]; row != nil {
+				msg.Content = append(msg.Content, contentOf(snapshotAgentTool(row)))
+			}
+		}
+	}
+	return msg
+}
+
+func snapshotNativeTool(part *liveStreamPart) contract.SessionMessageAssistantTool {
+	toolTime := contract.SessionMessageAssistantToolTime{Created: float64(part.created)}
+	if part.toolRan > 0 {
+		ran := float64(part.toolRan)
+		toolTime.Ran = &ran
+	}
+	if part.toolCompleted > 0 {
+		done := float64(part.toolCompleted)
+		toolTime.Completed = &done
+	}
+	input := jsonValues(part.toolInput)
+	if input == nil {
+		input = map[string]contract.JSONValue{}
+	}
+	meta := jsonValues(part.toolMeta)
+	if meta == nil {
+		meta = map[string]contract.JSONValue{}
+	}
+	var state contract.SessionMessageToolState
+	switch part.toolStatus {
+	case "running":
+		state = contract.SessionMessageToolState{Value: contract.SessionMessageToolStateRunning{
+			Status:   "running",
+			Input:    input,
+			Metadata: meta,
+		}}
+	case "completed":
+		content := make([]contract.ToolContent, 0, len(part.toolContent))
+		for _, block := range part.toolContent {
+			if stringOf(block["type"]) == "file" {
+				mime := stringOf(block["mime"])
+				uri := stringOf(block["uri"])
+				if mime != "" && uri != "" {
+					var namePtr *string
+					if name := stringOf(block["name"]); name != "" {
+						namePtr = &name
+					}
+					content = append(content, contract.ToolContent{Value: contract.ToolFileContent{
+						Type: "file",
+						Mime: mime,
+						URI:  uri,
+						Name: namePtr,
+					}})
+					continue
+				}
+			}
+			content = append(content, contract.ToolContent{Value: contract.ToolTextContent{
+				Type: "text",
+				Text: stringOf(block["text"]),
+			}})
+		}
+		state = contract.SessionMessageToolState{Value: contract.SessionMessageToolStateCompleted{
+			Status:   "completed",
+			Input:    input,
+			Metadata: meta,
+			Content:  content,
+		}}
+	case "error":
+		errType := part.toolErrType
+		if errType == "" {
+			errType = "tool.execution"
+		}
+		state = contract.SessionMessageToolState{Value: contract.SessionMessageToolStateError{
+			Status:   "error",
+			Input:    input,
+			Metadata: meta,
+			Error: contract.SessionStructuredError{
+				Type:    errType,
+				Message: part.toolErrMsg,
+			},
+		}}
+	default:
+		state = contract.SessionMessageToolState{Value: contract.SessionMessageToolStateStreaming{
+			Status: "streaming",
+			Input:  part.toolInputRaw.String(),
+		}}
+	}
+	tool := contract.SessionMessageAssistantTool{
+		Type:  "tool",
+		ID:    part.toolID,
+		Name:  part.toolName,
+		State: state,
+		Time:  toolTime,
+	}
+	if part.toolExecuted {
+		tool.Executed = boolPtr(true)
+	}
+	return tool
+}
+
+func snapshotAgentTool(row *storedAgentTool) contract.SessionMessageAssistantTool {
+	input := jsonValues(row.Input)
+	if input == nil {
+		input = map[string]contract.JSONValue{}
+	}
+	meta := map[string]contract.JSONValue{
+		"acp": {Value: true},
+	}
+	if row.Title != "" {
+		meta["title"] = contract.JSONValue{Value: row.Title}
+	}
+	if row.Kind != "" {
+		meta["kind"] = contract.JSONValue{Value: row.Kind}
+	}
+	if len(row.Files) > 0 {
+		meta["files"] = contract.JSONValue{Value: row.Files}
+	}
+	created := float64(row.Created)
+	ran := created
+	toolTime := contract.SessionMessageAssistantToolTime{
+		Created: created,
+		Ran:     &ran,
+	}
+	if row.Completed > 0 {
+		done := float64(row.Completed)
+		toolTime.Completed = &done
+	}
+	var state contract.SessionMessageToolState
+	switch row.Status {
+	case "completed":
+		outText := row.Output
+		if len(row.Files) > 0 && len(outText) > maxRedundantDiffOutputBytes {
+			outText = ""
+		} else {
+			outText = capToolOutputUTF8(outText, maxProjectedToolOutputBytes)
+		}
+		if strings.TrimSpace(outText) == "" {
+			outText = "(no output)"
+		}
+		state = contract.SessionMessageToolState{Value: contract.SessionMessageToolStateCompleted{
+			Status:   "completed",
+			Input:    input,
+			Metadata: meta,
+			Content:  []contract.ToolContent{{Value: contract.ToolTextContent{Type: "text", Text: outText}}},
+		}}
+	case "failed", "cancelled":
+		errType := "tool.execution"
+		errMsg := strings.TrimSpace(capToolOutputUTF8(row.Output, maxProjectedToolOutputBytes))
+		if row.Status == "cancelled" {
+			errType = "aborted"
+			if errMsg == "" {
+				errMsg = "Tool cancelled"
+			}
+		} else if errMsg == "" {
+			errMsg = "Tool failed"
+		}
+		state = contract.SessionMessageToolState{Value: contract.SessionMessageToolStateError{
+			Status:   "error",
+			Input:    input,
+			Metadata: meta,
+			Error:    contract.SessionStructuredError{Type: errType, Message: errMsg},
+		}}
+	default:
+		if row.Output != "" {
+			meta["output"] = contract.JSONValue{Value: capToolOutputUTF8(row.Output, maxProjectedToolOutputBytes)}
+		}
+		state = contract.SessionMessageToolState{Value: contract.SessionMessageToolStateRunning{
+			Status:   "running",
+			Input:    input,
+			Metadata: meta,
+		}}
+	}
+	return contract.SessionMessageAssistantTool{
+		Type:     "tool",
+		ID:       row.ID,
+		Name:     row.Name,
+		State:    state,
+		Time:     toolTime,
+		Executed: boolPtr(true),
+	}
 }
 
 // end settles the step after tools have finished.
 func (t *streamTurn) end(message piagent.AgentMessage) {
 	assistant, ok := assistantOf(message)
-	if !ok || t.id == "" {
+	if !ok || t.messageID() == "" {
 		return
 	}
 
@@ -556,6 +1055,8 @@ func (t *streamTurn) stamped(encoded []byte, cost float64) json.RawMessage {
 	if err := json.Unmarshal(encoded, &payload); err != nil {
 		return json.RawMessage(encoded)
 	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
 	// The agent stamps a message when it finishes it. The dispatch time is the
 	// one a turn is measured from, and it is also what the first-token wait is
 	// counted against, so it replaces the agent's stamp.

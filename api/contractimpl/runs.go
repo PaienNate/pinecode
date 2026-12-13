@@ -61,6 +61,32 @@ type sessionRun struct {
 	steerMu   sync.Mutex
 	steerWait chan struct{}
 	started   time.Time
+	// turnMu guards activeTurn so concurrent HTTP transcript reads can snapshot
+	// the in-flight assistant message without racing the streaming goroutine.
+	turnMu     sync.Mutex
+	activeTurn *streamTurn
+}
+
+func (run *sessionRun) setActiveTurn(turn *streamTurn) {
+	if run == nil {
+		return
+	}
+	run.turnMu.Lock()
+	run.activeTurn = turn
+	run.turnMu.Unlock()
+}
+
+func (run *sessionRun) assistantSnapshot() *contract.SessionMessageAssistant {
+	if run == nil {
+		return nil
+	}
+	run.turnMu.Lock()
+	turn := run.activeTurn
+	run.turnMu.Unlock()
+	if turn == nil {
+		return nil
+	}
+	return turn.snapshot()
 }
 
 func (run *sessionRun) notifySteer() {
@@ -315,6 +341,19 @@ func (r *runRegistry) active(sessionID string) *sessionRun {
 	defer r.mu.Unlock()
 
 	return r.runs[sessionID]
+}
+
+// activeAssistantSnapshot returns a point-in-time contract projection of the
+// session's in-flight assistant message, or nil if no turn is streaming.
+func (r *runRegistry) activeAssistantSnapshot(sessionID string) *contract.SessionMessageAssistant {
+	if r == nil {
+		return nil
+	}
+	run := r.active(sessionID)
+	if run == nil {
+		return nil
+	}
+	return run.assistantSnapshot()
 }
 
 func (r *runRegistry) firstActiveSessionID() string {

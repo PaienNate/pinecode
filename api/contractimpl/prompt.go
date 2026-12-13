@@ -662,6 +662,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 			Variant:    variantPtr(sessionModelVariant(row.Model)),
 		},
 	}
+	run.setActiveTurn(turn)
 
 	// Background context this turn shows the model but never stores. One entry per
 	// kind of live state; the plan comes first because it is what decides whether
@@ -777,7 +778,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 			Metadata:  meta,
 			Source: &permission.Source{
 				Type:      "tool",
-				MessageID: turn.id,
+				MessageID: turn.messageID(),
 				ID:        callID,
 			},
 		}, policy, unattendedTurn())
@@ -864,11 +865,11 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 				if update.ThinkingLevel != nil {
 					variant = variantPtr(*update.ThinkingLevel)
 				}
-				turn.model = contract.ModelRef{
+				turn.setModel(contract.ModelRef{
 					ID:         catalogModelID(update.Model.Provider, update.Model.ID),
 					ProviderID: contract.ProviderID(update.Model.Provider),
 					Variant:    variant,
-				}
+				})
 			}
 			if len(pendingRestoredTools) > 0 {
 				restored := pendingRestoredTools
@@ -1183,7 +1184,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 					return piagentcoddy.ToLLMMessagesForACP(piMsgs)
 				},
 				AskPermission: func(pctx context.Context, req llm.PermissionRequest) (llm.PermissionAnswer, error) {
-					return askACPPermission(pctx, sessionID, func() string { return turn.id }, func() permission.Policy {
+					return askACPPermission(pctx, sessionID, turn.messageID, func() permission.Policy {
 						return acpEffectivePolicy(db, row.ProjectID, row.Permissions)
 					}, unattendedTurn(), req)
 				},
@@ -1212,7 +1213,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 					publishACPState(sessionID, ev)
 				},
 				OnDetachedEvent: func(ev llm.ACPDetachedEvent) {
-					d.handleACPDetachedEvent(db, sessionID, row.Directory, providerRow.ID, modelID, turnAgent, turn.model, fallbackTitle, ev)
+					d.handleACPDetachedEvent(db, sessionID, row.Directory, providerRow.ID, modelID, turnAgent, turn.currentModel(), fallbackTitle, ev)
 				},
 			}
 		}),
@@ -1247,11 +1248,13 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 			return nil
 
 		case piagent.EventToolExecutionUpdate:
+			details := toolResultDetails(event.PartialResult)
+			turn.recordToolProgress(event.ToolCallID, details)
 			contract.PublishTypedEvent("session.tool.progress", map[string]any{
 				"sessionID":          sessionID,
-				"assistantMessageID": turn.id,
+				"assistantMessageID": turn.messageID(),
 				"id":                 event.ToolCallID,
-				"metadata":           toolResultDetails(event.PartialResult),
+				"metadata":           details,
 			})
 			return nil
 
@@ -1266,6 +1269,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 				w.tools++
 			}
 			details := toolResultDetails(event.Result)
+			msgID := turn.messageID()
 			// The tool's own content is the answer the reader wants, so a failed
 			// execution still publishes what it produced alongside the error.
 			if event.IsError {
@@ -1274,9 +1278,10 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 				if (activeRun != nil && activeRun.wasAborted()) || isAbortedToolError(errMsg, jsonValues(details)) {
 					errType = "aborted"
 				}
+				turn.recordToolResult(event.ToolCallID, true, errType, errMsg, details, nil)
 				contract.PublishTypedEvent("session.tool.failed", map[string]any{
 					"sessionID":          sessionID,
-					"assistantMessageID": turn.id,
+					"assistantMessageID": msgID,
 					"id":                 event.ToolCallID,
 					"error":              map[string]any{"type": errType, "message": errMsg},
 					"metadata":           details,
@@ -1284,12 +1289,14 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 				})
 				return nil
 			}
+			toolContent := toolContentOf(event.Result)
+			turn.recordToolResult(event.ToolCallID, false, "", "", details, toolContent)
 			contract.PublishTypedEvent("session.tool.success", map[string]any{
 				"sessionID":          sessionID,
-				"assistantMessageID": turn.id,
+				"assistantMessageID": msgID,
 				"id":                 event.ToolCallID,
 				"metadata":           details,
-				"content":            toolContentOf(event.Result),
+				"content":            toolContent,
 				"executed":           true,
 			})
 			return nil
@@ -1324,7 +1331,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 			if assistant {
 				turn.closeOpenAgentTools(stopped)
 				turn.finishStream()
-				entryID = turn.id
+				entryID = turn.messageID()
 				payload = turn.stamped(finishedPayload(encoded, stopped), stepCostUSD(a.Model, a.Usage))
 			}
 			if w.state != nil {
@@ -1363,7 +1370,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 				return err
 			}
 			if assistant {
-				turn.appended = true
+				turn.markAppended()
 				costBudget.Add(stepCostUSD(a.Model, a.Usage))
 				recordSessionUsage(db, sessionID, a.Model, a.Usage)
 			}
@@ -1408,23 +1415,26 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	// the client built from session.step.started with nothing behind it. Storing
 	// the abort under that same id is what keeps the reader's row — and the
 	// knowledge that they stopped it — after a reload.
-	if aborted && !turn.appended && turn.id != "" {
+	if aborted && !turn.isAppended() && turn.messageID() != "" {
 		turn.closeOpenAgentTools(true)
+		turnModel := turn.currentModel()
 		if encoded, encodeErr := piagent.EncodeAgentMessage(piagent.AssistantMessage{
 			Content:      piagent.ContentList{},
-			Model:        turn.model.ID,
-			Provider:     string(turn.model.ProviderID),
+			Model:        turnModel.ID,
+			Provider:     string(turnModel.ProviderID),
 			StopReason:   piagent.StopAborted,
 			ErrorMessage: "Step interrupted",
 			Timestamp:    time.Now().UnixMilli(),
 		}); encodeErr == nil {
 			if err := session.Append(db, sessionID, session.Entry{
-				ID:      turn.id,
+				ID:      turn.messageID(),
 				Type:    "message",
 				Data:    turn.stamped(finishedPayload(encoded, true), 0),
 				Created: time.Now().UnixMilli(),
 			}); err != nil {
 				appendErrors = append(appendErrors, err)
+			} else {
+				turn.markAppended()
 			}
 		}
 	}

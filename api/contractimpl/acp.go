@@ -1601,6 +1601,20 @@ func (d Deps) handleACPDetachedEvent(
 	acpDetached.mu.Unlock()
 }
 
+func acpDetachedSnapshot(sessionID string) *contract.SessionMessageAssistant {
+	acpDetached.mu.Lock()
+	dt := acpDetached.active[sessionID]
+	var turn *streamTurn
+	if dt != nil {
+		turn = dt.turn
+	}
+	acpDetached.mu.Unlock()
+	if turn == nil {
+		return nil
+	}
+	return turn.snapshot()
+}
+
 func flushACPDetachedTurn(sessionID string) {
 	flushACPDetachedTurnWith(sessionID, nil, false)
 }
@@ -1648,8 +1662,8 @@ func flushACPDetachedTurnWith(sessionID string, expected *acpDetachedTurn, abort
 	}
 	msg := piagent.AssistantMessage{
 		Content:    content,
-		Model:      dt.turn.model.ID,
-		Provider:   string(dt.turn.model.ProviderID),
+		Model:      dt.turn.currentModel().ID,
+		Provider:   string(dt.turn.currentModel().ProviderID),
 		StopReason: stopReason,
 		Timestamp:  time.Now().UnixMilli(),
 	}
@@ -1657,11 +1671,12 @@ func flushACPDetachedTurnWith(sessionID string, expected *acpDetachedTurn, abort
 		now := time.Now().UnixMilli()
 		payload := dt.turn.stamped(finishedPayload(encoded, aborted), 0)
 		_ = session.Append(dt.db, sessionID, session.Entry{
-			ID:      dt.turn.id,
+			ID:      dt.turn.messageID(),
 			Type:    "message",
 			Data:    payload,
 			Created: now,
 		})
+		dt.turn.markAppended()
 		contract.PublishTypedEvent("message.updated", map[string]any{
 			"sessionID": sessionID,
 			"role":      "assistant",

@@ -77,7 +77,8 @@ func (d Deps) sessionMessageList(in any) (any, error) {
 			return nil, err
 		}
 		if !hasOlder {
-			page, err := messagePage(projectEntriesInDir(tailRows, sessionRow.Directory), req, limit)
+			projected := d.appendLiveAssistant(sessionID, projectEntriesInDir(tailRows, sessionRow.Directory))
+			page, err := messagePage(projected, req, limit)
 			if err != nil {
 				return nil, err
 			}
@@ -91,7 +92,7 @@ func (d Deps) sessionMessageList(in any) (any, error) {
 			if !hasRealIdle {
 				hasRealIdle, _ = session.HasEntryType(rdb, sessionID, "idle")
 			}
-			projected := projectEntriesInDirWithIdle(tailRows[start:], sessionRow.Directory, hasRealIdle)
+			projected := d.appendLiveAssistant(sessionID, projectEntriesInDirWithIdle(tailRows[start:], sessionRow.Directory, hasRealIdle))
 			if len(projected) >= limit+2 {
 				page, err := messagePage(projected, req, limit)
 				if err != nil {
@@ -106,11 +107,38 @@ func (d Deps) sessionMessageList(in any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	page, err := messagePage(projectEntriesInDir(rows, sessionRow.Directory), req, limit)
+	projected := projectEntriesInDir(rows, sessionRow.Directory)
+	if req.Cursor == "" {
+		projected = d.appendLiveAssistant(sessionID, projected)
+	}
+	page, err := messagePage(projected, req, limit)
 	if err != nil {
 		return nil, err
 	}
 	return &contract.SessionMessageListResponse{Body: page}, nil
+}
+
+func (d Deps) liveAssistantSnapshot(sessionID string) *contract.SessionMessageAssistant {
+	if d.Runs != nil {
+		if snap := d.Runs.activeAssistantSnapshot(sessionID); snap != nil {
+			return snap
+		}
+	}
+	return acpDetachedSnapshot(sessionID)
+}
+
+func (d Deps) appendLiveAssistant(sessionID string, projected []contract.SessionMessageInfo) []contract.SessionMessageInfo {
+	snap := d.liveAssistantSnapshot(sessionID)
+	if snap == nil || snap.ID == "" {
+		return projected
+	}
+	snapID := string(snap.ID)
+	for _, existing := range projected {
+		if projectedMessageID(existing) == snapID {
+			return projected
+		}
+	}
+	return append(projected, info(snap))
 }
 
 type messageCursor struct {
@@ -376,6 +404,12 @@ func (d Deps) sessionMessageGet(in any) (any, error) {
 
 		out := &contract.SessionMessageGetResponse{}
 		out.Body = contract.SessionMessageGetResponseBody{Data: message}
+		return out, nil
+	}
+
+	if snap := d.liveAssistantSnapshot(sessionID); snap != nil && string(snap.ID) == messageID {
+		out := &contract.SessionMessageGetResponse{}
+		out.Body = contract.SessionMessageGetResponseBody{Data: info(snap)}
 		return out, nil
 	}
 
