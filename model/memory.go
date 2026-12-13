@@ -25,8 +25,8 @@ type MemoryItemModel struct {
 	EmbeddingDim    int     `gorm:"not null;default:0"`
 	EmbeddingBlob   []byte  `gorm:"type:blob"`
 	SearchTokens    string  `gorm:"type:text"`
-	CreatedAt       int64   `gorm:"index;not null"`
-	UpdatedAt       int64   `gorm:"index;not null"`
+	CreatedAt       int64   `gorm:"index;not null;autoCreateTime:false"`
+	UpdatedAt       int64   `gorm:"index;not null;autoUpdateTime:false"`
 	DegradedAt      int64
 }
 
@@ -50,7 +50,7 @@ type MemoryProposalModel struct {
 	Reason          string  `gorm:"type:text"`
 	SourceSessionID string  `gorm:"size:128"`
 	Status          string  `gorm:"index;size:32;not null"`
-	CreatedAt       int64   `gorm:"index;not null"`
+	CreatedAt       int64   `gorm:"index;not null;autoCreateTime:false"`
 	ResolvedAt      int64
 }
 

@@ -301,6 +301,13 @@ func memoryItemToModel(it memory.Item) MemoryItemModel {
 	}
 }
 
+func normalizeMillis(ts int64) int64 {
+	if ts > 0 && ts < 1e11 {
+		return ts * 1000
+	}
+	return ts
+}
+
 func modelToMemoryItem(r MemoryItemModel) memory.Item {
 	var tags []string
 	if r.TagsJSON != "" {
@@ -333,9 +340,9 @@ func modelToMemoryItem(r MemoryItemModel) memory.Item {
 		EmbeddingDim:    r.EmbeddingDim,
 		Embedding:       memory.DecodeVector(r.EmbeddingBlob),
 		SearchTokens:    r.SearchTokens,
-		CreatedAt:       r.CreatedAt,
-		UpdatedAt:       r.UpdatedAt,
-		DegradedAt:      r.DegradedAt,
+		CreatedAt:       normalizeMillis(r.CreatedAt),
+		UpdatedAt:       normalizeMillis(r.UpdatedAt),
+		DegradedAt:      normalizeMillis(r.DegradedAt),
 	}
 }
 

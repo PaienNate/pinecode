@@ -108,19 +108,34 @@ func EstimateDecayDaysRemaining(now time.Time, lastTouch time.Time, recallCount 
 	return int(math.Ceil(rem))
 }
 
+func normalizeUnixMillis(ts int64) int64 {
+	if ts > 0 && ts < 1e11 {
+		return ts * 1000
+	}
+	return ts
+}
+
+func lastTouchTime(item Item, now time.Time) time.Time {
+	best := normalizeUnixMillis(item.UpdatedAt)
+	if c := normalizeUnixMillis(item.CreatedAt); c > best {
+		best = c
+	}
+	if r := normalizeUnixMillis(item.LastRecalledAt); r > best {
+		best = r
+	}
+	if best <= 0 {
+		return now
+	}
+	return time.UnixMilli(best)
+}
+
 // EffectiveWeight computes the intuitive [0, 1] composite weight shown in UI
 // and applied during recall ranking.
 func EffectiveWeight(item Item, now time.Time) (strength float64, weight float64) {
 	if item.Tier == TierShadow || item.Status == StatusArchived {
 		return clamp01(item.Strength), 0.0
 	}
-	lastTouch := time.UnixMilli(item.UpdatedAt)
-	if item.LastRecalledAt > item.UpdatedAt {
-		lastTouch = time.UnixMilli(item.LastRecalledAt)
-	}
-	if item.UpdatedAt == 0 && item.LastRecalledAt == 0 {
-		lastTouch = now
-	}
+	lastTouch := lastTouchTime(item, now)
 	strength = ComputeStrength(now, lastTouch, item.RecallCount, item.Pinned)
 	if item.Pinned {
 		return 1.0, 1.0
@@ -157,10 +172,7 @@ func EnrichComputed(item *Item, now time.Time) {
 	item.Strength = round3(strength)
 	item.EffectiveWeight = round3(eff)
 	item.TokenEstimate = EstimateTokens(item.Title + "\n" + item.Content)
-	lastTouch := time.UnixMilli(item.UpdatedAt)
-	if item.LastRecalledAt > item.UpdatedAt {
-		lastTouch = time.UnixMilli(item.LastRecalledAt)
-	}
+	lastTouch := lastTouchTime(*item, now)
 	item.DecayDaysRemaining = EstimateDecayDaysRemaining(now, lastTouch, item.RecallCount, item.Pinned, item.Tier)
 }
 
