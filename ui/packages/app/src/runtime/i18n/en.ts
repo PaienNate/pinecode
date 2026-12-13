@@ -2781,7 +2781,8 @@ export const dict = {
   "settings.memory.config.dreamGate.description": "Run only when both time interval and new idle session count are reached.",
   "settings.memory.config.sessionsUnit": "sessions",
   "settings.memory.config.dreamModel.title": "Dedicated Dream model (optional)",
-  "settings.memory.config.dreamModel.description": "Defaults to title model or first non-ACP model when blank.",
+  "settings.memory.config.dreamModel.description": "Pick a fast or inexpensive non-ACP model for Dream consolidation, or leave on Auto to follow the title model.",
+  "settings.memory.config.dreamModel.auto": "Auto (title model / first available)",
   "settings.memory.config.embeddingSection": "Chinese / multilingual semantic embedding (optional)",
   "settings.memory.config.embeddingEnabled.title": "Enable semantic embeddings",
   "settings.memory.config.embeddingEnabled.description":

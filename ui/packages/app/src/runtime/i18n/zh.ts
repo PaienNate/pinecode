@@ -2828,7 +2828,8 @@ export const dict = {
   "settings.memory.config.dreamGate.description": "同时满足时间间隔与新增空闲会话数才会自动调用模型整理。",
   "settings.memory.config.sessionsUnit": "个会话",
   "settings.memory.config.dreamModel.title": "专用 Dream 模型（可选）",
-  "settings.memory.config.dreamModel.description": "格式 providerID/modelID，留空则自动沿用标题模型或首个可用非 ACP 模型。",
+  "settings.memory.config.dreamModel.description": "为 Dream 巩固指定一个快速或低成本的非 ACP 模型；选择「自动」则沿用标题模型或首个可用非 ACP 模型。",
+  "settings.memory.config.dreamModel.auto": "自动（跟随标题模型 / 首个可用模型）",
   "settings.memory.config.embeddingSection": "中文 / 多语言语义 Embedding（可选）",
   "settings.memory.config.embeddingEnabled.title": "启用语义向量检索",
   "settings.memory.config.embeddingEnabled.description":

@@ -889,6 +889,59 @@ const MemoryConfigSection: Component<{
   const [testing, setTesting] = createSignal(false)
   const [testResult, setTestResult] = createSignal<string>("")
 
+  const providersQuery = useQuery(() => {
+    const ctx = serverCtx()
+    return {
+      queryKey: ["memory.dream.providers", ctx ? props.server : "off"] as const,
+      queryFn: ctx ? () => ctx.sdk.api.provider.list({}) : skipToken,
+    }
+  })
+
+  const modelsQuery = useQuery(() => {
+    const ctx = serverCtx()
+    return {
+      queryKey: ["memory.dream.models", ctx ? props.server : "off"] as const,
+      queryFn: ctx ? () => ctx.sdk.api.model.list({}) : skipToken,
+    }
+  })
+
+  type DreamModelOption = {
+    value: string
+    label: string
+    meta?: string
+  }
+
+  const dreamModelOptions = createMemo<DreamModelOption[]>(() => {
+    const providers = providersQuery.isPending ? [] : (providersQuery.data?.data ?? [])
+    const models = modelsQuery.isPending ? [] : (modelsQuery.data?.data ?? [])
+    const providerMap = new Map(providers.map((p) => [p.id, p]))
+    const list: DreamModelOption[] = [
+      { value: "", label: language.t("settings.memory.config.dreamModel.auto") },
+    ]
+    const seen = new Set<string>([""])
+    for (const m of models) {
+      if (!m.enabled) continue
+      const prov = providerMap.get(m.providerID)
+      if (prov?.type === "acp") continue
+      const ref = `${m.providerID}/${m.modelID}`
+      if (seen.has(ref)) continue
+      seen.add(ref)
+      const pName = prov?.name?.trim() || m.providerID
+      const mName = m.name?.trim() || m.modelID
+      const meta = m.limit?.context ? `${Math.round(m.limit.context / 1000)}k` : undefined
+      list.push({
+        value: ref,
+        label: `${mName} · ${pName}`,
+        meta,
+      })
+    }
+    const current = dreamModel().trim()
+    if (current && !seen.has(current)) {
+      list.push({ value: current, label: current })
+    }
+    return list
+  })
+
   createEffect(() => {
     const c = props.config
     if (!c) return
@@ -1053,13 +1106,24 @@ const MemoryConfigSection: Component<{
           title={language.t("settings.memory.config.dreamModel.title")}
           description={language.t("settings.memory.config.dreamModel.description")}
         >
-          <input
-            type="text"
-            class="memory-input !w-64"
-            placeholder="providerID/modelID"
-            value={dreamModel()}
-            onInput={(e) => setDreamModel(e.currentTarget.value)}
-          />
+          <Select<DreamModelOption>
+            appearance="base"
+            class="w-full sm:w-72"
+            options={dreamModelOptions()}
+            current={dreamModelOptions().find((o) => o.value === dreamModel().trim()) ?? dreamModelOptions()[0]}
+            value={(o) => o.value}
+            label={(o) => o.label}
+            onSelect={(o) => o && setDreamModel(o.value)}
+          >
+            {(option) => (
+              <div class="flex w-full items-center justify-between gap-3">
+                <span class="truncate">{option.label}</span>
+                <Show when={option.meta}>
+                  {(meta) => <span class="shrink-0 text-11-regular tabular-nums text-v2-text-text-muted">{meta()}</span>}
+                </Show>
+              </div>
+            )}
+          </Select>
         </SettingsRow>
       </div>
 
