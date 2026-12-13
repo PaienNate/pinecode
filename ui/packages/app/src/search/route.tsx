@@ -211,10 +211,18 @@ function SearchWorkspace(props: {
     return map
   })
 
+  const fromTimestamp = createMemo(() => {
+    const range = timeRange()
+    if (range === "all") return ""
+    const days = range === "7d" ? 7 : range === "30d" ? 30 : 90
+    return String(Date.now() - days * 86_400_000)
+  })
+
   const filteredRecentSessions = createMemo(() => {
     const list = recentSessionsQuery.isPending ? [] : (recentSessionsQuery.data?.data ?? [])
     const pid = projectID()
-    const from = fromTimestamp() ? Number(fromTimestamp()) : 0
+    const rawFrom = fromTimestamp()
+    const from = rawFrom ? Number(rawFrom) : 0
     return list.filter((item) => {
       if (pid && item.projectID !== pid) return false
       if (from > 0 && (item.time?.updated ?? item.time?.created ?? 0) < from) return false
@@ -292,13 +300,6 @@ function SearchWorkspace(props: {
       setActiveQuery(q)
     }, 220)
     onCleanup(() => window.clearTimeout(timer))
-  })
-
-  const fromTimestamp = createMemo(() => {
-    const range = timeRange()
-    if (range === "all") return ""
-    const days = range === "7d" ? 7 : range === "30d" ? 30 : 90
-    return String(Date.now() - days * 86_400_000)
   })
 
   let searchSeq = 0
