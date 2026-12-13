@@ -72,6 +72,197 @@
         ],
         "type": "object"
       },
+      "AgentPluginInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "author": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "commands": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "format": {
+            "enum": [
+              "claude",
+              "codex",
+              "agent"
+            ],
+            "type": "string"
+          },
+          "homepage": {
+            "type": "string"
+          },
+          "hookCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "keywords": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "license": {
+            "type": "string"
+          },
+          "manifestPath": {
+            "type": "string"
+          },
+          "mcpServers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "origin": {
+            "enum": [
+              "managed",
+              "external"
+            ],
+            "type": "string"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "removable": {
+            "type": "boolean"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "requiresExplicitEnable": {
+            "type": "boolean"
+          },
+          "rootDir": {
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "global",
+              "project"
+            ],
+            "type": "string"
+          },
+          "skills": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "displayName",
+          "format",
+          "scope",
+          "origin",
+          "rootDir",
+          "manifestPath",
+          "enabled",
+          "removable",
+          "skills",
+          "commands",
+          "mcpServers",
+          "hookCount"
+        ],
+        "type": "object"
+      },
+      "AgentPluginInspectData": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "plugin",
+              "marketplace"
+            ],
+            "type": "string"
+          },
+          "marketplaceDescription": {
+            "type": "string"
+          },
+          "marketplaceName": {
+            "type": "string"
+          },
+          "plugin": {
+            "$ref": "#/components/schemas/AgentPluginInfo"
+          },
+          "plugins": {
+            "items": {
+              "$ref": "#/components/schemas/AgentPluginMarketplaceItem"
+            },
+            "type": "array"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "kind",
+          "plugins"
+        ],
+        "type": "object"
+      },
+      "AgentPluginMarketplaceItem": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "displayName",
+          "source"
+        ],
+        "type": "object"
+      },
       "Breakdown": {
         "additionalProperties": false,
         "properties": {
@@ -6209,6 +6400,91 @@
           "id",
           "label",
           "path"
+        ],
+        "type": "object"
+      },
+      "PluginInspectRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "type": "object"
+      },
+      "PluginInspectResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AgentPluginInspectData"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "PluginInstallRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "overwrite": {
+            "type": "boolean"
+          },
+          "pluginName": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "type": "object"
+      },
+      "PluginInstallResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AgentPluginInfo"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "PluginListResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AgentPluginInfo"
+            },
+            "type": "array"
+          },
+          "managedDir": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "managedDir"
+        ],
+        "type": "object"
+      },
+      "PluginToggleResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AgentPluginInfo"
+          }
+        },
+        "required": [
+          "data"
         ],
         "type": "object"
       },
@@ -18258,6 +18534,279 @@
         "summary": "Upload a personal file",
         "tags": [
           "personal-files"
+        ]
+      }
+    },
+    "/api/plugin": {
+      "get": {
+        "operationId": "plugin.list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "location[directory]",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginListResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List Agent Capability Plugins",
+        "tags": [
+          "plugin"
+        ]
+      }
+    },
+    "/api/plugin/inspect": {
+      "post": {
+        "operationId": "plugin.inspect",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginInspectRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginInspectResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Inspect a plugin or marketplace source before installing",
+        "tags": [
+          "plugin"
+        ]
+      }
+    },
+    "/api/plugin/install": {
+      "post": {
+        "operationId": "plugin.install",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "location[directory]",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginInstallRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginInstallResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Install an Agent Capability Plugin from a local path, archive, or Git URL",
+        "tags": [
+          "plugin"
+        ]
+      }
+    },
+    "/api/plugin/{pluginID}": {
+      "delete": {
+        "operationId": "plugin.remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pluginID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "location[directory]",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Uninstall a managed Agent Capability Plugin",
+        "tags": [
+          "plugin"
+        ]
+      }
+    },
+    "/api/plugin/{pluginID}/disable": {
+      "post": {
+        "operationId": "plugin.disable",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pluginID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "location[directory]",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginToggleResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Disable an Agent Capability Plugin",
+        "tags": [
+          "plugin"
+        ]
+      }
+    },
+    "/api/plugin/{pluginID}/enable": {
+      "post": {
+        "operationId": "plugin.enable",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pluginID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "location[directory]",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginToggleResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Enable an Agent Capability Plugin",
+        "tags": [
+          "plugin"
         ]
       }
     },

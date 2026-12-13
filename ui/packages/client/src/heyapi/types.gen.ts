@@ -20,6 +20,52 @@ export type AgentListResponseBody = {
     location: LocationPublicRef;
 };
 
+export type AgentPluginInfo = {
+    author?: string;
+    category?: string;
+    commands: Array<string>;
+    description?: string;
+    displayName: string;
+    enabled: boolean;
+    format: 'claude' | 'codex' | 'agent';
+    homepage?: string;
+    hookCount: number;
+    id: string;
+    keywords?: Array<string>;
+    license?: string;
+    manifestPath: string;
+    mcpServers: Array<string>;
+    name: string;
+    origin: 'managed' | 'external';
+    problems?: Array<string>;
+    removable: boolean;
+    repository?: string;
+    requiresExplicitEnable?: boolean;
+    rootDir: string;
+    scope: 'global' | 'project';
+    skills: Array<string>;
+    version?: string;
+};
+
+export type AgentPluginInspectData = {
+    kind: 'plugin' | 'marketplace';
+    marketplaceDescription?: string;
+    marketplaceName?: string;
+    plugin?: AgentPluginInfo;
+    plugins: Array<AgentPluginMarketplaceItem>;
+    source: string;
+};
+
+export type AgentPluginMarketplaceItem = {
+    category?: string;
+    description?: string;
+    displayName: string;
+    format?: string;
+    name: string;
+    source: string;
+    version?: string;
+};
+
 export type Breakdown = {
     count: number;
     name: string;
@@ -1692,6 +1738,33 @@ export type PersonalFileRoot = {
     id: string;
     label: string;
     path: string;
+};
+
+export type PluginInspectRequestBody = {
+    source: string;
+};
+
+export type PluginInspectResponseBody = {
+    data: AgentPluginInspectData;
+};
+
+export type PluginInstallRequestBody = {
+    overwrite?: boolean;
+    pluginName?: string;
+    source: string;
+};
+
+export type PluginInstallResponseBody = {
+    data: AgentPluginInfo;
+};
+
+export type PluginListResponseBody = {
+    data: Array<AgentPluginInfo>;
+    managedDir: string;
+};
+
+export type PluginToggleResponseBody = {
+    data: AgentPluginInfo;
 };
 
 export type PrewalkSettings = {
@@ -6298,6 +6371,172 @@ export type PersonalFilesUploadResponses = {
 };
 
 export type PersonalFilesUploadResponse = PersonalFilesUploadResponses[keyof PersonalFilesUploadResponses];
+
+export type PluginListData = {
+    body?: never;
+    path?: never;
+    query?: {
+        'location[directory]'?: string;
+    };
+    url: '/api/plugin';
+};
+
+export type PluginListErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type PluginListError = PluginListErrors[keyof PluginListErrors];
+
+export type PluginListResponses = {
+    /**
+     * OK
+     */
+    200: PluginListResponseBody;
+};
+
+export type PluginListResponse = PluginListResponses[keyof PluginListResponses];
+
+export type PluginInspectData = {
+    body: PluginInspectRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/plugin/inspect';
+};
+
+export type PluginInspectErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type PluginInspectError = PluginInspectErrors[keyof PluginInspectErrors];
+
+export type PluginInspectResponses = {
+    /**
+     * OK
+     */
+    200: PluginInspectResponseBody;
+};
+
+export type PluginInspectResponse = PluginInspectResponses[keyof PluginInspectResponses];
+
+export type PluginInstallData = {
+    body: PluginInstallRequestBody;
+    path?: never;
+    query?: {
+        'location[directory]'?: string;
+    };
+    url: '/api/plugin/install';
+};
+
+export type PluginInstallErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type PluginInstallError = PluginInstallErrors[keyof PluginInstallErrors];
+
+export type PluginInstallResponses = {
+    /**
+     * OK
+     */
+    200: PluginInstallResponseBody;
+};
+
+export type PluginInstallResponse = PluginInstallResponses[keyof PluginInstallResponses];
+
+export type PluginRemoveData = {
+    body?: never;
+    path: {
+        pluginID: string;
+    };
+    query?: {
+        'location[directory]'?: string;
+    };
+    url: '/api/plugin/{pluginID}';
+};
+
+export type PluginRemoveErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type PluginRemoveError = PluginRemoveErrors[keyof PluginRemoveErrors];
+
+export type PluginRemoveResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type PluginRemoveResponse = PluginRemoveResponses[keyof PluginRemoveResponses];
+
+export type PluginDisableData = {
+    body?: never;
+    path: {
+        pluginID: string;
+    };
+    query?: {
+        'location[directory]'?: string;
+    };
+    url: '/api/plugin/{pluginID}/disable';
+};
+
+export type PluginDisableErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type PluginDisableError = PluginDisableErrors[keyof PluginDisableErrors];
+
+export type PluginDisableResponses = {
+    /**
+     * OK
+     */
+    200: PluginToggleResponseBody;
+};
+
+export type PluginDisableResponse = PluginDisableResponses[keyof PluginDisableResponses];
+
+export type PluginEnableData = {
+    body?: never;
+    path: {
+        pluginID: string;
+    };
+    query?: {
+        'location[directory]'?: string;
+    };
+    url: '/api/plugin/{pluginID}/enable';
+};
+
+export type PluginEnableErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type PluginEnableError = PluginEnableErrors[keyof PluginEnableErrors];
+
+export type PluginEnableResponses = {
+    /**
+     * OK
+     */
+    200: PluginToggleResponseBody;
+};
+
+export type PluginEnableResponse = PluginEnableResponses[keyof PluginEnableResponses];
 
 export type PrewalkSettingsGetData = {
     body?: never;

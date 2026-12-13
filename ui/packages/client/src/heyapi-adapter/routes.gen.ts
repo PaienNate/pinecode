@@ -108,6 +108,12 @@ export type RouteKey =
 	| "personal.files.list"
 	| "personal.files.mkdir"
 	| "personal.files.upload"
+	| "plugin.disable"
+	| "plugin.enable"
+	| "plugin.inspect"
+	| "plugin.install"
+	| "plugin.list"
+	| "plugin.remove"
 	| "prewalk.settings.get"
 	| "prewalk.settings.update"
 	| "project.list"
@@ -335,6 +341,12 @@ export const routes: Record<RouteKey, Route> = {
 	"personal.files.list": { op: "personalFilesList", path: [], query: ["path"], body: false, unwrap: false },
 	"personal.files.mkdir": { op: "personalFilesMkdir", path: [], query: ["path"], body: false, unwrap: false },
 	"personal.files.upload": { op: "personalFilesUpload", path: [], query: ["path"], body: true, unwrap: false, binaryInput: true },
+	"plugin.disable": { op: "pluginDisable", path: ["pluginID"], query: ["location[directory]"], body: false, unwrap: true },
+	"plugin.enable": { op: "pluginEnable", path: ["pluginID"], query: ["location[directory]"], body: false, unwrap: true },
+	"plugin.inspect": { op: "pluginInspect", path: [], query: [], body: true, unwrap: true },
+	"plugin.install": { op: "pluginInstall", path: [], query: ["location[directory]"], body: true, unwrap: true },
+	"plugin.list": { op: "pluginList", path: [], query: ["location[directory]"], body: false, unwrap: false },
+	"plugin.remove": { op: "pluginRemove", path: ["pluginID"], query: ["location[directory]"], body: false, unwrap: false },
 	"prewalk.settings.get": { op: "prewalkSettingsGet", path: [], query: [], body: false, unwrap: false },
 	"prewalk.settings.update": { op: "prewalkSettingsUpdate", path: [], query: [], body: true, unwrap: false },
 	"project.list": { op: "projectList", path: [], query: ["archived"], body: false, unwrap: false },
@@ -652,6 +664,14 @@ export type ContractApi = {
 			mkdir: Operation<HeyApi.PersonalFilesMkdirData, HeyApi.PersonalFilesMkdirResponse>;
 			upload: Operation<HeyApi.PersonalFilesUploadData, HeyApi.PersonalFilesUploadResponse>;
 		};
+	};
+	plugin: {
+		disable: Operation<HeyApi.PluginDisableData, HeyApi.PluginDisableResponse["data"]>;
+		enable: Operation<HeyApi.PluginEnableData, HeyApi.PluginEnableResponse["data"]>;
+		inspect: Operation<HeyApi.PluginInspectData, HeyApi.PluginInspectResponseBody["data"]>;
+		install: Operation<HeyApi.PluginInstallData, HeyApi.PluginInstallResponseBody["data"]>;
+		list: Operation<HeyApi.PluginListData, HeyApi.PluginListResponse>;
+		remove: Operation<HeyApi.PluginRemoveData, HeyApi.PluginRemoveResponse>;
 	};
 	prewalk: {
 		settings: {
