@@ -77,3 +77,35 @@ func TestLookupPlanAllowanceCommandCodeGOAT(t *testing.T) {
 		t.Fatalf("reloaded ProviderPlan = %+v (ok=%v), want commandcode/goat/GOAT", got, ok)
 	}
 }
+
+func TestListBenchmarksSortedAndDeduplicated(t *testing.T) {
+	if err := ConfigureBenchmarksStore(filepath.Join(t.TempDir(), "benchmarks.json")); err != nil {
+		t.Fatalf("ConfigureBenchmarksStore: %v", err)
+	}
+	t.Cleanup(func() { _ = ConfigureBenchmarksStore("") })
+
+	entries, updatedAt := ListBenchmarks()
+	if len(entries) < 10 {
+		t.Fatalf("ListBenchmarks returned %d entries, want >= 10", len(entries))
+	}
+	if updatedAt <= 0 {
+		t.Errorf("ListBenchmarks updatedAt = %d, want > 0", updatedAt)
+	}
+
+	seenNames := make(map[string]struct{}, len(entries))
+	for i, item := range entries {
+		if item.Key == "" || item.Name == "" {
+			t.Errorf("entry[%d] missing key or name: %+v", i, item)
+		}
+		if item.Intelligence <= 0 {
+			t.Errorf("entry[%d] (%s) Intelligence = %.1f, want > 0", i, item.Name, item.Intelligence)
+		}
+		if _, dup := seenNames[item.Name]; dup {
+			t.Errorf("duplicate display name in leaderboard: %q", item.Name)
+		}
+		seenNames[item.Name] = struct{}{}
+		if i > 0 && entries[i-1].Intelligence < item.Intelligence {
+			t.Errorf("leaderboard not sorted descending at %d: %.1f < %.1f", i, entries[i-1].Intelligence, item.Intelligence)
+		}
+	}
+}

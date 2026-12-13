@@ -136,3 +136,38 @@ func (d Deps) modelCatalogReset() (*contract.ModelCatalogStatusResponse, error) 
 	contract.PublishTypedEvent("model.updated", map[string]any{})
 	return &contract.ModelCatalogStatusResponse{Body: modelCatalogStatusDTO()}, nil
 }
+
+func (d Deps) modelBenchmarksList() (*contract.ModelBenchmarksListResponse, error) {
+	items, updatedAt := models.ListBenchmarks()
+	entries := make([]contract.ModelBenchmarkLeaderboardEntry, 0, len(items))
+	for i, item := range items {
+		entry := contract.ModelBenchmarkLeaderboardEntry{
+			Rank: i + 1,
+			Key:  item.Key,
+			Name: item.Name,
+		}
+		if item.Intelligence > 0 {
+			v := item.Intelligence
+			entry.Intelligence = &v
+		}
+		if item.Coding > 0 {
+			v := item.Coding
+			entry.Coding = &v
+		}
+		if item.Summary != "" {
+			s := item.Summary
+			entry.Summary = &s
+		}
+		if item.Source != "" {
+			src := item.Source
+			entry.Source = &src
+		}
+		entries = append(entries, entry)
+	}
+	return &contract.ModelBenchmarksListResponse{
+		Body: contract.ModelBenchmarksListBody{
+			UpdatedAt: updatedAt,
+			Data:      entries,
+		},
+	}, nil
+}

@@ -25,6 +25,7 @@ func RegisterModel(api huma.API, h Handler) {
 	huma.Register(api, ModelCatalogExportOp, wrap[struct{}, ModelCatalogExportResponse]("model.catalog.export", h))
 	huma.Register(api, ModelCatalogImportOp, wrap[ModelCatalogImportRequest, ModelCatalogStatusResponse]("model.catalog.import", h))
 	huma.Register(api, ModelCatalogResetOp, wrap[struct{}, ModelCatalogStatusResponse]("model.catalog.reset", h))
+	huma.Register(api, ModelBenchmarksListOp, wrap[struct{}, ModelBenchmarksListResponse]("model.benchmarks.list", h))
 }
 
 // ModelListRequest is the request for GET /api/model.
@@ -190,5 +191,35 @@ var ModelCatalogResetOp = huma.Operation{
 	Path:        "/api/model/catalog/cache",
 	OperationID: "model.catalog.reset",
 	Summary:     "Reset model catalog to embedded baseline",
+	Tags:        []string{"model"},
+}
+
+// ModelBenchmarkLeaderboardEntry is one global model entry on the unified leaderboard.
+type ModelBenchmarkLeaderboardEntry struct {
+	Rank         int      `json:"rank"`
+	Key          string   `json:"key"`
+	Name         string   `json:"name"`
+	Intelligence *float64 `json:"intelligence,omitempty"`
+	Coding       *float64 `json:"coding,omitempty"`
+	Summary      *string  `json:"summary,omitempty"`
+	Source       *string  `json:"source,omitempty"`
+}
+
+// ModelBenchmarksListBody is the 200 body for model.benchmarks.list.
+type ModelBenchmarksListBody struct {
+	UpdatedAt int64                            `json:"updated_at,omitempty"`
+	Data      []ModelBenchmarkLeaderboardEntry `json:"data"`
+}
+
+// ModelBenchmarksListResponse is the 200 response for model.benchmarks.list.
+type ModelBenchmarksListResponse struct {
+	Body ModelBenchmarksListBody
+}
+
+var ModelBenchmarksListOp = huma.Operation{
+	Method:      http.MethodGet,
+	Path:        "/api/model/benchmarks",
+	OperationID: "model.benchmarks.list",
+	Summary:     "List global model intelligence leaderboard",
 	Tags:        []string{"model"},
 }

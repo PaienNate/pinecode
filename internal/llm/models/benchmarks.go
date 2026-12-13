@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -298,6 +299,89 @@ func benchmarkCandidates(modelID, modelName string, keepFree bool) []string {
 		}
 	}
 	return out
+}
+
+// BenchmarkListItem is one deduplicated entry in the global model leaderboard.
+type BenchmarkListItem struct {
+	Key          string
+	Name         string
+	Intelligence float64
+	Coding       float64
+	Summary      string
+	Source       string
+}
+
+// ListBenchmarks returns all scored models from the merged benchmark catalog
+// (embedded baseline + synced overlay), deduplicated by display name and sorted
+// by Intelligence descending.
+func ListBenchmarks() ([]BenchmarkListItem, int64) {
+	ensureBenchmarksLoaded()
+	benchStore.mu.RLock()
+	merged := make(map[string]ModelBenchmark, len(benchStore.embedded.Benchmarks))
+	updatedAt := benchStore.embedded.UpdatedAt
+	maps.Copy(merged, benchStore.embedded.Benchmarks)
+	if benchStore.overlay != nil {
+		if benchStore.overlay.UpdatedAt > updatedAt {
+			updatedAt = benchStore.overlay.UpdatedAt
+		}
+		for k, v := range benchStore.overlay.Benchmarks {
+			merged[k] = mergeBenchmark(merged[k], v)
+		}
+	}
+	benchStore.mu.RUnlock()
+
+	byName := make(map[string]BenchmarkListItem, len(merged))
+	for k, v := range merged {
+		if v.Intelligence <= 0 && v.Coding <= 0 {
+			continue
+		}
+		name := strings.TrimSpace(v.Name)
+		if name == "" {
+			name = k
+		}
+		dedupKey := strings.ToLower(name)
+		cur, exists := byName[dedupKey]
+		if !exists {
+			byName[dedupKey] = BenchmarkListItem{
+				Key:          k,
+				Name:         name,
+				Intelligence: v.Intelligence,
+				Coding:       v.Coding,
+				Summary:      v.Summary,
+				Source:       v.Source,
+			}
+			continue
+		}
+		if v.Intelligence > cur.Intelligence {
+			cur.Intelligence = v.Intelligence
+			cur.Key = k
+		}
+		if v.Coding > cur.Coding {
+			cur.Coding = v.Coding
+		}
+		if cur.Summary == "" && v.Summary != "" {
+			cur.Summary = v.Summary
+		}
+		if cur.Source == "" && v.Source != "" {
+			cur.Source = v.Source
+		}
+		byName[dedupKey] = cur
+	}
+
+	out := make([]BenchmarkListItem, 0, len(byName))
+	for _, item := range byName {
+		out = append(out, item)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Intelligence != out[j].Intelligence {
+			return out[i].Intelligence > out[j].Intelligence
+		}
+		if out[i].Coding != out[j].Coding {
+			return out[i].Coding > out[j].Coding
+		}
+		return out[i].Name < out[j].Name
+	})
+	return out, updatedAt
 }
 
 // LookupBenchmark returns the unified capability benchmark for any model across

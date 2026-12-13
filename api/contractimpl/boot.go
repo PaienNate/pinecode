@@ -544,6 +544,8 @@ func New(d Deps) contract.Handler {
 			return d.modelCatalogImport(in.(*contract.ModelCatalogImportRequest))
 		case "model.catalog.reset":
 			return d.modelCatalogReset()
+		case "model.benchmarks.list":
+			return d.modelBenchmarksList()
 		case "provider.list":
 			return d.providerList(in)
 		case "provider.clientPresets":
