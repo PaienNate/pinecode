@@ -139,6 +139,18 @@ type KeptModel = {
   context_window?: number
   reasoning_levels?: string[]
   default_reasoning?: string
+  benchmark?: {
+    intelligence?: number
+    coding?: number
+    summary?: string
+    source?: string
+  }
+  plan?: {
+    plan: string
+    eligible: boolean
+    monthlyCredits?: string
+    free?: boolean
+  }
 }
 
 type ModelLists = {
@@ -175,6 +187,8 @@ export const AddProviderDialog: Component<{
   const [localScanned, setLocalScanned] = createSignal(false)
   const [localServers, setLocalServers] = createSignal<ProviderLocalServer[]>([])
   const [modelQuery, setModelQuery] = createSignal("")
+  const [modelSortByIntel, setModelSortByIntel] = createSignal(false)
+  const [modelPlanEligibleOnly, setModelPlanEligibleOnly] = createSignal(false)
   // The simulated client fingerprints are server data (internal/clientpreset):
   // fetched once when the dialog opens, never hard-coded here, so adding a
   // preset in Go is enough to make it appear in the picker.
@@ -190,11 +204,30 @@ export const AddProviderDialog: Component<{
     const current = probe()
     return current.type === "ready" ? current.models : []
   }
+  const candidatesHasPlan = createMemo(() => candidates().some((m) => m.plan !== undefined))
   const filteredCandidates = createMemo(() => {
     const needle = modelQuery().trim().toLowerCase()
-    const all = candidates()
-    if (!needle) return all
-    return all.filter((m) => `${m.name || ""} ${m.id}`.toLowerCase().includes(needle))
+    const eligibleOnly = modelPlanEligibleOnly()
+    const sortByIntel = modelSortByIntel()
+    let items = candidates()
+    if (eligibleOnly) {
+      items = items.filter((m) => m.plan?.eligible !== false)
+    }
+    if (needle) {
+      items = items.filter((m) => `${m.name || ""} ${m.id}`.toLowerCase().includes(needle))
+    }
+    if (sortByIntel) {
+      items = items.toSorted((a, b) => {
+        const aIneligible = a.plan?.eligible === false ? 1 : 0
+        const bIneligible = b.plan?.eligible === false ? 1 : 0
+        if (aIneligible !== bIneligible) return aIneligible - bIneligible
+        const aScore = a.benchmark?.intelligence ?? -1
+        const bScore = b.benchmark?.intelligence ?? -1
+        if (aScore !== bScore) return bScore - aScore
+        return (a.name || a.id).localeCompare(b.name || b.id)
+      })
+    }
+    return items
   })
   const stopProbe = (event: Extract<ProbeEvent, { type: "reset" | "dispose" }>) => {
     const previous = probe()
@@ -384,6 +417,8 @@ export const AddProviderDialog: Component<{
         context_window: model.context_window,
         reasoning_levels: model.reasoning_levels,
         default_reasoning: model.default_reasoning,
+        benchmark: model.benchmark,
+        plan: model.plan,
       })
     }
   }
@@ -1128,6 +1163,24 @@ export const AddProviderDialog: Component<{
                   value={modelQuery()}
                   onInput={(e) => setModelQuery(e.currentTarget.value)}
                 />
+                <Button
+                  size="small"
+                  variant={modelSortByIntel() ? "contrast" : "ghost-muted"}
+                  onClick={() => setModelSortByIntel((prev) => !prev)}
+                >
+                  <Icon name="sort" size="small" />
+                  {language.t(modelSortByIntel() ? "settings.models.sort.intelligence" : "settings.models.sort.name")}
+                </Button>
+                <Show when={candidatesHasPlan()}>
+                  <Button
+                    size="small"
+                    variant={modelPlanEligibleOnly() ? "contrast" : "ghost-muted"}
+                    onClick={() => setModelPlanEligibleOnly((prev) => !prev)}
+                  >
+                    <Icon name="check-small" size="small" />
+                    {language.t("settings.models.filter.planEligibleOnly")}
+                  </Button>
+                </Show>
                 <Button size="small" variant="ghost-muted" onClick={keepAllFiltered}>
                   {language.t("settings.providers.custom.selectAll")}
                 </Button>
@@ -1169,8 +1222,53 @@ export const AddProviderDialog: Component<{
                 >
                   <For each={filteredCandidates()}>
                     {(model) => (
-                      <div class="flex items-center gap-2 px-2.5 py-1 hover:bg-v2-overlay-simple-overlay-hover">
-                        <span class="min-w-0 flex-1 truncate text-13-regular">{model.name || model.id}</span>
+                      <div
+                        class="flex items-center gap-2 px-2.5 py-1 hover:bg-v2-overlay-simple-overlay-hover"
+                        classList={{ "opacity-60": model.plan?.eligible === false }}
+                      >
+                        <span
+                          class="min-w-0 flex-1 truncate text-13-regular"
+                          title={model.benchmark?.summary || model.id}
+                        >
+                          {model.name || model.id}
+                        </span>
+                        <Show when={model.benchmark?.intelligence}>
+                          {(score) => (
+                            <span
+                              class="shrink-0 rounded bg-v2-overlay-simple-overlay-hover px-1.5 py-0.5 font-mono text-11-medium tabular-nums"
+                              classList={{
+                                "text-v2-text-text-base": score() >= 45,
+                                "text-v2-text-text-muted": score() < 45,
+                              }}
+                              title={language.t("model.benchmark.tooltip", { score: score().toFixed(1) })}
+                            >
+                              {language.t("model.benchmark.intelligence", { score: score().toFixed(1) })}
+                            </span>
+                          )}
+                        </Show>
+                        <Show when={model.plan}>
+                          {(plan) => (
+                            <span
+                              class="shrink-0 rounded px-1.5 py-0.5 font-mono text-11-regular"
+                              classList={{
+                                "bg-v2-overlay-simple-overlay-hover text-v2-state-fg-success": plan().eligible && plan().free,
+                                "bg-v2-overlay-simple-overlay-hover text-v2-text-text-muted": plan().eligible && !plan().free,
+                                "bg-v2-state-bg-danger-subtle text-v2-state-fg-danger": !plan().eligible,
+                              }}
+                            >
+                              {plan().free
+                                ? language.t("model.plan.free")
+                                : plan().eligible
+                                  ? plan().monthlyCredits
+                                    ? language.t("model.plan.credits", {
+                                        plan: plan().plan,
+                                        credits: plan().monthlyCredits!,
+                                      })
+                                    : plan().plan
+                                  : language.t("model.plan.ineligible")}
+                            </span>
+                          )}
+                        </Show>
                         <Show when={(model.reasoning_levels?.length ?? 0) > 0}>
                           <span
                             class="shrink-0 rounded border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base px-1.5 py-0.5 font-mono text-11-regular text-v2-text-text-muted"
@@ -1197,6 +1295,8 @@ export const AddProviderDialog: Component<{
                                   context_window: model.context_window,
                                   reasoning_levels: model.reasoning_levels,
                                   default_reasoning: model.default_reasoning,
+                                  benchmark: model.benchmark,
+                                  plan: model.plan,
                                 })
                           }
                         />
@@ -1222,10 +1322,20 @@ export const AddProviderDialog: Component<{
                 <div class="flex flex-wrap gap-1.5">
                   <For each={list.kept}>
                     {(entry) => (
-                      <span class="inline-flex max-w-full items-center gap-1 rounded-md border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base px-2 py-0.5 text-12-regular">
-                        <span class="min-w-0 truncate" title={entry.name}>
+                      <span
+                        class="inline-flex max-w-full items-center gap-1 rounded-md border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base px-2 py-0.5 text-12-regular"
+                        classList={{ "opacity-60": entry.plan?.eligible === false }}
+                      >
+                        <span class="min-w-0 truncate" title={entry.benchmark?.summary || entry.name}>
                           {entry.name}
                         </span>
+                        <Show when={entry.benchmark?.intelligence}>
+                          {(score) => (
+                            <span class="shrink-0 font-mono text-[10px] text-v2-text-text-muted tabular-nums">
+                              {score().toFixed(1)}
+                            </span>
+                          )}
+                        </Show>
                         <button
                           type="button"
                           class="inline-flex items-center text-v2-text-text-muted transition-colors hover:text-v2-text-text-base"

@@ -5,7 +5,7 @@ import { Icon } from "@opencode/ui/icon"
 import { Switch } from "@opencode/ui/switch"
 import { TextInput } from "@opencode/ui/text-input"
 import { useFilteredList } from "@opencode/ui/hooks"
-import { createMemo, For, Show, type Component } from "solid-js"
+import { createMemo, createSignal, For, Show, type Component } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLocal } from "@/providers/models/selection"
 import { isFreeModel } from "@/providers/models/models"
@@ -39,11 +39,33 @@ export const DialogManageModels: Component = () => {
     local.model.setVisibility({ modelID: item.id, providerID: item.provider.id }, checked)
   }
 
+  const [sortByIntel, setSortByIntel] = createSignal(false)
+  const [planEligibleOnly, setPlanEligibleOnly] = createSignal(false)
+
+  const hasPlanMetadata = createMemo(() => local.model.list().some((item) => item.plan !== undefined))
+
+  const filteredItems = createMemo(() => {
+    void sortByIntel()
+    const eligibleOnly = planEligibleOnly()
+    const base = local.model.list()
+    return eligibleOnly ? base.filter((item) => item.plan?.eligible !== false) : base
+  })
+
   const list = useFilteredList<ModelItem>({
-    items: () => local.model.list(),
+    items: () => filteredItems(),
     key: (x) => `${x.provider.id}:${x.id}`,
     filterKeys: ["provider.name", "name", "id"],
-    sortBy: (a, b) => a.name.localeCompare(b.name),
+    sortBy: (a, b) => {
+      if (sortByIntel()) {
+        const aIneligible = a.plan?.eligible === false ? 1 : 0
+        const bIneligible = b.plan?.eligible === false ? 1 : 0
+        if (aIneligible !== bIneligible) return aIneligible - bIneligible
+        const aScore = a.benchmark?.intelligence ?? -1
+        const bScore = b.benchmark?.intelligence ?? -1
+        if (aScore !== bScore) return bScore - aScore
+      }
+      return a.name.localeCompare(b.name)
+    },
     groupBy: (x) => x.provider.id,
     sortGroupsBy: (a, b) => {
       const aRank = popularProviders.indexOf(a.category)
@@ -87,9 +109,48 @@ export const DialogManageModels: Component = () => {
                 onClick={() => setModelVisibility(item, !visible(item))}
               >
                 <div class="search-list-row-text">
-                  <span class="search-list-title">{item.name}</span>
+                  <span class="search-list-title" classList={{ "opacity-60": item.plan?.eligible === false }}>
+                    {item.name}
+                  </span>
                 </div>
-                <div class="search-list-trailing" onClick={(event) => event.stopPropagation()}>
+                <div class="search-list-trailing flex items-center gap-1.5" onClick={(event) => event.stopPropagation()}>
+                  <Show when={item.benchmark?.intelligence}>
+                    {(score) => (
+                      <span
+                        class="inline-flex shrink-0 items-center rounded bg-v2-overlay-simple-overlay-hover px-1.5 py-0.5 font-mono text-[11px] leading-none tabular-nums"
+                        classList={{
+                          "font-medium text-v2-text-text-base": score() >= 45,
+                          "text-v2-text-text-muted": score() < 45,
+                        }}
+                        title={language.t("model.benchmark.tooltip", { score: score().toFixed(1) })}
+                      >
+                        {language.t("model.benchmark.intelligence", { score: score().toFixed(1) })}
+                      </span>
+                    )}
+                  </Show>
+                  <Show when={item.plan}>
+                    {(plan) => (
+                      <span
+                        class="inline-flex shrink-0 items-center rounded px-1.5 py-0.5 font-mono text-[11px] leading-none"
+                        classList={{
+                          "bg-v2-overlay-simple-overlay-hover text-v2-state-fg-success": plan().eligible && plan().free,
+                          "bg-v2-overlay-simple-overlay-hover text-v2-text-text-muted": plan().eligible && !plan().free,
+                          "bg-v2-state-bg-danger-subtle text-v2-state-fg-danger": !plan().eligible,
+                        }}
+                      >
+                        {plan().free
+                          ? language.t("model.plan.free")
+                          : plan().eligible
+                            ? plan().monthlyCredits
+                              ? language.t("model.plan.credits", {
+                                  plan: plan().plan,
+                                  credits: plan().monthlyCredits!,
+                                })
+                              : plan().plan
+                            : language.t("model.plan.ineligible")}
+                      </span>
+                    )}
+                  </Show>
                   <Switch checked={visible(item)} onChange={(checked) => setModelVisibility(item, checked)} hideLabel>
                     {item.name}
                   </Switch>
@@ -114,7 +175,7 @@ export const DialogManageModels: Component = () => {
         </Button>
       </DialogHeader>
       <DialogBody class="flex min-h-0 flex-1 flex-col">
-        <div class="manage-models-search search-dialog-search">
+        <div class="manage-models-search search-dialog-search flex flex-col gap-2">
           <TextInput
             type="search"
             appearance="base"
@@ -134,6 +195,26 @@ export const DialogManageModels: Component = () => {
             clearLabel={language.t("common.clear")}
             onClearClick={() => list.clear()}
           />
+          <div class="flex flex-wrap items-center gap-1.5">
+            <Button
+              size="small"
+              variant={sortByIntel() ? "contrast" : "ghost-muted"}
+              onClick={() => setSortByIntel((prev) => !prev)}
+            >
+              <Icon name="sort" size="small" />
+              {language.t(sortByIntel() ? "settings.models.sort.intelligence" : "settings.models.sort.name")}
+            </Button>
+            <Show when={hasPlanMetadata()}>
+              <Button
+                size="small"
+                variant={planEligibleOnly() ? "contrast" : "ghost-muted"}
+                onClick={() => setPlanEligibleOnly((prev) => !prev)}
+              >
+                <Icon name="check-small" size="small" />
+                {language.t("settings.models.filter.planEligibleOnly")}
+              </Button>
+            </Show>
+          </div>
         </div>
         <div data-slot="manage-models-scroll" class="relative min-h-0 flex-1">
           <div

@@ -192,6 +192,8 @@ export const SettingsModels: Component<{
   }
 
   const filteredItems = createMemo(() => {
+    // Track sortByIntel inside items() so useFilteredList's reaction re-runs sortBy immediately on toggle.
+    void sortByIntel()
     const eligibleOnly = planEligibleOnly()
     const base = models.listed()
     return eligibleOnly ? base.filter((item) => item.plan?.eligible !== false) : base

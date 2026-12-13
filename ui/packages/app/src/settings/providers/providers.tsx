@@ -122,6 +122,8 @@ export const SettingsProviders: Component<{
           context_window: model.context_window,
           reasoning_levels: model.reasoning_levels,
           default_reasoning: model.default_reasoning,
+          benchmark: model.benchmark,
+          plan: model.plan,
         })),
       }
       void dialog.show(() => (

@@ -1,13 +1,14 @@
 import { Button } from "@opencode/ui/button"
+import { Icon } from "@opencode/ui/icon"
+import { IconButton } from "@opencode/ui/icon-button"
 import { Loader } from "@opencode/ui/loader"
 import { Switch } from "@opencode/ui/switch"
+import { Tooltip } from "@opencode/ui/tooltip"
 import type { ModelCatalogStatus } from "@opencode/client/heyapi"
 import { type Component, createMemo, createSignal, onMount, Show } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
 import { formatServerError } from "@/runtime/server/errors"
-import { SettingsList } from "@/settings/list"
-import { SettingsRow } from "@/settings/row"
 import { showToast } from "@/shell/notifications/toast"
 
 export function formatContextCompact(tokens: number): string {
@@ -37,6 +38,7 @@ export const ModelCatalogPanel: Component = () => {
   const [exporting, setExporting] = createSignal(false)
   const [importing, setImporting] = createSignal(false)
   const [resetting, setResetting] = createSignal(false)
+  const [expanded, setExpanded] = createSignal(false)
 
   let fileInputRef: HTMLInputElement | undefined
 
@@ -205,133 +207,147 @@ export const ModelCatalogPanel: Component = () => {
   }
 
   return (
-    <section class="settings-section" data-testid="model-catalog-panel">
-      <h3 class="settings-section-title">{language.t("settings.models.catalog.title")}</h3>
-      <SettingsList>
-        <SettingsRow
-          title={language.t("settings.models.catalog.autoSync.title")}
-          description={language.t("settings.models.catalog.autoSync.description")}
-        >
-          <Switch
-            hideLabel
-            checked={status()?.auto_sync ?? true}
-            disabled={loading() || toggling()}
-            onChange={(checked) => void handleToggleAutoSync(checked)}
-            aria-label={language.t("settings.models.catalog.autoSync.title")}
-            data-testid="model-catalog-autosync-switch"
-          >
-            {language.t("settings.models.catalog.autoSync.title")}
-          </Switch>
-        </SettingsRow>
-
-        <div class="flex flex-col gap-2 py-3 text-12-regular text-v2-text-text-muted">
+    <section
+      class="rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 px-3 py-2"
+      data-testid="model-catalog-panel"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span class="text-12-medium text-v2-text-text-strong">{language.t("settings.models.catalog.title")}</span>
           <Show
             when={status()}
             fallback={
-              <span>
+              <span class="text-11-regular text-v2-text-text-muted">
                 {language.t("common.loading")}
                 {language.t("common.loading.ellipsis")}
               </span>
             }
           >
             {(st) => (
-              <>
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <span data-testid="model-catalog-summary">
-                    {language.t("settings.models.catalog.summary", {
-                      source: sourceLabel(),
-                      count: st().model_count,
-                      fallback: formatContextCompact(st().default_context_window),
-                    })}
-                    <Show when={updatedLabel()}>
-                      {(ts) => ` · ${language.t("settings.models.catalog.updatedAt", { time: ts() })}`}
-                    </Show>
-                  </span>
-                </div>
-
-                <Show when={st().last_error}>
-                  {(err) => (
-                    <div
-                      class="rounded bg-v2-state-bg-warning-subtle px-2.5 py-1.5 text-12-regular text-v2-state-fg-warning"
-                      data-testid="model-catalog-offline-note"
-                    >
-                      {language.t("settings.models.catalog.offlineNote", { error: err() })}
-                    </div>
-                  )}
+              <span class="min-w-0 truncate text-11-regular text-v2-text-text-muted" data-testid="model-catalog-summary">
+                {language.t("settings.models.catalog.summary", {
+                  source: sourceLabel(),
+                  count: st().model_count,
+                  fallback: formatContextCompact(st().default_context_window),
+                })}
+                <Show when={updatedLabel()}>
+                  {(ts) => ` · ${language.t("settings.models.catalog.updatedAt", { time: ts() })}`}
                 </Show>
-
-                <div class="flex flex-wrap items-center gap-2 pt-1">
-                  <Button
-                    size="small"
-                    variant="outline"
-                    disabled={busy()}
-                    data-action="model-catalog-sync"
-                    onClick={() => void handleSyncNow()}
-                  >
-                    <Show when={syncing() || st().syncing}>
-                      <Loader />
-                    </Show>
-                    {language.t(
-                      syncing() || st().syncing
-                        ? "settings.models.catalog.syncing"
-                        : "settings.models.catalog.syncNow",
-                    )}
-                  </Button>
-
-                  <Button
-                    size="small"
-                    variant="ghost-muted"
-                    disabled={exporting()}
-                    data-action="model-catalog-export"
-                    onClick={() => void handleExport()}
-                  >
-                    {language.t("settings.models.catalog.export")}
-                  </Button>
-
-                  <Button
-                    size="small"
-                    variant="ghost-muted"
-                    disabled={busy()}
-                    data-action="model-catalog-import"
-                    onClick={() => fileInputRef?.click()}
-                  >
-                    <Show when={importing()}>
-                      <Loader />
-                    </Show>
-                    {language.t(
-                      importing() ? "settings.models.catalog.importing" : "settings.models.catalog.import",
-                    )}
-                  </Button>
-
-                  <Show when={st().override_count > 0 || st().source !== "embedded"}>
-                    <Button
-                      size="small"
-                      variant="ghost-muted"
-                      disabled={busy()}
-                      data-action="model-catalog-reset"
-                      onClick={() => void handleReset()}
-                    >
-                      {language.t("settings.models.catalog.reset")}
-                    </Button>
-                  </Show>
-
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="application/json,.json"
-                    class="hidden"
-                    data-testid="model-catalog-import-input"
-                    onChange={(e) => void handleImportFile(e.currentTarget.files?.[0])}
-                  />
-                </div>
-                <span class="text-11-regular text-v2-text-text-faint">
-                  {language.t("settings.models.catalog.importHint")}
-                </span>
-              </>
+              </span>
             )}
           </Show>
         </div>
-      </SettingsList>
+
+        <div class="flex shrink-0 items-center gap-1.5">
+          <Tooltip placement="top" gutter={4} value={language.t("settings.models.catalog.autoSync.description")}>
+            <div class="flex items-center gap-1.5">
+              <span class="text-11-regular text-v2-text-text-muted">
+                {language.t("settings.models.catalog.autoSync.title")}
+              </span>
+              <Switch
+                hideLabel
+                checked={status()?.auto_sync ?? true}
+                disabled={loading() || toggling()}
+                onChange={(checked) => void handleToggleAutoSync(checked)}
+                aria-label={language.t("settings.models.catalog.autoSync.title")}
+                data-testid="model-catalog-autosync-switch"
+              >
+                {language.t("settings.models.catalog.autoSync.title")}
+              </Switch>
+            </div>
+          </Tooltip>
+          <Button
+            size="small"
+            variant="ghost-muted"
+            disabled={busy()}
+            data-action="model-catalog-sync"
+            onClick={() => void handleSyncNow()}
+          >
+            <Show when={syncing() || status()?.syncing}>
+              <Loader />
+            </Show>
+            {language.t(
+              syncing() || status()?.syncing
+                ? "settings.models.catalog.syncing"
+                : "settings.models.catalog.syncNow",
+            )}
+          </Button>
+          <IconButton
+            size="small"
+            variant="ghost-muted"
+            aria-expanded={expanded()}
+            aria-label={language.t("settings.models.catalog.title")}
+            icon={<Icon name={expanded() ? "chevron-down" : "chevron-right"} size="small" />}
+            onClick={() => setExpanded((prev) => !prev)}
+          />
+        </div>
+      </div>
+
+      <Show when={status()?.last_error}>
+        {(err) => (
+          <div
+            class="mt-2 rounded bg-v2-state-bg-warning-subtle px-2.5 py-1 text-11-regular text-v2-state-fg-warning"
+            data-testid="model-catalog-offline-note"
+          >
+            {language.t("settings.models.catalog.offlineNote", { error: err() })}
+          </div>
+        )}
+      </Show>
+
+      <Show when={expanded()}>
+        <div class="mt-2 flex flex-col gap-1.5 border-t border-v2-border-border-muted pt-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <Button
+              size="small"
+              variant="ghost-muted"
+              disabled={exporting()}
+              data-action="model-catalog-export"
+              onClick={() => void handleExport()}
+            >
+              {language.t("settings.models.catalog.export")}
+            </Button>
+
+            <Button
+              size="small"
+              variant="ghost-muted"
+              disabled={busy()}
+              data-action="model-catalog-import"
+              onClick={() => fileInputRef?.click()}
+            >
+              <Show when={importing()}>
+                <Loader />
+              </Show>
+              {language.t(
+                importing() ? "settings.models.catalog.importing" : "settings.models.catalog.import",
+              )}
+            </Button>
+
+            <Show when={(status()?.override_count ?? 0) > 0 || (status()?.source && status()?.source !== "embedded")}>
+              <Button
+                size="small"
+                variant="ghost-muted"
+                disabled={busy()}
+                data-action="model-catalog-reset"
+                onClick={() => void handleReset()}
+              >
+                {language.t("settings.models.catalog.reset")}
+              </Button>
+            </Show>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json,.json"
+              class="hidden"
+              data-testid="model-catalog-import-input"
+              onChange={(e) => void handleImportFile(e.currentTarget.files?.[0])}
+            />
+          </div>
+          <span class="text-11-regular text-v2-text-text-faint">
+            {language.t("settings.models.catalog.importHint")}
+          </span>
+        </div>
+      </Show>
     </section>
   )
 }
