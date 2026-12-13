@@ -295,6 +295,15 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 		}
 		return nil
 	}))
+	if deps.Memory != nil {
+		memMgr := deps.Memory
+		sup.Add(periodicService("memory-dream", 5*time.Minute, func(c context.Context) error {
+			if _, err := memMgr.RunDream(c, "auto", false); err != nil {
+				slog.Default().WarnContext(c, "后台 Dream 记忆巩固失败", "error", err)
+			}
+			return nil
+		}))
+	}
 
 	return serveHTTP(ctx, addr, router)
 }

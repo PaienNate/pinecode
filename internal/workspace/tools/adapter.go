@@ -46,7 +46,7 @@ func (t *Tool) Parameters() json.RawMessage {
 // scheduled via DeclareEffect.
 func (t *Tool) ExecutionMode() piagent.ToolExecutionMode {
 	switch t.Tool.Definition.Name {
-	case "read", "grep", "glob", "ls", "list", "websearch", "webfetch", "canvas_inspect", "todoread", "skill", "session_search", "session_read", "lsp_goto_definition", "lsp_find_references", "lsp_diagnostics":
+	case "read", "grep", "glob", "ls", "list", "websearch", "webfetch", "canvas_inspect", "todoread", "skill", "session_search", "session_read", "memory_search", "memory_read", "lsp_goto_definition", "lsp_find_references", "lsp_diagnostics":
 		return piagent.ToolExecutionParallel
 	default:
 		return piagent.ToolExecutionSequential
@@ -107,7 +107,7 @@ func (t *Tool) DeclareEffect(raw json.RawMessage) piagent.ToolEffect {
 			return piagent.ToolEffect{Kind: piagent.ToolEffectRead, Paths: paths}
 		}
 		return piagent.ToolEffect{Kind: piagent.ToolEffectRead, Global: true}
-	case "websearch", "webfetch", "canvas_inspect", "todoread", "skill", "session_search", "session_read":
+	case "websearch", "webfetch", "canvas_inspect", "todoread", "skill", "session_search", "session_read", "memory_search", "memory_read":
 		return piagent.ToolEffect{Kind: piagent.ToolEffectRead}
 	case "write", "apply_patch", "touch", "mkdir", "rm", "rmdir":
 		paths := singlePath()

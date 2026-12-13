@@ -385,6 +385,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	}
 	toolEnv := &tooling.Env{
 		SessionID:              sessionID,
+		ProjectID:              row.ProjectID,
 		CWD:                    row.Directory,
 		Shell:                  cfg.Shell.Command,
 		OutputLineLimits:       tooling.DefaultOutputLineLimits(),
@@ -401,6 +402,9 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		CodeMode:               cfg.CodeMode.NormalizedMode(),
 		CodeModeTimeoutSeconds: cfg.CodeMode.EffectiveTimeoutSeconds(),
 		CodeModeMemoryLimitMB:  cfg.CodeMode.EffectiveMemoryLimitMB(),
+	}
+	if cfg.Memory.IsEnabled() && d.Memory != nil {
+		toolEnv.Memory = d.Memory
 	}
 
 	// Plan mode: a read-only phase that ends when a plan is approved. Its local
@@ -590,11 +594,18 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		loadout = nil
 	}
 	_, hasCustomAgentPrompt := templates.Overrides["agent"]
+	var coreMemoryBlock string
+	if cfg.Memory.IsEnabled() && d.Memory != nil {
+		coreMemoryBlock = d.Memory.RenderCorePrompt(runCtx, row.ProjectID)
+	}
 	renderTurnPrompt := func(activeTools []piagent.AgentTool) (string, error) {
 		effectiveTools := toolsForModel(currentModel, activeTools)
 		profile := models.ProfileFor(modelID).WithContextWindow(contextWindow)
 		prompt := promptWithCatalog(base, effectiveTools, skillCatalog, profile, modelSettings.Toolset, hasCustomAgentPrompt)
 		prompt = appendMCPInstructions(prompt, mcpInstructions)
+		if coreMemoryBlock != "" {
+			prompt = strings.TrimRight(prompt, "\n") + "\n\n" + coreMemoryBlock
+		}
 		if turnTeam != nil {
 			var teamErr error
 			prompt, teamErr = agent.SystemPrompt(agent.SystemPromptRequest{
@@ -1702,8 +1713,11 @@ func permissionForTool(name string, args json.RawMessage, cwd string) (string, [
 		}
 		return "read", []string{"*"}, []string{"*"}
 
-	case "skill", "webfetch", "websearch", "canvas_inspect", "codemode_search":
+	case "skill", "webfetch", "websearch", "canvas_inspect", "codemode_search", "memory_search", "memory_read":
 		return "read", []string{"*"}, []string{"*"}
+
+	case "memory_note", "memory_edit":
+		return "memory", []string{"*"}, []string{"*"}
 
 	case "execute":
 		return "execute", []string{"*"}, []string{"*"}

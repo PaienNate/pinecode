@@ -3,6 +3,7 @@ package tooling
 import (
 	"context"
 
+	"auth/internal/core/memory"
 	"auth/internal/workspace/jobs"
 )
 
@@ -19,6 +20,9 @@ type Env struct {
 	// across calls — the hashline snapshot store — key on it, because a tool
 	// call itself carries nothing between turns.
 	SessionID string
+
+	// ProjectID identifies the active project (used to scope project memories).
+	ProjectID string
 
 	// CanvasSession is set only for the session workspace.
 	CanvasSession string
@@ -131,6 +135,9 @@ type Env struct {
 	// inner tool call invoked inside a Codemode `execute` script so scripted
 	// calls obey the exact same policy as direct tool calls.
 	BeforeInnerToolCall func(ctx context.Context, callID, toolName string, args []byte) error
+
+	// Memory exposes PineCode's transparent long-term memory engine to memory tools.
+	Memory *memory.Manager
 }
 
 // SessionSearchRequest describes a model-initiated historical session search.

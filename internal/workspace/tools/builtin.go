@@ -13,6 +13,7 @@ import (
 	"auth/internal/workspace/tools/fs"
 	"auth/internal/workspace/tools/history"
 	lsptool "auth/internal/workspace/tools/lsp"
+	"auth/internal/workspace/tools/memorytool"
 	"auth/internal/workspace/tools/plan"
 	"auth/internal/workspace/tools/question"
 	"auth/internal/workspace/tools/shell"
@@ -74,6 +75,9 @@ var jobToolNames = []string{"job"}
 // historyToolNames are offered when session history search/read is available.
 var historyToolNames = []string{"session_search", "session_read"}
 
+// memoryToolNames are offered when long-term memory is enabled.
+var memoryToolNames = []string{"memory_search", "memory_read", "memory_note", "memory_edit"}
+
 // canvasToolNames are offered only to a session with a canvas, but they exist in
 // every build. A face may name them for a role that is never given a canvas
 // session: refusing the face would be rejecting a typo that is not one.
@@ -93,7 +97,7 @@ var codemodeToolNames = []string{codemode.SearchToolName, codemode.ExecuteToolNa
 // answers "is that a real tool", which is the question a face validation asks,
 // and a session without a canvas still has the two canvas tools in the source.
 func KnownToolNames() []string {
-	names := make([]string, 0, len(builtinBuilders)+len(planToolNames)+len(searchToolNames)+len(jobToolNames)+len(historyToolNames)+len(canvasToolNames)+len(delegatedToolNames)+len(codemodeToolNames))
+	names := make([]string, 0, len(builtinBuilders)+len(planToolNames)+len(searchToolNames)+len(jobToolNames)+len(historyToolNames)+len(memoryToolNames)+len(canvasToolNames)+len(delegatedToolNames)+len(codemodeToolNames))
 	for _, build := range builtinBuilders {
 		names = append(names, build().Definition.Name)
 	}
@@ -101,6 +105,7 @@ func KnownToolNames() []string {
 	names = append(names, searchToolNames...)
 	names = append(names, jobToolNames...)
 	names = append(names, historyToolNames...)
+	names = append(names, memoryToolNames...)
 	names = append(names, canvasToolNames...)
 	names = append(names, delegatedToolNames...)
 	names = append(names, codemodeToolNames...)
@@ -194,6 +199,13 @@ func Loadout(env *tooling.Env, face Face) []piagent.AgentTool {
 	}
 	if env != nil && env.ReadSession != nil {
 		registry.Register(history.SessionReadTool())
+	}
+
+	if env != nil && env.Memory != nil {
+		registry.Register(memorytool.SearchTool())
+		registry.Register(memorytool.ReadTool())
+		registry.Register(memorytool.NoteTool())
+		registry.Register(memorytool.EditTool())
 	}
 
 	if env != nil && env.CanvasSession != "" {

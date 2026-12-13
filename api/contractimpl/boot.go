@@ -22,6 +22,7 @@ import (
 	"gorm.io/gorm"
 
 	"auth/api/contract"
+	"auth/internal/core/memory"
 	"auth/internal/core/prewalk"
 	"auth/internal/gateway"
 	"auth/internal/gateway/platform/qqbot"
@@ -80,6 +81,7 @@ type Deps struct {
 	Terminals      *terminal.Manager
 	Egress         *egress.Service
 	ShellSnapshots *platform.ShellSnapshotManager
+	Memory         *memory.Manager
 	PrewalkStartup prewalk.StartupOptions
 }
 
@@ -146,6 +148,9 @@ func PrepareDeps(d Deps) Deps {
 	if d.ShellSnapshots == nil {
 		d.ShellSnapshots = platform.NewShellSnapshotManager()
 	}
+	if d.Memory == nil {
+		d.Memory = newMemoryManager(d)
+	}
 	if db, err := d.db(); err == nil && db != nil {
 		syncKnownSecrets(db)
 	}
@@ -165,7 +170,7 @@ func New(d Deps) contract.Handler {
 
 	return func(ctx context.Context, opID string, in any) (any, error) {
 		switch opID {
-		case "location.reload", "experimental.config.update", "config.egress.update", "model.config.update", "model.catalog.config.update", "prewalk.settings.update", "team.save", "team.delete", "lsp.enable", "lsp.disable":
+		case "location.reload", "experimental.config.update", "config.egress.update", "memory.config.update", "model.config.update", "model.catalog.config.update", "prewalk.settings.update", "team.save", "team.delete", "lsp.enable", "lsp.disable":
 			runtimeSettingsMu.Lock()
 			defer runtimeSettingsMu.Unlock()
 		}
@@ -180,6 +185,38 @@ func New(d Deps) contract.Handler {
 			return d.locationOpenEditor(in.(*contract.LocationOpenEditorRequest))
 		case "location.pickDirectory":
 			return d.locationPickDirectory(in.(*contract.LocationPickDirectoryRequest))
+		case "memory.overview":
+			return d.memoryOverview(ctx, in.(*contract.MemoryOverviewRequest))
+		case "memory.config.update":
+			return d.memoryConfigUpdate(ctx, in.(*contract.MemoryConfigUpdateRequest))
+		case "memory.item.list":
+			return d.memoryItemList(ctx, in.(*contract.MemoryItemListRequest))
+		case "memory.item.create":
+			return d.memoryItemCreate(ctx, in.(*contract.MemoryItemCreateRequest))
+		case "memory.item.update":
+			return d.memoryItemUpdate(ctx, in.(*contract.MemoryItemUpdateRequest))
+		case "memory.item.weight":
+			return d.memoryItemWeight(ctx, in.(*contract.MemoryItemWeightRequest))
+		case "memory.item.archive":
+			return d.memoryItemArchive(ctx, in.(*contract.MemoryItemArchiveRequest))
+		case "memory.item.restore":
+			return d.memoryItemRestore(ctx, in.(*contract.MemoryItemIDRequest))
+		case "memory.item.delete":
+			return d.memoryItemDelete(ctx, in.(*contract.MemoryItemIDRequest))
+		case "memory.dream.run":
+			return d.memoryDreamRun(ctx)
+		case "memory.dream.runs":
+			return d.memoryDreamRuns(ctx, in.(*contract.MemoryDreamRunsRequest))
+		case "memory.dream.proposals":
+			return d.memoryDreamProposals(ctx, in.(*contract.MemoryDreamProposalsRequest))
+		case "memory.dream.proposal.approve":
+			return d.memoryProposalApprove(ctx, in.(*contract.MemoryProposalIDRequest))
+		case "memory.dream.proposal.reject":
+			return d.memoryProposalReject(ctx, in.(*contract.MemoryProposalIDRequest))
+		case "memory.embedding.test":
+			return d.memoryEmbeddingTest(ctx, in.(*contract.MemoryEmbeddingTestRequest))
+		case "memory.embedding.rebuild":
+			return d.memoryEmbeddingRebuild(ctx)
 		case "statistics.report":
 			return d.statisticsReport(in.(*contract.StatisticsReportRequest))
 		case "statistics.page":

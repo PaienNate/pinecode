@@ -158,10 +158,10 @@ cd ui/packages/<pkg> && ./node_modules/.bin/tsc --noEmit
   - `api/contractimpl/`：契约对应的 HTTP/SSE 处理实现。
   - `api/{user,captcha,compress}/`：工作台账号认证、验证码与请求/响应压缩中间件。
 - **`internal/`**（按 7 个顶级子域归组，每个子目录仍是独立 Go package，避免跨层循环依赖）
-  - **`core/`**（Agent 核心与策略）：`agent/`、`piagent/`、`piagentcoddy/`、`prompts/`、`instructions/`、`planmode/`、`prewalk/`、`goal/`、`judge/`、`hooks/`、`permission/`、`form/`
+  - **`core/`**（Agent 核心与策略）：`agent/`、`piagent/`、`piagentcoddy/`、`prompts/`、`instructions/`、`memory/`、`planmode/`、`prewalk/`、`goal/`、`judge/`、`hooks/`、`permission/`、`form/`
   - **`llm/`**（模型协议与统计）：`llm/`（OpenAI / Anthropic / Responses / ACP / 凭证与重试）、`llm/models/`、`llm/clientpreset/`、`llm/statistics/`
   - **`security/`**（安全与隔离）：`redact/`、`shellpolicy/`、`egress/`
-  - **`workspace/`**（工具与工作区能力）：`tools/`（`fs` / `shell` / `history` / `lsp` / `web` / `plan` / `question` / `skills` / `subagent` / `todo` / `canvastool`）、`tooling/`、`codemode/`、`hashline/`、`textenc/`、`formatter/`、`jobs/`、`terminal/`、`snapshot/`、`lsp/`、`mcp/`、`skills/`、`canvas/`、`webfs/`
+  - **`workspace/`**（工具与工作区能力）：`tools/`（`fs` / `shell` / `history` / `lsp` / `web` / `plan` / `question` / `skills` / `subagent` / `todo` / `canvastool` / `memorytool`）、`tooling/`、`codemode/`、`hashline/`、`textenc/`、`formatter/`、`jobs/`、`terminal/`、`snapshot/`、`lsp/`、`mcp/`、`skills/`、`canvas/`、`webfs/`
   - **`host/`**（宿主机与配置底座）：`platform/`、`config/`、`agentconfig/`、`kvstore/`、`desktop/`、`servetray/`、`sysmon/`、`doctor/`、`search/`、`version/`
   - **`gateway/`**（IM 外部渠道）：`platform/{feishu,dingtalk,qqbot}`
   - **`migration/`**（历史导入与构建辅助）：`coddyimport/`、`opencodeimport/`、`apidump/`、`routegen/`

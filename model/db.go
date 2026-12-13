@@ -132,6 +132,9 @@ func autoMigrate() error {
 		&GatewayChannelModel{},
 		&GatewayBindingModel{},
 		&TerminalRestoreModel{},
+		&MemoryItemModel{},
+		&MemoryProposalModel{},
+		&MemoryRunModel{},
 	}
 
 	for _, item := range models {

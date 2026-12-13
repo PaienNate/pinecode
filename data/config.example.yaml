@@ -240,6 +240,28 @@ agent:
     # 单次 execute 脚本 QuickJS 堆内存上限（MiB，默认 64，范围 8..512）
     memory_limit_mb: 64
 
+  # 透明权重化长期记忆与 Dream 梦境巩固（可在「设置 → 记忆」热改）
+  memory:
+    enabled: true
+    # Core 常驻区注入 Token 预算（按中文 1 字≈1.6 token 精确估算）
+    core_token_budget: 2000
+    auto_recall: true
+    # 后台自动 Dream 巩固（默认关闭，可在记忆页面随时手动触发或开启自动巡检）
+    dream_enabled: false
+    dream_interval_hours: 12
+    dream_min_sessions: 3
+    # review（默认：高影响变更先入提案箱供审阅）/ auto（全自动合并）
+    dream_merge_mode: "review"
+    # 可选指定独立快模型跑 Dream（格式 "providerID/modelID"，留空沿用标题/默认模型）
+    dream_model: ""
+    # 可选中文/多语言语义 Embedding（支持本机 Ollama bge-m3/qwen3-embedding 或云端 OpenAI 兼容接口）
+    embedding_enabled: false
+    embedding_url: ""
+    embedding_api_key: ""
+    embedding_model: ""
+    embedding_query_prefix: ""
+    embedding_dim: 0
+
   # 自定义 Agent 与多 Agent 团队编排（也可在 Web 设置页配置）
   agents: {}
   teams: []

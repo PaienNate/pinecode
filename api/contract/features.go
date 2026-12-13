@@ -55,6 +55,7 @@ var Features = []Feature{
 	{Name: "prewalk", Enabled: true, Register: RegisterPrewalk},             // 2 ops
 	{Name: "migration", Enabled: true, Register: RegisterMigration},         // 2 ops
 	{Name: "search", Enabled: true, Register: RegisterSearch},               // 5 ops
+	{Name: "memory", Enabled: true, Register: RegisterMemory},               // 16 ops
 	{Name: "gateway", Enabled: true, Register: RegisterGateway},             // 9 ops
 }
 

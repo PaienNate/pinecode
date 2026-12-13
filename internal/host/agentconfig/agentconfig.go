@@ -81,6 +81,78 @@ type Config struct {
 
 	// CodeMode configures the embedded QuickJS Codemode sandbox ("off" | "mcp" | "full").
 	CodeMode CodeMode `yaml:"codemode,omitempty" json:"codemode,omitempty" mapstructure:"codemode"`
+
+	// Memory configures long-term weight-driven memory, Chinese-capable optional
+	// embeddings, and background Dream consolidation.
+	Memory Memory `yaml:"memory,omitempty" json:"memory,omitempty" mapstructure:"memory"`
+}
+
+// Memory configures PineCode's transparent long-term memory and Dream engine.
+type Memory struct {
+	Enabled              *bool  `yaml:"enabled,omitempty" json:"enabled,omitempty" mapstructure:"enabled"`
+	CoreTokenBudget      int    `yaml:"core_token_budget,omitempty" json:"core_token_budget,omitempty" mapstructure:"core_token_budget"`
+	AutoRecall           *bool  `yaml:"auto_recall,omitempty" json:"auto_recall,omitempty" mapstructure:"auto_recall"`
+	DreamEnabled         bool   `yaml:"dream_enabled,omitempty" json:"dream_enabled,omitempty" mapstructure:"dream_enabled"`
+	DreamIntervalHours   int    `yaml:"dream_interval_hours,omitempty" json:"dream_interval_hours,omitempty" mapstructure:"dream_interval_hours"`
+	DreamMinSessions     int    `yaml:"dream_min_sessions,omitempty" json:"dream_min_sessions,omitempty" mapstructure:"dream_min_sessions"`
+	DreamMergeMode       string `yaml:"dream_merge_mode,omitempty" json:"dream_merge_mode,omitempty" mapstructure:"dream_merge_mode"`
+	DreamModel           string `yaml:"dream_model,omitempty" json:"dream_model,omitempty" mapstructure:"dream_model"`
+	EmbeddingEnabled     bool   `yaml:"embedding_enabled,omitempty" json:"embedding_enabled,omitempty" mapstructure:"embedding_enabled"`
+	EmbeddingURL         string `yaml:"embedding_url,omitempty" json:"embedding_url,omitempty" mapstructure:"embedding_url"`
+	EmbeddingAPIKey      string `yaml:"embedding_api_key,omitempty" json:"embedding_api_key,omitempty" mapstructure:"embedding_api_key"`
+	EmbeddingModel       string `yaml:"embedding_model,omitempty" json:"embedding_model,omitempty" mapstructure:"embedding_model"`
+	EmbeddingQueryPrefix string `yaml:"embedding_query_prefix,omitempty" json:"embedding_query_prefix,omitempty" mapstructure:"embedding_query_prefix"`
+	EmbeddingDim         int    `yaml:"embedding_dim,omitempty" json:"embedding_dim,omitempty" mapstructure:"embedding_dim"`
+}
+
+// IsEnabled reports whether long-term memory is active (defaults to true).
+func (m Memory) IsEnabled() bool { return m.Enabled == nil || *m.Enabled }
+
+// AutoRecallEnabled reports whether Core memories are injected into prompts (defaults to true).
+func (m Memory) AutoRecallEnabled() bool { return m.AutoRecall == nil || *m.AutoRecall }
+
+// EffectiveCoreTokenBudget returns the bounded Core prompt token budget.
+func (m Memory) EffectiveCoreTokenBudget() int {
+	if m.CoreTokenBudget <= 0 {
+		return 2000
+	}
+	if m.CoreTokenBudget < 300 {
+		return 300
+	}
+	if m.CoreTokenBudget > 16000 {
+		return 16000
+	}
+	return m.CoreTokenBudget
+}
+
+// EffectiveDreamIntervalHours returns bounded Dream interval hours.
+func (m Memory) EffectiveDreamIntervalHours() int {
+	if m.DreamIntervalHours <= 0 {
+		return 12
+	}
+	if m.DreamIntervalHours > 168 {
+		return 168
+	}
+	return m.DreamIntervalHours
+}
+
+// EffectiveDreamMinSessions returns bounded Dream minimum new sessions.
+func (m Memory) EffectiveDreamMinSessions() int {
+	if m.DreamMinSessions <= 0 {
+		return 3
+	}
+	if m.DreamMinSessions > 50 {
+		return 50
+	}
+	return m.DreamMinSessions
+}
+
+// EffectiveDreamMergeMode returns "review" (default) or "auto".
+func (m Memory) EffectiveDreamMergeMode() string {
+	if strings.EqualFold(strings.TrimSpace(m.DreamMergeMode), "auto") {
+		return "auto"
+	}
+	return "review"
 }
 
 // CodeMode configures the embedded pure-Go QuickJS sandbox for tool orchestration.

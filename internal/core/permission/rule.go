@@ -62,6 +62,9 @@ func Default() Ruleset {
 		// every inner tool call (`edit`, `shell`, MCP, etc.) is checked
 		// individually against the active permission policy.
 		{Action: "execute", Resource: "*", Effect: Allow},
+		// Long-term memory notes/edits are local, reversible (shadow layer),
+		// and redact secrets before persistence.
+		{Action: "memory", Resource: "*", Effect: Allow},
 	}
 }
 
