@@ -1444,6 +1444,13 @@ export type MigrationOpenCodeScanResult = {
     updatable: number;
 };
 
+export type ModelBenchmarkInfo = {
+    coding?: number;
+    intelligence?: number;
+    source?: string;
+    summary?: string;
+};
+
 export type ModelCapabilities = {
     freeform?: Array<string>;
     input: Array<string>;
@@ -1574,6 +1581,7 @@ export type ModelDoctorUsage = {
 };
 
 export type ModelInfo = {
+    benchmark?: ModelBenchmarkInfo;
     body?: {
         [key: string]: null | string | number | boolean | Array<unknown> | {};
     };
@@ -1594,6 +1602,7 @@ export type ModelInfo = {
     modelID: string;
     name: string;
     package?: string;
+    plan?: ModelPlanInfo;
     providerID: string;
     settings?: unknown;
     status: string;
@@ -1634,6 +1643,13 @@ export type ModelParams = {
     stream?: boolean;
     temperature?: number;
     toolset?: string;
+};
+
+export type ModelPlanInfo = {
+    eligible: boolean;
+    free?: boolean;
+    monthlyCredits?: string;
+    plan: string;
 };
 
 export type ModelRef = {

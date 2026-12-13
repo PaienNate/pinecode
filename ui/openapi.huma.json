@@ -5307,6 +5307,26 @@
         ],
         "type": "object"
       },
+      "ModelBenchmarkInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "coding": {
+            "format": "double",
+            "type": "number"
+          },
+          "intelligence": {
+            "format": "double",
+            "type": "number"
+          },
+          "source": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ModelCapabilities": {
         "additionalProperties": false,
         "properties": {
@@ -5761,6 +5781,9 @@
       "ModelInfo": {
         "additionalProperties": false,
         "properties": {
+          "benchmark": {
+            "$ref": "#/components/schemas/ModelBenchmarkInfo"
+          },
           "body": {
             "additionalProperties": {
               "oneOf": [
@@ -5838,6 +5861,9 @@
           },
           "package": {
             "type": "string"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/ModelPlanInfo"
           },
           "providerID": {
             "type": "string"
@@ -5986,6 +6012,28 @@
         },
         "required": [
           "model"
+        ],
+        "type": "object"
+      },
+      "ModelPlanInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "eligible": {
+            "type": "boolean"
+          },
+          "free": {
+            "type": "boolean"
+          },
+          "monthlyCredits": {
+            "type": "string"
+          },
+          "plan": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "eligible",
+          "plan"
         ],
         "type": "object"
       },
