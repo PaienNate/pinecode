@@ -296,5 +296,8 @@ func (d Deps) sessionRemove(req *contract.SessionRemoveRequest) (any, error) {
 		})
 	}
 
+	for _, removedID := range removedIDs {
+		d.MsgCache.InvalidateSession(removedID)
+	}
 	return &contract.SessionRemoveResponse{}, nil
 }

@@ -88,6 +88,7 @@ type Deps struct {
 	ShellSnapshots  *platform.ShellSnapshotManager
 	Memory          *memory.Manager
 	MemoryMCP       *memorytool.MCPServer
+	MsgCache        *MessagePageCache
 	SSH             *sshbox.Manager
 	SSHMCP          *sshtool.MCPServer
 	SSHMetricsCache *sshMetricsSampleCache

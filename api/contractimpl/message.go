@@ -67,38 +67,69 @@ func (d Deps) sessionMessageList(in any) (any, error) {
 		limit = parsed
 	}
 
-	// Fast path for opening a session (latest page, descending, no cursor/type
-	// filter): read only a bounded tail of entries instead of deserializing
-	// thousands of historical rows in multi-thousand-entry sessions.
-	if req.Cursor == "" && req.Type == "" && (req.Order == "" || req.Order == "desc") {
-		window := max(limit*4, 500)
-		tailRows, hasOlder, err := session.ListEntriesTail(rdb, sessionID, window)
-		if err != nil {
-			return nil, err
+	liveSnap := d.liveAssistantSnapshot(sessionID)
+	order := req.Order
+	if order == "" {
+		order = "desc"
+	}
+	var cacheKey messagePageCacheKey
+	canCache := d.MsgCache != nil && req.Cursor == "" && liveSnap == nil && sessionRow.LeafID != nil && *sessionRow.LeafID != ""
+	if canCache {
+		cacheKey = messagePageCacheKey{
+			sessionID: sessionID,
+			leafID:    *sessionRow.LeafID,
+			limit:     limit,
+			order:     order,
+			msgType:   req.Type,
 		}
-		if !hasOlder {
-			projected := d.appendLiveAssistant(sessionID, projectEntriesInDir(tailRows, sessionRow.Directory))
-			page, err := messagePage(projected, req, limit)
+		if cached, ok := d.MsgCache.get(cacheKey); ok {
+			return &contract.SessionMessageListResponse{Body: cached}, nil
+		}
+	}
+
+	cacheAndReturn := func(page contract.SessionMessagesResponse) (*contract.SessionMessageListResponse, error) {
+		if canCache {
+			d.MsgCache.put(cacheKey, page)
+		}
+		return &contract.SessionMessageListResponse{Body: page}, nil
+	}
+
+	// Fast path for opening a session (latest page, descending, no cursor/type
+	// filter): start with a tight tail window sized to limit and widen
+	// progressively only if high tool-result density prevents filling the page.
+	// This avoids reading and projecting hundreds of discarded older entries on
+	// initial load (typically limit=20..40).
+	if req.Cursor == "" && req.Type == "" && order == "desc" {
+		windows := progressiveTailWindows(limit)
+		for _, window := range windows {
+			tailRows, hasOlder, err := session.ListEntriesTail(rdb, sessionID, window)
 			if err != nil {
 				return nil, err
 			}
-			return &contract.SessionMessageListResponse{Body: page}, nil
-		}
-		// Align the slice start to a non-toolResult row so no leading toolResult
-		// is orphaned from its calling assistant message.
-		start := firstNonToolResultIndex(tailRows)
-		if start < len(tailRows) {
-			hasRealIdle := hasIdleRow(tailRows)
-			if !hasRealIdle {
-				hasRealIdle, _ = session.HasEntryType(rdb, sessionID, "idle")
-			}
-			projected := d.appendLiveAssistant(sessionID, projectEntriesInDirWithIdle(tailRows[start:], sessionRow.Directory, hasRealIdle))
-			if len(projected) >= limit+2 {
+			if !hasOlder {
+				projected := d.appendLiveAssistant(sessionID, projectEntriesInDir(tailRows, sessionRow.Directory))
 				page, err := messagePage(projected, req, limit)
 				if err != nil {
 					return nil, err
 				}
-				return &contract.SessionMessageListResponse{Body: page}, nil
+				return cacheAndReturn(page)
+			}
+			// Align the slice start to a non-toolResult row so no leading toolResult
+			// is orphaned from its calling assistant message.
+			start := firstNonToolResultIndex(tailRows)
+			if start < len(tailRows) {
+				hasRealIdle := hasIdleRow(tailRows)
+				if !hasRealIdle {
+					hasRealIdle, _ = session.HasEntryType(rdb, sessionID, "idle")
+				}
+				projected := d.appendLiveAssistant(sessionID, projectEntriesInDirWithIdle(tailRows[start:], sessionRow.Directory, hasRealIdle))
+				if len(projected) >= limit+2 {
+					page, err := messagePage(projected, req, limit)
+					if err != nil {
+						return nil, err
+					}
+					return cacheAndReturn(page)
+				}
 			}
 		}
 	}
@@ -115,7 +146,20 @@ func (d Deps) sessionMessageList(in any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &contract.SessionMessageListResponse{Body: page}, nil
+	return cacheAndReturn(page)
+}
+
+func progressiveTailWindows(limit int) []int {
+	w1 := max(limit*3, 64)
+	w2 := max(limit*8, 240)
+	w3 := max(limit*20, 640)
+	if w1 >= w2 {
+		return []int{w1}
+	}
+	if w2 >= w3 {
+		return []int{w1, w2}
+	}
+	return []int{w1, w2, w3}
 }
 
 func (d Deps) liveAssistantSnapshot(sessionID string) *contract.SessionMessageAssistant {

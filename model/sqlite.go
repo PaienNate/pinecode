@@ -29,7 +29,8 @@ import (
 var sqliteConnPragmas = []string{
 	"busy_timeout(15000)",
 	"synchronous(1)",               // NORMAL
-	"cache_size(-4096)",            // 4 MiB
+	"cache_size(-32768)",           // 32 MiB page cache per connection for large session logs
+	"temp_store(2)",                // MEMORY temp tables for recursive CTEs & sorting
 	"journal_size_limit(67108864)", // 64 MiB
 	"foreign_keys(1)",
 }

@@ -1,6 +1,7 @@
 package contractimpl
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -208,6 +209,150 @@ func TestLegacyHugeToolOutputCappedOnProjection(t *testing.T) {
 	}
 	if !utf8.ValidString(text) {
 		t.Fatalf("projected text broke UTF-8")
+	}
+}
+
+func TestListEntryMetasExtractsRoleWithoutLoadingPayloads(t *testing.T) {
+	db := newCompactionDB(t)
+	appendMessage(t, db, "msg_u_1", piagent.UserMessage{Content: piagent.UserText("hello")})
+	appendMessage(t, db, "msg_a_1", piagent.AssistantMessage{Content: piagent.ContentList{piagent.TextContent{Text: "hi"}}})
+	if err := session.Append(db, "ses_test", session.Entry{
+		ID:   "msg_idle_1",
+		Type: "idle",
+		Data: map[string]any{"outcome": "succeeded"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	metas, err := session.ListEntryMetas(db, "ses_test", "asc", 0)
+	if err != nil {
+		t.Fatalf("ListEntryMetas: %v", err)
+	}
+	if len(metas) != 3 {
+		t.Fatalf("len(metas) = %d, want 3", len(metas))
+	}
+	if metas[0].ID != "msg_u_1" || metas[0].Role != "user" {
+		t.Fatalf("meta[0] = %+v, want msg_u_1 user", metas[0])
+	}
+	if metas[1].ID != "msg_a_1" || metas[1].Role != "assistant" {
+		t.Fatalf("meta[1] = %+v, want msg_a_1 assistant", metas[1])
+	}
+	if metas[2].ID != "msg_idle_1" || metas[2].Type != "idle" || metas[2].Role != "" {
+		t.Fatalf("meta[2] = %+v, want msg_idle_1 idle empty role", metas[2])
+	}
+}
+
+func TestMessagePageCacheHitsAndInvalidatesOnLeafChange(t *testing.T) {
+	db := newCompactionDB(t)
+	appendMessage(t, db, "msg_u_1", piagent.UserMessage{Content: piagent.UserText("first")})
+	appendMessage(t, db, "msg_a_1", piagent.AssistantMessage{Content: piagent.ContentList{piagent.TextContent{Text: "reply 1"}}})
+
+	cache := NewMessagePageCache(4)
+	d := Deps{DB: db, MsgCache: cache}
+	req := &contract.SessionMessageListRequest{SessionID: "ses_test", Limit: "20", Order: "desc"}
+
+	res1, err := d.sessionMessageList(req)
+	if err != nil {
+		t.Fatalf("first sessionMessageList: %v", err)
+	}
+	page1 := res1.(*contract.SessionMessageListResponse).Body
+	if len(page1.Data) != 2 {
+		t.Fatalf("page1 len = %d, want 2", len(page1.Data))
+	}
+
+	// Second call hits the cache and matches identically.
+	res2, err := d.sessionMessageList(req)
+	if err != nil {
+		t.Fatalf("cached sessionMessageList: %v", err)
+	}
+	if len(res2.(*contract.SessionMessageListResponse).Body.Data) != 2 {
+		t.Fatalf("cached page len != 2")
+	}
+
+	// Appending a new entry advances leaf_id, so the next call misses and sees the new message
+	// (plus the synthetic idle boundary between turns: u1, a1, idle, u2).
+	appendMessage(t, db, "msg_u_2", piagent.UserMessage{Content: piagent.UserText("second")})
+	res3, err := d.sessionMessageList(req)
+	if err != nil {
+		t.Fatalf("post-append sessionMessageList: %v", err)
+	}
+	page3 := res3.(*contract.SessionMessageListResponse).Body
+	if len(page3.Data) != 4 {
+		t.Fatalf("post-append page len = %d, want 4", len(page3.Data))
+	}
+	if projectedMessageID(page3.Data[0]) != "msg_u_2" {
+		t.Fatalf("newest message = %q, want msg_u_2", projectedMessageID(page3.Data[0]))
+	}
+}
+
+func TestCompactLegacyACPDiffsPreservesProjectionAndShrinksRow(t *testing.T) {
+	db := newCompactionDB(t)
+	oldFile := strings.Repeat("unchanged line\n", 4000) + "val = 1\n"
+	newFile := strings.Repeat("unchanged line\n", 4000) + "val = 2\n"
+	redundantOut := strings.Repeat("- old\n+ new\n", 4000)
+
+	legacyPayload := map[string]any{
+		"role":    "assistant",
+		"content": []any{map[string]any{"type": "text", "text": "done"}},
+		"agentTools": []any{
+			map[string]any{
+				"id":      "acp_call_legacy_1",
+				"name":    "edit",
+				"rawName": "edit_file",
+				"title":   "Edit main.go",
+				"kind":    "edit",
+				"status":  "completed",
+				"input":   map[string]any{"path": "main.go"},
+				"diffs": []any{
+					map[string]any{"path": "main.go", "oldText": oldFile, "newText": newFile},
+				},
+				"output": redundantOut,
+			},
+		},
+	}
+	if err := session.Append(db, "ses_test", session.Entry{
+		ID:   "msg_acp_legacy",
+		Type: "message",
+		Data: legacyPayload,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var beforeRow model.SessionEntryModel
+	if err := db.Where("id = ?", "msg_acp_legacy").First(&beforeRow).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	d := Deps{DB: db, MsgCache: NewMessagePageCache(8)}
+	req := &contract.SessionMessageListRequest{SessionID: "ses_test", Limit: "20", Order: "desc"}
+	beforeRes, err := d.sessionMessageList(req)
+	if err != nil {
+		t.Fatalf("before sessionMessageList: %v", err)
+	}
+
+	if err := d.CompactLegacyACPDiffs(context.Background()); err != nil {
+		t.Fatalf("CompactLegacyACPDiffs: %v", err)
+	}
+
+	var afterRow model.SessionEntryModel
+	if err := db.Where("id = ?", "msg_acp_legacy").First(&afterRow).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(afterRow.Data) >= len(beforeRow.Data)/5 {
+		t.Fatalf("expected >= 5x size reduction: before=%d after=%d", len(beforeRow.Data), len(afterRow.Data))
+	}
+	if strings.Contains(afterRow.Data, `"diffs"`) {
+		t.Fatalf("legacy diffs field should be stripped after compaction")
+	}
+
+	afterRes, err := d.sessionMessageList(req)
+	if err != nil {
+		t.Fatalf("after sessionMessageList: %v", err)
+	}
+	beforeJSON, _ := json.Marshal(beforeRes.(*contract.SessionMessageListResponse).Body)
+	afterJSON, _ := json.Marshal(afterRes.(*contract.SessionMessageListResponse).Body)
+	if string(beforeJSON) != string(afterJSON) {
+		t.Fatalf("projected message changed after legacy ACP diff compaction")
 	}
 }
 

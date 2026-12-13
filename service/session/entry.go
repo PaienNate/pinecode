@@ -165,6 +165,50 @@ func ListEntries(db *gorm.DB, sessionID, order string, limit int) ([]model.Sessi
 	return rows, err
 }
 
+// EntryMeta carries lightweight branch metadata without loading multi-megabyte
+// JSON data payloads into Go memory.
+type EntryMeta struct {
+	ID       string `gorm:"column:id"`
+	ParentID string `gorm:"column:parent_id"`
+	Seq      int64  `gorm:"column:seq"`
+	Type     string `gorm:"column:type"`
+	Created  int64  `gorm:"column:created"`
+	Role     string `gorm:"column:role"`
+}
+
+// ListEntryMetas walks the active branch like ListEntries but selects only
+// structural columns plus the JSON message role, avoiding transferring large
+// tool/diff payloads when callers only inspect turn boundaries or IDs.
+func ListEntryMetas(db *gorm.DB, sessionID, order string, limit int) ([]EntryMeta, error) {
+	direction := "ASC"
+	desc := strings.EqualFold(order, "desc")
+	if desc {
+		direction = "DESC"
+	}
+	if limit <= 0 {
+		limit = -1
+	}
+	const selectCols = `SELECT e.id, e.parent_id, e.seq, e.type, e.created,
+ CASE WHEN e.type='message' AND json_valid(e.data) THEN COALESCE(json_extract(e.data, '$.role'), '') ELSE '' END AS role
+ FROM path CROSS JOIN session_entry e ON e.id=path.id `
+	var rows []EntryMeta
+	if desc && limit > 0 {
+		const branchDesc = `WITH RECURSIVE path(id,parent_id,seq) AS (
+ SELECT id,parent_id,seq FROM session_entry WHERE session_id=? AND id=(SELECT COALESCE(leaf_id,(SELECT id FROM session_entry WHERE session_id=? ORDER BY seq DESC LIMIT 1)) FROM session WHERE id=?)
+ UNION ALL SELECT p.id,p.parent_id,p.seq FROM session_entry p JOIN path c ON p.id=c.parent_id AND p.seq<c.seq WHERE p.session_id=?
+ LIMIT ?
+ ) `
+		err := db.Raw(branchDesc+selectCols+"ORDER BY path.seq DESC", sessionID, sessionID, sessionID, sessionID, limit).Scan(&rows).Error
+		return rows, err
+	}
+	const branch = `WITH RECURSIVE path(id,parent_id,seq) AS (
+ SELECT id,parent_id,seq FROM session_entry WHERE session_id=? AND id=(SELECT COALESCE(leaf_id,(SELECT id FROM session_entry WHERE session_id=? ORDER BY seq DESC LIMIT 1)) FROM session WHERE id=?)
+ UNION ALL SELECT p.id,p.parent_id,p.seq FROM session_entry p JOIN path c ON p.id=c.parent_id AND p.seq<c.seq WHERE p.session_id=?
+ ) `
+	err := db.Raw(branch+selectCols+"ORDER BY path.seq "+direction+" LIMIT ?", sessionID, sessionID, sessionID, sessionID, limit).Scan(&rows).Error
+	return rows, err
+}
+
 // ListEntriesTail returns up to limit newest entries on the active branch in
 // ascending seq order, along with whether older entries exist before them.
 func ListEntriesTail(db *gorm.DB, sessionID string, limit int) ([]model.SessionEntryModel, bool, error) {

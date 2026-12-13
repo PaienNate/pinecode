@@ -363,7 +363,7 @@ func (d Deps) restorePathsToManifest(
 }
 
 func (d Deps) turnSnapshotsFromBoundary(db *gorm.DB, sessionID, boundaryMsgID string) ([]model.TurnSnapshot, error) {
-	entries, err := session.ListEntries(db, sessionID, "asc", 0)
+	entries, err := session.ListEntryMetas(db, sessionID, "asc", 0)
 	if err != nil {
 		return nil, err
 	}
@@ -383,10 +383,7 @@ func (d Deps) turnSnapshotsFromBoundary(db *gorm.DB, sessionID, boundaryMsgID st
 				current = nil
 			}
 		case "message":
-			var msg struct {
-				Role string `json:"role"`
-			}
-			if json.Unmarshal([]byte(entry.Data), &msg) != nil || msg.Role != "user" {
+			if entry.Role != "user" {
 				continue
 			}
 			if current == nil {
@@ -567,13 +564,14 @@ func (d Deps) sessionRevertCommit(in any) (any, error) {
 	if d.Runs != nil {
 		d.Runs.forgetPrewalk(sessionID)
 	}
+	d.MsgCache.InvalidateSession(sessionID)
 	contract.PublishTypedEvent("session.revert.committed", map[string]any{"sessionID": sessionID, "to": boundary})
 	return &contract.SessionRevertCommitResponse{}, nil
 }
 
 // Rewind only the selected path. Old descendants remain navigable in the tree.
 func rewindLeaf(db *gorm.DB, sessionID, boundaryID string) error {
-	rows, err := session.ListEntries(db, sessionID, "desc", 0)
+	rows, err := session.ListEntryMetas(db, sessionID, "desc", 0)
 	if err != nil {
 		return err
 	}

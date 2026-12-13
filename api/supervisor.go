@@ -63,6 +63,18 @@ func funcService(name string, fn func(context.Context) error) suture.Service {
 	return namedFuncService{name: name, fn: fn}
 }
 
+func oneShotService(name string, fn func(context.Context) error) suture.Service {
+	return namedFuncService{
+		name: name,
+		fn: func(ctx context.Context) error {
+			if err := fn(ctx); err != nil {
+				return err
+			}
+			return suture.ErrDoNotRestart
+		},
+	}
+}
+
 func periodicService(name string, interval time.Duration, fn func(context.Context) error) suture.Service {
 	return namedFuncService{
 		name: name,

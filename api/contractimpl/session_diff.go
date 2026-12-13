@@ -2,7 +2,6 @@ package contractimpl
 
 import (
 	"context"
-	"encoding/json"
 	"log"
 	"path/filepath"
 	"strconv"
@@ -174,7 +173,7 @@ func (d Deps) sessionDiff(req *contract.SessionDiffRequest) (any, error) {
 			return nil, humaBadRequest("invalid diff context")
 		}
 	}
-	entries, err := session.ListEntries(db, id, "asc", 0)
+	entries, err := session.ListEntryMetas(db, id, "asc", 0)
 	if err != nil {
 		return nil, err
 	}
@@ -192,10 +191,7 @@ func (d Deps) sessionDiff(req *contract.SessionDiffRequest) (any, error) {
 				current = nil
 			}
 		case "message":
-			var msg struct {
-				Role string `json:"role"`
-			}
-			if json.Unmarshal([]byte(row.Data), &msg) != nil || msg.Role != "user" {
+			if row.Role != "user" {
 				continue
 			}
 			if current == nil {
@@ -270,18 +266,12 @@ func (d Deps) sessionDiff(req *contract.SessionDiffRequest) (any, error) {
 
 // latestUserEntryID finds the most recent user message entry ID on the active branch.
 func latestUserEntryID(db *gorm.DB, sessionID string) string {
-	entries, err := session.ListEntries(db, sessionID, "desc", 0)
+	entries, err := session.ListEntryMetas(db, sessionID, "desc", 0)
 	if err != nil {
 		return ""
 	}
 	for _, row := range entries {
-		if row.Type != "message" {
-			continue
-		}
-		var msg struct {
-			Role string `json:"role"`
-		}
-		if json.Unmarshal([]byte(row.Data), &msg) == nil && msg.Role == "user" {
+		if row.Type == "message" && row.Role == "user" {
 			return row.ID
 		}
 	}

@@ -146,8 +146,10 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 		}
 		return rdb, nil
 	})
+	msgCache := contractimpl.NewMessagePageCache(64)
 	sup.Add(funcService("search-indexer", searchMgr.Serve))
-	sessionService.SetOnAppendHook(func(string) {
+	sessionService.SetOnAppendHook(func(sessionID string) {
+		msgCache.InvalidateSession(sessionID)
 		searchMgr.NotifyEntryAppended()
 	})
 
@@ -183,9 +185,11 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 		Snapshots:      snapStore,
 		Directory:      workingDir,
 		PrewalkStartup: startup,
+		MsgCache:       msgCache,
 		// The build's own version, not the OpenAPI document version (config.APIVersion).
 		Version: version.Short(),
 	})
+	sup.Add(oneShotService("acp-legacy-diff-compactor", deps.CompactLegacyACPDiffs))
 	if kv := model.GetKV(); kv != nil {
 		deps.Balances.SetCacheStore(kv)
 	}
