@@ -71,6 +71,16 @@ func EmbeddingPresets() []EmbeddingPreset {
 	}
 }
 
+// EmbedUsage captures token and latency telemetry for one embedding request.
+type EmbedUsage struct {
+	BaseURL      string
+	Model        string
+	InputTokens  int64
+	DurationMS   int64
+	StatusCode   int
+	ErrorMessage string
+}
+
 // EmbedClient calls any OpenAI-compatible `/v1/embeddings` endpoint (cloud or
 // local Ollama/vLLM/LM Studio) using pure Go net/http with zero CGO.
 type EmbedClient struct {
@@ -80,6 +90,7 @@ type EmbedClient struct {
 	QueryPrefix string
 	Dimensions  int
 	HTTPClient  *http.Client
+	OnUsage     func(ctx context.Context, usage EmbedUsage)
 }
 
 // Enabled reports whether the client has enough config to embed text.
@@ -135,8 +146,18 @@ func (c *EmbedClient) EmbedBatch(ctx context.Context, inputs []string, isQuery b
 		endpoint += "/embeddings"
 	}
 
+	started := time.Now()
 	statusCode, respBody, err := c.doEmbedRequest(ctx, endpoint, prepared, c.Dimensions > 0)
 	if err != nil {
+		if c.OnUsage != nil {
+			c.OnUsage(ctx, EmbedUsage{
+				BaseURL:      strings.TrimSpace(c.BaseURL),
+				Model:        strings.TrimSpace(c.Model),
+				DurationMS:   time.Since(started).Milliseconds(),
+				StatusCode:   statusCode,
+				ErrorMessage: err.Error(),
+			})
+		}
 		return nil, err
 	}
 	// Many OpenAI-compatible models (notably SiliconFlow BAAI/bge-m3, returning
@@ -147,12 +168,23 @@ func (c *EmbedClient) EmbedBatch(ctx context.Context, inputs []string, isQuery b
 			statusCode, respBody = retryCode, retryBody
 		}
 	}
+	elapsedMS := time.Since(started).Milliseconds()
 	if statusCode < 200 || statusCode >= 300 {
 		msg := strings.TrimSpace(string(respBody))
 		if len(msg) > 300 {
 			msg = msg[:300] + "…"
 		}
-		return nil, fmt.Errorf("embedding endpoint HTTP %d: %s", statusCode, msg)
+		errOut := fmt.Errorf("embedding endpoint HTTP %d: %s", statusCode, msg)
+		if c.OnUsage != nil {
+			c.OnUsage(ctx, EmbedUsage{
+				BaseURL:      strings.TrimSpace(c.BaseURL),
+				Model:        strings.TrimSpace(c.Model),
+				DurationMS:   elapsedMS,
+				StatusCode:   statusCode,
+				ErrorMessage: errOut.Error(),
+			})
+		}
+		return nil, errOut
 	}
 
 	var parsed struct {
@@ -160,12 +192,35 @@ func (c *EmbedClient) EmbedBatch(ctx context.Context, inputs []string, isQuery b
 			Index     int       `json:"index"`
 			Embedding []float32 `json:"embedding"`
 		} `json:"data"`
+		Usage struct {
+			PromptTokens int64 `json:"prompt_tokens"`
+			TotalTokens  int64 `json:"total_tokens"`
+		} `json:"usage"`
 	}
 	if err := json.Unmarshal(respBody, &parsed); err != nil {
 		return nil, fmt.Errorf("decode embedding response: %w", err)
 	}
 	if len(parsed.Data) == 0 {
 		return nil, errors.New("embedding endpoint returned no data")
+	}
+
+	if c.OnUsage != nil {
+		inTok := parsed.Usage.PromptTokens
+		if inTok <= 0 {
+			inTok = parsed.Usage.TotalTokens
+		}
+		if inTok <= 0 {
+			for _, s := range prepared {
+				inTok += int64(EstimateTokens(s))
+			}
+		}
+		c.OnUsage(ctx, EmbedUsage{
+			BaseURL:     strings.TrimSpace(c.BaseURL),
+			Model:       strings.TrimSpace(c.Model),
+			InputTokens: inTok,
+			DurationMS:  elapsedMS,
+			StatusCode:  statusCode,
+		})
 	}
 
 	out := make([][]float32, len(inputs))

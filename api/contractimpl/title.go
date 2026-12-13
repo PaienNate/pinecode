@@ -14,6 +14,7 @@ import (
 	"auth/internal/core/piagent"
 	"auth/internal/core/prompts"
 	"auth/internal/llm"
+	"auth/internal/llm/statistics"
 	"auth/model"
 	"auth/service/provider"
 )
@@ -39,9 +40,13 @@ func titleText(message piagent.AgentMessage) string {
 
 // Claim once before starting inference. A retry, fork or later turn must not
 // spend a second title request, even if the first provider call failed.
-func startSessionTitle(db *gorm.DB, row model.SessionModel, text string) <-chan struct{} {
+func startSessionTitle(db *gorm.DB, row model.SessionModel, text string, stats ...*statistics.Store) <-chan struct{} {
 	if row.ParentID != "" || row.Title != "" || row.TitleAttempted || text == "" {
 		return nil
+	}
+	var statsStore *statistics.Store
+	if len(stats) > 0 {
+		statsStore = stats[0]
 	}
 	claim := db.Model(&model.SessionModel{}).Where("id = ? AND title = '' AND title_attempted = ?", row.ID, false).UpdateColumn("title_attempted", true)
 	if claim.Error != nil {
@@ -54,14 +59,18 @@ func startSessionTitle(db *gorm.DB, row model.SessionModel, text string) <-chan 
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		if err := generateSessionTitle(context.Background(), db, row, text); err != nil {
+		if err := generateSessionTitle(context.Background(), db, row, text, statsStore); err != nil {
 			log.Printf("session %s title: %v", row.ID, err)
 		}
 	}()
 	return done
 }
 
-func generateSessionTitle(parent context.Context, db *gorm.DB, row model.SessionModel, text string) error {
+func generateSessionTitle(parent context.Context, db *gorm.DB, row model.SessionModel, text string, stats ...*statistics.Store) error {
+	var statsStore *statistics.Store
+	if len(stats) > 0 {
+		statsStore = stats[0]
+	}
 	ctx, cancel := context.WithTimeout(parent, 45*time.Second)
 	defer cancel()
 	cfg := agentConfig()
@@ -108,7 +117,16 @@ func generateSessionTitle(parent context.Context, db *gorm.DB, row model.Session
 	if err != nil {
 		return err
 	}
+	started := time.Now()
 	response, err := p.Complete(ctx, []llm.Message{{Role: llm.RoleSystem, Content: prompts.Source("title", templates.Overrides)}, {Role: llm.RoleUser, Content: string(runes)}}, nil)
+	recordBackgroundCompleteUsage(ctx, statsStore, statistics.Event{
+		Session:  row.ID,
+		Project:  row.ProjectID,
+		Provider: selected.Name,
+		Model:    id,
+		Source:   "title",
+		Requests: 1,
+	}, variant, started, response, err)
 	if err != nil {
 		return fmt.Errorf("生成标题: %w", err)
 	}
@@ -177,7 +195,7 @@ func saveFallbackSessionTitle(ctx context.Context, db *gorm.DB, row model.Sessio
 	return nil
 }
 
-func regenerateSessionTitle(ctx context.Context, db *gorm.DB, row model.SessionModel) error {
+func regenerateSessionTitle(ctx context.Context, db *gorm.DB, row model.SessionModel, stats ...*statistics.Store) error {
 	if row.ParentID != "" {
 		return humaBadRequest("子会话不支持重新生成标题")
 	}
@@ -194,7 +212,7 @@ func regenerateSessionTitle(ctx context.Context, db *gorm.DB, row model.SessionM
 				return err
 			}
 			if text := titleText(m); text != "" {
-				return generateSessionTitle(ctx, db, row, text)
+				return generateSessionTitle(ctx, db, row, text, stats...)
 			}
 		}
 		if len(rows) < 32 {

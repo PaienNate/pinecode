@@ -363,7 +363,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		for _, message := range initial {
 			if text := titleText(message); text != "" {
 				firstUserPromptText = text
-				startSessionTitle(db, *row, text)
+				startSessionTitle(db, *row, text, d.Statistics)
 				break
 			}
 		}

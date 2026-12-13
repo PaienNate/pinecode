@@ -49,11 +49,12 @@ type UpdateInput struct {
 // Manager coordinates memory CRUD, CJK + Embedding hybrid recall, stable
 // Core prompt injection, and Dream consolidation.
 type Manager struct {
-	store      Store
-	configFn   func() Config
-	completeFn CompleteFunc
-	sessionsFn SessionFeedFunc
-	nowFn      func() time.Time
+	store        Store
+	configFn     func() Config
+	completeFn   CompleteFunc
+	sessionsFn   SessionFeedFunc
+	embedUsageFn func(context.Context, EmbedUsage)
+	nowFn        func() time.Time
 
 	dreamMu      sync.Mutex
 	dreamRunning bool
@@ -79,6 +80,20 @@ func (m *Manager) SetDreamProviders(complete CompleteFunc, sessions SessionFeedF
 	defer m.dreamMu.Unlock()
 	m.completeFn = complete
 	m.sessionsFn = sessions
+}
+
+// SetEmbedUsageHook registers an optional telemetry callback invoked after
+// every embedding HTTP request (success or failure).
+func (m *Manager) SetEmbedUsageHook(fn func(context.Context, EmbedUsage)) {
+	m.dreamMu.Lock()
+	defer m.dreamMu.Unlock()
+	m.embedUsageFn = fn
+}
+
+func (m *Manager) embedUsageHook() func(context.Context, EmbedUsage) {
+	m.dreamMu.Lock()
+	defer m.dreamMu.Unlock()
+	return m.embedUsageFn
 }
 
 // DefaultConfig returns safe defaults: Memory usable immediately with zero-CGO
@@ -130,6 +145,7 @@ func (m *Manager) embedClient(c Config) *EmbedClient {
 		Model:       c.EmbeddingModel,
 		QueryPrefix: c.EmbeddingQueryPrefix,
 		Dimensions:  c.EmbeddingDim,
+		OnUsage:     m.embedUsageHook(),
 	}
 }
 
@@ -808,6 +824,7 @@ func (m *Manager) TestEmbedding(ctx context.Context, url, apiKey, model, queryPr
 		Model:       model,
 		QueryPrefix: queryPrefix,
 		Dimensions:  dim,
+		OnUsage:     m.embedUsageHook(),
 	}
 	start := time.Now()
 	vec, err := client.EmbedQuery(ctx, "测试中文记忆语义向量连通性与维度")

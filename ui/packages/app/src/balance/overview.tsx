@@ -258,6 +258,13 @@ export function UsageOverview(props: { sdk: ServerSDK; onOpenSession?: (sessionI
 
   const pageData = () => (page.isPending ? undefined : page.data)
 
+  const sourceLabel = (src: string) => {
+    if (!src) return "—"
+    const key = `usage.logs.source.${src}` as "usage.logs.source.workbench"
+    const translated = language.t(key)
+    return translated === key ? src : translated
+  }
+
   return (
     <div class="flex flex-col gap-3.5" data-testid="statistics-dashboard">
       <Show when={page.isFetching && !pageData()}>
@@ -449,7 +456,7 @@ export function UsageOverview(props: { sdk: ServerSDK; onOpenSession?: (sessionI
                     onChange={(e) => setSourceFilter(e.currentTarget.value)}
                   >
                     <option value="">{language.t("usage.recorded.allOption")}</option>
-                    <For each={view().allTime.sources}>{(s) => <option value={s.name}>{s.name}</option>}</For>
+                    <For each={view().allTime.sources}>{(s) => <option value={s.name}>{sourceLabel(s.name)}</option>}</For>
                   </select>
                 </label>
 
@@ -719,6 +726,7 @@ export function UsageOverview(props: { sdk: ServerSDK; onOpenSession?: (sessionI
                   <BreakdownCard
                     title={language.t("usage.recorded.sources")}
                     rows={view().report.sources}
+                    labelOf={sourceLabel}
                     activeValue={sourceFilter()}
                     onSelect={setSourceFilter}
                   />

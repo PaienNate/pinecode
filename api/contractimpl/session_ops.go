@@ -48,7 +48,7 @@ func (d Deps) sessionUpdate(ctx context.Context, in any) (any, error) {
 	updates := map[string]any{"time_updated": time.Now().UnixMilli()}
 	regenerate := req.Body.Title != nil && strings.TrimSpace(*req.Body.Title) == ""
 	if regenerate {
-		if err := regenerateSessionTitle(ctx, db, *row); err != nil {
+		if err := regenerateSessionTitle(ctx, db, *row, d.Statistics); err != nil {
 			return nil, err
 		}
 	}

@@ -413,14 +413,22 @@ func TestEmbeddingSiliconFlowDimensionsFallback(t *testing.T) {
 			"data": []map[string]any{
 				{"index": 0, "embedding": []float32{0.25, 0.75, 0.5}},
 			},
+			"usage": map[string]any{
+				"prompt_tokens": 12,
+				"total_tokens":  12,
+			},
 		})
 	}))
 	defer srv.Close()
 
+	var recorded EmbedUsage
 	client := &EmbedClient{
 		BaseURL:    srv.URL,
 		Model:      "BAAI/bge-m3",
 		Dimensions: 1024,
+		OnUsage: func(_ context.Context, u EmbedUsage) {
+			recorded = u
+		},
 	}
 	vec, err := client.EmbedDocument(context.Background(), "硅基流动测试")
 	if err != nil {
@@ -431,5 +439,8 @@ func TestEmbeddingSiliconFlowDimensionsFallback(t *testing.T) {
 	}
 	if len(vec) != 3 {
 		t.Fatalf("expected 3-dim vector, got %d", len(vec))
+	}
+	if recorded.InputTokens != 12 || recorded.StatusCode != http.StatusOK || recorded.Model != "BAAI/bge-m3" {
+		t.Fatalf("expected embed usage telemetry recorded, got %+v", recorded)
 	}
 }

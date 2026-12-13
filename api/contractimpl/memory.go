@@ -4,12 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
+	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
 	"auth/api/contract"
 	"auth/internal/core/memory"
 	"auth/internal/llm"
+	"auth/internal/llm/statistics"
 	"auth/model"
 	"auth/service/provider"
 	"auth/utils"
@@ -52,7 +56,120 @@ func newMemoryManager(d Deps) *memory.Manager {
 	}
 	mgr := memory.NewManager(store, memoryConfigFromApp)
 	mgr.SetDreamProviders(d.dreamCompleteFunc(), d.dreamSessionFeedFunc())
+	mgr.SetEmbedUsageHook(d.recordMemoryEmbedUsage)
 	return mgr
+}
+
+func embeddingProviderName(rawURL string) string {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || u.Host == "" {
+		return "embedding"
+	}
+	host := strings.ToLower(u.Hostname())
+	switch {
+	case strings.Contains(host, "siliconflow"):
+		return "siliconflow"
+	case strings.Contains(host, "dashscope") || strings.Contains(host, "aliyuncs"):
+		return "dashscope"
+	case strings.Contains(host, "openai.com"):
+		return "openai"
+	case host == "127.0.0.1" || host == "localhost" || host == "::1":
+		if u.Port() == "11434" {
+			return "ollama"
+		}
+		return "local-embedding"
+	default:
+		return host
+	}
+}
+
+func (d Deps) recordMemoryEmbedUsage(ctx context.Context, u memory.EmbedUsage) {
+	if d.Statistics == nil {
+		return
+	}
+	prov := embeddingProviderName(u.BaseURL)
+	statsCtx, rec := statistics.Begin(ctx, d.Statistics, statistics.Event{
+		Provider: prov,
+		Model:    u.Model,
+		Source:   "memory-embedding",
+		Requests: 1,
+	}, func(err error) { log.Printf("record memory-embedding statistics: %v", err) })
+	defer rec.Finish()
+
+	dur := u.DurationMS
+	status := u.StatusCode
+	if status == 0 && u.ErrorMessage == "" {
+		status = http.StatusOK
+	}
+	var inPtr *int64
+	if u.InputTokens > 0 {
+		v := u.InputTokens
+		inPtr = &v
+	}
+	statistics.RecordCallWithMetrics(statsCtx, statistics.CallMetrics{
+		Provider:     prov,
+		Model:        u.Model,
+		Input:        inPtr,
+		DurationMS:   &dur,
+		StatusCode:   status,
+		ErrorMessage: u.ErrorMessage,
+	})
+}
+
+func recordBackgroundCompleteUsage(
+	ctx context.Context,
+	store *statistics.Store,
+	base statistics.Event,
+	reasoning string,
+	started time.Time,
+	resp *llm.Response,
+	callErr error,
+) {
+	if store == nil {
+		return
+	}
+	if base.Requests == 0 {
+		base.Requests = 1
+	}
+	statsCtx, rec := statistics.Begin(ctx, store, base, func(err error) {
+		log.Printf("record %s statistics: %v", base.Source, err)
+	})
+	defer rec.Finish()
+
+	dur := time.Since(started).Milliseconds()
+	m := statistics.CallMetrics{
+		Provider:   base.Provider,
+		Model:      base.Model,
+		Reasoning:  reasoning,
+		DurationMS: &dur,
+		StatusCode: http.StatusOK,
+	}
+	if resp != nil {
+		if resp.Model != "" {
+			m.Model = resp.Model
+		}
+		if resp.InputTokens > 0 || resp.UsageKnown {
+			v := int64(resp.InputTokens)
+			m.Input = &v
+		}
+		if resp.OutputTokens > 0 || resp.UsageKnown {
+			v := int64(resp.OutputTokens)
+			m.Output = &v
+		}
+		if resp.CachedInputTokens > 0 {
+			v := int64(resp.CachedInputTokens)
+			m.Cached = &v
+		}
+		if resp.CacheWriteInputTokens > 0 {
+			v := int64(resp.CacheWriteInputTokens)
+			m.CacheCreation = &v
+		}
+	}
+	if callErr != nil {
+		m.StatusCode = http.StatusInternalServerError
+		m.ErrorMessage = callErr.Error()
+	}
+	statistics.RecordCallWithMetrics(statsCtx, m)
 }
 
 func (d Deps) dreamCompleteFunc() memory.CompleteFunc {
@@ -97,10 +214,17 @@ func (d Deps) dreamCompleteFunc() memory.CompleteFunc {
 		}
 		callCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
 		defer cancel()
+		started := time.Now()
 		resp, err := p.Complete(callCtx, []llm.Message{
 			{Role: llm.RoleSystem, Content: systemPrompt},
 			{Role: llm.RoleUser, Content: userPrompt},
 		}, nil)
+		recordBackgroundCompleteUsage(ctx, d.Statistics, statistics.Event{
+			Provider: selected.Name,
+			Model:    modelID,
+			Source:   "memory-dream",
+			Requests: 1,
+		}, variant, started, resp, err)
 		if err != nil {
 			return "", err
 		}
