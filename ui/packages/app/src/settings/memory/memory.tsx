@@ -942,9 +942,13 @@ const MemoryConfigSection: Component<{
     return list
   })
 
+  let lastSyncedConfig = ""
   createEffect(() => {
     const c = props.config
     if (!c) return
+    const serialized = JSON.stringify(c)
+    if (serialized === lastSyncedConfig) return
+    lastSyncedConfig = serialized
     setEnabled(c.enabled)
     setAutoRecall(c.autoRecall)
     setCoreBudget(String(c.coreTokenBudget || 2000))

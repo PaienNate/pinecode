@@ -10,7 +10,7 @@ type TerminalRestoreModel struct {
 	Shell      string `gorm:"column:shell;type:text;not null"`
 	Cols       int    `gorm:"column:cols;not null;default:120"`
 	Rows       int    `gorm:"column:rows;not null;default:32"`
-	UpdatedAt  int64  `gorm:"column:updated_at;not null;index"`
+	UpdatedAt  int64  `gorm:"column:updated_at;not null;index;autoUpdateTime:false"`
 }
 
 func (TerminalRestoreModel) TableName() string {

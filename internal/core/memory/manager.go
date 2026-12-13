@@ -154,7 +154,12 @@ func (m *Manager) embedClient(c Config) *EmbedClient {
 	}
 }
 
-// List returns enriched, filtered, and sorted memories.
+const dreamIdleOverlap = 5 * time.Minute
+
+// List returns enriched, filtered, and sorted memories. When `filter.Query` is
+// non-empty and an Embedding endpoint is configured, List performs the same
+// hybrid CJK lexical + semantic cosine search as Recall (without incrementing
+// recall counters) so the Settings search box supports Chinese semantic lookup.
 func (m *Manager) List(ctx context.Context, filter ListFilter) ([]Item, error) {
 	raw, err := m.store.ListItems(ctx, filter)
 	if err != nil {
@@ -162,6 +167,19 @@ func (m *Manager) List(ctx context.Context, filter ListFilter) ([]Item, error) {
 	}
 	now := m.now()
 	q := strings.TrimSpace(filter.Query)
+
+	var queryVec []float32
+	if q != "" {
+		if client := m.embedClient(m.cfg()); client != nil {
+			embedCtx, cancel := context.WithTimeout(ctx, 6*time.Second)
+			vec, eErr := client.EmbedQuery(embedCtx, q)
+			cancel()
+			if eErr == nil && len(vec) > 0 {
+				queryVec = vec
+			}
+		}
+	}
+
 	type scored struct {
 		item  Item
 		score float64
@@ -171,10 +189,27 @@ func (m *Manager) List(ctx context.Context, filter ListFilter) ([]Item, error) {
 		EnrichComputed(&raw[i], now)
 		if q != "" {
 			lex := LexicalScore(q, raw[i].Title, raw[i].Content, raw[i].Tags)
-			if lex <= 0 {
+			vecSim := 0.0
+			if len(queryVec) > 0 && len(raw[i].Embedding) == len(queryVec) {
+				vecSim = CosineSimilarity(queryVec, raw[i].Embedding)
+			}
+			var relevance float64
+			switch {
+			case len(queryVec) > 0 && len(raw[i].Embedding) == len(queryVec):
+				if lex == 0 && vecSim < 0.28 {
+					continue
+				}
+				relevance = 0.55*vecSim + 0.45*lex
+			default:
+				if lex <= 0 {
+					continue
+				}
+				relevance = lex
+			}
+			if relevance <= 0 {
 				continue
 			}
-			out = append(out, scored{item: raw[i], score: lex*0.7 + raw[i].EffectiveWeight*0.3})
+			out = append(out, scored{item: raw[i], score: relevance*0.75 + raw[i].EffectiveWeight*0.25})
 			continue
 		}
 		out = append(out, scored{item: raw[i], score: raw[i].EffectiveWeight})
@@ -402,6 +437,11 @@ func (m *Manager) Update(ctx context.Context, id string, in UpdateInput) (*Item,
 	item.SearchTokens = BuildCJKSearchTokens(item.Title, item.Content, item.Tags)
 
 	if textChanged {
+		// Invalidate old vector first so a transient embedding error never
+		// leaves stale vectors masquerading as up-to-date.
+		item.Embedding = nil
+		item.EmbeddingDim = 0
+		item.EmbeddingModel = ""
 		if client := m.embedClient(m.cfg()); client != nil {
 			embedCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
 			vec, err := client.EmbedDocument(embedCtx, item.Title+"\n"+item.Content)
@@ -725,11 +765,11 @@ func (m *Manager) Stats(ctx context.Context, projectID string) (Stats, error) {
 	}
 
 	if sessionsFn != nil {
-		since := time.Time{}
+		scanSince := time.Time{}
 		if stats.LastDreamAt > 0 {
-			since = time.UnixMilli(stats.LastDreamAt)
+			scanSince = time.UnixMilli(stats.LastDreamAt).Add(-dreamIdleOverlap)
 		}
-		if recent, sErr := sessionsFn(ctx, since, 50); sErr == nil {
+		if recent, sErr := sessionsFn(ctx, scanSince, 50); sErr == nil {
 			stats.SessionsSinceDream = len(recent)
 		}
 	}
@@ -975,14 +1015,19 @@ func (m *Manager) RunDream(ctx context.Context, trigger string, force bool) (*Ru
 	now := m.now()
 	lastSuccess, _ := m.store.LastSuccessfulRun(ctx)
 	var since time.Time
+	var scanSince time.Time
 	if lastSuccess != nil && lastSuccess.FinishedAt > 0 {
 		since = time.UnixMilli(lastSuccess.FinishedAt)
+		// Rewind the scan cursor by the session idle guard window (5m) so a
+		// session that ended 1–4 minutes before the previous Dream run is not
+		// permanently lost between idleCutoff and lastSuccess.FinishedAt.
+		scanSince = since.Add(-dreamIdleOverlap)
 	}
 
 	// Dual gate for automatic runs: interval hours + minimum new sessions.
 	var transcripts []SessionTranscript
 	if sessionsFn != nil {
-		if list, err := sessionsFn(ctx, since, 12); err == nil {
+		if list, err := sessionsFn(ctx, scanSince, 12); err == nil {
 			transcripts = list
 		}
 	}
@@ -1230,6 +1275,7 @@ func (m *Manager) applyDreamCandidates(
 ) {
 	r := redact.Default()
 	nowMs := m.now().UnixMilli()
+	pendingProps, _ := m.store.ListProposals(ctx, "pending", 200)
 
 	for _, cand := range candidates {
 		content := strings.TrimSpace(r.RedactString(cand.Content))
@@ -1290,6 +1336,20 @@ func (m *Manager) applyDreamCandidates(
 
 		// In `review` mode, queue human-reviewable proposals (Letta explicit mode).
 		if mergeMode != "auto" || action == ProposalPromoteCore || action == ProposalUpdate {
+			isDupPending := false
+			for _, p := range pendingProps {
+				if p.Action == action && targetID != "" && p.TargetID == targetID {
+					isDupPending = true
+					break
+				}
+				if p.Action == action && LexicalScore(title+" "+content, p.Title, p.Content, p.Tags) >= 0.85 {
+					isDupPending = true
+					break
+				}
+			}
+			if isDupPending {
+				continue
+			}
 			prop := Proposal{
 				ID:              newMemoryID("prp"),
 				RunID:           run.ID,
@@ -1309,6 +1369,7 @@ func (m *Manager) applyDreamCandidates(
 			}
 			if err := m.store.UpsertProposal(ctx, prop); err == nil {
 				run.ProposalsCount++
+				pendingProps = append(pendingProps, prop)
 			}
 			continue
 		}

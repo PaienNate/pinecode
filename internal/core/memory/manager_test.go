@@ -444,3 +444,109 @@ func TestEmbeddingSiliconFlowDimensionsFallback(t *testing.T) {
 		t.Fatalf("expected embed usage telemetry recorded, got %+v", recorded)
 	}
 }
+
+func TestListSemanticSearchStaleInvalidationAndDreamOverlapDedup(t *testing.T) {
+	t.Parallel()
+
+	failEmbed := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if failEmbed {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		var req struct {
+			Input any `json:"input"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		text, _ := req.Input.(string)
+		vec := []float32{0.0, 1.0}
+		if strings.Contains(text, "upx") || strings.Contains(text, "瘦身") {
+			vec = []float32{1.0, 0.0}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"data": []map[string]any{{"index": 0, "embedding": vec}},
+		})
+	}))
+	defer srv.Close()
+
+	cfg := DefaultConfig()
+	cfg.EmbeddingEnabled = true
+	cfg.EmbeddingURL = srv.URL
+	cfg.EmbeddingModel = "bge-m3"
+
+	store := newMemTestStore()
+	mgr := NewManager(store, func() Config { return cfg })
+	ctx := context.Background()
+
+	created, err := mgr.Create(ctx, CreateInput{
+		Scope:      ScopeGlobal,
+		Kind:       KindWorkflow,
+		Title:      "二进制打包命令",
+		Content:    "编译后执行 upx -9。",
+		Importance: 0.85,
+	})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+
+	// 1. UI List search box should find semantic match ("瘦身" -> "upx -9") without incrementing recallCount.
+	listed, err := mgr.List(ctx, ListFilter{Query: "瘦身"})
+	if err != nil {
+		t.Fatalf("list semantic: %v", err)
+	}
+	if len(listed) != 1 || listed[0].ID != created.ID {
+		t.Fatalf("expected semantic List hit for 瘦身, got %+v", listed)
+	}
+	if listed[0].RecallCount != 0 {
+		t.Fatalf("List search must not increment recallCount, got %d", listed[0].RecallCount)
+	}
+
+	// 2. Editing text while embedding fails must clear stale EmbeddingModel so stats flags rebuild.
+	failEmbed = true
+	newContent := "编译后执行 upx -9 压缩并重启服务。"
+	updated, err := mgr.Update(ctx, created.ID, UpdateInput{Content: &newContent})
+	if err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	if updated.EmbeddingModel != "" || len(updated.Embedding) != 0 {
+		t.Fatalf("expected stale embedding cleared on failed re-embed, got model=%q len=%d", updated.EmbeddingModel, len(updated.Embedding))
+	}
+
+	// 3. Dream 5-minute overlap rewind + pending proposal deduplication.
+	var observedSince time.Time
+	fixedNow := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	mgr.nowFn = func() time.Time { return fixedNow }
+	_ = store.UpsertRun(ctx, Run{
+		ID:         "drm_prev",
+		Status:     "succeeded",
+		StartedAt:  fixedNow.Add(-10 * time.Minute).UnixMilli(),
+		FinishedAt: fixedNow.Add(-9 * time.Minute).UnixMilli(),
+	})
+	mgr.SetDreamProviders(
+		func(_ context.Context, _, _ string) (string, error) {
+			return `[{"action":"create","scope":"global","kind":"preference","title":"统一用中文回复","content":"所有回复和注释保持简洁中文。","importance":0.8,"reason":"用户明确偏好"}]`, nil
+		},
+		func(_ context.Context, since time.Time, _ int) ([]SessionTranscript, error) {
+			observedSince = since
+			return []SessionTranscript{{SessionID: "ses_overlap", Title: "Overlap", Text: "User: 统一用中文回复"}}, nil
+		},
+	)
+
+	r1, err := mgr.RunDream(ctx, "manual", true)
+	if err != nil || r1.ProposalsCount != 1 {
+		t.Fatalf("first dream: err=%v run=%+v", err, r1)
+	}
+	wantSince := fixedNow.Add(-14 * time.Minute)
+	if !observedSince.Equal(wantSince) {
+		t.Fatalf("expected scanSince rewound by 5m to %v, got %v", wantSince, observedSince)
+	}
+
+	// Running Dream again with the same overlap transcript must NOT create duplicate pending proposal.
+	r2, err := mgr.RunDream(ctx, "manual", true)
+	if err != nil {
+		t.Fatalf("second dream: %v", err)
+	}
+	if r2.ProposalsCount != 0 {
+		t.Fatalf("expected duplicate pending proposal skipped, got %d", r2.ProposalsCount)
+	}
+}
