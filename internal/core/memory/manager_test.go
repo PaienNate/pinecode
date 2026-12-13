@@ -219,11 +219,22 @@ func TestWeightDecayVeracityAndChineseEmbeddingHybrid(t *testing.T) {
 	var sawDocWithoutPrefix bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
-			Input []string `json:"input"`
+			Input any `json:"input"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
-		data := make([]map[string]any, len(req.Input))
-		for i, text := range req.Input {
+		var texts []string
+		switch v := req.Input.(type) {
+		case string:
+			texts = []string{v}
+		case []any:
+			for _, item := range v {
+				if s, ok := item.(string); ok {
+					texts = append(texts, s)
+				}
+			}
+		}
+		data := make([]map[string]any, len(texts))
+		for i, text := range texts {
 			if strings.HasPrefix(text, "Instruct:") {
 				sawQueryPrefix = true
 			} else {
@@ -382,5 +393,43 @@ func TestDreamConsolidationProposalsDecayAndShadowRestore(t *testing.T) {
 	prompt := mgr.RenderCorePrompt(ctx, "")
 	if !strings.Contains(prompt, "永久规则") || !strings.Contains(prompt, "<memory>") {
 		t.Fatalf("unexpected core prompt:\n%s", prompt)
+	}
+}
+
+func TestEmbeddingSiliconFlowDimensionsFallback(t *testing.T) {
+	t.Parallel()
+
+	var attempts int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempts++
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if _, hasDim := body["dimensions"]; hasDim {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"code":20015,"message":"The parameter is invalid. Please check again.","data":null}`))
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"data": []map[string]any{
+				{"index": 0, "embedding": []float32{0.25, 0.75, 0.5}},
+			},
+		})
+	}))
+	defer srv.Close()
+
+	client := &EmbedClient{
+		BaseURL:    srv.URL,
+		Model:      "BAAI/bge-m3",
+		Dimensions: 1024,
+	}
+	vec, err := client.EmbedDocument(context.Background(), "硅基流动测试")
+	if err != nil {
+		t.Fatalf("expected auto-fallback without dimensions to succeed, got %v", err)
+	}
+	if attempts != 2 {
+		t.Fatalf("expected 2 attempts (with dimensions -> retry without), got %d", attempts)
+	}
+	if len(vec) != 3 {
+		t.Fatalf("expected 3-dim vector, got %d", len(vec))
 	}
 }

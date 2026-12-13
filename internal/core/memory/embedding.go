@@ -21,9 +21,9 @@ func EmbeddingPresets() []EmbeddingPreset {
 			Name:  "Ollama · BGE-M3（本机免费 · 中英多语言首选）",
 			URL:   "http://127.0.0.1:11434/v1",
 			Model: "bge-m3",
-			Dim:   1024,
+			Dim:   0,
 			Local: true,
-			Note:  "本机运行 ollama pull bge-m3 即可，中英混排与代码术语召回极稳",
+			Note:  "本机运行 ollama pull bge-m3 即可，默认原生 1024 维，中英混排与代码术语召回极稳",
 		},
 		{
 			ID:          "ollama-qwen3-embedding",
@@ -31,25 +31,25 @@ func EmbeddingPresets() []EmbeddingPreset {
 			URL:         "http://127.0.0.1:11434/v1",
 			Model:       "qwen3-embedding",
 			QueryPrefix: "Instruct: 根据查询检索最相关的历史记忆与工程决策\nQuery: ",
-			Dim:         1024,
+			Dim:         0,
 			Local:       true,
-			Note:        "本机运行 ollama pull qwen3-embedding，非对称查询自动附带中文指令前缀",
+			Note:        "本机运行 ollama pull qwen3-embedding，使用模型原生维度并自动附带中文指令前缀",
 		},
 		{
 			ID:    "dashscope-v4",
 			Name:  "阿里云百炼 · text-embedding-v4",
 			URL:   "https://dashscope.aliyuncs.com/compatible-mode/v1",
 			Model: "text-embedding-v4",
-			Dim:   1024,
-			Note:  "中文 MTEB 表现第一梯队，直接兼容 OpenAI Embeddings 协议",
+			Dim:   0,
+			Note:  "中文 MTEB 表现第一梯队，默认原生 1024 维，直接兼容 OpenAI Embeddings 协议",
 		},
 		{
 			ID:    "siliconflow-bge-m3",
 			Name:  "硅基流动 · BAAI/bge-m3",
 			URL:   "https://api.siliconflow.cn/v1",
 			Model: "BAAI/bge-m3",
-			Dim:   1024,
-			Note:  "高性价比托管 BGE-M3，适合中英混合技术记忆",
+			Dim:   0,
+			Note:  "高性价比托管 BGE-M3（原生 1024 维，不传 dimensions 参数以兼容硅基流动接口）",
 		},
 		{
 			ID:          "siliconflow-qwen3",
@@ -57,16 +57,16 @@ func EmbeddingPresets() []EmbeddingPreset {
 			URL:         "https://api.siliconflow.cn/v1",
 			Model:       "Qwen/Qwen3-Embedding-4B",
 			QueryPrefix: "Instruct: 根据查询检索最相关的历史记忆与工程决策\nQuery: ",
-			Dim:         2560,
-			Note:        "通义新一代开源中文/代码 Embedding，附带推荐 QueryPrefix",
+			Dim:         0,
+			Note:        "通义新一代开源中文/代码 Embedding，使用原生维度并附带推荐 QueryPrefix",
 		},
 		{
 			ID:    "openai-small",
 			Name:  "OpenAI · text-embedding-3-small",
 			URL:   "https://api.openai.com/v1",
 			Model: "text-embedding-3-small",
-			Dim:   1536,
-			Note:  "通用多语言 Embedding，中英混排表现均衡",
+			Dim:   0,
+			Note:  "通用多语言 Embedding（默认原生 1536 维），中英混排表现均衡",
 		},
 	}
 }
@@ -135,48 +135,24 @@ func (c *EmbedClient) EmbedBatch(ctx context.Context, inputs []string, isQuery b
 		endpoint += "/embeddings"
 	}
 
-	payload := map[string]any{
-		"model": strings.TrimSpace(c.Model),
-		"input": prepared,
-	}
-	if c.Dimensions > 0 {
-		payload["dimensions"] = c.Dimensions
-	}
-	bodyBytes, err := json.Marshal(payload)
+	statusCode, respBody, err := c.doEmbedRequest(ctx, endpoint, prepared, c.Dimensions > 0)
 	if err != nil {
 		return nil, err
 	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(bodyBytes))
-	if err != nil {
-		return nil, err
+	// Many OpenAI-compatible models (notably SiliconFlow BAAI/bge-m3, returning
+	// HTTP 400 code 20015) reject the optional `dimensions` parameter because they
+	// do not support Matryoshka truncation. Automatically retry once without it.
+	if (statusCode == http.StatusBadRequest || statusCode == http.StatusUnprocessableEntity) && c.Dimensions > 0 {
+		if retryCode, retryBody, retryErr := c.doEmbedRequest(ctx, endpoint, prepared, false); retryErr == nil && retryCode >= 200 && retryCode < 300 {
+			statusCode, respBody = retryCode, retryBody
+		}
 	}
-	req.Header.Set("Content-Type", "application/json")
-	if key := strings.TrimSpace(c.APIKey); key != "" {
-		req.Header.Set("Authorization", "Bearer "+key)
-	}
-
-	httpClient := c.HTTPClient
-	if httpClient == nil {
-		httpClient = &http.Client{Timeout: 20 * time.Second}
-	}
-
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("request embedding endpoint: %w", err)
-	}
-	defer resp.Body.Close()
-
-	respBody, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
-	if err != nil {
-		return nil, fmt.Errorf("read embedding response: %w", err)
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+	if statusCode < 200 || statusCode >= 300 {
 		msg := strings.TrimSpace(string(respBody))
 		if len(msg) > 300 {
 			msg = msg[:300] + "…"
 		}
-		return nil, fmt.Errorf("embedding endpoint HTTP %d: %s", resp.StatusCode, msg)
+		return nil, fmt.Errorf("embedding endpoint HTTP %d: %s", statusCode, msg)
 	}
 
 	var parsed struct {
@@ -203,4 +179,48 @@ func (c *EmbedClient) EmbedBatch(ctx context.Context, inputs []string, isQuery b
 		}
 	}
 	return out, nil
+}
+
+func (c *EmbedClient) doEmbedRequest(ctx context.Context, endpoint string, prepared []string, includeDimensions bool) (int, []byte, error) {
+	var inputPayload any = prepared
+	if len(prepared) == 1 {
+		inputPayload = prepared[0]
+	}
+	payload := map[string]any{
+		"model": strings.TrimSpace(c.Model),
+		"input": inputPayload,
+	}
+	if includeDimensions && c.Dimensions > 0 {
+		payload["dimensions"] = c.Dimensions
+	}
+	bodyBytes, err := json.Marshal(payload)
+	if err != nil {
+		return 0, nil, err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(bodyBytes))
+	if err != nil {
+		return 0, nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if key := strings.TrimSpace(c.APIKey); key != "" {
+		req.Header.Set("Authorization", "Bearer "+key)
+	}
+
+	httpClient := c.HTTPClient
+	if httpClient == nil {
+		httpClient = &http.Client{Timeout: 20 * time.Second}
+	}
+
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return 0, nil, fmt.Errorf("request embedding endpoint: %w", err)
+	}
+	defer resp.Body.Close()
+
+	respBody, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if err != nil {
+		return 0, nil, fmt.Errorf("read embedding response: %w", err)
+	}
+	return resp.StatusCode, respBody, nil
 }
