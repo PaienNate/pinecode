@@ -5,6 +5,7 @@ import (
 
 	"auth/internal/core/memory"
 	"auth/internal/workspace/jobs"
+	"auth/internal/workspace/sshbox"
 )
 
 // Env is what a tool call may read about the turn it runs in.
@@ -138,6 +139,9 @@ type Env struct {
 
 	// Memory exposes PineCode's transparent long-term memory engine to memory tools.
 	Memory *memory.Manager
+
+	// SSH exposes PineCode's managed SSH workspace engine to passwordless SSH tools.
+	SSH *sshbox.Manager
 }
 
 // SessionSearchRequest describes a model-initiated historical session search.
