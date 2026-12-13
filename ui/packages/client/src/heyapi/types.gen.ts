@@ -1451,6 +1451,21 @@ export type ModelBenchmarkInfo = {
     summary?: string;
 };
 
+export type ModelBenchmarkLeaderboardEntry = {
+    coding?: number;
+    intelligence?: number;
+    key: string;
+    name: string;
+    rank: number;
+    source?: string;
+    summary?: string;
+};
+
+export type ModelBenchmarksListBody = {
+    data: Array<ModelBenchmarkLeaderboardEntry>;
+    updated_at?: number;
+};
+
 export type ModelCapabilities = {
     freeform?: Array<string>;
     input: Array<string>;
@@ -5963,6 +5978,31 @@ export type ModelListResponses = {
 };
 
 export type ModelListResponse = ModelListResponses[keyof ModelListResponses];
+
+export type ModelBenchmarksListData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/model/benchmarks';
+};
+
+export type ModelBenchmarksListErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ModelBenchmarksListError = ModelBenchmarksListErrors[keyof ModelBenchmarksListErrors];
+
+export type ModelBenchmarksListResponses = {
+    /**
+     * OK
+     */
+    200: ModelBenchmarksListBody;
+};
+
+export type ModelBenchmarksListResponse = ModelBenchmarksListResponses[keyof ModelBenchmarksListResponses];
 
 export type ModelCatalogGetData = {
     body?: never;

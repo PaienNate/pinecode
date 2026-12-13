@@ -91,6 +91,7 @@ export type RouteKey =
 	| "migration.opencode.run"
 	| "migration.opencode.scan"
 	| "migration.opencode.status"
+	| "model.benchmarks.list"
 	| "model.catalog.config.update"
 	| "model.catalog.export"
 	| "model.catalog.get"
@@ -324,6 +325,7 @@ export const routes: Record<RouteKey, Route> = {
 	"migration.opencode.run": { op: "migrationOpencodeRun", path: [], query: [], body: true, unwrap: false },
 	"migration.opencode.scan": { op: "migrationOpencodeScan", path: [], query: [], body: true, unwrap: false },
 	"migration.opencode.status": { op: "migrationOpencodeStatus", path: [], query: [], body: false, unwrap: false },
+	"model.benchmarks.list": { op: "modelBenchmarksList", path: [], query: [], body: false, unwrap: false },
 	"model.catalog.config.update": { op: "modelCatalogConfigUpdate", path: [], query: [], body: true, unwrap: false },
 	"model.catalog.export": { op: "modelCatalogExport", path: [], query: [], body: false, unwrap: false },
 	"model.catalog.get": { op: "modelCatalogGet", path: [], query: [], body: false, unwrap: false },
@@ -629,6 +631,9 @@ export type ContractApi = {
 		};
 	};
 	model: {
+		benchmarks: {
+			list: Operation<HeyApi.ModelBenchmarksListData, HeyApi.ModelBenchmarksListResponse>;
+		};
 		catalog: {
 			config: {
 				update: Operation<HeyApi.ModelCatalogConfigUpdateData, HeyApi.ModelCatalogConfigUpdateResponse>;
