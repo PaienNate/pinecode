@@ -108,6 +108,18 @@ type Model = {
   variants?: Record<string, Record<string, unknown>>
   /** Set on a model that is another model (`base`) served faster or slower, such as "gpt-5.5-fast". */
   speed?: { base: string; id: string; faster: boolean }
+  benchmark?: {
+    intelligence?: number
+    coding?: number
+    summary?: string
+    source?: string
+  }
+  plan?: {
+    plan: string
+    eligible: boolean
+    monthlyCredits?: string
+    free?: boolean
+  }
 }
 
 export type Provider = {

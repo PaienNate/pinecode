@@ -93,7 +93,54 @@ export function ModelDetails(props: {
                   </div>
                 )}
               </Show>
+              <Show when={props.model.benchmark?.intelligence}>
+                {(score) => (
+                  <div class="flex h-6 min-w-0 items-center gap-2 px-2">
+                    <dt class="min-w-0 flex-1 truncate font-[530] text-v2-text-text-faint">
+                      {language.t("model.benchmark.intelligenceLabel")}
+                    </dt>
+                    <dd class="shrink-0 tabular-nums">{score().toFixed(1)}</dd>
+                  </div>
+                )}
+              </Show>
+              <Show when={props.model.benchmark?.coding}>
+                {(score) => (
+                  <div class="flex h-6 min-w-0 items-center gap-2 px-2">
+                    <dt class="min-w-0 flex-1 truncate font-[530] text-v2-text-text-faint">
+                      {language.t("model.benchmark.codingLabel")}
+                    </dt>
+                    <dd class="shrink-0 tabular-nums">{score().toFixed(1)}</dd>
+                  </div>
+                )}
+              </Show>
+              <Show when={props.model.plan}>
+                {(plan) => (
+                  <div class="flex h-6 min-w-0 items-center gap-2 px-2">
+                    <dt class="min-w-0 flex-1 truncate font-[530] text-v2-text-text-faint">
+                      {language.t("model.plan.label")}
+                    </dt>
+                    <dd
+                      class="min-w-0 truncate text-end"
+                      classList={{ "text-v2-state-fg-danger": !plan().eligible }}
+                    >
+                      {plan().free
+                        ? language.t("model.plan.free")
+                        : plan().eligible
+                          ? plan().monthlyCredits
+                            ? language.t("model.plan.credits", {
+                                plan: plan().plan,
+                                credits: plan().monthlyCredits!,
+                              })
+                            : plan().plan
+                          : language.t("model.plan.ineligible")}
+                    </dd>
+                  </div>
+                )}
+              </Show>
             </dl>
+            <Show when={props.model.benchmark?.summary}>
+              {(desc) => <p class="m-0 px-2 text-[11px] leading-4 text-v2-text-text-faint">{desc()}</p>}
+            </Show>
             <Show when={props.usage}>
               {(usage) => (
                 <>
@@ -186,6 +233,43 @@ export function ModelDetails(props: {
           })}
         </bdi>
         <Show when={summary()}>{(value) => <div>{value()}</div>}</Show>
+        <Show when={props.model.benchmark?.intelligence || props.model.plan}>
+          <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-v2-text-text-faint">
+            <Show when={props.model.benchmark?.intelligence}>
+              {(score) => (
+                <span class="font-mono tabular-nums">
+                  {language.t("model.benchmark.intelligence", { score: score().toFixed(1) })}
+                </span>
+              )}
+            </Show>
+            <Show when={props.model.benchmark?.coding}>
+              {(score) => (
+                <span class="font-mono tabular-nums">
+                  {language.t("model.benchmark.codingLabel")} {score().toFixed(1)}
+                </span>
+              )}
+            </Show>
+            <Show when={props.model.plan}>
+              {(plan) => (
+                <span classList={{ "text-v2-state-fg-danger": !plan().eligible }}>
+                  {plan().free
+                    ? language.t("model.plan.free")
+                    : plan().eligible
+                      ? plan().monthlyCredits
+                        ? language.t("model.plan.includedCredits", {
+                            plan: plan().plan,
+                            credits: plan().monthlyCredits!,
+                          })
+                        : language.t("model.plan.included", { plan: plan().plan })
+                      : language.t("model.plan.notIncluded", { plan: plan().plan })}
+                </span>
+              )}
+            </Show>
+          </div>
+        </Show>
+        <Show when={props.model.benchmark?.summary}>
+          {(desc) => <div class="mt-0.5 text-[11px] leading-4 text-v2-text-text-faint">{desc()}</div>}
+        </Show>
       </div>
     </Show>
   )

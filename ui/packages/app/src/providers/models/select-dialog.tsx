@@ -560,6 +560,7 @@ const listTitles = {
   favorite: "dialog.model.favorites",
   recent: "dialog.model.recent",
   free: "dialog.model.group.free",
+  ranked: "dialog.model.section.ranked",
 } as const
 
 const clamp = (value: number) => Math.max(0, Math.min(1, value))
@@ -570,7 +571,7 @@ type ModelRow = {
   id: string
   item: ModelItem
   section: string
-  list: PickerSection<ModelItem>["list"]
+  list: PickerSection<ModelItem>["list"] | "ranked"
   workspace: PickerSection<ModelItem>["workspace"]
 }
 
@@ -633,6 +634,7 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
 
   // `navigated`: the arrows have moved through the results since the query last changed.
   const [query, setQuery] = createStore({ search: "", navigated: false })
+  const [ranked, setRanked] = createSignal(false)
   const [flyout, setFlyout] = createSignal(createDialogFlyoutState())
   const [flyoutEl, setFlyoutEl] = createSignal<HTMLDivElement>()
 
@@ -645,15 +647,34 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
   let timer: ReturnType<typeof setTimeout> | undefined
   let pointer: { x: number; y: number } | undefined
 
-  const sections = createMemo(() =>
-    pickerSections({
-      groups: controller.groups(controller.models(query.search)),
+  const hasAnyBenchmark = createMemo(() =>
+    controller.all().some((item) => (item.benchmark?.intelligence ?? 0) > 0),
+  )
+
+  const sections = createMemo(() => {
+    const matched = controller.models(query.search)
+    if (ranked()) {
+      const sorted = matched.toSorted((a, b) => {
+        const aIneligible = a.plan?.eligible === false ? 1 : 0
+        const bIneligible = b.plan?.eligible === false ? 1 : 0
+        if (aIneligible !== bIneligible) return aIneligible - bIneligible
+        const aScore = a.benchmark?.intelligence ?? -1
+        const bScore = b.benchmark?.intelligence ?? -1
+        if (aScore !== bScore) return bScore - aScore
+        return a.name.localeCompare(b.name)
+      })
+      return sorted.length > 0
+        ? [{ key: "ranked", list: "ranked" as const, workspace: undefined, items: sorted }]
+        : []
+    }
+    return pickerSections({
+      groups: controller.groups(matched),
       all: controller.all(),
       favorites: controller.favorites(),
       recent: controller.recent(),
       searching: query.search.trim().length > 0,
-    }),
-  )
+    })
+  })
 
   // A row that still shows the same model in the same section keeps its object, so a narrower search re-renders none of
   // the rows that stay.
@@ -1135,16 +1156,56 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
             <Icon name="check" />
           </Show>
         </span>
-        <span data-slot="model-dialog-name">
+        <span
+          data-slot="model-dialog-name"
+          classList={{ "opacity-60": item().plan?.eligible === false }}
+        >
           <span class="min-w-0 truncate">
             <SearchHighlight text={item().name} />
           </span>
-          {/* Favorites and Recent mix providers, so their rows name one, with its workspace when its header has one. */}
-          <Show when={row.model.list === "favorite" || row.model.list === "recent"}>
+          {/* Favorites, Recent, and Ranked mix providers, so their rows name one, with its workspace when its header has one. */}
+          <Show when={row.model.list === "favorite" || row.model.list === "recent" || row.model.list === "ranked"}>
             <span class="min-w-0 shrink-[999] truncate text-v2-text-text-faint">{labels.name(item().provider)}</span>
             <Show when={labels.workspace(item().provider)}>
               {(workspace) => <Badge class="shrink-0">{workspace()}</Badge>}
             </Show>
+          </Show>
+          <Show when={item().benchmark?.intelligence}>
+            {(score) => (
+              <span
+                class="inline-flex shrink-0 items-center rounded bg-v2-overlay-simple-overlay-hover px-1.5 py-0.5 font-mono text-[11px] leading-none tabular-nums"
+                classList={{
+                  "text-v2-text-text-base font-medium": score() >= 45,
+                  "text-v2-text-text-muted": score() < 45,
+                }}
+                title={language.t("model.benchmark.tooltip", { score: score().toFixed(1) })}
+              >
+                {score().toFixed(1)}
+              </span>
+            )}
+          </Show>
+          <Show when={item().plan}>
+            {(plan) => (
+              <Show
+                when={plan().eligible}
+                fallback={
+                  <span class="inline-flex shrink-0 items-center rounded bg-v2-state-bg-danger-subtle px-1.5 py-0.5 text-[11px] leading-none text-v2-state-fg-danger">
+                    {language.t("model.plan.ineligible")}
+                  </span>
+                }
+              >
+                <Show when={plan().free || plan().monthlyCredits}>
+                  <Badge class="shrink-0">
+                    {plan().free
+                      ? language.t("model.plan.free")
+                      : language.t("model.plan.credits", {
+                          plan: plan().plan,
+                          credits: plan().monthlyCredits!,
+                        })}
+                  </Badge>
+                </Show>
+              </Show>
+            )}
           </Show>
           {/* The Free group's header already says so. */}
           <Show when={isFreeModel(item()) && row.model.list !== "free"}>
@@ -1197,6 +1258,26 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
             placeholder={language.t("dialog.model.search.placeholder")}
             trailing={
               <>
+                <Show when={hasAnyBenchmark()}>
+                  <Tooltip
+                    placement="top"
+                    gutter={4}
+                    value={language.t(
+                      ranked() ? "dialog.model.sort.byProvider" : "dialog.model.sort.byIntelligence",
+                    )}
+                    ignoreSafeArea={false}
+                  >
+                    <IconButton
+                      variant={ranked() ? "contrast" : "ghost-muted"}
+                      icon={<Icon name="sort" />}
+                      aria-label={language.t(
+                        ranked() ? "dialog.model.sort.byProvider" : "dialog.model.sort.byIntelligence",
+                      )}
+                      aria-pressed={ranked()}
+                      onClick={() => setRanked((prev) => !prev)}
+                    />
+                  </Tooltip>
+                </Show>
                 <Tooltip
                   placement="top"
                   gutter={4}

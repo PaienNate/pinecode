@@ -135,6 +135,8 @@ export function normalizeProviderList(
       defaultVariant: model.defaultVariant,
       variants: Object.fromEntries(model.variants.map((variant) => [variant.id, asOptions(variant.settings)])),
       speed: model.experimental?.speed,
+      benchmark: model.benchmark,
+      plan: model.plan,
     }
   }
 

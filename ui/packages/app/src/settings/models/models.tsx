@@ -168,11 +168,50 @@ export const SettingsModels: Component<{
 
   const sections = new Map<string, HTMLElement>()
 
+  const [sortByIntel, setSortByIntel] = createSignal(false)
+  const [planEligibleOnly, setPlanEligibleOnly] = createSignal(false)
+
+  const hasPlanMetadata = createMemo(() => models.listed().some((item) => item.plan !== undefined))
+  const visibleIneligibleModels = createMemo(() =>
+    models
+      .list()
+      .filter((item) => item.plan?.eligible === false && models.visible({ providerID: item.provider.id, modelID: item.id })),
+  )
+  const hideIneligibleFromPicker = () => {
+    const targetsToHide = visibleIneligibleModels()
+    if (targetsToHide.length === 0) return
+    batch(() => {
+      targetsToHide.forEach((item) =>
+        models.setVisibility({ providerID: item.provider.id, modelID: item.id }, false),
+      )
+    })
+    showToast({
+      variant: "success",
+      title: language.t("settings.models.filter.hideIneligibleDone", { count: targetsToHide.length }),
+    })
+  }
+
+  const filteredItems = createMemo(() => {
+    const eligibleOnly = planEligibleOnly()
+    const base = models.listed()
+    return eligibleOnly ? base.filter((item) => item.plan?.eligible !== false) : base
+  })
+
   const list = useFilteredList<ModelItem>({
-    items: (_filter) => models.listed(),
+    items: (_filter) => filteredItems(),
     key: (x) => `${x.provider.id}:${x.id}`,
     filterKeys: ["provider.name", "name", "id"],
-    sortBy: (a, b) => a.name.localeCompare(b.name),
+    sortBy: (a, b) => {
+      if (sortByIntel()) {
+        const aIneligible = a.plan?.eligible === false ? 1 : 0
+        const bIneligible = b.plan?.eligible === false ? 1 : 0
+        if (aIneligible !== bIneligible) return aIneligible - bIneligible
+        const aScore = a.benchmark?.intelligence ?? -1
+        const bScore = b.benchmark?.intelligence ?? -1
+        if (aScore !== bScore) return bScore - aScore
+      }
+      return a.name.localeCompare(b.name)
+    },
     groupBy: (x) => x.provider.id,
     sortGroupsBy: (a, b) => {
       const aIndex = popularProviders.indexOf(a.category)
@@ -226,8 +265,57 @@ export const SettingsModels: Component<{
             })
 
             return (
-              <SettingsRow title={item.name} description="">
+              <SettingsRow title={item.name} description={item.benchmark?.summary ?? ""}>
                 <div class="settings-model-controls">
+                  <Show when={item.benchmark?.intelligence}>
+                    {(score) => (
+                      <span
+                        class="inline-flex shrink-0 items-center rounded bg-v2-overlay-simple-overlay-hover px-1.5 py-0.5 font-mono text-11-medium tabular-nums"
+                        classList={{
+                          "text-v2-text-text-base": score() >= 45,
+                          "text-v2-text-text-muted": score() < 45,
+                        }}
+                        title={language.t("model.benchmark.tooltip", { score: score().toFixed(1) })}
+                        data-testid="model-intelligence-badge"
+                      >
+                        {language.t("model.benchmark.intelligence", { score: score().toFixed(1) })}
+                      </span>
+                    )}
+                  </Show>
+                  <Show when={item.plan}>
+                    {(plan) => (
+                      <span
+                        class="inline-flex shrink-0 items-center rounded px-1.5 py-0.5 font-mono text-11-medium"
+                        classList={{
+                          "bg-v2-overlay-simple-overlay-hover text-v2-state-fg-success": plan().eligible && plan().free,
+                          "bg-v2-overlay-simple-overlay-hover text-v2-text-text-muted": plan().eligible && !plan().free,
+                          "bg-v2-state-bg-danger-subtle text-v2-state-fg-danger": !plan().eligible,
+                        }}
+                        title={
+                          plan().eligible
+                            ? plan().monthlyCredits
+                              ? language.t("model.plan.includedCredits", {
+                                  plan: plan().plan,
+                                  credits: plan().monthlyCredits!,
+                                })
+                              : language.t("model.plan.included", { plan: plan().plan })
+                            : language.t("model.plan.notIncluded", { plan: plan().plan })
+                        }
+                        data-testid="model-plan-badge"
+                      >
+                        {plan().free
+                          ? language.t("model.plan.free")
+                          : plan().eligible
+                            ? plan().monthlyCredits
+                              ? language.t("model.plan.credits", {
+                                  plan: plan().plan,
+                                  credits: plan().monthlyCredits!,
+                                })
+                              : plan().plan
+                            : language.t("model.plan.ineligible")}
+                      </span>
+                    )}
+                  </Show>
                   <div class="inline-flex shrink-0 items-center gap-1 text-v2-icon-icon-muted" data-testid="model-capability-icons">
                     <Show when={item.capabilities?.input?.image}>
                       <span
@@ -482,6 +570,31 @@ export const SettingsModels: Component<{
           }}
           placeholder={language.t("dialog.model.search.placeholder")}
         />
+        <div class="mt-2 flex flex-wrap items-center gap-2">
+          <Button
+            size="small"
+            variant={sortByIntel() ? "contrast" : "ghost-muted"}
+            onClick={() => setSortByIntel((prev) => !prev)}
+          >
+            <Icon name="sort" size="small" />
+            {language.t(sortByIntel() ? "settings.models.sort.intelligence" : "settings.models.sort.name")}
+          </Button>
+          <Show when={hasPlanMetadata()}>
+            <Button
+              size="small"
+              variant={planEligibleOnly() ? "contrast" : "ghost-muted"}
+              onClick={() => setPlanEligibleOnly((prev) => !prev)}
+            >
+              <Icon name="check-small" size="small" />
+              {language.t("settings.models.filter.planEligibleOnly")}
+            </Button>
+          </Show>
+          <Show when={visibleIneligibleModels().length > 0}>
+            <Button size="small" variant="ghost-muted" onClick={hideIneligibleFromPicker}>
+              {language.t("settings.models.filter.hideIneligible")} ({visibleIneligibleModels().length})
+            </Button>
+          </Show>
+        </div>
       </div>
 
       <div
