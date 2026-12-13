@@ -1,6 +1,11 @@
 import { useQuery } from "@tanstack/solid-query"
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js"
+import { createStore } from "solid-js/store"
 import IconArrowUp from "~icons/lucide/arrow-up"
+import IconCheckCircle2 from "~icons/lucide/check-circle-2"
+import IconChevronDown from "~icons/lucide/chevron-down"
+import IconChevronUp from "~icons/lucide/chevron-up"
+import IconClock from "~icons/lucide/clock"
 import IconCopy from "~icons/lucide/copy"
 import IconDownload from "~icons/lucide/download"
 import IconEye from "~icons/lucide/eye"
@@ -14,15 +19,29 @@ import IconLoader2 from "~icons/lucide/loader-2"
 import IconMoreVertical from "~icons/lucide/more-vertical"
 import IconPencil from "~icons/lucide/pencil"
 import IconRefreshCw from "~icons/lucide/refresh-cw"
-import IconSave from "~icons/lucide/save"
 import IconTrash2 from "~icons/lucide/trash-2"
 import IconUpload from "~icons/lucide/upload"
-import IconX from "~icons/lucide/x"
+import IconXCircle from "~icons/lucide/x-circle"
 import { ContextMenu, type ContextMenuEntry } from "./context-menu"
-import { errorMessage, formatBytes, formatDateTime, joinRemotePath } from "./format"
+import { FileViewerModal } from "./file-viewer-modal"
+import { errorMessage, formatBytes, formatBytesPerSec, formatDateTime, joinRemotePath } from "./format"
 import { type SSHLabels } from "./labels"
 import { ConfirmDialog, PromptDialog } from "./prompt-dialog"
-import { type SSHHost, type SSHSFTPEntry, type SSHTransport } from "./types"
+import { type SSHToastKind } from "./toast"
+import { type SSHHighlightFn, type SSHHost, type SSHSFTPEntry, type SSHTransport } from "./types"
+
+type UploadRecord = {
+  id: number
+  filename: string
+  remotePath: string
+  size: number
+  loaded: number
+  percent: number
+  bytesPerSec: number
+  status: "uploading" | "done" | "error"
+  error?: string
+  timestamp: number
+}
 
 type SFTPPanelProps = {
   transport: SSHTransport
@@ -30,51 +49,67 @@ type SFTPPanelProps = {
   path: string
   followCwd: boolean
   labels: SSHLabels
+  highlightCode?: SSHHighlightFn
+  onNotify: (kind: SSHToastKind, text: string) => void
+  onCopy: (text: string, labelOverride?: string) => void
   onPathChange: (nextPath: string) => void
   onToggleFollowCwd: () => void
 }
 
-function copyTextFallback(text: string): void {
-  if (typeof navigator !== "undefined" && navigator.clipboard && window.isSecureContext) {
-    void navigator.clipboard.writeText(text).catch(() => {})
-    return
-  }
-  const ta = document.createElement("textarea")
-  ta.value = text
-  ta.style.position = "fixed"
-  ta.style.opacity = "0"
-  document.body.appendChild(ta)
-  ta.select()
+const PATH_HISTORY_PREFIX = "pinecode-ssh-path-history:"
+const MAX_PATH_HISTORY = 25
+const MAX_UPLOAD_HISTORY = 30
+
+function loadPathHistory(hostId: string): string[] {
+  if (!hostId || typeof localStorage === "undefined") return []
   try {
-    document.execCommand("copy")
+    const raw = localStorage.getItem(PATH_HISTORY_PREFIX + hostId)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as unknown
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string" && x.length > 0) : []
   } catch {
-    // ignore fallback failure
+    return []
   }
-  ta.remove()
+}
+
+function savePathHistory(hostId: string, list: string[]) {
+  if (!hostId || typeof localStorage === "undefined") return
+  try {
+    localStorage.setItem(PATH_HISTORY_PREFIX + hostId, JSON.stringify(list.slice(0, MAX_PATH_HISTORY)))
+  } catch {
+    // ignore storage quota errors
+  }
 }
 
 export function SFTPPanel(props: SFTPPanelProps) {
   const [pathInput, setPathInput] = createSignal("")
+  const [historyOpen, setHistoryOpen] = createSignal(false)
+  const [pathHistory, setPathHistory] = createSignal<string[]>([])
   const [showHidden, setShowHidden] = createSignal(false)
   const [dragging, setDragging] = createSignal(false)
   const [selectedPath, setSelectedPath] = createSignal("")
-  const [uploadProgress, setUploadProgress] = createSignal<number | undefined>(undefined)
   const [actionError, setActionError] = createSignal("")
 
-  // Context menu & in-app dialogs (no window.prompt / window.confirm)
+  // Upload queue & history (per-file progress, speed, status)
+  const [uploads, setUploads] = createStore<UploadRecord[]>([])
+  const [uploadsExpanded, setUploadsExpanded] = createSignal(false)
+  let nextUploadId = 1
+
+  // Context menu & in-app dialogs
   const [menu, setMenu] = createSignal<{ x: number; y: number; entry?: SSHSFTPEntry } | undefined>(undefined)
   const [mkdirOpen, setMkdirOpen] = createSignal(false)
   const [renamingEntry, setRenamingEntry] = createSignal<SSHSFTPEntry | undefined>(undefined)
   const [deletingEntry, setDeletingEntry] = createSignal<SSHSFTPEntry | undefined>(undefined)
 
-  // Quick text file editor modal state
-  const [editingPath, setEditingPath] = createSignal<string | undefined>(undefined)
-  const [editContent, setEditContent] = createSignal("")
-  const [editTruncated, setEditTruncated] = createSignal(false)
-  const [editLoading, setEditLoading] = createSignal(false)
-  const [editSaving, setEditSaving] = createSignal(false)
+  // File viewer/editor modal state
+  const [viewerPath, setViewerPath] = createSignal<string | undefined>(undefined)
+  const [viewerContent, setViewerContent] = createSignal("")
+  const [viewerTruncated, setViewerTruncated] = createSignal(false)
+  const [viewerLoading, setViewerLoading] = createSignal(false)
+  const [viewerSaving, setViewerSaving] = createSignal(false)
 
   let fileInput: HTMLInputElement | undefined
+  let pathBoxRef: HTMLDivElement | undefined
 
   const listing = useQuery(() => ({
     queryKey: ["ssh", props.transport.scopeKey, "sftp", props.host?.id ?? "", props.path] as const,
@@ -85,14 +120,39 @@ export function SFTPPanel(props: SFTPPanelProps) {
 
   const data = () => (listing.isPending ? undefined : listing.data)
 
+  // Load persisted path history whenever host changes
+  createEffect(() => {
+    const hid = props.host?.id ?? ""
+    setPathHistory(loadPathHistory(hid))
+    setHistoryOpen(false)
+  })
+
+  // Record resolved directory into per-host path history & sync input value
   createEffect(() => {
     const resolved = data()?.path
+    const hid = props.host?.id ?? ""
     if (resolved !== undefined) {
       setPathInput(resolved)
+      if (hid && resolved) {
+        setPathHistory((prev) => {
+          const next = [resolved, ...prev.filter((p) => p !== resolved)].slice(0, MAX_PATH_HISTORY)
+          savePathHistory(hid, next)
+          return next
+        })
+      }
     } else if (props.path) {
       setPathInput(props.path)
     }
   })
+
+  // Close path history dropdown when clicking outside pathBoxRef
+  const onDocMouseDown = (e: MouseEvent) => {
+    if (historyOpen() && pathBoxRef && !pathBoxRef.contains(e.target as Node)) {
+      setHistoryOpen(false)
+    }
+  }
+  window.addEventListener("mousedown", onDocMouseDown)
+  onCleanup(() => window.removeEventListener("mousedown", onDocMouseDown))
 
   const entries = createMemo(() => {
     const raw = data()?.data ?? []
@@ -102,21 +162,11 @@ export function SFTPPanel(props: SFTPPanelProps) {
 
   const activePath = () => data()?.path || props.path || "/"
 
-  const breadcrumbs = createMemo(() => {
-    const p = activePath()
-    if (!p || p === "/") return [{ label: "/", path: "/" }]
-    const parts = p.split("/").filter(Boolean)
-    const out = [{ label: "/", path: "/" }]
-    let acc = ""
-    for (const part of parts) {
-      acc += `/${part}`
-      out.push({ label: part, path: acc })
-    }
-    return out
-  })
+  const activeUploadCount = createMemo(() => uploads.filter((u) => u.status === "uploading").length)
 
   const navigate = (next: string) => {
     setActionError("")
+    setHistoryOpen(false)
     props.onPathChange(next)
   }
 
@@ -129,15 +179,62 @@ export function SFTPPanel(props: SFTPPanelProps) {
     const h = props.host
     if (!h || files.length === 0) return
     setActionError("")
-    setUploadProgress(0)
-    try {
-      await props.transport.sftpUpload(h.id, activePath(), files, (pct) => setUploadProgress(pct))
-      await listing.refetch()
-    } catch (err) {
-      setActionError(errorMessage(err))
-    } finally {
-      setUploadProgress(undefined)
+    setUploadsExpanded(true)
+    const dir = activePath()
+
+    for (const file of files) {
+      const id = nextUploadId++
+      const remotePath = joinRemotePath(dir, file.name)
+      const record: UploadRecord = {
+        id,
+        filename: file.name,
+        remotePath,
+        size: file.size,
+        loaded: 0,
+        percent: 0,
+        bytesPerSec: 0,
+        status: "uploading",
+        timestamp: Date.now(),
+      }
+      setUploads((prev) => [record, ...prev].slice(0, MAX_UPLOAD_HISTORY))
+
+      const startedAt = performance.now()
+      try {
+        await props.transport.sftpUpload(h.id, dir, file, (progress) => {
+          setUploads(
+            (u) => u.id === id,
+            {
+              loaded: progress.loaded,
+              percent: progress.percent,
+              bytesPerSec: progress.bytesPerSec,
+            },
+          )
+        })
+        const elapsedSec = Math.max(0.05, (performance.now() - startedAt) / 1000)
+        setUploads(
+          (u) => u.id === id,
+          {
+            loaded: file.size,
+            percent: 100,
+            bytesPerSec: Math.round(file.size / elapsedSec),
+            status: "done",
+          },
+        )
+        props.onNotify("success", props.labels.sftpUploadDone(file.name))
+      } catch (err) {
+        const msg = errorMessage(err)
+        setUploads(
+          (u) => u.id === id,
+          {
+            status: "error",
+            error: msg,
+            bytesPerSec: 0,
+          },
+        )
+        props.onNotify("error", props.labels.sftpUploadFailed(file.name, msg))
+      }
     }
+    await listing.refetch()
   }
 
   const performMkdir = async (name: string) => {
@@ -176,39 +273,42 @@ export function SFTPPanel(props: SFTPPanelProps) {
     }
   }
 
-  const openEditor = async (entry: SSHSFTPEntry) => {
+  const openViewer = async (entry: SSHSFTPEntry) => {
     const h = props.host
     if (!h || entry.isDir) return
-    setEditingPath(entry.path)
-    setEditLoading(true)
-    setEditTruncated(false)
+    setViewerPath(entry.path)
+    setViewerLoading(true)
+    setViewerTruncated(false)
     setActionError("")
     try {
       const res = await props.transport.sftpRead(h.id, entry.path)
-      setEditContent(res.content)
-      setEditTruncated(res.truncated)
+      setViewerContent(res.content)
+      setViewerTruncated(res.truncated)
     } catch (err) {
       setActionError(errorMessage(err))
-      setEditingPath(undefined)
+      setViewerPath(undefined)
     } finally {
-      setEditLoading(false)
+      setViewerLoading(false)
     }
   }
 
-  const saveEditor = async () => {
+  const saveViewer = async (nextContent: string) => {
     const h = props.host
-    const target = editingPath()
+    const target = viewerPath()
     if (!h || !target) return
-    setEditSaving(true)
+    setViewerSaving(true)
     setActionError("")
     try {
-      await props.transport.sftpWrite(h.id, target, editContent())
-      setEditingPath(undefined)
+      await props.transport.sftpWrite(h.id, target, nextContent)
+      setViewerContent(nextContent)
+      props.onNotify("success", props.labels.savedToast(target.split("/").pop() || target))
       await listing.refetch()
     } catch (err) {
-      setActionError(errorMessage(err))
+      const msg = errorMessage(err)
+      setActionError(msg)
+      props.onNotify("error", msg)
     } finally {
-      setEditSaving(false)
+      setViewerSaving(false)
     }
   }
 
@@ -234,7 +334,7 @@ export function SFTPPanel(props: SFTPPanelProps) {
         { kind: "item", icon: IconFolderPlus, label: l.sftpNewFolder, onSelect: () => setMkdirOpen(true) },
         { kind: "item", icon: IconUpload, label: l.sftpUpload, onSelect: () => fileInput?.click() },
         { kind: "separator" },
-        { kind: "item", icon: IconCopy, label: l.sftpCopyPath, onSelect: () => copyTextFallback(activePath()) },
+        { kind: "item", icon: IconCopy, label: l.sftpCopyPath, onSelect: () => props.onCopy(activePath()) },
         { kind: "item", icon: IconRefreshCw, label: l.refresh, onSelect: () => refresh() },
       ]
     }
@@ -242,12 +342,12 @@ export function SFTPPanel(props: SFTPPanelProps) {
     if (entry.isDir) {
       items.push({ kind: "item", icon: IconFolder, label: entry.name, onSelect: () => navigate(entry.path) })
     } else {
-      items.push({ kind: "item", icon: IconFileText, label: l.sftpEditFile, onSelect: () => void openEditor(entry) })
+      items.push({ kind: "item", icon: IconFileText, label: l.sftpEditFile, onSelect: () => void openViewer(entry) })
       items.push({ kind: "item", icon: IconDownload, label: l.sftpDownload, onSelect: () => triggerDownload(entry) })
     }
     items.push(
       { kind: "separator" },
-      { kind: "item", icon: IconCopy, label: l.sftpCopyPath, onSelect: () => copyTextFallback(entry.path) },
+      { kind: "item", icon: IconCopy, label: l.sftpCopyPath, onSelect: () => props.onCopy(entry.path) },
       { kind: "item", icon: IconPencil, label: l.sftpRename, onSelect: () => setRenamingEntry(entry) },
       { kind: "separator" },
       { kind: "item", icon: IconTrash2, label: l.delete, danger: true, onSelect: () => setDeletingEntry(entry) },
@@ -365,50 +465,67 @@ export function SFTPPanel(props: SFTPPanelProps) {
           </label>
         </div>
 
-        {/* Path jump input + clickable breadcrumbs */}
-        <form
-          class="border-b border-border-weak-base px-2 py-1"
-          onSubmit={(e) => {
-            e.preventDefault()
-            const target = pathInput().trim()
-            if (target) navigate(target)
-          }}
-        >
-          <input
-            type="text"
-            class="w-full rounded border border-border-weak-base bg-v2-background-bg-deep px-2 py-1 font-mono text-[11px] text-v2-text-text-strong placeholder:text-v2-text-text-muted focus:border-border-strong-base focus:outline-none"
-            placeholder={props.labels.sftpPathPlaceholder}
-            value={pathInput()}
-            onInput={(e) => setPathInput(e.currentTarget.value)}
-          />
-          <div class="mt-1 flex flex-wrap items-center gap-0.5 text-[10px] text-v2-text-text-muted">
-            <For each={breadcrumbs()}>
-              {(crumb, idx) => (
-                <>
-                  <Show when={idx() > 0}>
-                    <span class="opacity-50">/</span>
-                  </Show>
-                  <button
-                    type="button"
-                    class="rounded px-1 py-0.5 hover:bg-surface-base-hover hover:text-v2-text-text-strong"
-                    onClick={() => navigate(crumb.path)}
-                  >
-                    {crumb.label}
-                  </button>
-                </>
-              )}
-            </For>
-          </div>
-        </form>
+        {/* Single Path Combobox (editable input + history dropdown, no breadcrumbs below) */}
+        <div ref={pathBoxRef} class="relative border-b border-border-weak-base px-2 py-1.5">
+          <form
+            class="flex items-center rounded border border-border-weak-base bg-v2-background-bg-deep focus-within:border-border-strong-base"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const target = pathInput().trim()
+              if (target) navigate(target)
+            }}
+          >
+            <input
+              type="text"
+              class="min-w-0 flex-1 bg-transparent px-2 py-1 font-mono text-[11px] text-v2-text-text-strong placeholder:text-v2-text-text-muted focus:outline-none"
+              placeholder={props.labels.sftpPathPlaceholder}
+              value={pathInput()}
+              onInput={(e) => setPathInput(e.currentTarget.value)}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowDown" && !historyOpen()) setHistoryOpen(true)
+                else if (e.key === "Escape") setHistoryOpen(false)
+              }}
+            />
+            <button
+              type="button"
+              class="shrink-0 px-1.5 py-1 text-v2-text-text-muted hover:text-v2-text-text-strong"
+              title={props.labels.sftpPathHistory}
+              onClick={() => setHistoryOpen((v) => !v)}
+            >
+              <IconChevronDown class={`size-3.5 transition-transform ${historyOpen() ? "rotate-180" : ""}`} />
+            </button>
+          </form>
 
-        <Show when={uploadProgress() !== undefined}>
-          <div class="border-b border-border-weak-base bg-sky-500/10 px-2.5 py-1 text-[11px] text-sky-300">
-            <div>{props.labels.sftpUploading(uploadProgress() ?? 0)}</div>
-            <div class="mt-1 h-1 w-full overflow-hidden rounded-full bg-surface-base-hover">
-              <div class="h-full bg-sky-400 transition-all" style={{ width: `${uploadProgress() ?? 0}%` }} />
+          <Show when={historyOpen()}>
+            <div class="absolute inset-x-2 top-[calc(100%-2px)] z-30 max-h-56 overflow-y-auto rounded-md border border-border-weak-base bg-v2-background-bg-base py-1 shadow-xl">
+              <Show
+                when={pathHistory().length > 0}
+                fallback={
+                  <div class="px-2.5 py-2 text-center text-[11px] text-v2-text-text-muted">
+                    {props.labels.sftpNoPathHistory}
+                  </div>
+                }
+              >
+                <For each={pathHistory()}>
+                  {(histPath) => (
+                    <button
+                      type="button"
+                      class="flex w-full items-center gap-1.5 px-2.5 py-1 text-left font-mono text-[11px] transition-colors"
+                      classList={{
+                        "bg-surface-base-active text-v2-text-text-strong font-medium": histPath === activePath(),
+                        "text-v2-text-text-base hover:bg-surface-base-hover": histPath !== activePath(),
+                      }}
+                      onClick={() => navigate(histPath)}
+                    >
+                      <IconClock class="size-3 shrink-0 text-v2-text-text-muted" />
+                      <span class="truncate">{histPath}</span>
+                    </button>
+                  )}
+                </For>
+              </Show>
             </div>
-          </div>
-        </Show>
+          </Show>
+        </div>
 
         <Show when={actionError() || listing.error}>
           <div class="border-b border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-400 break-all">
@@ -487,7 +604,7 @@ export function SFTPPanel(props: SFTPPanelProps) {
                           onClick={() => setSelectedPath(entry.path)}
                           onDblClick={() => {
                             if (entry.isDir) navigate(entry.path)
-                            else void openEditor(entry)
+                            else void openViewer(entry)
                           }}
                           onContextMenu={(e) => {
                             e.preventDefault()
@@ -564,7 +681,90 @@ export function SFTPPanel(props: SFTPPanelProps) {
           </table>
         </div>
 
-        {/* Context menu */}
+        {/* Upload Progress, Speed & History Drawer */}
+        <Show when={uploads.length > 0}>
+          <div class="shrink-0 border-t border-border-weak-base bg-v2-background-bg-deep text-[11px]">
+            <div class="flex items-center justify-between px-2.5 py-1">
+              <button
+                type="button"
+                class="inline-flex items-center gap-1.5 font-medium text-v2-text-text-strong hover:opacity-80"
+                onClick={() => setUploadsExpanded((v) => !v)}
+              >
+                <IconUpload class={`size-3 ${activeUploadCount() > 0 ? "text-sky-400 animate-pulse" : "text-v2-text-text-muted"}`} />
+                <span>
+                  {props.labels.sftpUploadHistory} ({uploads.length})
+                </span>
+                <Show when={activeUploadCount() > 0}>
+                  <span class="rounded bg-sky-500/20 px-1 py-0 text-[10px] text-sky-300">
+                    {activeUploadCount()}
+                  </span>
+                </Show>
+                <Show when={uploadsExpanded()} fallback={<IconChevronUp class="size-3 text-v2-text-text-muted" />}>
+                  <IconChevronDown class="size-3 text-v2-text-text-muted" />
+                </Show>
+              </button>
+              <Show when={activeUploadCount() === 0}>
+                <button
+                  type="button"
+                  class="text-[10px] text-v2-text-text-muted hover:text-v2-text-text-strong"
+                  onClick={() => setUploads([])}
+                >
+                  {props.labels.sftpClearHistory}
+                </button>
+              </Show>
+            </div>
+
+            <Show when={uploadsExpanded()}>
+              <div class="max-h-40 divide-y divide-border-weak-base/50 overflow-y-auto border-t border-border-weak-base/70">
+                <For each={uploads}>
+                  {(u) => (
+                    <div class="px-2.5 py-1.5 space-y-1">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="flex min-w-0 flex-1 items-center gap-1.5" title={u.remotePath}>
+                          <Show when={u.status === "uploading"}>
+                            <IconLoader2 class="size-3 shrink-0 animate-spin text-sky-400" />
+                          </Show>
+                          <Show when={u.status === "done"}>
+                            <IconCheckCircle2 class="size-3 shrink-0 text-emerald-400" />
+                          </Show>
+                          <Show when={u.status === "error"}>
+                            <IconXCircle class="size-3 shrink-0 text-rose-400" />
+                          </Show>
+                          <span class="truncate font-medium text-v2-text-text-strong">{u.filename}</span>
+                        </span>
+                        <span class="shrink-0 font-mono text-[10px] text-v2-text-text-muted">
+                          <Show when={u.status === "uploading"}>
+                            <span class="text-sky-400">{formatBytesPerSec(u.bytesPerSec)}</span> · {u.percent}%
+                          </Show>
+                          <Show when={u.status === "done"}>
+                            {formatBytes(u.size)}
+                            <Show when={u.bytesPerSec > 0}> · {formatBytesPerSec(u.bytesPerSec)}</Show>
+                          </Show>
+                          <Show when={u.status === "error"}>
+                            <span class="text-rose-400">{u.error || "Error"}</span>
+                          </Show>
+                        </span>
+                      </div>
+
+                      <Show when={u.status === "uploading"}>
+                        <div class="flex items-center gap-2">
+                          <div class="h-1 flex-1 overflow-hidden rounded-full bg-surface-base-hover">
+                            <div class="h-full bg-sky-400 transition-all duration-150" style={{ width: `${u.percent}%` }} />
+                          </div>
+                          <span class="shrink-0 font-mono text-[9px] text-v2-text-text-muted">
+                            {formatBytes(u.loaded)} / {formatBytes(u.size)}
+                          </span>
+                        </div>
+                      </Show>
+                    </div>
+                  )}
+                </For>
+              </div>
+            </Show>
+          </div>
+        </Show>
+
+        {/* Context menu (Portal-anchored to exact cursor coordinates) */}
         <Show when={menu()}>
           {(m) => <ContextMenu x={m().x} y={m().y} items={contextMenuItems()} onClose={() => setMenu(undefined)} />}
         </Show>
@@ -611,70 +811,21 @@ export function SFTPPanel(props: SFTPPanelProps) {
           )}
         </Show>
 
-        {/* Built-in remote text file editor modal */}
-        <Show when={editingPath()}>
+        {/* Syntax-highlighted, virtualized SFTP file viewer & editor */}
+        <Show when={viewerPath()}>
           {(pathStr) => (
-            <div
-              class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-              onClick={(e) => {
-                if (e.target === e.currentTarget) setEditingPath(undefined)
-              }}
-            >
-              <div class="flex h-[80vh] w-full max-w-3xl flex-col overflow-hidden rounded-lg border border-border-weak-base bg-v2-background-bg-base shadow-2xl">
-                <div class="flex items-center justify-between border-b border-border-weak-base px-4 py-2.5">
-                  <div class="min-w-0 flex-1 truncate font-mono text-xs text-v2-text-text-strong">{pathStr()}</div>
-                  <button
-                    type="button"
-                    class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-strong"
-                    onClick={() => setEditingPath(undefined)}
-                  >
-                    <IconX class="size-4" />
-                  </button>
-                </div>
-
-                <Show when={editTruncated()}>
-                  <div class="border-b border-amber-500/30 bg-amber-500/10 px-4 py-1.5 text-xs text-amber-300">
-                    {props.labels.sftpTruncatedNotice}
-                  </div>
-                </Show>
-
-                <Show
-                  when={!editLoading()}
-                  fallback={
-                    <div class="flex flex-1 items-center justify-center">
-                      <IconLoader2 class="size-5 animate-spin text-v2-text-text-muted" />
-                    </div>
-                  }
-                >
-                  <textarea
-                    class="min-h-0 flex-1 resize-none bg-v2-background-bg-deep p-3 font-mono text-xs leading-relaxed text-v2-text-text-strong focus:outline-none"
-                    value={editContent()}
-                    onInput={(e) => setEditContent(e.currentTarget.value)}
-                  />
-                </Show>
-
-                <div class="flex items-center justify-end gap-2 border-t border-border-weak-base px-4 py-2.5">
-                  <button
-                    type="button"
-                    class="rounded border border-border-weak-base px-3 py-1 text-xs text-v2-text-text-base hover:bg-surface-base-hover"
-                    onClick={() => setEditingPath(undefined)}
-                  >
-                    {props.labels.cancel}
-                  </button>
-                  <button
-                    type="button"
-                    class="inline-flex items-center gap-1.5 rounded bg-sky-600 px-3 py-1 text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-50"
-                    disabled={editLoading() || editSaving() || editTruncated()}
-                    onClick={() => void saveEditor()}
-                  >
-                    <Show when={editSaving()} fallback={<IconSave class="size-3.5" />}>
-                      <IconLoader2 class="size-3.5 animate-spin" />
-                    </Show>
-                    {editSaving() ? props.labels.saving : props.labels.save}
-                  </button>
-                </div>
-              </div>
-            </div>
+            <FileViewerModal
+              path={pathStr()}
+              content={viewerContent()}
+              truncated={viewerTruncated()}
+              loading={viewerLoading()}
+              saving={viewerSaving()}
+              labels={props.labels}
+              highlightCode={props.highlightCode}
+              onCopy={(text) => props.onCopy(text, pathStr().split("/").pop() || pathStr())}
+              onSave={saveViewer}
+              onClose={() => setViewerPath(undefined)}
+            />
           )}
         </Show>
       </div>

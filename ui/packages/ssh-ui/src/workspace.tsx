@@ -18,8 +18,10 @@ import { ConfirmDialog, PromptDialog } from "./prompt-dialog"
 import { SessionsTree } from "./sessions-tree"
 import { SFTPPanel } from "./sftp-panel"
 import { SSHTerminal, type SSHTerminalHandle } from "./ssh-terminal"
+import { SSHToastHost, type SSHToastItem, type SSHToastKind } from "./toast"
 import {
   type SSHFolder,
+  type SSHHighlightFn,
   type SSHHost,
   type SSHHostUpsert,
   type SSHMetrics,
@@ -30,6 +32,8 @@ import {
 type SSHWorkspaceProps = {
   transport: SSHTransport
   labels?: Partial<SSHLabels>
+  /** Optional syntax highlighter for the SFTP file viewer. */
+  highlightCode?: SSHHighlightFn
 }
 
 type SidebarTab = "sessions" | "sftp"
@@ -41,6 +45,33 @@ type FolderPromptState =
 type DeleteConfirmState =
   | { kind: "host"; host: SSHHost }
   | { kind: "folder"; folder: SSHFolder }
+
+function writeClipboard(text: string): Promise<boolean> {
+  if (typeof navigator !== "undefined" && navigator.clipboard && window.isSecureContext) {
+    return navigator.clipboard
+      .writeText(text)
+      .then(() => true)
+      .catch(() => fallbackExecCopy(text))
+  }
+  return Promise.resolve(fallbackExecCopy(text))
+}
+
+function fallbackExecCopy(text: string): boolean {
+  const ta = document.createElement("textarea")
+  ta.value = text
+  ta.style.position = "fixed"
+  ta.style.opacity = "0"
+  document.body.appendChild(ta)
+  ta.select()
+  let ok: boolean
+  try {
+    ok = document.execCommand("copy")
+  } catch {
+    ok = false
+  }
+  ta.remove()
+  return ok
+}
 
 export function SSHWorkspace(props: SSHWorkspaceProps) {
   const queryClient = useQueryClient()
@@ -59,6 +90,25 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
   const [cpuHistoryByShell, setCpuHistoryByShell] = createStore<Record<string, number[]>>({})
   const [exitedShells, setExitedShells] = createStore<Record<string, boolean>>({})
 
+  // Toast feedback stack
+  const [toasts, setToasts] = createSignal<SSHToastItem[]>([])
+  let nextToastId = 1
+  const pushToast = (kind: SSHToastKind, text: string) => {
+    const id = nextToastId++
+    setToasts((prev) => [...prev.slice(-3), { id, kind, text }])
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((item) => item.id !== id))
+    }, 2600)
+  }
+
+  const copyWithToast = (text: string, displayLabel?: string) => {
+    void writeClipboard(text).then((ok) => {
+      const preview = displayLabel || (text.length > 60 ? `${text.slice(0, 60)}...` : text)
+      if (ok) pushToast("success", labels().copiedToast(preview))
+      else pushToast("error", "Clipboard unavailable")
+    })
+  }
+
   // Modals
   const [dialogOpen, setDialogOpen] = createSignal(false)
   const [editingHost, setEditingHost] = createSignal<SSHHost | undefined>(undefined)
@@ -69,7 +119,6 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
 
   const [connectingHostId, setConnectingHostId] = createSignal<string>("")
   const [importing, setImporting] = createSignal(false)
-  const [notice, setNotice] = createSignal<{ kind: "info" | "error"; text: string } | undefined>(undefined)
 
   const termHandles = new Map<string, SSHTerminalHandle>()
 
@@ -134,12 +183,6 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
     ])
   }
 
-  const showNotice = (kind: "info" | "error", text: string) => {
-    setNotice({ kind, text })
-  }
-
-  // mobaxtauri behavior: double-click switches to an existing running tab if one
-  // is already open unless forceNewTab (Ctrl+Double-Click or "Open New Tab") is true.
   const openShellForHost = async (host: SSHHost, forceNewTab = false) => {
     if (!forceNewTab) {
       const existing = shells().find((s) => s.hostId === host.id && s.status === "running" && !exitedShells[s.id])
@@ -149,7 +192,6 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
         return
       }
     }
-    setNotice(undefined)
     setConnectingHostId(host.id)
     try {
       const created = await props.transport.createShell({ hostId: host.id, cols: 120, rows: 32 })
@@ -160,7 +202,7 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
       setActiveTabId(created.id)
       setSftpHostId(host.id)
     } catch (err) {
-      showNotice("error", `${host.name}: ${errorMessage(err)}`)
+      pushToast("error", `${host.name}: ${errorMessage(err)}`)
     } finally {
       setConnectingHostId("")
     }
@@ -176,7 +218,7 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
         setActiveTabId(remaining[0]?.id ?? "")
       }
     } catch (err) {
-      showNotice("error", errorMessage(err))
+      pushToast("error", errorMessage(err))
     }
   }
 
@@ -188,6 +230,7 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
       saved = await props.transport.createHost(input)
     }
     await queryClient.invalidateQueries({ queryKey: ["ssh", props.transport.scopeKey, "hosts"] })
+    pushToast("success", labels().savedToast(saved.name))
     if (connectAfter) {
       void openShellForHost(saved, true)
     }
@@ -212,7 +255,7 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
       })
       await queryClient.invalidateQueries({ queryKey: ["ssh", props.transport.scopeKey, "hosts"] })
     } catch (err) {
-      showNotice("error", errorMessage(err))
+      pushToast("error", errorMessage(err))
     }
   }
 
@@ -221,7 +264,7 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
       await props.transport.deleteHost(host.id)
       await invalidateAll()
     } catch (err) {
-      showNotice("error", errorMessage(err))
+      pushToast("error", errorMessage(err))
     }
   }
 
@@ -230,7 +273,7 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
       await props.transport.deleteFolder(folder.id)
       await invalidateAll()
     } catch (err) {
-      showNotice("error", errorMessage(err))
+      pushToast("error", errorMessage(err))
     }
   }
 
@@ -249,19 +292,18 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
       }
       await queryClient.invalidateQueries({ queryKey: ["ssh", props.transport.scopeKey, "folders"] })
     } catch (err) {
-      showNotice("error", errorMessage(err))
+      pushToast("error", errorMessage(err))
     }
   }
 
   const handleImportConfig = async () => {
     setImporting(true)
-    setNotice(undefined)
     try {
       const imported = await props.transport.importLocalConfig()
       await queryClient.invalidateQueries({ queryKey: ["ssh", props.transport.scopeKey, "hosts"] })
-      showNotice("info", labels().importedCount(imported.length))
+      pushToast("success", labels().importedCount(imported.length))
     } catch (err) {
-      showNotice("error", errorMessage(err))
+      pushToast("error", errorMessage(err))
     } finally {
       setImporting(false)
     }
@@ -288,23 +330,6 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
 
   return (
     <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <Show when={notice()}>
-        {(n) => (
-          <div
-            class="flex items-center justify-between border-b px-3 py-1.5 text-xs"
-            classList={{
-              "border-rose-500/30 bg-rose-500/10 text-rose-400": n().kind === "error",
-              "border-emerald-500/30 bg-emerald-500/10 text-emerald-400": n().kind === "info",
-            }}
-          >
-            <span class="min-w-0 flex-1 truncate">{n().text}</span>
-            <button type="button" class="ml-2 rounded p-0.5 hover:bg-black/15" onClick={() => setNotice(undefined)}>
-              <IconX class="size-3.5" />
-            </button>
-          </div>
-        )}
-      </Show>
-
       <div class="flex min-h-0 flex-1 overflow-hidden">
         {/* Left Sidebar: Sessions / SFTP dual tabs */}
         <aside
@@ -375,6 +400,7 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
                 setDefaultFolderId(h.folderId)
                 setDialogOpen(true)
               }}
+              onCopyAddress={(h) => copyWithToast(`${h.username}@${h.host}:${h.port}`)}
               onDeleteHost={(h) => setDeleteConfirm({ kind: "host", host: h })}
               onMoveHost={(h, fid) => void handleMoveHost(h, fid)}
               onCreateFolder={(pid) => setFolderPrompt({ kind: "create", parentId: pid || "" })}
@@ -392,6 +418,9 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
               path={activeSFTPPath()}
               followCwd={followCwd()}
               labels={labels()}
+              highlightCode={props.highlightCode}
+              onNotify={pushToast}
+              onCopy={copyWithToast}
               onPathChange={(next) => {
                 const key = activeSFTPKey()
                 if (key) setSftpPaths(key, next)
@@ -575,7 +604,7 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
             </Show>
           </div>
 
-          {/* Bottom Collapsible Remote Monitoring Bar */}
+          {/* Bottom Collapsible Remote Monitoring Bar (with RTT + Top Processes) */}
           <Show when={activeShell()}>
             {(sh) => (
               <MonitorBar
@@ -585,6 +614,7 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
                 enabled={monitorEnabled()}
                 expanded={monitorExpanded()}
                 labels={labels()}
+                onCopyCommand={(cmd) => copyWithToast(cmd)}
                 onToggleExpanded={() => setMonitorExpanded((v) => !v)}
                 onToggleEnabled={() => setMonitorEnabled((v) => !v)}
               />
@@ -645,6 +675,9 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
           />
         )}
       </Show>
+
+      {/* Portal Toast feedback */}
+      <SSHToastHost items={toasts()} onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))} />
     </div>
   )
 }

@@ -184,8 +184,20 @@ func sshShellToContract(s sshbox.ShellSnapshot) contract.SSHShell {
 }
 
 func sshMetricsToContract(m sshbox.Metrics) contract.SSHMetrics {
+	procs := make([]contract.SSHProcess, 0, len(m.Processes))
+	for _, p := range m.Processes {
+		procs = append(procs, contract.SSHProcess{
+			PID:        p.PID,
+			User:       p.User,
+			CPUPercent: p.CPUPercent,
+			MemPercent: p.MemPercent,
+			RSSBytes:   float64(p.RSSBytes),
+			Command:    p.Command,
+		})
+	}
 	return contract.SSHMetrics{
 		Timestamp:        float64(m.Timestamp),
+		LatencyMS:        float64(m.LatencyMS),
 		Hostname:         m.Hostname,
 		OS:               m.OS,
 		UptimeSec:        float64(m.UptimeSec),
@@ -203,6 +215,7 @@ func sshMetricsToContract(m sshbox.Metrics) contract.SSHMetrics {
 		DiskUsedBytes:    float64(m.DiskUsedBytes),
 		NetRxBytesPerSec: m.NetRxBytesPerSec,
 		NetTxBytesPerSec: m.NetTxBytesPerSec,
+		Processes:        procs,
 	}
 }
 

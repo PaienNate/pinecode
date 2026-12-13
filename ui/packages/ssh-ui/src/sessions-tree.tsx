@@ -34,6 +34,7 @@ type SessionsTreeProps = {
   onCreateHost: (folderId?: string) => void
   onEditHost: (host: SSHHost) => void
   onDuplicateHost: (host: SSHHost) => void
+  onCopyAddress: (host: SSHHost) => void
   onDeleteHost: (host: SSHHost) => void
   onMoveHost: (host: SSHHost, targetFolderId: string) => void
   onCreateFolder: (parentId?: string) => void
@@ -166,6 +167,7 @@ export function SessionsTree(props: SessionsTreeProps) {
       { kind: "item", icon: IconHardDrive, label: l.browseSFTP, onSelect: () => props.onBrowseSFTP(host) },
       { kind: "separator" },
       { kind: "item", icon: IconPencil, label: l.edit, onSelect: () => props.onEditHost(host) },
+      { kind: "item", icon: IconCopy, label: l.copyAddress, onSelect: () => props.onCopyAddress(host) },
       { kind: "item", icon: IconCopy, label: l.duplicate, onSelect: () => props.onDuplicateHost(host) },
       { kind: "separator" },
       { kind: "item", icon: IconTrash2, label: l.delete, danger: true, onSelect: () => props.onDeleteHost(host) },

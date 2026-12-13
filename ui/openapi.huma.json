@@ -9581,6 +9581,10 @@
           "hostname": {
             "type": "string"
           },
+          "latencyMs": {
+            "format": "double",
+            "type": "number"
+          },
           "load1": {
             "format": "double",
             "type": "number"
@@ -9612,6 +9616,12 @@
           "os": {
             "type": "string"
           },
+          "processes": {
+            "items": {
+              "$ref": "#/components/schemas/SSHProcess"
+            },
+            "type": "array"
+          },
           "swapTotalBytes": {
             "format": "double",
             "type": "number"
@@ -9631,6 +9641,7 @@
         },
         "required": [
           "timestamp",
+          "latencyMs",
           "hostname",
           "os",
           "uptimeSec",
@@ -9647,7 +9658,44 @@
           "diskTotalBytes",
           "diskUsedBytes",
           "netRxBytesPerSec",
-          "netTxBytesPerSec"
+          "netTxBytesPerSec",
+          "processes"
+        ],
+        "type": "object"
+      },
+      "SSHProcess": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "cpuPercent": {
+            "format": "double",
+            "type": "number"
+          },
+          "memPercent": {
+            "format": "double",
+            "type": "number"
+          },
+          "pid": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rssBytes": {
+            "format": "double",
+            "type": "number"
+          },
+          "user": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pid",
+          "user",
+          "cpuPercent",
+          "memPercent",
+          "rssBytes",
+          "command"
         ],
         "type": "object"
       },

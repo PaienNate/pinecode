@@ -2620,6 +2620,7 @@ export type SshMetrics = {
     diskTotalBytes: number;
     diskUsedBytes: number;
     hostname: string;
+    latencyMs: number;
     load1: number;
     load15: number;
     load5: number;
@@ -2628,10 +2629,20 @@ export type SshMetrics = {
     netRxBytesPerSec: number;
     netTxBytesPerSec: number;
     os: string;
+    processes: Array<SshProcess>;
     swapTotalBytes: number;
     swapUsedBytes: number;
     timestamp: number;
     uptimeSec: number;
+};
+
+export type SshProcess = {
+    command: string;
+    cpuPercent: number;
+    memPercent: number;
+    pid: number;
+    rssBytes: number;
+    user: string;
 };
 
 export type SshsftpDeleteRequestBody = {

@@ -1,4 +1,5 @@
 import { createMemo, createSignal, For, Show } from "solid-js"
+import { Portal } from "solid-js/web"
 import IconCheckCircle2 from "~icons/lucide/check-circle-2"
 import IconKeyRound from "~icons/lucide/key-round"
 import IconLoader2 from "~icons/lucide/loader-2"
@@ -177,12 +178,13 @@ export function HostDialog(props: HostDialogProps) {
   const labelCls = "block text-[11px] font-medium text-v2-text-text-muted mb-1"
 
   return (
-    <div
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !saving()) props.onClose()
-      }}
-    >
+    <Portal>
+      <div
+        class="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-4"
+        onClick={(e) => {
+          if (e.target === e.currentTarget && !saving()) props.onClose()
+        }}
+      >
       <form
         class="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-lg border border-border-weak-base bg-v2-background-bg-base shadow-2xl"
         onSubmit={handleSubmit}
@@ -614,6 +616,7 @@ export function HostDialog(props: HostDialogProps) {
           </div>
         </div>
       </form>
-    </div>
+      </div>
+    </Portal>
   )
 }

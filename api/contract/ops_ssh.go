@@ -132,25 +132,36 @@ type SSHSFTPEntry struct {
 	GID         int     `json:"gid"`
 }
 
+type SSHProcess struct {
+	PID        int     `json:"pid"`
+	User       string  `json:"user"`
+	CPUPercent float64 `json:"cpuPercent"`
+	MemPercent float64 `json:"memPercent"`
+	RSSBytes   float64 `json:"rssBytes"`
+	Command    string  `json:"command"`
+}
+
 type SSHMetrics struct {
-	Timestamp        float64 `json:"timestamp"`
-	Hostname         string  `json:"hostname"`
-	OS               string  `json:"os"`
-	UptimeSec        float64 `json:"uptimeSec"`
-	Load1            float64 `json:"load1"`
-	Load5            float64 `json:"load5"`
-	Load15           float64 `json:"load15"`
-	CPUPercent       float64 `json:"cpuPercent"`
-	CPUCores         int     `json:"cpuCores"`
-	MemTotalBytes    float64 `json:"memTotalBytes"`
-	MemUsedBytes     float64 `json:"memUsedBytes"`
-	SwapTotalBytes   float64 `json:"swapTotalBytes"`
-	SwapUsedBytes    float64 `json:"swapUsedBytes"`
-	DiskMount        string  `json:"diskMount"`
-	DiskTotalBytes   float64 `json:"diskTotalBytes"`
-	DiskUsedBytes    float64 `json:"diskUsedBytes"`
-	NetRxBytesPerSec float64 `json:"netRxBytesPerSec"`
-	NetTxBytesPerSec float64 `json:"netTxBytesPerSec"`
+	Timestamp        float64      `json:"timestamp"`
+	LatencyMS        float64      `json:"latencyMs"`
+	Hostname         string       `json:"hostname"`
+	OS               string       `json:"os"`
+	UptimeSec        float64      `json:"uptimeSec"`
+	Load1            float64      `json:"load1"`
+	Load5            float64      `json:"load5"`
+	Load15           float64      `json:"load15"`
+	CPUPercent       float64      `json:"cpuPercent"`
+	CPUCores         int          `json:"cpuCores"`
+	MemTotalBytes    float64      `json:"memTotalBytes"`
+	MemUsedBytes     float64      `json:"memUsedBytes"`
+	SwapTotalBytes   float64      `json:"swapTotalBytes"`
+	SwapUsedBytes    float64      `json:"swapUsedBytes"`
+	DiskMount        string       `json:"diskMount"`
+	DiskTotalBytes   float64      `json:"diskTotalBytes"`
+	DiskUsedBytes    float64      `json:"diskUsedBytes"`
+	NetRxBytesPerSec float64      `json:"netRxBytesPerSec"`
+	NetTxBytesPerSec float64      `json:"netTxBytesPerSec"`
+	Processes        []SSHProcess `json:"processes"`
 }
 
 // --- Folder ops ---

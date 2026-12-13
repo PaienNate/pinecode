@@ -3,14 +3,17 @@ package sshbox
 import (
 	"context"
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
 )
 
 // remoteMonitorCmd is a single read-only POSIX/Linux command that gathers host
-// telemetry over an existing SSH session without installing any remote agent.
+// telemetry and top processes over an existing SSH session without installing
+// any remote agent. Forces LC_ALL=C / LANG=C for deterministic ASCII parsing.
 const remoteMonitorCmd = `sh -c '
+export LANG=C LANGUAGE=C LC_ALL=C
 printf "===HOST===\n"; hostname 2>/dev/null || true
 printf "===OS===\n"; uname -srm 2>/dev/null || true
 printf "===UPTIME===\n"; cat /proc/uptime 2>/dev/null || true
@@ -20,17 +23,35 @@ printf "===CORES===\n"; nproc 2>/dev/null || grep -c ^processor /proc/cpuinfo 2>
 printf "===MEM===\n"; cat /proc/meminfo 2>/dev/null || true
 printf "===DISK===\n"; df -kP / 2>/dev/null | tail -n 1 || true
 printf "===NET===\n"; cat /proc/net/dev 2>/dev/null || true
+printf "===PROC===\n"; (ps -eo pid=,user:24=,pcpu=,pmem=,rss=,args= --sort=-pcpu 2>/dev/null || ps -eo pid=,user=,pcpu=,pmem=,rss=,args= 2>/dev/null) | head -n 40 || true
 '`
 
-// SampleMetrics probes remote host CPU, memory, swap, disk, load, uptime, and
-// network counters over the pooled SSH connection. Pass the previous
-// RawMetricsSample to compute accurate CPU% and network Rx/Tx bytes/sec.
+// SampleMetrics probes remote host RTT latency, CPU, memory, swap, disk, load,
+// uptime, network counters, and top processes over the pooled SSH connection.
 func (m *Manager) SampleMetrics(ctx context.Context, hostID string, prev *RawMetricsSample) (Metrics, RawMetricsSample, error) {
+	// Measure pure SSH channel round-trip latency via keepalive ping first.
+	var latencyMS int64
+	if pc, _, connErr := m.acquireConn(ctx, hostID); connErr == nil && pc.client != nil {
+		pingStart := time.Now()
+		if _, _, err := pc.client.SendRequest("keepalive@openssh.com", true, nil); err == nil {
+			elapsed := time.Since(pingStart)
+			latencyMS = elapsed.Milliseconds()
+			if latencyMS == 0 && elapsed > 0 {
+				latencyMS = 1
+			}
+		}
+	}
+
+	execStart := time.Now()
 	res, err := m.Exec(ctx, hostID, remoteMonitorCmd, "", 8*time.Second)
 	if err != nil {
 		return Metrics{}, RawMetricsSample{}, err
 	}
+	if latencyMS == 0 {
+		latencyMS = maxInt64(1, time.Since(execStart).Milliseconds())
+	}
 	metrics, raw := ParseMonitorOutput(res.Stdout, time.Now().UnixMilli(), prev)
+	metrics.LatencyMS = latencyMS
 	return metrics, raw, nil
 }
 
@@ -208,7 +229,63 @@ func ParseMonitorOutput(output string, nowMS int64, prev *RawMetricsSample) (Met
 		}
 	}
 
+	m.Processes = parseProcessList(sections["PROC"])
 	return m, raw
+}
+
+func parseProcessList(section string) []ProcessInfo {
+	if strings.TrimSpace(section) == "" {
+		return []ProcessInfo{}
+	}
+	lines := strings.Split(section, "\n")
+	out := make([]ProcessInfo, 0, len(lines))
+	for _, rawLine := range lines {
+		line := strings.TrimSpace(rawLine)
+		if line == "" {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) < 6 {
+			continue
+		}
+		pid, err := strconv.Atoi(fields[0])
+		if err != nil || pid <= 0 {
+			continue
+		}
+		user := fields[1]
+		cpuPct, err1 := strconv.ParseFloat(fields[2], 64)
+		memPct, err2 := strconv.ParseFloat(fields[3], 64)
+		rssKB, err3 := strconv.ParseInt(fields[4], 10, 64)
+		if err1 != nil || err2 != nil || err3 != nil {
+			continue
+		}
+		cmd := strings.Join(fields[5:], " ")
+		// Skip the transient monitor probe subshell itself so the list stays clean.
+		if strings.Contains(cmd, "===PROC===") || strings.HasPrefix(cmd, "ps -eo pid=") {
+			continue
+		}
+		if len(cmd) > 240 {
+			cmd = cmd[:240] + "..."
+		}
+		out = append(out, ProcessInfo{
+			PID:        pid,
+			User:       user,
+			CPUPercent: math.Round(cpuPct*10) / 10,
+			MemPercent: math.Round(memPct*10) / 10,
+			RSSBytes:   maxInt64(0, rssKB) * 1024,
+			Command:    cmd,
+		})
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].CPUPercent != out[j].CPUPercent {
+			return out[i].CPUPercent > out[j].CPUPercent
+		}
+		return out[i].RSSBytes > out[j].RSSBytes
+	})
+	if len(out) > 25 {
+		out = out[:25]
+	}
+	return out
 }
 
 func splitMonitorSections(output string) map[string]string {

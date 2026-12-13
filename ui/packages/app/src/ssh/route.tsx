@@ -1,6 +1,13 @@
 import { Title } from "@solidjs/meta"
+import { codeToTokens, isSupportedLanguage } from "@pierre/highlights"
+import { OpenCodeTheme } from "@opencode/ui/context/highlight-theme"
 import { createMemo, createSignal, For, Show } from "solid-js"
-import { SSHWorkspace, type SSHLabels, type SSHTransport } from "@opencode/ssh-ui"
+import {
+  SSHWorkspace,
+  type SSHHighlightFn,
+  type SSHLabels,
+  type SSHTransport,
+} from "@opencode/ssh-ui"
 import { useLanguage } from "@/runtime/i18n/language"
 import { authTokenFromCredentials, createApiForServer } from "@/runtime/server/api"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
@@ -9,6 +16,127 @@ function buildServerBase(serverUrl: string): string {
   const trimmed = serverUrl.trim()
   if (trimmed) return trimmed.endsWith("/") ? trimmed : `${trimmed}/`
   return typeof window !== "undefined" ? `${window.location.origin}/` : "http://127.0.0.1:4007/"
+}
+
+const FILENAME_LANG_MAP: Record<string, string> = {
+  dockerfile: "dockerfile",
+  makefile: "makefile",
+  gnumakefile: "makefile",
+  caddyfile: "nginx",
+  vagrantfile: "ruby",
+  gemfile: "ruby",
+  jenkinsfile: "groovy",
+  ".bashrc": "bash",
+  ".zshrc": "bash",
+  ".profile": "bash",
+  ".env": "dotenv",
+  ".gitignore": "gitignore",
+  ".dockerignore": "gitignore",
+}
+
+const EXT_LANG_MAP: Record<string, string> = {
+  ts: "typescript",
+  tsx: "tsx",
+  mts: "typescript",
+  cts: "typescript",
+  js: "javascript",
+  jsx: "jsx",
+  mjs: "javascript",
+  cjs: "javascript",
+  go: "go",
+  rs: "rust",
+  py: "python",
+  rb: "ruby",
+  java: "java",
+  kt: "kotlin",
+  scala: "scala",
+  c: "c",
+  h: "c",
+  cc: "cpp",
+  cpp: "cpp",
+  cxx: "cpp",
+  hpp: "cpp",
+  cs: "csharp",
+  php: "php",
+  swift: "swift",
+  sh: "bash",
+  bash: "bash",
+  zsh: "bash",
+  fish: "fish",
+  ps1: "powershell",
+  bat: "batch",
+  cmd: "batch",
+  json: "json",
+  jsonc: "jsonc",
+  yaml: "yaml",
+  yml: "yaml",
+  toml: "toml",
+  ini: "ini",
+  cfg: "ini",
+  conf: "nginx",
+  service: "ini",
+  socket: "ini",
+  timer: "ini",
+  env: "dotenv",
+  xml: "xml",
+  html: "html",
+  htm: "html",
+  css: "css",
+  scss: "scss",
+  less: "less",
+  vue: "vue",
+  svelte: "svelte",
+  md: "markdown",
+  mdx: "mdx",
+  sql: "sql",
+  graphql: "graphql",
+  gql: "graphql",
+  proto: "proto",
+  tf: "hcl",
+  hcl: "hcl",
+  lua: "lua",
+  r: "r",
+  pl: "perl",
+  diff: "diff",
+  patch: "diff",
+  log: "log",
+  dockerfile: "dockerfile",
+  nginx: "nginx",
+}
+
+function guessLanguage(filename: string): string {
+  const base = (filename.split("/").pop() || filename).toLowerCase()
+  if (FILENAME_LANG_MAP[base]) return FILENAME_LANG_MAP[base]
+  if (base.startsWith(".env.")) return "dotenv"
+  if (base.startsWith("dockerfile.")) return "dockerfile"
+  const dot = base.lastIndexOf(".")
+  if (dot > 0 && dot < base.length - 1) {
+    const ext = base.slice(dot + 1)
+    if (EXT_LANG_MAP[ext]) return EXT_LANG_MAP[ext]
+    if (isSupportedLanguage(ext)) return ext
+  }
+  return "text"
+}
+
+const highlightSSHFile: SSHHighlightFn = (code, filename) => {
+  const guessed = guessLanguage(filename)
+  const lang = isSupportedLanguage(guessed) ? guessed : "text"
+  if (lang === "text") {
+    return Promise.resolve({
+      language: "text",
+      lines: code.split("\n").map((line) => (line ? [{ text: line }] : [])),
+    })
+  }
+  const result = codeToTokens(code, { lang, theme: OpenCodeTheme })
+  return Promise.resolve({
+    language: lang,
+    lines: result.tokens.map((line) =>
+      line.map((tok) => ({
+        text: tok.content,
+        color: tok.color,
+      })),
+    ),
+  })
 }
 
 function createSSHTransport(server: ServerConnection.HttpBase): SSHTransport {
@@ -104,16 +232,14 @@ function createSSHTransport(server: ServerConnection.HttpBase): SSHTransport {
       return resolved.toString()
     },
 
-    sftpUpload(hostId, targetDir, files, onProgress) {
+    sftpUpload(hostId, targetDir, file, onProgress) {
       return new Promise<void>((resolve, reject) => {
         const resolved = new URL(`api/ssh/hosts/${encodeURIComponent(hostId)}/sftp/upload`, base)
         const dirWithSlash = targetDir.endsWith("/") ? targetDir : `${targetDir}/`
         resolved.searchParams.set("path", dirWithSlash)
 
         const form = new FormData()
-        for (const file of files) {
-          form.append("file", file, file.name)
-        }
+        form.append("file", file, file.name)
 
         const xhr = new XMLHttpRequest()
         xhr.open("POST", resolved.toString())
@@ -121,14 +247,42 @@ function createSSHTransport(server: ServerConnection.HttpBase): SSHTransport {
         if (authHeader) {
           xhr.setRequestHeader("Authorization", authHeader)
         }
+
+        const startTime = performance.now()
+        let lastTime = startTime
+        let lastLoaded = 0
+        let smoothedSpeed = 0
+
         xhr.upload.onprogress = (ev) => {
-          if (ev.lengthComputable && ev.total > 0) {
-            onProgress?.(Math.min(100, Math.round((ev.loaded / ev.total) * 100)))
+          const total = ev.lengthComputable && ev.total > 0 ? ev.total : Math.max(1, file.size)
+          const loaded = Math.min(total, ev.loaded)
+          const now = performance.now()
+          const dtSec = (now - lastTime) / 1000
+          if (dtSec >= 0.12) {
+            const instant = (loaded - lastLoaded) / dtSec
+            smoothedSpeed = smoothedSpeed > 0 ? smoothedSpeed * 0.6 + instant * 0.4 : instant
+            lastTime = now
+            lastLoaded = loaded
+          } else if (smoothedSpeed === 0 && now > startTime) {
+            smoothedSpeed = loaded / ((now - startTime) / 1000)
           }
+          onProgress?.({
+            loaded,
+            total,
+            percent: Math.min(100, Math.round((loaded / total) * 100)),
+            bytesPerSec: Math.max(0, Math.round(smoothedSpeed)),
+          })
         }
+
         xhr.onload = () => {
           if (xhr.status >= 200 && xhr.status < 300) {
-            onProgress?.(100)
+            const elapsedSec = Math.max(0.05, (performance.now() - startTime) / 1000)
+            onProgress?.({
+              loaded: file.size,
+              total: file.size,
+              percent: 100,
+              bytesPerSec: Math.round(file.size / elapsedSec),
+            })
             resolve()
             return
           }
@@ -184,12 +338,15 @@ export default function SSHRoute() {
     connect: t("ssh.connect"),
     openNewTab: t("ssh.openNewTab"),
     browseSFTP: t("ssh.browseSFTP"),
+    copyAddress: t("ssh.copyAddress"),
     duplicate: t("ssh.duplicate"),
     edit: t("ssh.edit"),
     delete: t("ssh.delete"),
     moreActions: t("ssh.moreActions"),
     rootFolder: t("ssh.rootFolder"),
     doubleClickHint: t("ssh.doubleClickHint"),
+    copiedToast: (value) => t("ssh.copiedToast", { value }),
+    savedToast: (target) => t("ssh.savedToast", { target }),
     addHostTitle: t("ssh.addHostTitle"),
     editHostTitle: t("ssh.editHostTitle"),
     duplicateHostTitle: t("ssh.duplicateHostTitle"),
@@ -249,6 +406,8 @@ export default function SSHRoute() {
     exited: (code) => t("ssh.exited", { code }),
     sftpSelectHost: t("ssh.sftpSelectHost"),
     sftpPathPlaceholder: t("ssh.sftpPathPlaceholder"),
+    sftpPathHistory: t("ssh.sftpPathHistory"),
+    sftpNoPathHistory: t("ssh.sftpNoPathHistory"),
     sftpUp: t("ssh.sftpUp"),
     sftpHome: t("ssh.sftpHome"),
     sftpShowHidden: t("ssh.sftpShowHidden"),
@@ -256,6 +415,10 @@ export default function SSHRoute() {
     sftpUpload: t("ssh.sftpUpload"),
     sftpDropHint: t("ssh.sftpDropHint"),
     sftpUploading: (pct) => t("ssh.sftpUploading", { pct }),
+    sftpUploadHistory: t("ssh.sftpUploadHistory"),
+    sftpClearHistory: t("ssh.sftpClearHistory"),
+    sftpUploadDone: (name) => t("ssh.sftpUploadDone", { name }),
+    sftpUploadFailed: (name, err) => t("ssh.sftpUploadFailed", { name, err }),
     sftpFollowCwd: t("ssh.sftpFollowCwd"),
     sftpColName: t("ssh.sftpColName"),
     sftpColSize: t("ssh.sftpColSize"),
@@ -272,7 +435,16 @@ export default function SSHRoute() {
     sftpConfirmDelete: (name) => t("ssh.sftpConfirmDelete", { name }),
     sftpNewFolderPrompt: t("ssh.sftpNewFolderPrompt"),
     sftpTruncatedNotice: t("ssh.sftpTruncatedNotice"),
+    filePreviewMode: t("ssh.filePreviewMode"),
+    fileEditMode: t("ssh.fileEditMode"),
+    fileLines: t("ssh.fileLines"),
+    fileUnsaved: t("ssh.fileUnsaved"),
+    fileHighlighting: t("ssh.fileHighlighting"),
+    fileLargePerfNotice: t("ssh.fileLargePerfNotice"),
+    fileForceHighlight: t("ssh.fileForceHighlight"),
+    copyContent: t("ssh.copyContent"),
     monitorTitle: t("ssh.monitorTitle"),
+    monitorLatency: t("ssh.monitorLatency"),
     monitorCPU: t("ssh.monitorCPU"),
     monitorMemory: t("ssh.monitorMemory"),
     monitorSwap: t("ssh.monitorSwap"),
@@ -284,6 +456,16 @@ export default function SSHRoute() {
     monitorCollapse: t("ssh.monitorCollapse"),
     monitorExpand: t("ssh.monitorExpand"),
     monitorWaiting: t("ssh.monitorWaiting"),
+    monitorProcesses: t("ssh.monitorProcesses"),
+    monitorSortCPU: t("ssh.monitorSortCPU"),
+    monitorSortMem: t("ssh.monitorSortMem"),
+    monitorColPID: t("ssh.monitorColPID"),
+    monitorColUser: t("ssh.monitorColUser"),
+    monitorColCPU: t("ssh.monitorColCPU"),
+    monitorColMem: t("ssh.monitorColMem"),
+    monitorColRSS: t("ssh.monitorColRSS"),
+    monitorColCommand: t("ssh.monitorColCommand"),
+    monitorNoProcesses: t("ssh.monitorNoProcesses"),
   }))
 
   return (
@@ -307,7 +489,13 @@ export default function SSHRoute() {
       <Show when={selected()} keyed>
         {(conn) => (
           <Show when={ServerConnection.http(conn)} keyed>
-            {(server) => <SSHWorkspace transport={createSSHTransport(server)} labels={labels()} />}
+            {(server) => (
+              <SSHWorkspace
+                transport={createSSHTransport(server)}
+                labels={labels()}
+                highlightCode={highlightSSHFile}
+              />
+            )}
           </Show>
         )}
       </Show>

@@ -484,10 +484,17 @@ SwapFree:        1500000 kB
 Inter-|   Receive | Transmit
     lo: 999999 10 0 0 0 0 0 0 999999 10 0 0 0 0 0 0
   eth0: 10000 10 0 0 0 0 0 0 20000 10 0 0 0 0 0 0
+===PROC===
+  101 root      12.4  3.2 262144 /usr/bin/postgres -D /var/lib/postgresql
+  205 www-data   4.1  1.5  98304 nginx: worker process
+  309 root       0.2  0.1   4096 ps -eo pid=,user=,pcpu=,pmem=,rss=,args=
 `
 	m1, raw1 := ParseMonitorOutput(sample1, 1000, nil)
 	if m1.Hostname != "prod-node-1" || m1.CPUCores != 4 || m1.UptimeSec != 86465 {
 		t.Fatalf("unexpected sample1 metrics: %+v", m1)
+	}
+	if len(m1.Processes) != 2 || m1.Processes[0].PID != 101 || m1.Processes[0].CPUPercent != 12.4 || m1.Processes[0].RSSBytes != 262144*1024 {
+		t.Fatalf("unexpected parsed processes: %+v", m1.Processes)
 	}
 	if m1.MemTotalBytes != 8000000*1024 || m1.MemUsedBytes != 2000000*1024 {
 		t.Fatalf("unexpected memory metrics: total=%d used=%d", m1.MemTotalBytes, m1.MemUsedBytes)

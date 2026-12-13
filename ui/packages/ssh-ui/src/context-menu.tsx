@@ -1,4 +1,5 @@
 import { createEffect, createSignal, For, onCleanup, Show, type Component } from "solid-js"
+import { Portal } from "solid-js/web"
 
 export type ContextMenuEntry =
   | {
@@ -21,8 +22,9 @@ type ContextMenuProps = {
 }
 
 /**
- * Viewport-aware context menu inspired by MobaXterm / mobaxtauri.
- * Clamps itself inside the window bounds after measuring its rendered rect.
+ * Viewport-aware context menu rendered inside a <Portal> directly on
+ * document.body so CSS `contain: content` / `transform` ancestors can never
+ * offset its `position: fixed` pointer coordinates.
  */
 export function ContextMenu(props: ContextMenuProps) {
   let menuRef: HTMLDivElement | undefined
@@ -48,7 +50,7 @@ export function ContextMenu(props: ContextMenuProps) {
     })
   })
 
-  const onWindowClick = (e: MouseEvent) => {
+  const onWindowMouseDown = (e: MouseEvent) => {
     if (menuRef && menuRef.contains(e.target as Node)) return
     props.onClose()
   }
@@ -57,56 +59,60 @@ export function ContextMenu(props: ContextMenuProps) {
   }
   const onResize = () => props.onClose()
 
-  window.addEventListener("mousedown", onWindowClick)
+  window.addEventListener("mousedown", onWindowMouseDown)
   window.addEventListener("keydown", onKeyDown)
   window.addEventListener("resize", onResize)
   onCleanup(() => {
-    window.removeEventListener("mousedown", onWindowClick)
+    window.removeEventListener("mousedown", onWindowMouseDown)
     window.removeEventListener("keydown", onKeyDown)
     window.removeEventListener("resize", onResize)
   })
 
   return (
-    <div
-      ref={menuRef}
-      role="menu"
-      class="fixed z-50 min-w-[176px] rounded-lg border border-border-weak-base bg-v2-background-bg-base py-1 shadow-xl select-none"
-      style={{ left: `${pos().x}px`, top: `${pos().y}px` }}
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      <For each={props.items}>
-        {(entry) => (
-          <Show
-            when={entry.kind === "item"}
-            fallback={<div class="my-1 h-px bg-border-weak-base" />}
-          >
-            {(() => {
-              const item = entry as Extract<ContextMenuEntry, { kind: "item" }>
-              const Icon = item.icon
-              return (
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={item.disabled}
-                  class="flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-xs transition-colors disabled:opacity-40"
-                  classList={{
-                    "text-rose-400 hover:bg-rose-500/15": Boolean(item.danger),
-                    "text-v2-text-text-base hover:bg-surface-base-hover hover:text-v2-text-text-strong": !item.danger,
-                  }}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    props.onClose()
-                    item.onSelect()
-                  }}
-                >
-                  <Show when={Icon}>{(Comp) => { const C = Comp(); return <C class="size-3.5 shrink-0" /> }}</Show>
-                  <span class="truncate">{item.label}</span>
-                </button>
-              )
-            })()}
-          </Show>
-        )}
-      </For>
-    </div>
+    <Portal>
+      <div
+        ref={menuRef}
+        role="menu"
+        class="fixed z-[80] min-w-[180px] rounded-lg border border-border-weak-base bg-v2-background-bg-base py-1 shadow-xl select-none"
+        style={{ left: `${pos().x}px`, top: `${pos().y}px` }}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        <For each={props.items}>
+          {(entry) => (
+            <Show when={entry.kind === "item"} fallback={<div class="my-1 h-px bg-border-weak-base" />}>
+              {(() => {
+                const item = entry as Extract<ContextMenuEntry, { kind: "item" }>
+                const Icon = item.icon
+                return (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={item.disabled}
+                    class="flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-xs transition-colors disabled:opacity-40"
+                    classList={{
+                      "text-rose-400 hover:bg-rose-500/15": Boolean(item.danger),
+                      "text-v2-text-text-base hover:bg-surface-base-hover hover:text-v2-text-text-strong": !item.danger,
+                    }}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      props.onClose()
+                      item.onSelect()
+                    }}
+                  >
+                    <Show when={Icon}>
+                      {(Comp) => {
+                        const C = Comp()
+                        return <C class="size-3.5 shrink-0" />
+                      }}
+                    </Show>
+                    <span class="truncate">{item.label}</span>
+                  </button>
+                )
+              })()}
+            </Show>
+          )}
+        </For>
+      </div>
+    </Portal>
   )
 }

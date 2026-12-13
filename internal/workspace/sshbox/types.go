@@ -279,27 +279,40 @@ type DirListing struct {
 	Entries []FileEntry `json:"entries"`
 }
 
+// ProcessInfo describes one top remote process (CPU, memory, command) sampled
+// alongside host metrics.
+type ProcessInfo struct {
+	PID        int     `json:"pid"`
+	User       string  `json:"user"`
+	CPUPercent float64 `json:"cpuPercent"`
+	MemPercent float64 `json:"memPercent"`
+	RSSBytes   int64   `json:"rssBytes"`
+	Command    string  `json:"command"`
+}
+
 // Metrics is one remote monitoring snapshot sampled over the existing SSH
 // connection without installing a remote agent.
 type Metrics struct {
-	Timestamp        int64   `json:"timestamp"`
-	Hostname         string  `json:"hostname"`
-	OS               string  `json:"os"`
-	UptimeSec        int64   `json:"uptimeSec"`
-	Load1            float64 `json:"load1"`
-	Load5            float64 `json:"load5"`
-	Load15           float64 `json:"load15"`
-	CPUPercent       float64 `json:"cpuPercent"`
-	CPUCores         int     `json:"cpuCores"`
-	MemTotalBytes    int64   `json:"memTotalBytes"`
-	MemUsedBytes     int64   `json:"memUsedBytes"`
-	SwapTotalBytes   int64   `json:"swapTotalBytes"`
-	SwapUsedBytes    int64   `json:"swapUsedBytes"`
-	DiskMount        string  `json:"diskMount"`
-	DiskTotalBytes   int64   `json:"diskTotalBytes"`
-	DiskUsedBytes    int64   `json:"diskUsedBytes"`
-	NetRxBytesPerSec float64 `json:"netRxBytesPerSec"`
-	NetTxBytesPerSec float64 `json:"netTxBytesPerSec"`
+	Timestamp        int64         `json:"timestamp"`
+	LatencyMS        int64         `json:"latencyMs"`
+	Hostname         string        `json:"hostname"`
+	OS               string        `json:"os"`
+	UptimeSec        int64         `json:"uptimeSec"`
+	Load1            float64       `json:"load1"`
+	Load5            float64       `json:"load5"`
+	Load15           float64       `json:"load15"`
+	CPUPercent       float64       `json:"cpuPercent"`
+	CPUCores         int           `json:"cpuCores"`
+	MemTotalBytes    int64         `json:"memTotalBytes"`
+	MemUsedBytes     int64         `json:"memUsedBytes"`
+	SwapTotalBytes   int64         `json:"swapTotalBytes"`
+	SwapUsedBytes    int64         `json:"swapUsedBytes"`
+	DiskMount        string        `json:"diskMount"`
+	DiskTotalBytes   int64         `json:"diskTotalBytes"`
+	DiskUsedBytes    int64         `json:"diskUsedBytes"`
+	NetRxBytesPerSec float64       `json:"netRxBytesPerSec"`
+	NetTxBytesPerSec float64       `json:"netTxBytesPerSec"`
+	Processes        []ProcessInfo `json:"processes"`
 }
 
 // RawMetricsSample carries raw monotonic counters from the previous sample so

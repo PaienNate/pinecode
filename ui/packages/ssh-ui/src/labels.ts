@@ -22,12 +22,15 @@ export type SSHLabels = {
   connect: string
   openNewTab: string
   browseSFTP: string
+  copyAddress: string
   duplicate: string
   edit: string
   delete: string
   moreActions: string
   rootFolder: string
   doubleClickHint: string
+  copiedToast: (value: string) => string
+  savedToast: (target: string) => string
   // Host dialog
   addHostTitle: string
   editHostTitle: string
@@ -87,9 +90,11 @@ export type SSHLabels = {
   disconnected: string
   connecting: string
   exited: (code: number) => string
-  // SFTP
+  // SFTP & File Viewer
   sftpSelectHost: string
   sftpPathPlaceholder: string
+  sftpPathHistory: string
+  sftpNoPathHistory: string
   sftpUp: string
   sftpHome: string
   sftpShowHidden: string
@@ -97,6 +102,10 @@ export type SSHLabels = {
   sftpUpload: string
   sftpDropHint: string
   sftpUploading: (pct: number) => string
+  sftpUploadHistory: string
+  sftpClearHistory: string
+  sftpUploadDone: (name: string) => string
+  sftpUploadFailed: (name: string, err: string) => string
   sftpFollowCwd: string
   sftpColName: string
   sftpColSize: string
@@ -113,8 +122,17 @@ export type SSHLabels = {
   sftpConfirmDelete: (name: string) => string
   sftpNewFolderPrompt: string
   sftpTruncatedNotice: string
-  // Monitor
+  filePreviewMode: string
+  fileEditMode: string
+  fileLines: string
+  fileUnsaved: string
+  fileHighlighting: string
+  fileLargePerfNotice: string
+  fileForceHighlight: string
+  copyContent: string
+  // Monitor & Processes
   monitorTitle: string
+  monitorLatency: string
   monitorCPU: string
   monitorMemory: string
   monitorSwap: string
@@ -126,6 +144,16 @@ export type SSHLabels = {
   monitorCollapse: string
   monitorExpand: string
   monitorWaiting: string
+  monitorProcesses: string
+  monitorSortCPU: string
+  monitorSortMem: string
+  monitorColPID: string
+  monitorColUser: string
+  monitorColCPU: string
+  monitorColMem: string
+  monitorColRSS: string
+  monitorColCommand: string
+  monitorNoProcesses: string
 }
 
 export const defaultSSHLabels: SSHLabels = {
@@ -152,12 +180,15 @@ export const defaultSSHLabels: SSHLabels = {
   connect: "Connect",
   openNewTab: "Open New Tab",
   browseSFTP: "Open SFTP",
+  copyAddress: "Copy Address",
   duplicate: "Duplicate",
   edit: "Edit",
   delete: "Delete",
   moreActions: "More actions",
   rootFolder: "(Root)",
   doubleClickHint: "Double-click to connect · Right-click for menu · Drag to move",
+  copiedToast: (value) => `Copied: ${value}`,
+  savedToast: (target) => `Saved: ${target}`,
   addHostTitle: "New SSH Host",
   editHostTitle: "Edit SSH Host",
   duplicateHostTitle: "Duplicate SSH Host",
@@ -217,6 +248,8 @@ export const defaultSSHLabels: SSHLabels = {
   exited: (code) => `Exited (${code})`,
   sftpSelectHost: "Connect to a host or right-click a host to open SFTP.",
   sftpPathPlaceholder: "/remote/path",
+  sftpPathHistory: "Path history",
+  sftpNoPathHistory: "No visited paths yet",
   sftpUp: "Parent directory",
   sftpHome: "Home directory",
   sftpShowHidden: "Show hidden files",
@@ -224,6 +257,10 @@ export const defaultSSHLabels: SSHLabels = {
   sftpUpload: "Upload",
   sftpDropHint: "Drop files here to upload via SFTP",
   sftpUploading: (pct) => `Uploading ${pct}%...`,
+  sftpUploadHistory: "Uploads",
+  sftpClearHistory: "Clear",
+  sftpUploadDone: (name) => `Uploaded ${name}`,
+  sftpUploadFailed: (name, err) => `Upload failed (${name}): ${err}`,
   sftpFollowCwd: "Follow terminal CWD",
   sftpColName: "Name",
   sftpColSize: "Size",
@@ -235,12 +272,21 @@ export const defaultSSHLabels: SSHLabels = {
   sftpDownload: "Download",
   sftpCopyPath: "Copy Remote Path",
   sftpRename: "Rename",
-  sftpEditFile: "Edit",
+  sftpEditFile: "View / Edit",
   sftpDeleteTitle: "Delete Remote Item",
   sftpConfirmDelete: (name) => `Delete "${name}" on remote server?`,
   sftpNewFolderPrompt: "New remote folder name",
   sftpTruncatedNotice: "File exceeds 2 MiB preview ceiling; showing truncated head.",
+  filePreviewMode: "Highlight",
+  fileEditMode: "Edit",
+  fileLines: "lines",
+  fileUnsaved: "Unsaved",
+  fileHighlighting: "Highlighting...",
+  fileLargePerfNotice: "Large file performance mode: syntax highlighting paused to keep scrolling instant.",
+  fileForceHighlight: "Enable highlight anyway",
+  copyContent: "Copy",
   monitorTitle: "Remote Monitoring",
+  monitorLatency: "RTT",
   monitorCPU: "CPU",
   monitorMemory: "Memory",
   monitorSwap: "Swap",
@@ -252,4 +298,14 @@ export const defaultSSHLabels: SSHLabels = {
   monitorCollapse: "Collapse",
   monitorExpand: "Expand",
   monitorWaiting: "Sampling remote host telemetry...",
+  monitorProcesses: "Top Processes",
+  monitorSortCPU: "Sort by CPU",
+  monitorSortMem: "Sort by Memory",
+  monitorColPID: "PID",
+  monitorColUser: "User",
+  monitorColCPU: "CPU%",
+  monitorColMem: "MEM%",
+  monitorColRSS: "RSS",
+  monitorColCommand: "Command",
+  monitorNoProcesses: "No process data available",
 }

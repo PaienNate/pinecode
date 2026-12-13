@@ -112,8 +112,18 @@ export type SSHSFTPReadResult = {
   truncated: boolean
 }
 
+export type SSHProcess = {
+  pid: number
+  user: string
+  cpuPercent: number
+  memPercent: number
+  rssBytes: number
+  command: string
+}
+
 export type SSHMetrics = {
   timestamp: number
+  latencyMs: number
   hostname: string
   os: string
   uptimeSec: number
@@ -131,15 +141,34 @@ export type SSHMetrics = {
   diskUsedBytes: number
   netRxBytesPerSec: number
   netTxBytesPerSec: number
+  processes: SSHProcess[]
+}
+
+export type SSHUploadProgress = {
+  loaded: number
+  total: number
+  percent: number
+  bytesPerSec: number
+}
+
+export type SSHHighlightToken = {
+  text: string
+  color?: string
+}
+
+export type SSHHighlightResult = {
+  language: string
+  lines: SSHHighlightToken[][]
 }
 
 /**
- * Decoupled transport interface for @opencode/ssh-ui so the entire MobaXterm
- * frontend package can be embedded in PineCode or extracted into a standalone
- * product without coupling to any specific SDK or router.
+ * Optional syntax highlighter hook injected by the host application (e.g.
+ * PineCode's @pierre/highlights) so @opencode/ssh-ui stays standalone and
+ * decoupled while supporting all languages when embedded.
  */
+export type SSHHighlightFn = (code: string, filename: string) => Promise<SSHHighlightResult | undefined>
+
 export type SSHTransport = {
-  /** Cache key scope (e.g. server URL) so TanStack Query isolates caches per host. */
   scopeKey: string
 
   listFolders(): Promise<SSHFolder[]>
@@ -158,7 +187,6 @@ export type SSHTransport = {
   createShell(input: { hostId: string; cols?: number; rows?: number }): Promise<SSHShell>
   deleteShell(id: string): Promise<void>
 
-  /** Full WebSocket URL (`ws://` or `wss://`) for an interactive shell tab. */
   shellWSURL(shellId: string): string
 
   sftpList(hostId: string, path: string): Promise<SSHSFTPListResult>
@@ -168,7 +196,12 @@ export type SSHTransport = {
   sftpRead(hostId: string, path: string): Promise<SSHSFTPReadResult>
   sftpWrite(hostId: string, path: string, content: string): Promise<{ path: string; bytes: number }>
   sftpDownloadURL(hostId: string, path: string): string
-  sftpUpload(hostId: string, targetDir: string, files: File[], onProgress?: (percent: number) => void): Promise<void>
+  sftpUpload(
+    hostId: string,
+    targetDir: string,
+    file: File,
+    onProgress?: (progress: SSHUploadProgress) => void,
+  ): Promise<void>
 
   sampleMetrics(hostId: string): Promise<SSHMetrics>
 }
