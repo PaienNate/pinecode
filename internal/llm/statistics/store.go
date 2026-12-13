@@ -4,8 +4,6 @@ package statistics
 import (
 	"bufio"
 	"bytes"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +17,7 @@ import (
 	"time"
 	_ "time/tzdata" // Statistics accepts IANA zones on hosts without a zone database.
 
+	"auth/internal/host/idgen"
 	"auth/internal/host/platform"
 )
 
@@ -170,11 +169,11 @@ func (s *Store) settings() (Settings, error) {
 		return st, err
 	}
 	if st.Dataset == "" {
-		var id [16]byte
-		if _, err := rand.Read(id[:]); err != nil {
+		id, err := idgen.NewULID()
+		if err != nil {
 			return st, err
 		}
-		st.Dataset = hex.EncodeToString(id[:])
+		st.Dataset = id
 		st.Import.State = "pending"
 		st.Prices = map[string]Price{}
 		if err := s.write("settings.json", st); err != nil {

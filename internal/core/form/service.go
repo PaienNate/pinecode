@@ -9,14 +9,11 @@ package form
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
-	"fmt"
 	"sync"
-	"time"
 
 	"auth/api/contract"
+	"auth/internal/host/idgen"
 )
 
 // ErrNotFound reports a reply to a form this server never issued.
@@ -275,12 +272,7 @@ func normalizeRaw(f Form, raw map[string]any) map[string]any {
 
 // NewID mints the frm_ id the contract's form schema requires.
 func NewID() string {
-	buf := make([]byte, 8)
-	if _, err := rand.Read(buf); err != nil {
-		return fmt.Sprintf("frm_%d", time.Now().UnixNano())
-	}
-
-	return "frm_" + hex.EncodeToString(buf)
+	return idgen.PrefixedULID("frm_")
 }
 
 // Info is the wire shape of a form, matching the contract's Form.Info.

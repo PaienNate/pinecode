@@ -2,14 +2,11 @@ package permission
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
-	"fmt"
 	"sync"
-	"time"
 
 	"auth/api/contract"
+	"auth/internal/host/idgen"
 )
 
 // ErrNotFound reports a reply to a request that is no longer waiting: the reader
@@ -180,11 +177,7 @@ func (s *Service) CancelSession(sessionID string) {
 
 // NewRequestID mints the per_ id the contract's permission schema requires.
 func NewRequestID() string {
-	buf := make([]byte, 8)
-	if _, err := rand.Read(buf); err != nil {
-		return fmt.Sprintf("per_%d", time.Now().UnixNano())
-	}
-	return "per_" + hex.EncodeToString(buf)
+	return idgen.PrefixedULID("per_")
 }
 
 // publishAsked tells the client to show the request.

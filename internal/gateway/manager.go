@@ -2,8 +2,6 @@ package gateway
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -12,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"auth/internal/host/idgen"
 	"auth/internal/host/kvstore"
 )
 
@@ -810,9 +809,5 @@ func NewBindingID() string {
 }
 
 func mintGatewayID(prefix string) string {
-	var buf [8]byte
-	if _, err := rand.Read(buf[:]); err != nil {
-		return fmt.Sprintf("%s%d", prefix, time.Now().UnixNano())
-	}
-	return prefix + hex.EncodeToString(buf[:])
+	return idgen.PrefixedULID(prefix)
 }

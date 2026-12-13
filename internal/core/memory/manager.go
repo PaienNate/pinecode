@@ -2,8 +2,6 @@ package memory
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"auth/internal/host/idgen"
 	"auth/internal/security/redact"
 )
 
@@ -1470,7 +1469,5 @@ func firstLineOf(s string) string {
 }
 
 func newMemoryID(prefix string) string {
-	var b [6]byte
-	_, _ = rand.Read(b[:])
-	return fmt.Sprintf("%s_%s", prefix, hex.EncodeToString(b[:]))
+	return idgen.PrefixedULID(prefix + "_")
 }

@@ -2,8 +2,6 @@ package terminal
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -13,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"auth/internal/host/idgen"
 	"auth/internal/host/platform"
 )
 
@@ -298,9 +297,5 @@ func sameDir(a, b string) bool {
 }
 
 func newTerminalID() string {
-	var raw [6]byte
-	if _, err := rand.Read(raw[:]); err != nil {
-		return fmt.Sprintf("term_%d", time.Now().UnixNano())
-	}
-	return "term_" + hex.EncodeToString(raw[:])
+	return idgen.PrefixedULID("term_")
 }

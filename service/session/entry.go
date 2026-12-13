@@ -1,8 +1,6 @@
 package session
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +9,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"auth/internal/host/idgen"
 	"auth/model"
 )
 
@@ -243,11 +242,11 @@ func CountEntries(db *gorm.DB, sessionID string) (int64, error) {
 
 // newEntryID returns an identifier for one log entry.
 func newEntryID() (string, error) {
-	var buf [10]byte
-	if _, err := rand.Read(buf[:]); err != nil {
+	id, err := idgen.NewPrefixedULID("ent_")
+	if err != nil {
 		return "", fmt.Errorf("generate entry id: %w", err)
 	}
-	return "ent_" + hex.EncodeToString(buf[:]), nil
+	return id, nil
 }
 
 // marshalEntryData stores an entry payload as JSON text.

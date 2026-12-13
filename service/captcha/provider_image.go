@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	gonanoid "github.com/matoous/go-nanoid/v2"
+	"auth/internal/host/idgen"
 )
 
 // ImageProvider 图片验证码提供者
@@ -40,7 +40,7 @@ func (p *ImageProvider) Generate(ctx context.Context) (*CaptchaResult, *CaptchaD
 	}
 	text := generateRandomText(length)
 
-	id, err := gonanoid.New(16)
+	id, err := idgen.NewULID()
 	if err != nil {
 		return nil, nil, err
 	}

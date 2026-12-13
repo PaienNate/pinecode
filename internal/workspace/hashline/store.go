@@ -11,11 +11,12 @@
 package hashline
 
 import (
-	"encoding/binary"
 	"fmt"
 	"sort"
 	"strings"
 	"sync"
+
+	"github.com/pierrec/xxHash/xxHash32"
 )
 
 // Span is an inclusive 1-based line range.
@@ -108,51 +109,7 @@ func Tag(text string) string {
 			normalized.WriteByte('\n')
 		}
 	}
-	return upper4(uint16(xxhash32([]byte(normalized.String()))))
-}
-
-func xxhash32(input []byte) uint32 {
-	const (
-		prime1 uint32 = 2654435761
-		prime2 uint32 = 2246822519
-		prime3 uint32 = 3266489917
-		prime4 uint32 = 668265263
-		prime5 uint32 = 374761393
-	)
-	rotl := func(x uint32, r uint) uint32 { return x<<r | x>>(32-r) }
-	round := func(acc, lane uint32) uint32 { return rotl(acc+lane*prime2, 13) * prime1 }
-	i := 0
-	var h uint32
-	if len(input) >= 16 {
-		v1 := prime1
-		v1 += prime2
-		v2, v3, v4 := prime2, uint32(0), ^prime1+1
-		for i <= len(input)-16 {
-			v1 = round(v1, binary.LittleEndian.Uint32(input[i:]))
-			v2 = round(v2, binary.LittleEndian.Uint32(input[i+4:]))
-			v3 = round(v3, binary.LittleEndian.Uint32(input[i+8:]))
-			v4 = round(v4, binary.LittleEndian.Uint32(input[i+12:]))
-			i += 16
-		}
-		h = rotl(v1, 1) + rotl(v2, 7) + rotl(v3, 12) + rotl(v4, 18)
-	} else {
-		h = prime5
-	}
-	h += uint32(len(input))
-	for i <= len(input)-4 {
-		h = rotl(h+binary.LittleEndian.Uint32(input[i:])*prime3, 17) * prime4
-		i += 4
-	}
-	for i < len(input) {
-		h = rotl(h+uint32(input[i])*prime5, 11) * prime1
-		i++
-	}
-	h ^= h >> 15
-	h *= prime2
-	h ^= h >> 13
-	h *= prime3
-	h ^= h >> 16
-	return h
+	return upper4(uint16(xxHash32.Checksum([]byte(normalized.String()), 0)))
 }
 
 func upper4(value uint16) string {

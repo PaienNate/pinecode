@@ -2,8 +2,6 @@ package jobs
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"regexp"
@@ -12,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"auth/internal/host/idgen"
 	"auth/internal/host/platform"
 )
 
@@ -979,9 +978,5 @@ func (m *Manager) emitChange(snap JobSnapshot) {
 }
 
 func newJobID() string {
-	var raw [6]byte
-	if _, err := rand.Read(raw[:]); err != nil {
-		return fmt.Sprintf("job_%d", time.Now().UnixNano())
-	}
-	return "job_" + hex.EncodeToString(raw[:])
+	return idgen.PrefixedULID("job_")
 }

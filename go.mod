@@ -16,7 +16,6 @@ require (
 	github.com/knadh/koanf/providers/file v1.1.2
 	github.com/knadh/koanf/providers/structs v0.1.0
 	github.com/knadh/koanf/v2 v2.1.2
-	github.com/matoous/go-nanoid/v2 v2.0.0
 	github.com/modelcontextprotocol/go-sdk v1.9.0
 	github.com/ncruces/go-sqlite3 v0.30.1
 	github.com/ncruces/go-sqlite3/gormlite v0.30.2
@@ -38,13 +37,16 @@ require (
 	github.com/charmbracelet/x/xpty v0.1.3
 	github.com/earthboundkid/versioninfo/v2 v2.24.1
 	github.com/fy0/bluge v0.10.0
+	github.com/go-quickjs/go-quickjs v0.46.0
 	github.com/klauspost/compress v1.20.5
 	github.com/larksuite/oapi-sdk-go/v3 v3.14.0
 	github.com/lestrrat-go/file-rotatelogs v2.4.0+incompatible
 	github.com/lxzan/gws v1.10.2
 	github.com/nalgeon/redka v1.0.1
 	github.com/odvcencio/gotreesitter v0.59.0
+	github.com/oklog/ulid/v2 v2.1.2
 	github.com/open-dingtalk/dingtalk-stream-sdk-go v0.9.1
+	github.com/pierrec/xxHash v0.1.5
 	github.com/sealdice/botgo v0.0.0-20261021133756-7994a476e417
 	github.com/shirou/gopsutil/v4 v4.26.2
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
@@ -76,7 +78,6 @@ require (
 	github.com/ebitengine/purego v0.10.1 // indirect
 	github.com/go-ole/go-ole v1.2.6 // indirect
 	github.com/go-quickjs/go-intl v0.9.0 // indirect
-	github.com/go-quickjs/go-quickjs v0.46.0 // indirect
 	github.com/go-resty/resty/v2 v2.6.0 // indirect
 	github.com/gogo/protobuf v1.3.2 // indirect
 	github.com/golang/snappy v1.0.0 // indirect

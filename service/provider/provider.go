@@ -8,8 +8,6 @@ package provider
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,6 +19,7 @@ import (
 
 	"auth/internal/host/agentconfig"
 	"auth/internal/host/config"
+	"auth/internal/host/idgen"
 	"auth/internal/llm"
 	"auth/internal/llm/clientpreset"
 	"auth/internal/llm/models"
@@ -790,11 +789,11 @@ func withWindows(list []Model) []Model {
 }
 
 func newID() (string, error) {
-	var buf [8]byte
-	if _, err := rand.Read(buf[:]); err != nil {
+	id, err := idgen.NewPrefixedULID("prv_")
+	if err != nil {
 		return "", fmt.Errorf("generate provider id: %w", err)
 	}
-	return "prv_" + hex.EncodeToString(buf[:]), nil
+	return id, nil
 }
 
 // autoSlug picks a unique ASCII slug derived from providerType when the caller

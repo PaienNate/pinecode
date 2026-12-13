@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"auth/internal/core/memory"
+	"auth/internal/host/idgen"
 	"auth/internal/host/version"
 	"auth/internal/workspace/tooling"
 )
@@ -355,10 +356,7 @@ func (s *MCPServer) dispatchRPC(ctx context.Context, w http.ResponseWriter, req 
 		if len(req.Params) > 0 && json.Unmarshal(req.Params, &initParams) == nil && strings.TrimSpace(initParams.ProtocolVersion) != "" {
 			proto = strings.TrimSpace(initParams.ProtocolVersion)
 		}
-		var sid [12]byte
-		if _, err := rand.Read(sid[:]); err == nil {
-			w.Header().Set("Mcp-Session-Id", "pmem-"+hex.EncodeToString(sid[:]))
-		}
+		w.Header().Set("Mcp-Session-Id", idgen.PrefixedULID("pmem-"))
 		return mcpRPCResponse{
 			JSONRPC: "2.0",
 			ID:      req.ID,

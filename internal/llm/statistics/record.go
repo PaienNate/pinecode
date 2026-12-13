@@ -2,13 +2,13 @@ package statistics
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"auth/internal/host/idgen"
 )
 
 const maxErrorMessageRunes = 4096
@@ -56,15 +56,15 @@ func Begin(ctx context.Context, store *Store, base Event, onError func(error)) (
 	if store == nil || !store.Collecting() {
 		return ctx, nil
 	}
-	var id [16]byte
-	if _, err := rand.Read(id[:]); err != nil {
+	id, err := idgen.NewULID()
+	if err != nil {
 		if onError != nil {
 			onError(err)
 		}
 		return ctx, nil
 	}
 	now := time.Now()
-	base.ID = hex.EncodeToString(id[:])
+	base.ID = id
 	base.Kind = "turn"
 	base.At = now.UTC()
 	base.StartedAt = base.At

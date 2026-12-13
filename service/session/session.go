@@ -5,9 +5,7 @@
 package session
 
 import (
-	"crypto/rand"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +14,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"auth/internal/host/idgen"
 	"auth/model"
 	"auth/service/project"
 )
@@ -297,11 +296,11 @@ func Get(db *gorm.DB, id string) (*model.SessionModel, error) {
 
 // newID returns an identifier of the shape the contract uses for sessions.
 func newID() (string, error) {
-	var buf [12]byte
-	if _, err := rand.Read(buf[:]); err != nil {
+	id, err := idgen.NewPrefixedULID("ses_")
+	if err != nil {
 		return "", fmt.Errorf("generate session id: %w", err)
 	}
-	return "ses_" + hex.EncodeToString(buf[:]), nil
+	return id, nil
 }
 
 // slugFor derives the stable handle from the id, so two sessions never share
