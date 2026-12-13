@@ -22,7 +22,7 @@ import (
 // the enabled flag rather than the absence of a row.
 func (d Deps) skillCatalogItems(dir string) ([]skills.Skill, map[string]struct{}) {
 	agent := utils.Current().Agent
-	all := skills.Merge(skills.Bundled(), skills.LoadScoped(agent.SkillRoots(dir)))
+	all := skills.Merge(skills.Bundled(), skills.LoadScoped(skillRoots(dir)))
 
 	return all, skills.ReadDisabled(agent.DisabledSkillsFile())
 }

@@ -172,31 +172,42 @@ type Detail struct {
 // reader last set rather than what some file happens to say.
 func Read(options LoadOptions, scope Scope, name string) (Detail, bool) {
 	file, err := readRawFile(scopePath(options, scope))
-	if err != nil {
-		return Detail{}, false
+	if err == nil {
+		if raw, ok := file.entry(name); ok {
+			declaration, buildErr := buildRawDeclaration(name, raw)
+			if buildErr == nil {
+				declaration.Project = scope == ScopeProject
+				if state, ok := storedState(options, name); ok {
+					declaration.Disabled = state.Disabled
+					declaration.DisabledTools = state.DisabledTools
+				}
+				return Detail{
+					Declaration: maskSecrets(declaration),
+					Fingerprint: fingerprintOfRaw(raw, name),
+					Scope:       scope,
+				}, true
+			}
+		}
 	}
 
-	raw, ok := file.entry(name)
-	if !ok {
-		return Detail{}, false
+	// Fallback to plugin-supplied extra declarations of the requested scope.
+	wantProject := scope == ScopeProject
+	for _, declaration := range options.ExtraDeclarations {
+		if declaration.Name != name || declaration.Project != wantProject {
+			continue
+		}
+		if state, ok := storedState(options, name); ok {
+			declaration.Disabled = state.Disabled
+			declaration.DisabledTools = state.DisabledTools
+		}
+		return Detail{
+			Declaration: maskSecrets(declaration),
+			Fingerprint: declaration.Fingerprint(),
+			Scope:       scope,
+		}, true
 	}
 
-	declaration, err := buildRawDeclaration(name, raw)
-	if err != nil {
-		return Detail{}, false
-	}
-
-	declaration.Project = scope == ScopeProject
-	if state, ok := storedState(options, name); ok {
-		declaration.Disabled = state.Disabled
-		declaration.DisabledTools = state.DisabledTools
-	}
-
-	return Detail{
-		Declaration: maskSecrets(declaration),
-		Fingerprint: fingerprintOfRaw(raw, name),
-		Scope:       scope,
-	}, true
+	return Detail{}, false
 }
 
 // fingerprintOfRaw is the declaration's fingerprint as the file holds it.

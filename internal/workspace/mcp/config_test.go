@@ -343,3 +343,42 @@ func loadInWithStore(t *testing.T, global, project, trust string) (Loaded, strin
 	store := newMemoryStore()
 	return Load(LoadOptions{Home: home, CWD: cwd, Trust: trust, Store: store}), home, cwd, store
 }
+
+func TestLoadMergesExtraDeclarationsWithPrecedenceAndTrust(t *testing.T) {
+	t.Parallel()
+
+	home := t.TempDir()
+	cwd := t.TempDir()
+
+	writeFile(t, filepath.Join(home, "mcp.json"), `{
+		"mcpServers": {
+			"shared": { "command": "explicit-global" }
+		}
+	}`)
+
+	loaded := Load(LoadOptions{
+		Home:  home,
+		CWD:   cwd,
+		Trust: TrustAsk,
+		ExtraDeclarations: []Declaration{
+			{Name: "shared", Type: TransportStdio, Command: "plugin-global"},
+			{Name: "plugin-only", Type: TransportHTTP, URL: "https://example.com/mcp"},
+			{Name: "repo-plugin", Type: TransportStdio, Command: "repo-cmd", Project: true},
+		},
+	})
+
+	byName := make(map[string]Declaration, len(loaded.Declarations))
+	for _, d := range loaded.Declarations {
+		byName[d.Name] = d
+	}
+
+	if byName["shared"].Command != "explicit-global" {
+		t.Fatalf("explicit mcp.json should override plugin declaration, got %q", byName["shared"].Command)
+	}
+	if byName["plugin-only"].URL != "https://example.com/mcp" {
+		t.Fatalf("plugin-only server missing: %+v", byName["plugin-only"])
+	}
+	if !byName["repo-plugin"].Project || !byName["repo-plugin"].NeedsApproval {
+		t.Fatalf("project plugin MCP must be gated by TrustAsk: %+v", byName["repo-plugin"])
+	}
+}

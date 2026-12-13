@@ -26,6 +26,7 @@ import (
 	"auth/internal/core/prewalk"
 	"auth/internal/gateway"
 	"auth/internal/gateway/platform/qqbot"
+	"auth/internal/host/agentconfig"
 	"auth/internal/host/doctor"
 	"auth/internal/host/platform"
 	"auth/internal/host/search"
@@ -36,6 +37,7 @@ import (
 	"auth/internal/workspace/jobs"
 	"auth/internal/workspace/lsp"
 	"auth/internal/workspace/mcp"
+	"auth/internal/workspace/plugins"
 	"auth/internal/workspace/snapshot"
 	"auth/internal/workspace/terminal"
 	"auth/internal/workspace/tools/memorytool"
@@ -84,6 +86,7 @@ type Deps struct {
 	ShellSnapshots *platform.ShellSnapshotManager
 	Memory         *memory.Manager
 	MemoryMCP      *memorytool.MCPServer
+	Plugins        *plugins.Manager
 	PrewalkStartup prewalk.StartupOptions
 }
 
@@ -156,6 +159,10 @@ func PrepareDeps(d Deps) Deps {
 	if d.MemoryMCP == nil && d.Memory != nil {
 		d.MemoryMCP = memorytool.NewMCPServer(d.Memory)
 	}
+	if d.Plugins == nil {
+		d.Plugins = plugins.NewManager(agentconfig.Home())
+	}
+	setActivePluginsManager(d.Plugins)
 	if db, err := d.db(); err == nil && db != nil {
 		syncKnownSecrets(db)
 	}
@@ -275,6 +282,18 @@ func New(d Deps) contract.Handler {
 			return d.flagGet(in)
 		case "experimental.skill.file":
 			return d.skillFile(in.(*contract.ExperimentalSkillFileRequest))
+		case "plugin.list":
+			return d.pluginList(in.(*contract.PluginListRequest))
+		case "plugin.inspect":
+			return d.pluginInspect(ctx, in.(*contract.PluginInspectRequest))
+		case "plugin.install":
+			return d.pluginInstall(ctx, in.(*contract.PluginInstallRequest))
+		case "plugin.enable":
+			return d.pluginToggle(in.(*contract.PluginToggleRequest), true)
+		case "plugin.disable":
+			return d.pluginToggle(in.(*contract.PluginToggleRequest), false)
+		case "plugin.remove":
+			return d.pluginRemove(in.(*contract.PluginRemoveRequest))
 		case "experimental.media.get":
 			return d.mediaGet(in.(*contract.ExperimentalMediaGetRequest))
 		case "websearch.settings.get":

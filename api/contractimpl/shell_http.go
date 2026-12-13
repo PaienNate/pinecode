@@ -88,7 +88,7 @@ func (d Deps) sessionShell(req *contract.SessionShellRequest) (any, error) {
 	root.Close()
 	// Enforce operator PreToolUse hooks and session/global shell permission policy.
 	shellArgs, _ := json.Marshal(map[string]string{"command": command})
-	if refused, reason := refusedByHook(context.Background(), turnHooks(), hookspkg.EventPreToolUse,
+	if refused, reason := refusedByHook(context.Background(), turnHooks(row.Directory), hookspkg.EventPreToolUse,
 		hookInput(context.Background(), id, row.Directory, "shell", shellArgs)); refused {
 		return nil, huma.Error403Forbidden("shell command blocked by hook: " + reason)
 	}

@@ -220,10 +220,12 @@ func (d Deps) sessionRemove(req *contract.SessionRemoveRequest) (any, error) {
 	defer d.Runs.admissions.Unlock()
 	var removedIDs []string
 	var removedSnapshots int64
+	var sessionDir string
 	err = db.Transaction(func(tx *gorm.DB) error {
 		if err := requireSession(tx, id); err != nil {
 			return err
 		}
+		_ = tx.Model(&model.SessionModel{}).Where("id = ?", id).Select("directory").Scan(&sessionDir).Error
 		// Cascade-delete descendants alongside the parent session (matching OpenCode),
 		// refusing only if a descendant is actively running or holds its execution gate.
 		queue := []string{id}
@@ -286,10 +288,11 @@ func (d Deps) sessionRemove(req *contract.SessionRemoveRequest) (any, error) {
 	// SessionEnd is observational: the session is already gone, so a hook cannot
 	// refuse anything. It exists for the deployment that keeps its own record —
 	// closing a ticket, archiving a transcript, releasing a lease.
-	if hooks := turnHooks(); !hooks.Empty() && hooks.Count(hookspkg.EventSessionEnd) > 0 {
+	if hooks := turnHooks(sessionDir); !hooks.Empty() && hooks.Count(hookspkg.EventSessionEnd) > 0 {
 		hooks.Dispatch(context.WithoutCancel(context.Background()), hookspkg.EventSessionEnd, hookspkg.Input{
-			SessionID: id,
-			Reason:    "removed",
+			SessionID:  id,
+			ProjectDir: sessionDir,
+			Reason:     "removed",
 		})
 	}
 

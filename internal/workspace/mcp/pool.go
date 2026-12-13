@@ -64,6 +64,10 @@ type Pool struct {
 	// onChange, when set, notifies the caller whenever a server's connection
 	// status or tool catalog changes asynchronously.
 	onChange func(dir, server string)
+
+	// extraDeclarations, when set, provides additional MCP declarations (such as
+	// from enabled Agent Plugins) merged with mcp.json.
+	extraDeclarations func(dir string) []Declaration
 }
 
 // SetOnChange installs an optional callback invoked when a server's status or
@@ -71,6 +75,14 @@ type Pool struct {
 func (p *Pool) SetOnChange(fn func(dir, server string)) {
 	p.mu.Lock()
 	p.onChange = fn
+	p.mu.Unlock()
+}
+
+// SetExtraDeclarations installs an optional provider of additional MCP server
+// declarations (for example from enabled Agent Plugins).
+func (p *Pool) SetExtraDeclarations(fn func(dir string) []Declaration) {
+	p.mu.Lock()
+	p.extraDeclarations = fn
 	p.mu.Unlock()
 }
 
@@ -951,7 +963,15 @@ func (p *Pool) load(dir string) Loaded {
 
 // options is what reading and writing one workspace needs.
 func (p *Pool) options(dir string) LoadOptions {
-	return LoadOptions{Home: p.home, CWD: dir, Trust: p.trust, Store: p.store}
+	p.mu.Lock()
+	extraFn := p.extraDeclarations
+	p.mu.Unlock()
+
+	var extra []Declaration
+	if extraFn != nil {
+		extra = extraFn(dir)
+	}
+	return LoadOptions{Home: p.home, CWD: dir, Trust: p.trust, Store: p.store, ExtraDeclarations: extra}
 }
 
 // Read returns one declaration as the editor sees it.

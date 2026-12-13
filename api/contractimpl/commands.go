@@ -35,9 +35,27 @@ type customCommand struct {
 // own.
 func commandRoots(dir string) []skills.Root {
 	roots := utils.Current().Agent.SkillRoots(dir)
-	out := make([]skills.Root, 0, len(roots))
+	pluginRoots := getActivePluginsManager().CommandRoots(dir)
+	out := make([]skills.Root, 0, len(roots)+len(pluginRoots))
+	for _, r := range pluginRoots {
+		if r.Scope != skills.ScopeProject {
+			out = append(out, r)
+		}
+	}
 	for _, root := range roots {
-		out = append(out, skills.Root{Dir: filepath.Join(filepath.Dir(root.Dir), "command"), Scope: root.Scope})
+		if root.Scope != skills.ScopeProject {
+			out = append(out, skills.Root{Dir: filepath.Join(filepath.Dir(root.Dir), "command"), Scope: root.Scope})
+		}
+	}
+	for _, r := range pluginRoots {
+		if r.Scope == skills.ScopeProject {
+			out = append(out, r)
+		}
+	}
+	for _, root := range roots {
+		if root.Scope == skills.ScopeProject {
+			out = append(out, skills.Root{Dir: filepath.Join(filepath.Dir(root.Dir), "command"), Scope: root.Scope})
+		}
 	}
 	return out
 }

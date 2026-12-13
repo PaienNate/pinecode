@@ -115,6 +115,11 @@ type LoadOptions struct {
 	// Store holds the switches and approvals that are not repository content.
 	// Nil means nothing is stored: every declaration is on and none is approved.
 	Store Store
+	// ExtraDeclarations are additional server declarations injected by external
+	// sources such as enabled Agent Plugins. Explicit mcp.json entries take
+	// precedence over extra declarations of the same name; project-flagged extra
+	// declarations follow the same ProjectTrust policy as .pinecode/mcp.json.
+	ExtraDeclarations []Declaration
 }
 
 // globalPath is the file every workspace shares.
@@ -168,24 +173,41 @@ func Load(options LoadOptions) Loaded {
 
 	// The workspace file replaces a global server of the same name: a checkout
 	// that names one wants its own, not two rows competing for the same tools.
-	merged := make(map[string]Declaration, len(global)+len(project))
+	// Plugin-supplied declarations are applied before explicit mcp.json files of
+	// the same scope so operator edits always take precedence.
+	merged := make(map[string]Declaration, len(global)+len(project)+len(options.ExtraDeclarations))
+	for _, declaration := range options.ExtraDeclarations {
+		if declaration.Project || strings.TrimSpace(declaration.Name) == "" {
+			continue
+		}
+		merged[declaration.Name] = declaration
+	}
 	for _, declaration := range global {
 		merged[declaration.Name] = declaration
 	}
-	for _, declaration := range project {
+	applyProjectDecl := func(declaration Declaration, source string) {
 		declaration.Project = true
 		switch policy {
 		case TrustDeny:
 			loaded.Problems = append(loaded.Problems, Problem{
-				Source: declarationSource(options.CWD),
+				Source: source,
 				Server: declaration.Name,
 				Reason: "the workspace's own servers are not loaded (agent.mcp.project_trust is deny)",
 			})
-			continue
+			return
 		case TrustAsk:
 			declaration.NeedsApproval = !approvedBy(options, workspace, declaration.Name, declaration.Fingerprint())
 		}
 		merged[declaration.Name] = declaration
+	}
+	for _, declaration := range options.ExtraDeclarations {
+		if !declaration.Project || strings.TrimSpace(declaration.Name) == "" {
+			continue
+		}
+		applyProjectDecl(declaration, "plugin")
+	}
+	for _, declaration := range project {
+		applyProjectDecl(declaration, declarationSource(options.CWD))
 	}
 
 	states := storedStates(options)

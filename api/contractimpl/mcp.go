@@ -162,6 +162,7 @@ func (d Deps) mcpPool() *mcp.Pool {
 		contract.PublishLocatedEvent("mcp.status.changed", dir, map[string]any{"server": server})
 		contract.PublishLocatedEvent("mcp.resources.changed", dir, map[string]any{"server": server})
 	})
+	pool.SetExtraDeclarations(d.pluginsManager().MCPDeclarations)
 	return pool
 }
 

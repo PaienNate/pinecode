@@ -340,7 +340,7 @@ func (d Deps) admitUserPrompt(ctx context.Context, db *gorm.DB, row *model.Sessi
 	// never enters the inbox, so the reader keeps their text and reads why it was
 	// stopped. The hook cannot add context on this event — there is no turn yet to
 	// attach it to, and rewriting what the reader typed is not this event's job.
-	if refused, why := refusedByHook(ctx, turnHooks(), hookspkg.EventUserPromptSubmit, hookspkg.Input{
+	if refused, why := refusedByHook(ctx, turnHooks(row.Directory), hookspkg.EventUserPromptSubmit, hookspkg.Input{
 		SessionID:  sid,
 		ProjectDir: row.Directory,
 		Prompt:     body.Text,

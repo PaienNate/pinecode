@@ -40,6 +40,7 @@ var Features = []Feature{
 	{Name: "filesystem", Enabled: true, Register: RegisterFilesystem},       // 7 ops
 	{Name: "personalFiles", Enabled: true, Register: RegisterPersonalFiles}, // 4 ops
 	{Name: "skill", Enabled: true, Register: RegisterSkill},                 // 4 ops
+	{Name: "plugin", Enabled: true, Register: RegisterPlugin},               // 6 ops
 	{Name: "command", Enabled: true, Register: RegisterCommand},             // 1 ops
 	{Name: "vcs", Enabled: true, Register: RegisterVcs},                     // 5 ops
 	{Name: "worktree", Enabled: true, Register: RegisterWorktree},           // 4 ops

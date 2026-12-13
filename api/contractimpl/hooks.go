@@ -22,11 +22,16 @@ import (
 // loads (see agentconfig), so reaching this branch means the in-memory config was
 // built by something other than the loader, and refusing every tool call would
 // take the whole session down over a hook.
-func turnHooks() *hooks.Set {
-	configs := agentConfig().Hooks
-	if len(configs) == 0 {
+func turnHooks(dir string) *hooks.Set {
+	base := agentConfig().Hooks
+	pluginHooks := getActivePluginsManager().Hooks(dir)
+	if len(base) == 0 && len(pluginHooks) == 0 {
 		return nil
 	}
+
+	configs := make([]hooks.Config, 0, len(base)+len(pluginHooks))
+	configs = append(configs, base...)
+	configs = append(configs, pluginHooks...)
 
 	set, err := hooks.NewSet(configs, &hooks.Runner{Warn: func(format string, args ...any) {
 		log.Printf("hook: "+format, args...)

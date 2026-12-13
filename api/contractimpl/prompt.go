@@ -186,7 +186,35 @@ func toolDeclaration(tool piagent.AgentTool) string {
 // agent's own home and the workspace's copies let a reader add their own, and a
 // later root replaces an earlier skill of the same name.
 func skillRoots(cwd string) []skills.Root {
-	return utils.Current().Agent.SkillRoots(cwd)
+	base := utils.Current().Agent.SkillRoots(cwd)
+	pluginRoots := getActivePluginsManager().SkillRoots(cwd)
+	if len(pluginRoots) == 0 {
+		return base
+	}
+	// Precedence: global plugin skills -> user global skills -> project plugin
+	// skills -> project local skills, so user/project edits always win by name.
+	out := make([]skills.Root, 0, len(base)+len(pluginRoots))
+	for _, r := range pluginRoots {
+		if r.Scope != skills.ScopeProject {
+			out = append(out, r)
+		}
+	}
+	for _, r := range base {
+		if r.Scope != skills.ScopeProject {
+			out = append(out, r)
+		}
+	}
+	for _, r := range pluginRoots {
+		if r.Scope == skills.ScopeProject {
+			out = append(out, r)
+		}
+	}
+	for _, r := range base {
+		if r.Scope == skills.ScopeProject {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // skillList is every skill this turn may pull in: the bundled set, everything the
@@ -676,7 +704,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	// The operator's hooks for this turn, compiled once. A turn holds the set it
 	// started with, so a reload changes the next turn rather than the rules a call
 	// already in flight was judged by.
-	turnHookSet := turnHooks()
+	turnHookSet := turnHooks(row.Directory)
 
 	// A Stop hook may force one more turn, and exactly one. Without the bound, a
 	// hook whose condition never comes true would keep the session running until

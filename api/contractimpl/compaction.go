@@ -392,9 +392,12 @@ func runCompaction(
 	// session carries on with the context it already has, which is what happened
 	// before compaction existed. The empty result is how the caller tells the two
 	// apart; no entry means no fold.
-	if refused, why := refusedByHook(ctx, turnHooks(), hookspkg.EventPreCompact, hookspkg.Input{
-		SessionID: sessionID,
-		Trigger:   reason,
+	var sessionDir string
+	_ = db.Model(&model.SessionModel{}).Where("id = ?", sessionID).Select("directory").Scan(&sessionDir).Error
+	if refused, why := refusedByHook(ctx, turnHooks(sessionDir), hookspkg.EventPreCompact, hookspkg.Input{
+		SessionID:  sessionID,
+		ProjectDir: sessionDir,
+		Trigger:    reason,
 	}); refused {
 		contract.PublishTypedEvent("session.compaction.ended", map[string]any{
 			"sessionID": sessionID, "reason": reason, "refused": why,
