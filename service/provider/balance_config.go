@@ -59,7 +59,7 @@ func normalizeBalance(c BalanceConfig) (BalanceConfig, error) {
 	switch c.Adapter {
 	case "", "off":
 		return BalanceConfig{Version: 1, Adapter: "off"}, nil
-	case "deepseek", "glm-coding", "agy":
+	case "deepseek", "glm-coding", "commandcode", "agy":
 		return BalanceConfig{Version: 1, Adapter: c.Adapter}, nil
 	case "newapi":
 		u, err := url.Parse(strings.TrimSpace(c.Endpoint))

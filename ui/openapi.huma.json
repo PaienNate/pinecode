@@ -7551,6 +7551,7 @@
               "deepseek",
               "newapi",
               "glm-coding",
+              "commandcode",
               "agy"
             ],
             "type": "string"
@@ -7645,6 +7646,7 @@
             "enum": [
               "five_hour",
               "weekly",
+              "monthly",
               "unknown"
             ],
             "type": "string"

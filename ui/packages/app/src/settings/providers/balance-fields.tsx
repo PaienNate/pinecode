@@ -7,7 +7,7 @@ import { TextInput } from "@opencode/ui/text-input"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { BalanceDraft } from "./balance-form"
 
-const STANDARD_ADAPTER_CHOICES = ["off", "deepseek", "newapi", "glm-coding"] as const
+const STANDARD_ADAPTER_CHOICES = ["off", "deepseek", "newapi", "glm-coding", "commandcode"] as const
 const ACP_ADAPTER_CHOICES = ["off", "agy"] as const
 const UNIT_CHOICES = ["quota", "CNY", "USD", "credits"] as const
 
@@ -46,9 +46,11 @@ export function BalanceFields(props: {
               ? "balance.hint.deepseek"
               : props.draft.adapter === "glm-coding"
                 ? "balance.hint.glm"
-                : props.draft.adapter === "agy"
-                  ? "balance.hint.agy"
-                  : "balance.hint.newapi",
+                : props.draft.adapter === "commandcode"
+                  ? "balance.hint.commandcode"
+                  : props.draft.adapter === "agy"
+                    ? "balance.hint.agy"
+                    : "balance.hint.newapi",
           )}
         </p>
       </Show>
@@ -102,7 +104,7 @@ export function BalanceFields(props: {
         </Show>
       </Show>
 
-      <Show when={props.draft.adapter === "newapi" || props.draft.adapter === "glm-coding"}>
+      <Show when={props.draft.adapter === "newapi" || props.draft.adapter === "glm-coding" || props.draft.adapter === "commandcode"}>
         <Field>
           <Field.Label>{language.t("balance.token")}</Field.Label>
           <TextInput

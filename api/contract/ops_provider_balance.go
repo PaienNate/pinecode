@@ -9,7 +9,7 @@ import (
 )
 
 type ProviderBalanceConfig struct {
-	Adapter      string  `json:"adapter" enum:"off,deepseek,newapi,glm-coding,agy"`
+	Adapter      string  `json:"adapter" enum:"off,deepseek,newapi,glm-coding,commandcode,agy"`
 	Endpoint     string  `json:"endpoint,omitempty"`
 	UserID       string  `json:"userID,omitempty"`
 	Unit         string  `json:"unit,omitempty"`
@@ -28,7 +28,7 @@ type ProviderBalanceWindow struct {
 	Kind             string     `json:"kind" enum:"window"`
 	ID               string     `json:"id"`
 	Label            string     `json:"label"`
-	Window           string     `json:"window" enum:"five_hour,weekly,unknown"`
+	Window           string     `json:"window" enum:"five_hour,weekly,monthly,unknown"`
 	SourceUnit       string     `json:"sourceUnit,omitempty"`
 	UsedPercent      float64    `json:"usedPercent"`
 	RemainingPercent float64    `json:"remainingPercent"`

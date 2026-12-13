@@ -2071,7 +2071,7 @@ export type ProviderBalanceAmount = {
 };
 
 export type ProviderBalanceConfig = {
-    adapter: 'off' | 'deepseek' | 'newapi' | 'glm-coding' | 'agy';
+    adapter: 'off' | 'deepseek' | 'newapi' | 'glm-coding' | 'commandcode' | 'agy';
     endpoint?: string;
     quotaPerUnit?: number;
     unit?: string;
@@ -2096,7 +2096,7 @@ export type ProviderBalanceWindow = {
     resetsAt?: string;
     sourceUnit?: string;
     usedPercent: number;
-    window: 'five_hour' | 'weekly' | 'unknown';
+    window: 'five_hour' | 'weekly' | 'monthly' | 'unknown';
 };
 
 export type ProviderClientPreset = {
