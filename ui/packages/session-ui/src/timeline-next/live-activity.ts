@@ -205,6 +205,7 @@ export function formatLiveElapsed(seconds: number): string {
  */
 export function deriveLiveActivity(input: {
   readonly blocked?: "approval" | "answer"
+  readonly unblockedAt?: number
   readonly assistant?: SessionMessageAssistant
   readonly turnStartedAt?: number
   readonly rateState: LiveRateState
@@ -217,6 +218,9 @@ export function deriveLiveActivity(input: {
   const baseStart = assistant?.time.created ?? input.turnStartedAt ?? now
   const elapsedSeconds = Math.max(0, Math.floor((now - baseStart) / 1_000))
   let lastActivityAt = Math.max(baseStart, rateState.lastDeltaAt)
+  if (input.unblockedAt !== undefined) {
+    lastActivityAt = Math.max(lastActivityAt, input.unblockedAt)
+  }
   if (assistant?.time.firstToken !== undefined) {
     lastActivityAt = Math.max(lastActivityAt, assistant.time.firstToken)
   }

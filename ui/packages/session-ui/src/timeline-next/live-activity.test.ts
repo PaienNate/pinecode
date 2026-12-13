@@ -180,4 +180,46 @@ describe("deriveLiveActivity phase and stall detection", () => {
     expect(postTool.stalled).toBe(false)
     expect(postTool.elapsedSeconds).toBe(1)
   })
+
+  test("resets silence timer after answering a delayed question or permission", () => {
+    const asst = makeAssistant({
+      time: { created: 1_000, firstToken: 2_000 },
+      content: [
+        { type: "reasoning", text: "Need user confirmation", time: { created: 2_000, completed: 4_000 } },
+      ],
+    })
+    const rate = { ...createLiveRateState(), stepID: "msg_asst_1", startedAt: 1_000, lastDeltaAt: 4_000 }
+
+    // While blocked for 5 minutes waiting on the user, never stalled.
+    const blocked = deriveLiveActivity({
+      blocked: "answer",
+      assistant: asst,
+      rateState: rate,
+      now: 304_000,
+    })
+    expect(blocked.phase).toBe("waitingAnswer")
+    expect(blocked.stalled).toBe(false)
+    expect(blocked.silentSeconds).toBe(0)
+
+    // Immediately after answering at t=304_000, silence starts from 0 instead of 300s.
+    const rightAfter = deriveLiveActivity({
+      unblockedAt: 304_000,
+      assistant: asst,
+      rateState: rate,
+      now: 306_000,
+    })
+    expect(rightAfter.stalled).toBe(false)
+    expect(rightAfter.silentSeconds).toBe(2)
+
+    // Only stalls if 15s of genuine upstream silence elapse after answering.
+    const trulyStalled = deriveLiveActivity({
+      unblockedAt: 304_000,
+      assistant: asst,
+      rateState: rate,
+      now: 320_000,
+    })
+    expect(trulyStalled.phase).toBe("stalled")
+    expect(trulyStalled.stalled).toBe(true)
+    expect(trulyStalled.silentSeconds).toBe(16)
+  })
 })

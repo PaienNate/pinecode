@@ -549,6 +549,37 @@ function MessageTimelineView(
     )
   })
 
+  const liveBlocked = createMemo<"approval" | "answer" | undefined>(() => {
+    const id = sessionID()
+    if (!id) return undefined
+    if (data.session.permission.list(id)?.length) return "approval"
+    if (data.session.form.list(id)?.length) return "answer"
+    return undefined
+  })
+
+  // Record the instant a turn leaves a user-blocked approval/answer state so
+  // silence tracking resets from the reply timestamp instead of counting the
+  // user's own thinking time as an upstream stall.
+  const liveBlockState = createMemo<{
+    active: string | undefined
+    blocked: "approval" | "answer" | undefined
+    unblockedAt: number | undefined
+  }>((prev) => {
+    const busy = isBusy()
+    const active = projection.activeMessageID()
+    const blocked = liveBlocked()
+    if (!busy || !active) {
+      return { active: undefined, blocked: undefined, unblockedAt: undefined }
+    }
+    if (!prev || prev.active !== active) {
+      return { active, blocked, unblockedAt: undefined }
+    }
+    if (prev.blocked !== undefined && blocked === undefined) {
+      return { active, blocked, unblockedAt: Date.now() }
+    }
+    return { active, blocked, unblockedAt: prev.unblockedAt }
+  })
+
   // In the New timeline, the status line is the one live indicator: it stays below the turn while it works and says
   // the most useful thing happening, in place of each group showing its own.
   const nextStatus = createMemo(() => {
@@ -559,11 +590,7 @@ function MessageTimelineView(
     if (!id || !active || !isBusy()) return
 
     return timelineStatus({
-      blocked: data.session.permission.list(id)?.length
-        ? "approval"
-        : data.session.form.list(id)?.length
-          ? "answer"
-          : undefined,
+      blocked: liveBlocked(),
       content: activeAssistant()?.content ?? [],
     })
   })
@@ -572,13 +599,11 @@ function MessageTimelineView(
     const id = sessionID()
     const active = projection.activeMessageID()
     if (!id || !active || !isBusy()) return
+    const blockState = liveBlockState()
 
     return deriveLiveActivity({
-      blocked: data.session.permission.list(id)?.length
-        ? "approval"
-        : data.session.form.list(id)?.length
-          ? "answer"
-          : undefined,
+      blocked: blockState.blocked,
+      unblockedAt: blockState.unblockedAt,
       assistant: activeAssistant(),
       turnStartedAt: activeTurnCreatedAt(),
       rateState: rateState(),
