@@ -14,6 +14,7 @@ export type SettingsRootTab =
   | "gateway"
   | "models"
   | "prompts"
+  | "memory"
   | "teams"
   | "extensions"
   | "terminal"
@@ -34,6 +35,7 @@ export type SettingsServerTab =
   | "models"
   | "teams"
   | "prompts"
+  | "memory"
   | "extensions"
   | "websearch"
   | "gateway"
@@ -79,6 +81,7 @@ const rootTabs: Record<SettingsRootTab, true> = {
   models: true,
   teams: true,
   prompts: true,
+  memory: true,
   extensions: true,
   terminal: true,
   servers: true,

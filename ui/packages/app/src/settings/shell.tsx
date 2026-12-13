@@ -17,6 +17,7 @@ import { SettingsNotifications } from "./notifications/notifications"
 import { SettingsProviders } from "./providers/providers"
 import { SettingsModels } from "./models/models"
 import { SettingsPrompts } from "./prompts/prompts"
+import { SettingsMemory } from "./memory/memory"
 import { SettingsTeams } from "./teams/teams"
 import { SettingsPrewalk } from "./prewalk/prewalk"
 import { SettingsMigration } from "./migration/migration"
@@ -58,6 +59,7 @@ const serverTabs = [
   { value: "extensions", icon: pageIcons.extensions, label: "settings.tab.extensions" },
   { value: "teams", icon: pageIcons.teams, label: "settings.teams.title" },
   { value: "prompts", icon: pageIcons.prompts, label: "settings.prompts.title" },
+  { value: "memory", icon: pageIcons.memory, label: "settings.memory.title" },
   { value: "prewalk", icon: pageIcons.prewalk, label: "settings.prewalk.title" },
   { value: "websearch", icon: pageIcons.websearch, label: "settings.websearch.title" },
   { value: "gateway", icon: pageIcons.gateway, label: "settings.gateway.title" },
@@ -75,6 +77,7 @@ const serverPages = {
   providers: { title: "settings.providers.title", description: "settings.providers.description" },
   models: { title: "settings.models.title", description: "settings.models.description" },
   prompts: { title: "settings.prompts.title", description: "settings.prompts.description" },
+  memory: { title: "settings.memory.title", description: "settings.memory.description" },
   teams: { title: "settings.teams.title", description: "settings.teams.description" },
   extensions: { title: "settings.tab.extensions", description: "settings.extensions.description" },
   projects: { title: "settings.projects.title", description: "settings.projects.description" },
@@ -369,6 +372,15 @@ function RootSettings() {
               />
             </SettingsPanel>
             <SettingsPanel value="prompts"><SettingsPrompts headerAction={<SettingsServerSwitcher />} /></SettingsPanel>
+            <SettingsPanel value="memory">
+              <Show when={surface.view().tab === "memory"}>
+                <SettingsMemory
+                  server={server}
+                  active={surface.view().tab === "memory"}
+                  headerAction={<SettingsServerSwitcher />}
+                />
+              </Show>
+            </SettingsPanel>
             <SettingsPanel value="teams">
               <SettingsTeams headerAction={<SettingsServerSwitcher />} />
             </SettingsPanel>
