@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 
+	"auth/internal/llm/models"
 	"auth/model"
 	"auth/service/provider"
 )
@@ -232,6 +233,9 @@ func (c *client) commandCode(ctx context.Context, row model.ProviderModel) (Read
 	planLabel := detectedPlanID
 	if planKnown {
 		planLabel = plan.Name
+	}
+	if slug := models.CommandCodePlanSlug(detectedPlanID); slug != "" && row.ID != "" {
+		models.SetProviderPlan(row.ID, "commandcode", slug, planLabel)
 	}
 
 	out := Reading{

@@ -278,17 +278,32 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 	// 静态文件服务 (前端页面)
 	mountStatic(router, config)
 
-	// 初始化模型目录缓存（离线降级到内嵌快照）并由根监督树托管后台常驻循环
+	// 初始化模型目录与统一跑分缓存（离线降级到内嵌快照）并由根监督树托管后台常驻循环
 	if err := models.ConfigureStore("./data/models-catalog.json"); err != nil {
 		log.Printf("model catalog cache load failed (using embedded baseline): %v", err)
+	}
+	if err := models.ConfigureBenchmarksStore("./data/models-benchmarks.json"); err != nil {
+		log.Printf("model benchmarks cache load failed (using embedded baseline): %v", err)
 	}
 	sup.Add(funcService("models-sync", func(c context.Context) error {
 		return models.RunBackgroundSync(c, func() (bool, string) {
 			cur := utils.Current().Agent.ModelCatalog
 			return cur.AutoSyncEnabled(), cur.SourceURL
 		}, func() {
+			_ = models.SyncBenchmarks(c)
 			contract.PublishTypedEvent("model.updated", map[string]any{})
 		})
+	}))
+	sup.Add(periodicService("models-benchmarks-sync", 24*time.Hour, func(c context.Context) error {
+		if !utils.Current().Agent.ModelCatalog.AutoSyncEnabled() {
+			return nil
+		}
+		if err := models.SyncBenchmarks(c); err != nil {
+			slog.Default().DebugContext(c, "模型能力跑分同步跳过", "error", err)
+			return nil
+		}
+		contract.PublishTypedEvent("model.updated", map[string]any{})
+		return nil
 	}))
 	sup.Add(periodicService("token-cleanup", time.Hour, func(c context.Context) error {
 		if err := userService.AccessTokenCleanupExpired(); err != nil {

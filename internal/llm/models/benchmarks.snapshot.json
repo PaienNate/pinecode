@@ -1,0 +1,1499 @@
+{
+  "version": 1,
+  "updated_at": 1797152491955,
+  "benchmarks": {
+    "beam-1-0-contributor": {
+      "name": "Beam 1.0 Contributor",
+      "source": "artificial-analysis",
+      "summary": "reasoning model for coding and agentic workflows"
+    },
+    "claude-fable-5": {
+      "name": "Claude Fable 5",
+      "source": "artificial-analysis",
+      "summary": "older Fable for deep reasoning & agents"
+    },
+    "claude-fable-5-1": {
+      "name": "Claude Fable 5.1",
+      "source": "artificial-analysis",
+      "intelligence": 49.3,
+      "summary": "prev Fable, still strong for deep reasoning & agents"
+    },
+    "claude-fable-5-1-high": {
+      "name": "Claude Fable 5.1",
+      "intelligence": 47.2,
+      "source": "artificial-analysis"
+    },
+    "claude-fable-5-1-medium": {
+      "name": "Claude Fable 5.1",
+      "intelligence": 43.2,
+      "source": "artificial-analysis"
+    },
+    "claude-fable-5-1-xhigh": {
+      "name": "Claude Fable 5.1",
+      "intelligence": 50.0,
+      "source": "artificial-analysis"
+    },
+    "claude-fable-5-2": {
+      "name": "Claude Fable 5.2",
+      "source": "artificial-analysis",
+      "intelligence": 64.8,
+      "summary": "most capable for demanding reasoning & long-horizon agents"
+    },
+    "claude-haiku-4-5": {
+      "name": "Claude Haiku 4.5",
+      "source": "artificial-analysis",
+      "summary": "prev Haiku, still fast for quick tasks"
+    },
+    "claude-haiku-5-5": {
+      "name": "Claude Haiku 5.5",
+      "source": "artificial-analysis",
+      "intelligence": 36.5,
+      "summary": "fastest & most compact, great for quick tasks"
+    },
+    "claude-opus-4-7": {
+      "name": "Claude Opus 4.7",
+      "source": "artificial-analysis",
+      "summary": "older Opus, still strong for agents and coding"
+    },
+    "claude-opus-4-8": {
+      "name": "Claude Opus 4.8",
+      "source": "artificial-analysis",
+      "summary": "older Opus, still strong for agents and coding"
+    },
+    "claude-opus-5": {
+      "name": "Claude Opus 5",
+      "source": "artificial-analysis",
+      "intelligence": 44.2,
+      "summary": "prev flagship, still strong for agents and coding"
+    },
+    "claude-opus-5-5": {
+      "name": "Claude Opus 5.5",
+      "source": "artificial-analysis",
+      "intelligence": 59.1,
+      "summary": "most intelligent Opus for agents and coding"
+    },
+    "claude-opus-5-5-high": {
+      "name": "Claude Opus 5.5",
+      "intelligence": 51.8,
+      "source": "artificial-analysis"
+    },
+    "claude-opus-5-5-medium": {
+      "name": "Claude Opus 5.5",
+      "intelligence": 48.2,
+      "source": "artificial-analysis"
+    },
+    "claude-opus-5-5-xhigh": {
+      "name": "Claude Opus 5.5",
+      "intelligence": 57.4,
+      "source": "artificial-analysis"
+    },
+    "claude-sonnet-4-6": {
+      "name": "Claude Sonnet 4.6",
+      "source": "artificial-analysis",
+      "summary": "older Sonnet, still fast & capable"
+    },
+    "claude-sonnet-5": {
+      "name": "Claude Sonnet 5",
+      "source": "artificial-analysis",
+      "summary": "prev Sonnet, still fast & capable"
+    },
+    "claude-sonnet-5-5": {
+      "name": "Claude Sonnet 5.5",
+      "source": "artificial-analysis",
+      "intelligence": 54.7,
+      "summary": "best combo of speed & intelligence (recommended)"
+    },
+    "claude-sonnet-5-5-xhigh": {
+      "name": "Claude Sonnet 5.5",
+      "intelligence": 49.9,
+      "source": "artificial-analysis"
+    },
+    "crux-alpha": {
+      "name": "Crux Alpha",
+      "source": "artificial-analysis",
+      "summary": "stealth reasoning model with 1M context and image input"
+    },
+    "deepseek-v4-1-flash": {
+      "name": "DeepSeek V4.1 Flash",
+      "source": "artificial-analysis",
+      "intelligence": 32.4,
+      "summary": "V4.1 hybrid-attention reasoning with vision"
+    },
+    "deepseek-v4-1-flash-fast": {
+      "name": "DeepSeek V4.1 Flash Fast",
+      "source": "artificial-analysis",
+      "summary": "High throughput V4.1 Flash"
+    },
+    "deepseek-v4-1-flash-ultrafast": {
+      "name": "DeepSeek V4.1 Flash Ultrafast",
+      "source": "artificial-analysis",
+      "summary": "Accelerated V4.1 Flash"
+    },
+    "deepseek-v4-flash": {
+      "name": "DeepSeek V4 Flash",
+      "source": "artificial-analysis",
+      "summary": "fast hybrid-attention reasoning"
+    },
+    "deepseek-v4-flash-fast": {
+      "name": "DeepSeek V4 Flash Fast",
+      "source": "artificial-analysis",
+      "summary": "low-latency V4 Flash deployment"
+    },
+    "deepseek-v4-flash-vision": {
+      "name": "DeepSeek V4 Flash Vision (exp)",
+      "source": "artificial-analysis",
+      "summary": "fast hybrid-attention reasoning with vision"
+    },
+    "deepseek-v4-flash-vision-exp": {
+      "name": "DeepSeek V4 Flash Vision (exp)",
+      "source": "artificial-analysis",
+      "summary": "fast hybrid-attention reasoning with vision"
+    },
+    "deepseek-v4-pro": {
+      "name": "DeepSeek V4 Pro",
+      "source": "artificial-analysis",
+      "intelligence": 23.1,
+      "summary": "hybrid-attention long-context reasoning"
+    },
+    "ergo-1-0": {
+      "name": "Ergo 1.0",
+      "source": "artificial-analysis",
+      "intelligence": 38.0,
+      "summary": "1M context, adjustable reasoning, tool calling"
+    },
+    "flint-1-1": {
+      "name": "Flint 1.1",
+      "source": "artificial-analysis",
+      "summary": "open-weight MoE coding model, 2.5B active"
+    },
+    "fugu-ultra": {
+      "name": "Fugu Ultra",
+      "source": "artificial-analysis",
+      "summary": "multi-agent orchestration across frontier models"
+    },
+    "gemini-3-1-flash-lite": {
+      "name": "Gemini 3.1 Flash Lite",
+      "source": "artificial-analysis",
+      "intelligence": 6.2,
+      "summary": "high-volume workhorse model with implicit caching"
+    },
+    "gemini-3-5-flash": {
+      "name": "Gemini 3.5 Flash",
+      "source": "artificial-analysis",
+      "summary": "Pro-level coding proficiency, parallel agentic execution"
+    },
+    "gemini-3-5-flash-lite": {
+      "name": "Gemini 3.5 Flash Lite",
+      "source": "artificial-analysis",
+      "intelligence": 11.7,
+      "summary": "upgraded agentic capabilities, ideal for subagents"
+    },
+    "gemini-3-6-flash": {
+      "name": "Gemini 3.6 Flash",
+      "source": "artificial-analysis",
+      "summary": "previous Gemini Flash, still fast & capable"
+    },
+    "gemini-3-7-flash": {
+      "name": "Gemini 3.7 Flash",
+      "source": "artificial-analysis",
+      "summary": "higher-quality coding & agentic workflows, fewer tokens"
+    },
+    "gemini-3-8-flash": {
+      "name": "Gemini 3.8 Flash",
+      "source": "artificial-analysis",
+      "intelligence": 30.7,
+      "summary": "newest Gemini Flash, improved core reasoning"
+    },
+    "gemini-4-argon": {
+      "name": "Gemini 4 Argon",
+      "source": "artificial-analysis",
+      "intelligence": 50.5,
+      "summary": "multimodal reasoning for documents and agent workflows"
+    },
+    "gemini-4-carbon": {
+      "name": "Gemini 4 Carbon",
+      "source": "artificial-analysis",
+      "intelligence": 60.1,
+      "summary": "complex software engineering & sustained agent workflows"
+    },
+    "gemini-4-carbon-low": {
+      "name": "Gemini 4 Carbon",
+      "intelligence": 54.2,
+      "source": "artificial-analysis"
+    },
+    "gemini-4-carbon-medium": {
+      "name": "Gemini 4 Carbon",
+      "intelligence": 58.3,
+      "source": "artificial-analysis"
+    },
+    "gemini-4-neon": {
+      "name": "Gemini 4 Neon",
+      "source": "artificial-analysis",
+      "intelligence": 61.5,
+      "summary": "fast multimodal reasoning for coding & agents"
+    },
+    "glm-5": {
+      "name": "GLM-5",
+      "source": "artificial-analysis",
+      "summary": "multi-mode thinking & long-range planning"
+    },
+    "glm-5-1": {
+      "name": "GLM-5.1",
+      "source": "artificial-analysis",
+      "summary": "long-horizon autonomous coding agent"
+    },
+    "glm-5-2": {
+      "name": "GLM-5.2",
+      "source": "artificial-analysis",
+      "summary": "powerful coding with 1M context and long-horizon tasks"
+    },
+    "glm-5-2-fast": {
+      "name": "GLM-5.2 Fast",
+      "source": "artificial-analysis",
+      "summary": "high-throughput GLM-5.2 with 1M context"
+    },
+    "glm-5-3": {
+      "name": "GLM-5.3",
+      "source": "artificial-analysis",
+      "intelligence": 31.6,
+      "summary": "frontier coding with emergent cyber capabilities"
+    },
+    "glm-5-3-flash": {
+      "name": "GLM-5.3 Flash",
+      "source": "artificial-analysis",
+      "intelligence": 27.7,
+      "summary": "fast, affordable GLM coding with 1M context"
+    },
+    "glm-5-3-flashx": {
+      "name": "GLM-5.3 FlashX",
+      "source": "artificial-analysis",
+      "summary": "high-speed GLM-5.3 Flash with 1M context"
+    },
+    "glm-5-4": {
+      "name": "GLM-5.4",
+      "source": "artificial-analysis",
+      "intelligence": 41.7,
+      "summary": "flagship GLM for coding and agents with 1M context"
+    },
+    "glyph-cluster": {
+      "name": "Glyph Cluster",
+      "source": "artificial-analysis",
+      "summary": "stealth reasoning model in early access"
+    },
+    "gpt-5-3-codex": {
+      "name": "GPT-5.3 Codex",
+      "source": "artificial-analysis",
+      "summary": "frontier coding model"
+    },
+    "gpt-5-4": {
+      "name": "GPT-5.4",
+      "source": "artificial-analysis",
+      "summary": "frontier model for general complex work"
+    },
+    "gpt-5-4-mini": {
+      "name": "GPT-5.4 Mini",
+      "source": "artificial-analysis",
+      "summary": "fast, cost-effective model for everyday tasks"
+    },
+    "gpt-5-5": {
+      "name": "GPT-5.5",
+      "source": "artificial-analysis",
+      "summary": "latest frontier model for general complex work"
+    },
+    "gpt-5-6-luna": {
+      "name": "GPT-5.6 Luna",
+      "source": "artificial-analysis",
+      "intelligence": 23.8,
+      "summary": "optimized for cost-sensitive workloads"
+    },
+    "gpt-5-6-sol": {
+      "name": "GPT-5.6 Sol",
+      "source": "artificial-analysis",
+      "summary": "frontier model for complex professional work"
+    },
+    "gpt-5-6-terra": {
+      "name": "GPT-5.6 Terra",
+      "source": "artificial-analysis",
+      "intelligence": 32.2,
+      "summary": "balances intelligence and cost"
+    },
+    "gpt-6-1-sol": {
+      "name": "GPT-6.1 Sol",
+      "source": "artificial-analysis",
+      "intelligence": 54.7,
+      "summary": "near-Astra performance for complex work at a lower cost"
+    },
+    "gpt-6-1-sol-high": {
+      "name": "GPT-6.1 Sol",
+      "intelligence": 50.3,
+      "source": "artificial-analysis"
+    },
+    "gpt-6-1-sol-medium": {
+      "name": "GPT-6.1 Sol",
+      "intelligence": 46.3,
+      "source": "artificial-analysis"
+    },
+    "gpt-6-1-sol-xhigh": {
+      "name": "GPT-6.1 Sol",
+      "intelligence": 52.5,
+      "source": "artificial-analysis"
+    },
+    "gpt-6-1-terra": {
+      "name": "GPT-6.1 Terra",
+      "source": "artificial-analysis",
+      "intelligence": 51.4,
+      "summary": "fast, efficient model for visual reasoning, computer use & writing"
+    },
+    "gpt-6-1-terra-high": {
+      "name": "GPT-6.1 Terra",
+      "intelligence": 42.4,
+      "source": "artificial-analysis"
+    },
+    "gpt-6-1-terra-xhigh": {
+      "name": "GPT-6.1 Terra",
+      "intelligence": 45.3,
+      "source": "artificial-analysis"
+    },
+    "gpt-6-2-astra": {
+      "name": "GPT-6.2 Astra",
+      "source": "artificial-analysis",
+      "intelligence": 62.2,
+      "summary": "prev Astra, still strong for hard engineering & research"
+    },
+    "gpt-6-2-sol": {
+      "name": "GPT-6.2 Sol",
+      "source": "artificial-analysis",
+      "intelligence": 57.3,
+      "summary": "efficient, versatile OpenAI model for everyday coding"
+    },
+    "gpt-6-3-astra": {
+      "name": "GPT-6.3 Astra",
+      "source": "artificial-analysis",
+      "intelligence": 64.0,
+      "summary": "OpenAI flagship for complex coding, visual design & research"
+    },
+    "gpt-6-astra": {
+      "name": "GPT-6 Astra",
+      "source": "artificial-analysis",
+      "intelligence": 56.9,
+      "summary": "most capable OpenAI model for demanding reasoning & agents"
+    },
+    "gpt-6-astra-high": {
+      "name": "GPT-6 Astra",
+      "intelligence": 54.8,
+      "source": "artificial-analysis"
+    },
+    "gpt-6-astra-low": {
+      "name": "GPT-6 Astra",
+      "intelligence": 43.3,
+      "source": "artificial-analysis"
+    },
+    "gpt-6-astra-medium": {
+      "name": "GPT-6 Astra",
+      "intelligence": 51.6,
+      "source": "artificial-analysis"
+    },
+    "gpt-6-astra-xhigh": {
+      "name": "GPT-6 Astra",
+      "intelligence": 55.3,
+      "source": "artificial-analysis"
+    },
+    "gpt-6-luna": {
+      "name": "GPT-6 Luna",
+      "source": "artificial-analysis",
+      "intelligence": 27.9,
+      "summary": "most efficient OpenAI model for focused, high-volume tasks"
+    },
+    "gpt-6-sol": {
+      "name": "GPT-6 Sol",
+      "source": "artificial-analysis",
+      "intelligence": 44.1,
+      "summary": "built for complex coding & agentic workflows"
+    },
+    "grok-4-5": {
+      "name": "Grok 4.5",
+      "source": "artificial-analysis",
+      "summary": "smartest model for coding, agentic tasks, knowledge work"
+    },
+    "grok-4-6": {
+      "name": "Grok 4.6",
+      "source": "artificial-analysis",
+      "summary": "frontier performance on coding, knowledge work, and STEM"
+    },
+    "grok-4-7": {
+      "name": "Grok 4.7",
+      "source": "artificial-analysis",
+      "intelligence": 35.4,
+      "summary": "coding and knowledge work, built for multi-hour tasks"
+    },
+    "hy4": {
+      "name": "Tencent Hy4",
+      "source": "artificial-analysis",
+      "intelligence": 34.6,
+      "summary": "long-horizon agentic coding with image understanding"
+    },
+    "hy4-flash": {
+      "name": "Tencent Hy4 Flash",
+      "source": "artificial-analysis",
+      "summary": "low-cost Hy4 for coding, reasoning & agentic work"
+    },
+    "hy4-preview": {
+      "name": "Tencent Hy4 Preview",
+      "source": "artificial-analysis",
+      "summary": "agentic coding & sustained multi-step tool use"
+    },
+    "inkling": {
+      "name": "Inkling",
+      "source": "artificial-analysis",
+      "intelligence": 12.5,
+      "summary": "multimodal MoE reasoning"
+    },
+    "inkling-2-mini": {
+      "name": "Inkling 2 Mini",
+      "source": "artificial-analysis",
+      "intelligence": 20.1,
+      "summary": "compact multimodal reasoning with 1M context"
+    },
+    "inkling-2-small": {
+      "name": "Inkling 2 Small",
+      "source": "artificial-analysis",
+      "intelligence": 30.7,
+      "summary": "multimodal MoE reasoning with 1M context"
+    },
+    "inkling-small": {
+      "name": "Inkling Small",
+      "source": "artificial-analysis",
+      "intelligence": 12.9,
+      "summary": "lightweight MoE reasoning at lower cost and latency"
+    },
+    "jev": {
+      "name": "Jev Decision model · headless (cmd -p) and the API only, not in /model",
+      "source": "artificial-analysis",
+      "summary": "one calibrated yes/no, choice or score a script can branch on; answers with probabilities, never text"
+    },
+    "jev-1-14-0": {
+      "name": "Jev 1.14.0 Decision model · headless (cmd -p) and the API only, not in /model",
+      "source": "artificial-analysis",
+      "summary": "a pinned Jev release for scripts that need the same calibrated yes/no, choice or score answers on every call"
+    },
+    "kimi-k2-5": {
+      "name": "Kimi K2.5",
+      "source": "artificial-analysis",
+      "summary": "multimodal frontend coding"
+    },
+    "kimi-k2-6": {
+      "name": "Kimi K2.6",
+      "source": "artificial-analysis",
+      "summary": "long-horizon coding with vision"
+    },
+    "kimi-k2-7-code": {
+      "name": "Kimi K2.7 Code",
+      "source": "artificial-analysis",
+      "summary": "improved long-horizon coding with vision"
+    },
+    "kimi-k2-7-code-highspeed": {
+      "name": "Kimi K2.7 Code HighSpeed",
+      "source": "artificial-analysis",
+      "summary": "high-speed long-horizon coding with vision"
+    },
+    "kimi-k3": {
+      "name": "Kimi K3",
+      "source": "artificial-analysis",
+      "summary": "long-horizon coding & knowledge work with 1M context"
+    },
+    "kimi-k3-1-pro": {
+      "name": "Kimi K3.1 Pro",
+      "source": "artificial-analysis",
+      "intelligence": 46.6,
+      "summary": "frontier reasoning & agentic coding with 1M context"
+    },
+    "ling-3-1-flash": {
+      "name": "Ling 3.1 Flash",
+      "source": "artificial-analysis",
+      "summary": "hybrid-reasoning MoE for coding & tool-using agents"
+    },
+    "ling-3-1-flash-1019": {
+      "name": "Ling 3.1 Flash 1019",
+      "source": "artificial-analysis",
+      "intelligence": 29.7,
+      "summary": "hybrid-reasoning MoE for coding & tool-using agents"
+    },
+    "longcat-2-0": {
+      "name": "LongCat 2.0",
+      "source": "artificial-analysis",
+      "summary": "trillion-parameter agentic coding with 1M context"
+    },
+    "mimo-v2-6-flash": {
+      "name": "MiMo V2.6 Flash",
+      "source": "artificial-analysis",
+      "intelligence": 26.8,
+      "summary": "efficient multimodal agentic coding with 1M context"
+    },
+    "mimo-v2-6-pro": {
+      "name": "MiMo V2.6 Pro",
+      "source": "artificial-analysis",
+      "intelligence": 29.9,
+      "summary": "flagship multimodal agentic coding with 1M context"
+    },
+    "mimo-v2-6-pro-ultraspeed": {
+      "name": "MiMo V2.6 Pro UltraSpeed",
+      "source": "artificial-analysis",
+      "summary": "low-latency serving tier of MiMo V2.6 Pro"
+    },
+    "minimax-m2-5": {
+      "name": "MiniMax M2.5",
+      "source": "artificial-analysis",
+      "summary": "cross-platform full-stack agentic dev"
+    },
+    "minimax-m2-7": {
+      "name": "MiniMax M2.7",
+      "source": "artificial-analysis",
+      "summary": "end-to-end software engineering agent"
+    },
+    "minimax-m3": {
+      "name": "MiniMax M3 -50%",
+      "source": "artificial-analysis",
+      "intelligence": 19.0,
+      "summary": "frontier coding, agents & native multimodality"
+    },
+    "minimax-m3-1-flash": {
+      "name": "MiniMax M3.1 Flash",
+      "source": "artificial-analysis",
+      "intelligence": 29.1,
+      "summary": "multimodal coding with tunable thinking depth"
+    },
+    "minimax-m3-50": {
+      "name": "MiniMax M3 -50%",
+      "source": "artificial-analysis",
+      "intelligence": 19.0,
+      "summary": "frontier coding, agents & native multimodality"
+    },
+    "minimax-m4": {
+      "name": "MiniMax M4",
+      "source": "artificial-analysis",
+      "intelligence": 46.7,
+      "summary": "flagship multimodal reasoning for long-horizon agents"
+    },
+    "mistral-large-4": {
+      "name": "Mistral Large 4",
+      "source": "artificial-analysis",
+      "intelligence": 26.1,
+      "summary": "frontier open-weight multimodal model for coding & analysis"
+    },
+    "model": {
+      "name": "Jev 1.14.0 Decision model · headless (cmd -p) and the API only, not in /model",
+      "source": "artificial-analysis",
+      "summary": "a pinned Jev release for scripts that need the same calibrated yes/no, choice or score answers on every call"
+    },
+    "muse-ember": {
+      "name": "Muse Ember",
+      "source": "artificial-analysis",
+      "intelligence": 36.1,
+      "summary": "multimodal reasoning for conversational and agentic work"
+    },
+    "muse-ember-1-1": {
+      "name": "Muse Ember 1.1",
+      "source": "artificial-analysis",
+      "intelligence": 40.8,
+      "summary": "multimodal reasoning for conversational and agentic work"
+    },
+    "muse-spark-1-1": {
+      "name": "Muse Spark 1.1",
+      "source": "artificial-analysis",
+      "summary": "agentic performance, tool use, and computer use"
+    },
+    "muse-spark-1-2": {
+      "name": "Muse Spark 1.2",
+      "source": "artificial-analysis",
+      "summary": "coding-optimized for agentic workflows and large codebases"
+    },
+    "muse-spark-1-2-contributor": {
+      "name": "Muse Spark 1.2 Contributor",
+      "source": "artificial-analysis",
+      "summary": "Muse Spark 1.2 at ~95% off"
+    },
+    "muse-spark-1-3": {
+      "name": "Muse Spark 1.3",
+      "source": "artificial-analysis",
+      "intelligence": 36.6,
+      "summary": "multimodal reasoning for long-horizon agentic and coding workflows"
+    },
+    "muse-spark-1-3-contributor": {
+      "name": "Muse Spark 1.3 Contributor",
+      "source": "artificial-analysis",
+      "summary": "Muse Spark 1.3 at up to 95% off"
+    },
+    "muse-spark-open": {
+      "name": "Muse Spark Open",
+      "source": "artificial-analysis",
+      "intelligence": 24.9,
+      "summary": "open-weight Muse Spark for coding and agentic workflows"
+    },
+    "muse-wonder": {
+      "name": "Muse Wonder",
+      "source": "artificial-analysis",
+      "intelligence": 43.7,
+      "summary": "frontier coding, long-running agents and advanced computer use"
+    },
+    "muse-wonder-1-0": {
+      "name": "Muse Wonder",
+      "source": "artificial-analysis",
+      "intelligence": 43.7,
+      "summary": "frontier coding, long-running agents and advanced computer use"
+    },
+    "muse-wonder-full": {
+      "name": "Muse Wonder Full",
+      "intelligence": 50.1,
+      "source": "artificial-analysis"
+    },
+    "nemotron-3-5-super-vl": {
+      "name": "Nemotron 3.5 Super VL",
+      "source": "artificial-analysis",
+      "intelligence": 13.6,
+      "summary": "open vision-language model for coding and documents"
+    },
+    "nemotron-3-ultra": {
+      "name": "Nemotron 3 Ultra",
+      "source": "artificial-analysis",
+      "intelligence": 11.8,
+      "summary": "open reasoning model for long-horizon autonomous agents"
+    },
+    "nemotron-3-ultra-550b-a55b": {
+      "name": "Nemotron 3 Ultra",
+      "source": "artificial-analysis",
+      "intelligence": 11.8,
+      "summary": "open reasoning model for long-horizon autonomous agents"
+    },
+    "ornith-1-5-122b": {
+      "name": "Ornith 1.5 122B",
+      "source": "artificial-analysis",
+      "summary": "open-weight MoE for fast agentic coding"
+    },
+    "qwen-3-6-max-preview": {
+      "name": "Qwen 3.6 Max Preview",
+      "source": "artificial-analysis",
+      "summary": "vibe coding & efficient agent execution"
+    },
+    "qwen-3-6-plus": {
+      "name": "Qwen 3.6 Plus",
+      "source": "artificial-analysis",
+      "summary": "agentic coding & reasoning"
+    },
+    "qwen-3-7-flash": {
+      "name": "Qwen 3.7 Flash",
+      "source": "artificial-analysis",
+      "summary": "fast low-cost agentic coding & reasoning"
+    },
+    "qwen-3-7-max": {
+      "name": "Qwen 3.7 Max",
+      "source": "artificial-analysis",
+      "summary": "frontier coding & long-horizon agent execution"
+    },
+    "qwen-3-7-plus": {
+      "name": "Qwen 3.7 Plus",
+      "source": "artificial-analysis",
+      "summary": "agentic coding & reasoning at lower cost"
+    },
+    "qwen-3-8-27b": {
+      "name": "Qwen 3.8 27B",
+      "source": "artificial-analysis",
+      "intelligence": 20.1,
+      "summary": "compact vision-language coding & agentic work"
+    },
+    "qwen-3-8-flash": {
+      "name": "Qwen 3.8 Flash",
+      "source": "artificial-analysis",
+      "summary": "fast low-cost agentic coding & reasoning"
+    },
+    "qwen-3-8-max": {
+      "name": "Qwen 3.8 Max",
+      "source": "artificial-analysis",
+      "summary": "autonomous long-horizon coding & professional work"
+    },
+    "qwen-3-8-max-0902": {
+      "name": "Qwen 3.8 Max 0902",
+      "source": "artificial-analysis",
+      "intelligence": 33.7,
+      "summary": "upgraded Qwen 3.8 Max: stronger coding & agentic tool use"
+    },
+    "qwen-3-8-max-prime": {
+      "name": "Qwen 3.8 Max Prime",
+      "source": "artificial-analysis",
+      "summary": "high-speed Qwen 3.8 Max: 1.5–2× faster output"
+    },
+    "qwen-3-8-omni-flash": {
+      "name": "Qwen 3.8 Omni Flash",
+      "source": "artificial-analysis",
+      "summary": "omni-modal understanding & multimedia agentic work"
+    },
+    "qwen-4-max": {
+      "name": "Qwen 4 Max",
+      "source": "artificial-analysis",
+      "intelligence": 42.8,
+      "summary": "flagship coding, agentic & knowledge work"
+    },
+    "qwen3-6-max-preview": {
+      "name": "Qwen 3.6 Max Preview",
+      "source": "artificial-analysis",
+      "summary": "vibe coding & efficient agent execution"
+    },
+    "qwen3-6-plus": {
+      "name": "Qwen 3.6 Plus",
+      "source": "artificial-analysis",
+      "summary": "agentic coding & reasoning"
+    },
+    "qwen3-7-flash": {
+      "name": "Qwen 3.7 Flash",
+      "source": "artificial-analysis",
+      "summary": "fast low-cost agentic coding & reasoning"
+    },
+    "qwen3-7-max": {
+      "name": "Qwen 3.7 Max",
+      "source": "artificial-analysis",
+      "summary": "frontier coding & long-horizon agent execution"
+    },
+    "qwen3-7-plus": {
+      "name": "Qwen 3.7 Plus",
+      "source": "artificial-analysis",
+      "summary": "agentic coding & reasoning at lower cost"
+    },
+    "qwen3-8-27b": {
+      "name": "Qwen 3.8 27B",
+      "source": "artificial-analysis",
+      "intelligence": 20.1,
+      "summary": "compact vision-language coding & agentic work"
+    },
+    "qwen3-8-flash": {
+      "name": "Qwen 3.8 Flash",
+      "source": "artificial-analysis",
+      "summary": "fast low-cost agentic coding & reasoning"
+    },
+    "qwen3-8-max": {
+      "name": "Qwen 3.8 Max",
+      "source": "artificial-analysis",
+      "summary": "autonomous long-horizon coding & professional work"
+    },
+    "qwen3-8-max-0902": {
+      "name": "Qwen 3.8 Max 0902",
+      "source": "artificial-analysis",
+      "intelligence": 33.7,
+      "summary": "upgraded Qwen 3.8 Max: stronger coding & agentic tool use"
+    },
+    "qwen3-8-max-prime": {
+      "name": "Qwen 3.8 Max Prime",
+      "source": "artificial-analysis",
+      "summary": "high-speed Qwen 3.8 Max: 1.5–2× faster output"
+    },
+    "qwen3-8-omni-flash": {
+      "name": "Qwen 3.8 Omni Flash",
+      "source": "artificial-analysis",
+      "summary": "omni-modal understanding & multimedia agentic work"
+    },
+    "qwen4-max": {
+      "name": "Qwen 4 Max",
+      "source": "artificial-analysis",
+      "intelligence": 42.8,
+      "summary": "flagship coding, agentic & knowledge work"
+    },
+    "step-3-5-flash": {
+      "name": "Step 3.5 Flash",
+      "source": "artificial-analysis",
+      "summary": "fast sparse-MoE agentic reasoning"
+    },
+    "step-3-7-flash": {
+      "name": "Step 3.7 Flash",
+      "source": "artificial-analysis",
+      "summary": "multimodal sparse-MoE reasoning"
+    },
+    "step-5": {
+      "name": "Step 5",
+      "source": "artificial-analysis",
+      "intelligence": 40.4,
+      "summary": "flagship agentic coding with 1M context"
+    },
+    "subq-savant-1-4": {
+      "name": "SubQ Savant 1.4",
+      "source": "artificial-analysis",
+      "summary": "long-context reasoning model with 4M context"
+    },
+    "tencent-hy3": {
+      "name": "Tencent Hy3",
+      "source": "artificial-analysis",
+      "summary": "sparse-MoE reasoning & agentic tool use"
+    },
+    "tencent-hy4": {
+      "name": "Tencent Hy4",
+      "source": "artificial-analysis",
+      "intelligence": 34.6,
+      "summary": "long-horizon agentic coding with image understanding"
+    },
+    "tencent-hy4-flash": {
+      "name": "Tencent Hy4 Flash",
+      "source": "artificial-analysis",
+      "summary": "low-cost Hy4 for coding, reasoning & agentic work"
+    },
+    "tencent-hy4-preview": {
+      "name": "Tencent Hy4 Preview",
+      "source": "artificial-analysis",
+      "summary": "agentic coding & sustained multi-step tool use"
+    }
+  },
+  "plans": {
+    "commandcode:goat": {
+      "beam-1-0-contributor": {
+        "slug": "beam-contributor-free",
+        "name": "Beam 1.0 Contributor",
+        "eligible": true,
+        "monthly_credits": "Free",
+        "free": true
+      },
+      "beam-contributor-free": {
+        "slug": "beam-contributor-free",
+        "name": "Beam 1.0 Contributor",
+        "eligible": true,
+        "monthly_credits": "Free",
+        "free": true
+      },
+      "claude-haiku-5-5": {
+        "slug": "claude-haiku-5-5",
+        "name": "Claude Haiku 5.5",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "claude-sonnet-5-5": {
+        "slug": "claude-sonnet-5-5",
+        "name": "Claude Sonnet 5.5",
+        "eligible": true,
+        "monthly_credits": "$10"
+      },
+      "crux-alpha": {
+        "slug": "crux-alpha-free",
+        "name": "Crux Alpha",
+        "eligible": true,
+        "monthly_credits": "Free",
+        "free": true
+      },
+      "crux-alpha-free": {
+        "slug": "crux-alpha-free",
+        "name": "Crux Alpha",
+        "eligible": true,
+        "monthly_credits": "Free",
+        "free": true
+      },
+      "deepseek-v4-1-flash": {
+        "slug": "deepseek-v4-1-flash",
+        "name": "DeepSeek V4.1 Flash",
+        "eligible": true,
+        "monthly_credits": "$100"
+      },
+      "deepseek-v4-1-flash-fast": {
+        "slug": "deepseek-v4-1-flash-fast",
+        "name": "DeepSeek V4.1 Flash Fast",
+        "eligible": true,
+        "monthly_credits": "$60"
+      },
+      "deepseek-v4-1-flash-ultrafast": {
+        "slug": "deepseek-v4-1-flash-ultrafast",
+        "name": "DeepSeek V4.1 Flash Ultrafast",
+        "eligible": true,
+        "monthly_credits": "$10"
+      },
+      "deepseek-v4-flash": {
+        "slug": "deepseek-v4-flash",
+        "name": "DeepSeek V4 Flash",
+        "eligible": true,
+        "monthly_credits": "$60"
+      },
+      "deepseek-v4-flash-fast": {
+        "slug": "deepseek-v4-flash-fast",
+        "name": "DeepSeek V4 Flash Fast",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "deepseek-v4-flash-vision": {
+        "slug": "deepseek-v4-flash-vision-exp",
+        "name": "DeepSeek V4 Flash Vision (exp)",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "deepseek-v4-flash-vision-exp": {
+        "slug": "deepseek-v4-flash-vision-exp",
+        "name": "DeepSeek V4 Flash Vision (exp)",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "deepseek-v4-pro": {
+        "slug": "deepseek-v4-pro",
+        "name": "DeepSeek V4 Pro",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "ergo-1-0": {
+        "slug": "ergo-1-0",
+        "name": "Ergo 1.0",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "flint-1-1": {
+        "slug": "flint-v1-1-free",
+        "name": "Flint 1.1",
+        "eligible": true,
+        "monthly_credits": "Free",
+        "free": true
+      },
+      "flint-v1-1-free": {
+        "slug": "flint-v1-1-free",
+        "name": "Flint 1.1",
+        "eligible": true,
+        "monthly_credits": "Free",
+        "free": true
+      },
+      "gemini-3-7-flash": {
+        "slug": "gemini-3-7-flash",
+        "name": "Gemini 3.7 Flash",
+        "eligible": true,
+        "monthly_credits": "$40"
+      },
+      "gemini-3-8-flash": {
+        "slug": "gemini-3-8-flash",
+        "name": "Gemini 3.8 Flash",
+        "eligible": true,
+        "monthly_credits": "$40"
+      },
+      "glm-5": {
+        "slug": "glm-5",
+        "name": "GLM-5",
+        "eligible": true
+      },
+      "glm-5-1": {
+        "slug": "glm-5-1",
+        "name": "GLM-5.1",
+        "eligible": true
+      },
+      "glm-5-2": {
+        "slug": "glm-5-2",
+        "name": "GLM-5.2",
+        "eligible": true,
+        "monthly_credits": "$70"
+      },
+      "glm-5-2-fast": {
+        "slug": "glm-5-2-fast",
+        "name": "GLM-5.2 Fast",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "glm-5-3": {
+        "slug": "glm-5-3",
+        "name": "GLM-5.3",
+        "eligible": true,
+        "monthly_credits": "$70"
+      },
+      "glm-5-3-flash": {
+        "slug": "glm-5-3-flash",
+        "name": "GLM-5.3 Flash",
+        "eligible": true,
+        "monthly_credits": "$100"
+      },
+      "glm-5-3-flashx": {
+        "slug": "glm-5-3-flashx",
+        "name": "GLM-5.3 FlashX",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "glm-5-4": {
+        "slug": "glm-5-4",
+        "name": "GLM-5.4",
+        "eligible": true,
+        "monthly_credits": "$15"
+      },
+      "glyph-cluster": {
+        "slug": "glyph-cluster-free",
+        "name": "Glyph Cluster",
+        "eligible": true,
+        "monthly_credits": "Free",
+        "free": true
+      },
+      "glyph-cluster-free": {
+        "slug": "glyph-cluster-free",
+        "name": "Glyph Cluster",
+        "eligible": true,
+        "monthly_credits": "Free",
+        "free": true
+      },
+      "gpt-5-6-luna": {
+        "slug": "gpt-5-6-luna",
+        "name": "GPT-5.6 Luna",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "gpt-5-6-sol": {
+        "slug": "gpt-5-6-sol",
+        "name": "GPT-5.6 Sol",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "gpt-6-luna": {
+        "slug": "gpt-6-luna",
+        "name": "GPT-6 Luna",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "grok-4-5": {
+        "slug": "grok-4-5",
+        "name": "Grok 4.5",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "grok-4-6": {
+        "slug": "grok-4-6",
+        "name": "Grok 4.6",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "grok-4-7": {
+        "slug": "grok-4-7",
+        "name": "Grok 4.7",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "hy4": {
+        "slug": "hy4",
+        "name": "Tencent Hy4",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "hy4-flash": {
+        "slug": "hy4-flash",
+        "name": "Tencent Hy4 Flash",
+        "eligible": true,
+        "monthly_credits": "$15"
+      },
+      "hy4-preview": {
+        "slug": "hy4-preview",
+        "name": "Tencent Hy4 Preview",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "inkling": {
+        "slug": "inkling",
+        "name": "Inkling",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "inkling-2-mini": {
+        "slug": "inkling-2-mini",
+        "name": "Inkling 2 Mini",
+        "eligible": true,
+        "monthly_credits": "$15"
+      },
+      "inkling-2-small": {
+        "slug": "inkling-2-small",
+        "name": "Inkling 2 Small",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "inkling-small": {
+        "slug": "inkling-small",
+        "name": "Inkling Small",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "jev": {
+        "slug": "jev",
+        "name": "Jev Decision model · headless (cmd -p) and the API only, not in /model",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "jev-1-14-0": {
+        "slug": "jev-1-14-0",
+        "name": "Jev 1.14.0 Decision model · headless (cmd -p) and the API only, not in /model",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "kimi-k2-5": {
+        "slug": "kimi-k2-5",
+        "name": "Kimi K2.5",
+        "eligible": true
+      },
+      "kimi-k2-6": {
+        "slug": "kimi-k2-6",
+        "name": "Kimi K2.6",
+        "eligible": true
+      },
+      "kimi-k2-7-code": {
+        "slug": "kimi-k2-7-code",
+        "name": "Kimi K2.7 Code",
+        "eligible": true,
+        "monthly_credits": "$60"
+      },
+      "kimi-k2-7-code-highspeed": {
+        "slug": "kimi-k2-7-code-highspeed",
+        "name": "Kimi K2.7 Code HighSpeed",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "kimi-k3": {
+        "slug": "kimi-k3",
+        "name": "Kimi K3",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "kimi-k3-1-pro": {
+        "slug": "kimi-k3-1-pro",
+        "name": "Kimi K3.1 Pro",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "ling-3-1-flash": {
+        "slug": "ling-3-1-flash",
+        "name": "Ling 3.1 Flash",
+        "eligible": true,
+        "monthly_credits": "$100"
+      },
+      "ling-3-1-flash-1019": {
+        "slug": "ling-3-1-flash-1019",
+        "name": "Ling 3.1 Flash 1019",
+        "eligible": true,
+        "monthly_credits": "$100"
+      },
+      "longcat-2-0": {
+        "slug": "longcat-2-0",
+        "name": "LongCat 2.0",
+        "eligible": true,
+        "monthly_credits": "$50"
+      },
+      "mimo-v2-6-flash": {
+        "slug": "mimo-v2-6-flash",
+        "name": "MiMo V2.6 Flash",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "mimo-v2-6-pro": {
+        "slug": "mimo-v2-6-pro",
+        "name": "MiMo V2.6 Pro",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "mimo-v2-6-pro-ultraspeed": {
+        "slug": "mimo-v2-6-pro-ultraspeed",
+        "name": "MiMo V2.6 Pro UltraSpeed",
+        "eligible": true,
+        "monthly_credits": "$10"
+      },
+      "minimax-m2-5": {
+        "slug": "minimax-m2-5",
+        "name": "MiniMax M2.5",
+        "eligible": true
+      },
+      "minimax-m2-7": {
+        "slug": "minimax-m2-7",
+        "name": "MiniMax M2.7",
+        "eligible": true
+      },
+      "minimax-m3": {
+        "slug": "minimax-m3",
+        "name": "MiniMax M3 -50%",
+        "eligible": true,
+        "monthly_credits": "$47"
+      },
+      "minimax-m3-1-flash": {
+        "slug": "minimax-m3-1-flash",
+        "name": "MiniMax M3.1 Flash",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "minimax-m3-50": {
+        "slug": "minimax-m3",
+        "name": "MiniMax M3 -50%",
+        "eligible": true,
+        "monthly_credits": "$47"
+      },
+      "minimax-m4": {
+        "slug": "minimax-m4",
+        "name": "MiniMax M4",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "mistral-large-4": {
+        "slug": "mistral-large-4",
+        "name": "Mistral Large 4",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "model": {
+        "slug": "jev",
+        "name": "Jev Decision model · headless (cmd -p) and the API only, not in /model",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "muse-ember": {
+        "slug": "muse-ember",
+        "name": "Muse Ember",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "muse-ember-1-1": {
+        "slug": "muse-ember-1-1",
+        "name": "Muse Ember 1.1",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "muse-ember-1-1-free": {
+        "slug": "muse-ember-1-1-free",
+        "name": "Muse Ember 1.1",
+        "eligible": true,
+        "monthly_credits": "$20",
+        "free": true
+      },
+      "muse-spark-1-2": {
+        "slug": "muse-spark-1-2",
+        "name": "Muse Spark 1.2",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "muse-spark-1-2-contributor": {
+        "slug": "muse-spark-1-2-contributor",
+        "name": "Muse Spark 1.2 Contributor",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "muse-spark-1-3": {
+        "slug": "muse-spark-1-3",
+        "name": "Muse Spark 1.3",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "muse-spark-1-3-contributor": {
+        "slug": "muse-spark-1-3-contributor",
+        "name": "Muse Spark 1.3 Contributor",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "muse-spark-open": {
+        "slug": "muse-spark-open",
+        "name": "Muse Spark Open",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "nemotron-3-5-super-vl": {
+        "slug": "nemotron-3-5-super-vl",
+        "name": "Nemotron 3.5 Super VL",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "nemotron-3-ultra": {
+        "slug": "nemotron-3-ultra-550b-a55b",
+        "name": "Nemotron 3 Ultra",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "nemotron-3-ultra-550b-a55b": {
+        "slug": "nemotron-3-ultra-550b-a55b",
+        "name": "Nemotron 3 Ultra",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "ornith-1-5-122b": {
+        "slug": "ornith-1-5-122b",
+        "name": "Ornith 1.5 122B",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "qwen-3-6-max-preview": {
+        "slug": "qwen3-6-max-preview",
+        "name": "Qwen 3.6 Max Preview",
+        "eligible": true
+      },
+      "qwen-3-6-plus": {
+        "slug": "qwen3-6-plus",
+        "name": "Qwen 3.6 Plus",
+        "eligible": true,
+        "monthly_credits": "$33"
+      },
+      "qwen-3-7-flash": {
+        "slug": "qwen3-7-flash",
+        "name": "Qwen 3.7 Flash",
+        "eligible": true
+      },
+      "qwen-3-7-max": {
+        "slug": "qwen3-7-max",
+        "name": "Qwen 3.7 Max",
+        "eligible": true,
+        "monthly_credits": "$33"
+      },
+      "qwen-3-7-plus": {
+        "slug": "qwen3-7-plus",
+        "name": "Qwen 3.7 Plus",
+        "eligible": true,
+        "monthly_credits": "$33"
+      },
+      "qwen-3-8-27b": {
+        "slug": "qwen3-8-27b",
+        "name": "Qwen 3.8 27B",
+        "eligible": true,
+        "monthly_credits": "$70"
+      },
+      "qwen-3-8-flash": {
+        "slug": "qwen3-8-flash",
+        "name": "Qwen 3.8 Flash",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "qwen-3-8-max": {
+        "slug": "qwen3-8-max",
+        "name": "Qwen 3.8 Max",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "qwen-3-8-max-0902": {
+        "slug": "qwen3-8-max-0902",
+        "name": "Qwen 3.8 Max 0902",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "qwen-3-8-max-prime": {
+        "slug": "qwen3-8-max-prime",
+        "name": "Qwen 3.8 Max Prime",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "qwen-3-8-omni-flash": {
+        "slug": "qwen3-8-omni-flash",
+        "name": "Qwen 3.8 Omni Flash",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "qwen-4-max": {
+        "slug": "qwen4-max",
+        "name": "Qwen 4 Max",
+        "eligible": true,
+        "monthly_credits": "$15"
+      },
+      "qwen3-6-max-preview": {
+        "slug": "qwen3-6-max-preview",
+        "name": "Qwen 3.6 Max Preview",
+        "eligible": true
+      },
+      "qwen3-6-plus": {
+        "slug": "qwen3-6-plus",
+        "name": "Qwen 3.6 Plus",
+        "eligible": true,
+        "monthly_credits": "$33"
+      },
+      "qwen3-7-flash": {
+        "slug": "qwen3-7-flash",
+        "name": "Qwen 3.7 Flash",
+        "eligible": true
+      },
+      "qwen3-7-max": {
+        "slug": "qwen3-7-max",
+        "name": "Qwen 3.7 Max",
+        "eligible": true,
+        "monthly_credits": "$33"
+      },
+      "qwen3-7-plus": {
+        "slug": "qwen3-7-plus",
+        "name": "Qwen 3.7 Plus",
+        "eligible": true,
+        "monthly_credits": "$33"
+      },
+      "qwen3-8-27b": {
+        "slug": "qwen3-8-27b",
+        "name": "Qwen 3.8 27B",
+        "eligible": true,
+        "monthly_credits": "$70"
+      },
+      "qwen3-8-flash": {
+        "slug": "qwen3-8-flash",
+        "name": "Qwen 3.8 Flash",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "qwen3-8-max": {
+        "slug": "qwen3-8-max",
+        "name": "Qwen 3.8 Max",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "qwen3-8-max-0902": {
+        "slug": "qwen3-8-max-0902",
+        "name": "Qwen 3.8 Max 0902",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "qwen3-8-max-prime": {
+        "slug": "qwen3-8-max-prime",
+        "name": "Qwen 3.8 Max Prime",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "qwen3-8-omni-flash": {
+        "slug": "qwen3-8-omni-flash",
+        "name": "Qwen 3.8 Omni Flash",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "qwen4-max": {
+        "slug": "qwen4-max",
+        "name": "Qwen 4 Max",
+        "eligible": true,
+        "monthly_credits": "$15"
+      },
+      "step-3-5-flash": {
+        "slug": "step-3-5-flash",
+        "name": "Step 3.5 Flash",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "step-3-7-flash": {
+        "slug": "step-3-7-flash",
+        "name": "Step 3.7 Flash",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "step-5": {
+        "slug": "step-5",
+        "name": "Step 5",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "subq-savant-1-4": {
+        "slug": "subq-savant-1-4",
+        "name": "SubQ Savant 1.4",
+        "eligible": true,
+        "monthly_credits": "$15"
+      },
+      "subq-savant-1-4-free": {
+        "slug": "subq-savant-1-4-free",
+        "name": "SubQ Savant 1.4",
+        "eligible": true,
+        "monthly_credits": "$15",
+        "free": true
+      },
+      "tencent-hy3": {
+        "slug": "tencent-hy3",
+        "name": "Tencent Hy3",
+        "eligible": true,
+        "monthly_credits": "$70"
+      },
+      "tencent-hy4": {
+        "slug": "hy4",
+        "name": "Tencent Hy4",
+        "eligible": true,
+        "monthly_credits": "$20"
+      },
+      "tencent-hy4-flash": {
+        "slug": "hy4-flash",
+        "name": "Tencent Hy4 Flash",
+        "eligible": true,
+        "monthly_credits": "$15"
+      },
+      "tencent-hy4-preview": {
+        "slug": "hy4-preview",
+        "name": "Tencent Hy4 Preview",
+        "eligible": true,
+        "monthly_credits": "$20"
+      }
+    }
+  }
+}

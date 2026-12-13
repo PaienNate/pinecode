@@ -80,6 +80,8 @@ func (d Deps) modelCatalogSync(ctx context.Context) (*contract.ModelCatalogStatu
 	if _, err := models.SyncNow(ctx, effectiveCatalogSourceURL(cfg.SourceURL)); err != nil {
 		return nil, huma.Error502BadGateway("model catalog sync failed (offline fallback remains active): " + err.Error())
 	}
+	// Best-effort refresh of unified capability benchmarks & Command Code plan tables.
+	_ = models.SyncBenchmarks(ctx)
 	contract.PublishTypedEvent("model.updated", map[string]any{})
 	return &contract.ModelCatalogStatusResponse{Body: modelCatalogStatusDTO()}, nil
 }

@@ -31,7 +31,11 @@ type ModelEntry struct {
 	// them. nil when the listing says nothing (or says it in another shape), an
 	// empty slice when it lists none. Kept for the requests of a session, never
 	// served on the provider models route.
-	SupportedParameters  []string `json:"-"`
+	SupportedParameters []string `json:"-"`
+	// SupportedEndpoints is the listing's supported_endpoints (e.g.
+	// ["/chat/completions", "/responses"] or ["/messages"]) when gateways like
+	// Command Code advertise per-model wire protocol compatibility.
+	SupportedEndpoints   []string `json:"supported_endpoints,omitempty"`
 	KimiProtocol         string   `json:"kimi_protocol,omitempty"`
 	KimiImageInput       *bool    `json:"kimi_image_input,omitempty"`
 	KimiThinkingType     string   `json:"kimi_thinking_type,omitempty"`
@@ -118,7 +122,11 @@ func ListModels(ctx context.Context, in ProviderInput) ([]ModelEntry, error) {
 			base = defaultModelListBaseURL(in.Type)
 		}
 		if in.Type == "anthropic" {
-			url = base + "/v1/models"
+			if strings.HasSuffix(base, "/v1") {
+				url = base + "/models"
+			} else {
+				url = base + "/v1/models"
+			}
 		} else {
 			url = base + "/models"
 		}
@@ -205,6 +213,7 @@ func ListModels(ctx context.Context, in ProviderInput) ([]ModelEntry, error) {
 			MaxContextTokens json.RawMessage `json:"max_context_tokens"`
 			// Raw for the same reason as the windows.
 			SupportedParameters json.RawMessage `json:"supported_parameters"`
+			SupportedEndpoints  json.RawMessage `json:"supported_endpoints"`
 		} `json:"data"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
@@ -222,6 +231,10 @@ func ListModels(ctx context.Context, in ProviderInput) ([]ModelEntry, error) {
 			continue
 		}
 		seen[id] = struct{}{}
+		endpoints := listedParameters(m.SupportedEndpoints)
+		if !endpointsCompatibleWithProvider(in.Type, endpoints) {
+			continue
+		}
 		name := strings.TrimSpace(m.Name)
 		if name == "" {
 			name = strings.TrimSpace(m.DisplayName)
@@ -231,10 +244,37 @@ func ListModels(ctx context.Context, in ProviderInput) ([]ModelEntry, error) {
 			Name:                name,
 			ContextWindow:       reportedContextWindow(m.Limit, m.ContextLength, m.MaxModelLen, m.MaxContextLength, m.ContextWindow, m.MaxInputTokens, m.MaxContextTokens),
 			SupportedParameters: listedParameters(m.SupportedParameters),
+			SupportedEndpoints:  endpoints,
 		})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out, nil
+}
+
+// endpointsCompatibleWithProvider reports whether a model's advertised
+// supported_endpoints list (when non-empty) includes an endpoint spoken by
+// providerType. Providers that omit supported_endpoints always pass through.
+func endpointsCompatibleWithProvider(providerType string, endpoints []string) bool {
+	if len(endpoints) == 0 {
+		return true
+	}
+	has := func(want string) bool {
+		for _, ep := range endpoints {
+			n := strings.ToLower(strings.TrimSpace(ep))
+			if n == want || strings.HasSuffix(n, want) {
+				return true
+			}
+		}
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(providerType)) {
+	case "anthropic":
+		return has("/messages")
+	case "openai", "deepseek", "neuraldeep", "opencode":
+		return has("/chat/completions") || has("/responses")
+	default:
+		return true
+	}
 }
 
 func listKimiProviderModels(ctx context.Context, in ProviderInput) ([]ModelEntry, error) {

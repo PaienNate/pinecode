@@ -104,11 +104,31 @@ func (d Deps) modelList(in any) (any, error) {
 		if !row.Enabled {
 			continue
 		}
+		planBinding, hasPlan := resolveProviderPlanBinding(d, row)
 		// The models the user picked to keep, not everything the provider
 		// advertises: picking one is what puts it in this list.
 		for _, entry := range provider.KeptModels(row) {
 			settings, _ := agentConfig().ModelSettingsFor(modelReference(row, entry.ID))
-			data = append(data, modelDTO(row, entry, settings))
+			dto := modelDTO(row, entry, settings)
+			if hasPlan {
+				if allowance, ok := models.LookupPlanAllowance(planBinding.Vendor, planBinding.Plan, entry.ID, entry.Name); ok {
+					label := planBinding.PlanLabel
+					if label == "" {
+						label = strings.ToUpper(planBinding.Plan)
+					}
+					planInfo := &contract.ModelPlanInfo{
+						Plan:     label,
+						Eligible: allowance.Eligible,
+						Free:     allowance.Free,
+					}
+					if allowance.MonthlyCredits != "" {
+						mc := allowance.MonthlyCredits
+						planInfo.MonthlyCredits = &mc
+					}
+					dto.Plan = planInfo
+				}
+			}
+			data = append(data, dto)
 		}
 	}
 
@@ -118,6 +138,30 @@ func (d Deps) modelList(in any) (any, error) {
 		Location: contract.LocationPublicRef{Directory: contract.AbsolutePath(dir)},
 	}
 	return out, nil
+}
+
+func isCommandCodeProvider(row model.ProviderModel) bool {
+	if cfg, err := provider.Balance(row); err == nil && cfg.Adapter == "commandcode" {
+		return true
+	}
+	return strings.Contains(strings.ToLower(row.BaseURL), "commandcode.ai")
+}
+
+func resolveProviderPlanBinding(d Deps, row model.ProviderModel) (models.ProviderPlanBinding, bool) {
+	if binding, ok := models.ProviderPlan(row.ID); ok {
+		return binding, true
+	}
+	if !isCommandCodeProvider(row) || d.Balances == nil {
+		return models.ProviderPlanBinding{}, false
+	}
+	snap := d.Balances.Snapshot(row)
+	if plan := strings.TrimSpace(snap.Reading.Plan); plan != "" {
+		if slug := models.CommandCodePlanSlug(plan); slug != "" {
+			models.SetProviderPlan(row.ID, "commandcode", slug, plan)
+			return models.ProviderPlanBinding{Vendor: "commandcode", Plan: slug, PlanLabel: plan}, true
+		}
+	}
+	return models.ProviderPlanBinding{}, false
 }
 
 // providerModelsInput turns the contract's model list into the service's. A
@@ -369,8 +413,33 @@ func modelDTO(row model.ProviderModel, entry provider.Model, settings agentconfi
 		compat = modelCompatibilityFor(variants, spec)
 	}
 
+	var benchmark *contract.ModelBenchmarkInfo
+	if b, ok := models.LookupBenchmark(entry.ID, name); ok {
+		bi := &contract.ModelBenchmarkInfo{}
+		if b.Intelligence > 0 {
+			v := b.Intelligence
+			bi.Intelligence = &v
+		}
+		if b.Coding > 0 {
+			v := b.Coding
+			bi.Coding = &v
+		}
+		if b.Summary != "" {
+			s := b.Summary
+			bi.Summary = &s
+		}
+		if b.Source != "" {
+			src := b.Source
+			bi.Source = &src
+		}
+		if bi.Intelligence != nil || bi.Coding != nil || bi.Summary != nil {
+			benchmark = bi
+		}
+	}
+
 	return contract.ModelInfo{
 		// The id is unique across providers; modelID is the provider's own name.
+		Benchmark:  benchmark,
 		ID:         row.ID + "/" + entry.ID,
 		ModelID:    entry.ID,
 		Name:       name,

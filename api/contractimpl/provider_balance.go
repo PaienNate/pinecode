@@ -7,6 +7,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"auth/api/contract"
+	"auth/internal/llm/models"
 	"auth/model"
 	"auth/service/balance"
 	"auth/service/provider"
@@ -67,7 +68,12 @@ func (d Deps) providerBalanceRefresh(ctx context.Context, in *contract.ProviderB
 	if err != nil {
 		return nil, err
 	}
+	prevPlan, hadPrevPlan := models.ProviderPlan(row.ID)
 	s := d.Balances.Refresh(ctx, *row)
+	nextPlan, hasNextPlan := models.ProviderPlan(row.ID)
+	if hasNextPlan && (!hadPrevPlan || nextPlan != prevPlan) {
+		contract.PublishTypedEvent("model.updated", map[string]any{})
+	}
 	// Re-read identity after the asynchronous fetch: a removed or edited account
 	// must never publish its previous reading to an outstanding HTTP request.
 	current, err := provider.Get(db, string(in.ProviderID))

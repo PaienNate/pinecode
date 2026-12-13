@@ -947,8 +947,28 @@ type ModelInfoTime struct {
 	Released float64 `json:"released"`
 }
 
+// ModelBenchmarkInfo exposes unified cross-provider capability scores
+// (Artificial Analysis Intelligence / Coding Index, 0-100 scale) and a concise
+// description so models from different providers can be compared on one scale.
+type ModelBenchmarkInfo struct {
+	Coding       *float64 `json:"coding,omitempty"`
+	Intelligence *float64 `json:"intelligence,omitempty"`
+	Source       *string  `json:"source,omitempty"`
+	Summary      *string  `json:"summary,omitempty"`
+}
+
+// ModelPlanInfo describes whether a model is included in the provider's active
+// subscription plan (e.g. Command Code GOAT) and its monthly credit pool.
+type ModelPlanInfo struct {
+	Eligible       bool    `json:"eligible"`
+	Free           bool    `json:"free,omitempty"`
+	MonthlyCredits *string `json:"monthlyCredits,omitempty"`
+	Plan           string  `json:"plan"`
+}
+
 // ModelInfo mirrors the contract schema "Model.Info".
 type ModelInfo struct {
+	Benchmark      *ModelBenchmarkInfo    `json:"benchmark,omitempty"`
 	Body           map[string]JSONValue   `json:"body,omitempty"`
 	Canonical      *ProviderID            `json:"canonical,omitempty"`
 	Capabilities   ModelCapabilities      `json:"capabilities"`
@@ -965,6 +985,7 @@ type ModelInfo struct {
 	ModelID        string                 `json:"modelID"`
 	Name           string                 `json:"name"`
 	Package        *string                `json:"package,omitempty"`
+	Plan           *ModelPlanInfo         `json:"plan,omitempty"`
 	ProviderID     ProviderID             `json:"providerID"`
 	Settings       *ModelSettings         `json:"settings,omitempty"`
 	Status         string                 `json:"status"`

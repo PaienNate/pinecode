@@ -42,8 +42,9 @@ type Model struct {
 	// ReasoningLevels and DefaultReasoning carry provider-advertised thinking /
 	// reasoning effort levels (such as ACP thought_level options or Kimi model
 	// catalog levels) so the composer can offer exact model-supported variants.
-	ReasoningLevels  []string `json:"reasoning_levels,omitempty"`
-	DefaultReasoning string   `json:"default_reasoning,omitempty"`
+	ReasoningLevels    []string `json:"reasoning_levels,omitempty"`
+	DefaultReasoning   string   `json:"default_reasoning,omitempty"`
+	SupportedEndpoints []string `json:"supported_endpoints,omitempty"`
 }
 
 // Input is one provider row to create or update.
@@ -656,11 +657,12 @@ func listModels(ctx context.Context, row *model.ProviderModel) ([]Model, error) 
 			defReasoning = strings.TrimSpace(entry.KimiDefaultReasoning)
 		}
 		models = append(models, Model{
-			ID:               entry.ID,
-			Name:             entry.Name,
-			ContextWindow:    windowOf(entry),
-			ReasoningLevels:  append([]string(nil), levels...),
-			DefaultReasoning: defReasoning,
+			ID:                 entry.ID,
+			Name:               entry.Name,
+			ContextWindow:      windowOf(entry),
+			ReasoningLevels:    append([]string(nil), levels...),
+			DefaultReasoning:   defReasoning,
+			SupportedEndpoints: append([]string(nil), entry.SupportedEndpoints...),
 		})
 	}
 	return models, nil
