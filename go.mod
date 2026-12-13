@@ -21,10 +21,10 @@ require (
 	github.com/ncruces/go-sqlite3/gormlite v0.30.2
 	github.com/openai/openai-go v1.12.0
 	github.com/tidwall/gjson v1.18.0
-	golang.org/x/crypto v0.48.0 // indirect
-	golang.org/x/net v0.51.0
-	golang.org/x/sys v0.41.0
-	golang.org/x/text v0.34.0
+	golang.org/x/crypto v0.54.0
+	golang.org/x/net v0.56.0
+	golang.org/x/sys v0.47.0
+	golang.org/x/text v0.40.0
 	gopkg.in/yaml.v3 v3.0.1
 	gorm.io/gorm v1.31.1
 )
@@ -47,6 +47,7 @@ require (
 	github.com/oklog/ulid/v2 v2.1.2
 	github.com/open-dingtalk/dingtalk-stream-sdk-go v0.9.1
 	github.com/pierrec/xxHash v0.1.5
+	github.com/pkg/sftp v1.13.13
 	github.com/sealdice/botgo v0.0.0-20261021133756-7994a476e417
 	github.com/shirou/gopsutil/v4 v4.26.2
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
@@ -86,6 +87,7 @@ require (
 	github.com/jellydator/ttlcache/v3 v3.1.0 // indirect
 	github.com/jonboulle/clockwork v0.5.0 // indirect
 	github.com/kamstrup/intmap v0.5.2 // indirect
+	github.com/kr/fs v0.1.0 // indirect
 	github.com/lestrrat-go/strftime v1.2.3 // indirect
 	github.com/lufia/plan9stats v0.0.0-20211012122336-39d0f177ccd0 // indirect
 	github.com/mschoch/smat v0.2.0 // indirect
@@ -152,8 +154,8 @@ require (
 	go.mongodb.org/mongo-driver/v2 v2.5.0 // indirect
 	golang.org/x/arch v0.22.0 // indirect
 	golang.org/x/oauth2 v0.35.0
-	golang.org/x/sync v0.20.0 // indirect
-	golang.org/x/term v0.40.0
+	golang.org/x/sync v0.22.0 // indirect
+	golang.org/x/term v0.45.0
 	golang.org/x/time v0.15.0 // indirect
 	google.golang.org/protobuf v1.36.10 // indirect
 )

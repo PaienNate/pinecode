@@ -135,6 +135,8 @@ func autoMigrate() error {
 		&MemoryItemModel{},
 		&MemoryProposalModel{},
 		&MemoryRunModel{},
+		&SSHFolderModel{},
+		&SSHHostModel{},
 	}
 
 	for _, item := range models {
