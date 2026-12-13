@@ -1,21 +1,26 @@
-import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js"
 import { Portal } from "solid-js/web"
 import IconCode from "~icons/lucide/code"
 import IconCopy from "~icons/lucide/copy"
 import IconLoader2 from "~icons/lucide/loader-2"
 import IconPencil from "~icons/lucide/pencil"
 import IconSave from "~icons/lucide/save"
+import IconSearch from "~icons/lucide/search"
 import IconSparkles from "~icons/lucide/sparkles"
+import IconWrapText from "~icons/lucide/wrap-text"
 import IconX from "~icons/lucide/x"
+import {
+  CodeMirrorEditor,
+  analyzeTextMetrics,
+  chunkLongLinesForPreview,
+  type CodeMirrorEditorHandle,
+} from "./code-editor"
 import { formatBytes } from "./format"
 import { type SSHLabels } from "./labels"
-import { type SSHHighlightFn, type SSHHighlightToken } from "./types"
+import { type SSHHighlightFn } from "./types"
 
-const ROW_HEIGHT = 20
-const OVERSCAN = 18
-const AUTO_HIGHLIGHT_MAX_BYTES = 160 * 1024
-const AUTO_HIGHLIGHT_MAX_LINES = 3500
-const HARD_HIGHLIGHT_MAX_BYTES = 512 * 1024
+const HARD_HIGHLIGHT_MAX_BYTES = 2 * 1024 * 1024
+const HARD_HIGHLIGHT_MAX_LINE = 32_000
 
 type FileViewerModalProps = {
   path: string
@@ -24,6 +29,7 @@ type FileViewerModalProps = {
   loading: boolean
   saving: boolean
   labels: SSHLabels
+  /** Kept for backwards compatibility; CodeMirror 6 now handles syntax highlighting incrementally. */
   highlightCode?: SSHHighlightFn
   onCopy: (text: string) => void
   onSave: (nextContent: string) => Promise<void>
@@ -31,107 +37,48 @@ type FileViewerModalProps = {
 }
 
 /**
- * High-performance SFTP file viewer & editor:
- * - Windowed virtualized code preview (renders only ~60 visible DOM rows even
- *   for 50,000-line files).
- * - Automatic syntax highlighting via host-injected highlighter (e.g.
- *   @pierre/highlights) with safe size/line caps so opening huge logs never
- *   stalls the browser main thread.
- * - One-click switch to raw Edit mode with Ctrl+S / Cmd+S save support.
+ * CodeMirror 6 powered SFTP file viewer & editor:
+ * - True vertical + horizontal viewport virtualization, built-in Ctrl+F / Ctrl+H search,
+ *   incremental Lezer language grammars, word-wrap toggle, and unified Preview/Edit switching.
+ * - Safe large-file & extreme-long-line protection: automatically disables grammar parsing
+ *   on files > 512 KB or lines > 8,000 chars, and chunks extreme single lines (> 16,000 chars)
+ *   in read-only preview so even multi-megabyte minified bundles scroll at 60fps.
  */
 export function FileViewerModal(props: FileViewerModalProps) {
   const [mode, setMode] = createSignal<"preview" | "edit">("preview")
   const [draft, setDraft] = createSignal("")
   const [dirty, setDirty] = createSignal(false)
   const [forceHighlight, setForceHighlight] = createSignal(false)
-  const [highlighting, setHighlighting] = createSignal(false)
+  const [wordWrap, setWordWrap] = createSignal(false)
   const [detectedLang, setDetectedLang] = createSignal("text")
-  const [highlightedLines, setHighlightedLines] = createSignal<SSHHighlightToken[][] | undefined>(undefined)
 
-  const [scrollTop, setScrollTop] = createSignal(0)
-  const [viewportHeight, setViewportHeight] = createSignal(520)
-
-  let scrollEl: HTMLDivElement | undefined
+  let editorHandle: CodeMirrorEditorHandle | undefined
 
   // Sync incoming fetched content into local draft whenever path/content changes
   createEffect(() => {
     setDraft(props.content)
     setDirty(false)
     setForceHighlight(false)
-    setHighlightedLines(undefined)
-    setScrollTop(0)
+    setMode("preview")
   })
 
-  const rawLines = createMemo(() => draft().split("\n"))
-  const byteSize = createMemo(() => new TextEncoder().encode(draft()).length)
-
-  const isLargeFile = createMemo(
-    () => byteSize() > AUTO_HIGHLIGHT_MAX_BYTES || rawLines().length > AUTO_HIGHLIGHT_MAX_LINES,
-  )
-  const canForceHighlight = createMemo(() => byteSize() <= HARD_HIGHLIGHT_MAX_BYTES)
+  const metrics = createMemo(() => analyzeTextMetrics(draft()))
   const filename = createMemo(() => props.path.split("/").pop() || props.path)
 
-  // Tokenize when in preview mode and within performance thresholds (or forced)
-  createEffect(() => {
-    if (props.loading || mode() !== "preview") return
-    const fn = props.highlightCode
-    if (!fn) {
-      setHighlightedLines(undefined)
-      return
-    }
-    if (isLargeFile() && !forceHighlight()) {
-      setHighlightedLines(undefined)
-      return
-    }
-    const text = draft()
-    const file = filename()
-    let cancelled = false
-    setHighlighting(true)
-    void fn(text, file)
-      .then((res) => {
-        if (cancelled) return
-        if (res) {
-          setDetectedLang(res.language)
-          setHighlightedLines(res.lines)
-        } else {
-          setHighlightedLines(undefined)
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setHighlightedLines(undefined)
-      })
-      .finally(() => {
-        if (!cancelled) setHighlighting(false)
-      })
-    onCleanup(() => {
-      cancelled = true
-    })
-  })
+  const perfMode = createMemo(() => metrics().isLargeOrLongLine && !forceHighlight())
+  const canForceHighlight = createMemo(
+    () => metrics().bytes <= HARD_HIGHLIGHT_MAX_BYTES && metrics().maxLineLength <= HARD_HIGHLIGHT_MAX_LINE,
+  )
 
-  const totalLines = createMemo(() => rawLines().length)
-  const totalHeight = createMemo(() => totalLines() * ROW_HEIGHT)
-
-  const visibleRange = createMemo(() => {
-    const start = Math.max(0, Math.floor(scrollTop() / ROW_HEIGHT) - OVERSCAN)
-    const count = Math.ceil(viewportHeight() / ROW_HEIGHT) + OVERSCAN * 2
-    const end = Math.min(totalLines(), start + count)
-    return { start, end }
-  })
-
-  const visibleIndices = createMemo(() => {
-    const { start, end } = visibleRange()
-    const out: number[] = []
-    for (let i = start; i < end; i++) out.push(i)
-    return out
-  })
+  // In read-only preview, split pathological > 16k-char single lines so Chromium never stalls shaping one huge line.
+  const previewChunked = createMemo(() => mode() === "preview" && metrics().hasExtremeLongLine)
+  const displayedContent = createMemo(() => (previewChunked() ? chunkLongLinesForPreview(draft()) : draft()))
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-      if (mode() === "edit" && !props.truncated && !props.saving) {
-        e.preventDefault()
-        void props.onSave(draft()).then(() => setDirty(false))
-      }
-    } else if (e.key === "Escape" && !props.saving) {
+    if (e.key === "Escape" && !props.saving) {
+      // Let CodeMirror close its search panel first if focus is inside the search bar
+      const active = document.activeElement
+      if (active instanceof HTMLElement && active.closest(".cm-panels")) return
       props.onClose()
     }
   }
@@ -152,7 +99,7 @@ export function FileViewerModal(props: FileViewerModalProps) {
           if (e.target === e.currentTarget && !props.saving) props.onClose()
         }}
       >
-        <div class="flex h-[84vh] w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-border-weak-base bg-v2-background-bg-base shadow-2xl">
+        <div class="flex h-[86vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-border-weak-base bg-v2-background-bg-base shadow-2xl">
           {/* Header */}
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border-weak-base px-4 py-2.5">
             <div class="flex min-w-0 flex-1 items-center gap-2">
@@ -171,7 +118,8 @@ export function FileViewerModal(props: FileViewerModalProps) {
                 </span>
               </Show>
               <span class="shrink-0 rounded border border-border-weak-base px-1.5 py-0.5 font-mono text-[10px] text-v2-text-text-muted">
-                {detectedLang()} · {totalLines()} {props.labels.fileLines} · {formatBytes(byteSize())}
+                {detectedLang()} · {metrics().lines.toLocaleString()} {props.labels.fileLines} ·{" "}
+                {formatBytes(metrics().bytes)}
               </span>
             </div>
 
@@ -205,6 +153,39 @@ export function FileViewerModal(props: FileViewerModalProps) {
                 </button>
               </div>
 
+              {/* Search button */}
+              <button
+                type="button"
+                class="inline-flex items-center gap-1 rounded border border-border-weak-base px-2 py-1 text-[11px] text-v2-text-text-base hover:bg-surface-base-hover"
+                title="Ctrl+F"
+                onClick={() => editorHandle?.openSearch()}
+              >
+                <IconSearch class="size-3" />
+                {props.labels.fileFind}
+              </button>
+
+              {/* Word Wrap toggle */}
+              <button
+                type="button"
+                class="inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] transition-colors"
+                style={
+                  wordWrap()
+                    ? {
+                        "border-color": "var(--ssh-info-border)",
+                        "background-color": "var(--ssh-info-soft)",
+                        color: "var(--ssh-info)",
+                      }
+                    : undefined
+                }
+                classList={{
+                  "border-border-weak-base text-v2-text-text-base hover:bg-surface-base-hover": !wordWrap(),
+                }}
+                onClick={() => setWordWrap((v) => !v)}
+              >
+                <IconWrapText class="size-3" />
+                {props.labels.fileWordWrap}
+              </button>
+
               <button
                 type="button"
                 class="inline-flex items-center gap-1 rounded border border-border-weak-base px-2 py-1 text-[11px] text-v2-text-text-base hover:bg-surface-base-hover"
@@ -224,7 +205,7 @@ export function FileViewerModal(props: FileViewerModalProps) {
             </div>
           </div>
 
-          {/* Notices: Truncated / Large file performance mode */}
+          {/* Notices: Truncated / Large file / Extreme long-line */}
           <Show when={props.truncated}>
             <div
               class="border-b px-4 py-1.5 text-xs"
@@ -238,7 +219,7 @@ export function FileViewerModal(props: FileViewerModalProps) {
             </div>
           </Show>
 
-          <Show when={!props.loading && mode() === "preview" && isLargeFile() && !forceHighlight()}>
+          <Show when={!props.loading && (perfMode() || previewChunked())}>
             <div
               class="flex items-center justify-between gap-2 border-b px-4 py-1.5 text-xs"
               style={{
@@ -247,8 +228,12 @@ export function FileViewerModal(props: FileViewerModalProps) {
                 color: "var(--ssh-info)",
               }}
             >
-              <span>{props.labels.fileLargePerfNotice}</span>
-              <Show when={canForceHighlight() && props.highlightCode}>
+              <span>
+                {previewChunked()
+                  ? props.labels.fileLongLineNotice(metrics().maxLineLength)
+                  : props.labels.fileLargePerfNotice}
+              </span>
+              <Show when={perfMode() && canForceHighlight()}>
                 <button
                   type="button"
                   class="inline-flex shrink-0 items-center gap-1 rounded border px-2 py-0.5 text-[11px] hover:opacity-85"
@@ -262,94 +247,39 @@ export function FileViewerModal(props: FileViewerModalProps) {
             </div>
           </Show>
 
-          {/* Body */}
+          {/* Body: CodeMirror 6 */}
           <Show
             when={!props.loading}
             fallback={
-              <div class="flex flex-1 items-center justify-center">
+              <div class="flex flex-1 items-center justify-center bg-v2-background-bg-deep">
                 <IconLoader2 class="size-5 animate-spin text-v2-text-text-muted" />
               </div>
             }
           >
-            <Show
-              when={mode() === "preview"}
-              fallback={
-                <textarea
-                  class="min-h-0 flex-1 resize-none bg-v2-background-bg-deep p-3 font-mono text-xs leading-relaxed text-v2-text-text-strong focus:outline-none"
-                  value={draft()}
-                  onInput={(e) => {
-                    setDraft(e.currentTarget.value)
-                    setDirty(true)
-                  }}
-                />
-              }
-            >
-              {/* Windowed virtualized syntax-highlighted code viewport */}
-              <div
-                ref={(el) => {
-                  scrollEl = el
-                  queueMicrotask(() => {
-                    if (el.clientHeight > 0) setViewportHeight(el.clientHeight)
-                  })
-                }}
-                class="relative min-h-0 flex-1 overflow-auto bg-v2-background-bg-deep font-mono text-xs select-text"
-                onScroll={(e) => {
-                  setScrollTop(e.currentTarget.scrollTop)
-                  if (e.currentTarget.clientHeight > 0) setViewportHeight(e.currentTarget.clientHeight)
-                }}
-              >
-                <Show when={highlighting()}>
-                  <div class="sticky right-3 top-2 z-10 float-right mr-3 inline-flex items-center gap-1 rounded bg-v2-background-bg-base/90 px-2 py-0.5 text-[10px] text-v2-text-text-muted shadow">
-                    <IconLoader2 class="size-3 animate-spin" />
-                    <span>{props.labels.fileHighlighting}</span>
-                  </div>
-                </Show>
-                <div class="relative min-w-max" style={{ height: `${Math.max(ROW_HEIGHT, totalHeight())}px` }}>
-                  <div
-                    class="absolute inset-x-0"
-                    style={{ transform: `translateY(${visibleRange().start * ROW_HEIGHT}px)` }}
-                  >
-                    <For each={visibleIndices()}>
-                      {(lineIdx) => {
-                        const tokens = () => highlightedLines()?.[lineIdx]
-                        return (
-                          <div
-                            class="flex items-center hover:bg-surface-base-hover/50"
-                            style={{ height: `${ROW_HEIGHT}px`, "line-height": `${ROW_HEIGHT}px` }}
-                          >
-                            <span class="sticky left-0 w-12 shrink-0 select-none border-r border-border-weak-base/40 bg-v2-background-bg-deep pr-2.5 text-right text-[11px] text-v2-text-text-muted/70">
-                              {lineIdx + 1}
-                            </span>
-                            <span class="whitespace-pre pl-3 pr-4 text-v2-text-text-base">
-                              <Show
-                                when={tokens()}
-                                fallback={rawLines()[lineIdx] || " "}
-                              >
-                                {(lineTokens) => (
-                                  <Show when={lineTokens().length > 0} fallback=" ">
-                                    <For each={lineTokens()}>
-                                      {(tok) => <span style={{ color: tok.color }}>{tok.text}</span>}
-                                    </For>
-                                  </Show>
-                                )}
-                              </Show>
-                            </span>
-                          </div>
-                        )
-                      }}
-                    </For>
-                  </div>
-                </div>
-              </div>
-            </Show>
+            <CodeMirrorEditor
+              value={displayedContent()}
+              filename={filename()}
+              readOnly={mode() === "preview"}
+              lineWrapping={wordWrap()}
+              performanceMode={perfMode()}
+              onChange={(next) => {
+                setDraft(next)
+                setDirty(true)
+              }}
+              onSave={() => {
+                if (!props.truncated && !props.saving) void handleSave()
+              }}
+              onLanguageDetected={(lang) => setDetectedLang(lang)}
+              onReady={(handle) => {
+                editorHandle = handle
+              }}
+            />
           </Show>
 
           {/* Footer */}
           <div class="flex items-center justify-between border-t border-border-weak-base px-4 py-2.5">
             <span class="text-[11px] text-v2-text-text-muted">
-              <Show when={scrollEl && mode() === "preview" && highlightedLines()}>
-                {detectedLang().toUpperCase()}
-              </Show>
+              CodeMirror 6 · {detectedLang()} · Ctrl+F {props.labels.fileFind}
             </span>
             <div class="flex items-center gap-2">
               <button

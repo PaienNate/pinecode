@@ -128,7 +128,10 @@ export type SSHLabels = {
   fileUnsaved: string
   fileHighlighting: string
   fileLargePerfNotice: string
+  fileLongLineNotice: (maxChars: number) => string
   fileForceHighlight: string
+  fileWordWrap: string
+  fileFind: string
   copyContent: string
   // Monitor & Processes
   monitorTitle: string
@@ -282,8 +285,12 @@ export const defaultSSHLabels: SSHLabels = {
   fileLines: "lines",
   fileUnsaved: "Unsaved",
   fileHighlighting: "Highlighting...",
-  fileLargePerfNotice: "Large file performance mode: syntax highlighting paused to keep scrolling instant.",
+  fileLargePerfNotice: "Large or long-line file: syntax highlighting paused for 60fps virtualized viewing.",
+  fileLongLineNotice: (maxChars) =>
+    `Extreme single line detected (${maxChars.toLocaleString()} chars): preview is auto-chunked for smooth rendering. Copy/Download keeps original content.`,
   fileForceHighlight: "Enable highlight anyway",
+  fileWordWrap: "Wrap",
+  fileFind: "Find",
   copyContent: "Copy",
   monitorTitle: "Remote Monitoring",
   monitorLatency: "RTT",
