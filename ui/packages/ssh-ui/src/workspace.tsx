@@ -14,10 +14,18 @@ import { errorMessage } from "./format"
 import { HostDialog } from "./host-dialog"
 import { defaultSSHLabels, type SSHLabels } from "./labels"
 import { MonitorBar } from "./monitor-bar"
+import { ConfirmDialog, PromptDialog } from "./prompt-dialog"
 import { SessionsTree } from "./sessions-tree"
 import { SFTPPanel } from "./sftp-panel"
 import { SSHTerminal, type SSHTerminalHandle } from "./ssh-terminal"
-import { type SSHFolder, type SSHHost, type SSHHostUpsert, type SSHMetrics, type SSHShell, type SSHTransport } from "./types"
+import {
+  type SSHFolder,
+  type SSHHost,
+  type SSHHostUpsert,
+  type SSHMetrics,
+  type SSHShell,
+  type SSHTransport,
+} from "./types"
 
 type SSHWorkspaceProps = {
   transport: SSHTransport
@@ -26,25 +34,39 @@ type SSHWorkspaceProps = {
 
 type SidebarTab = "sessions" | "sftp"
 
+type FolderPromptState =
+  | { kind: "create"; parentId: string }
+  | { kind: "rename"; folder: SSHFolder }
+
+type DeleteConfirmState =
+  | { kind: "host"; host: SSHHost }
+  | { kind: "folder"; folder: SSHFolder }
+
 export function SSHWorkspace(props: SSHWorkspaceProps) {
   const queryClient = useQueryClient()
   const labels = createMemo<SSHLabels>(() => ({ ...defaultSSHLabels, ...props.labels }))
 
   const [sidebarTab, setSidebarTab] = createSignal<SidebarTab>("sessions")
-  const [sidebarWidth, setSidebarWidth] = createSignal(310)
+  const [sidebarWidth, setSidebarWidth] = createSignal(300)
   const [activeTabId, setActiveTabId] = createSignal<string>("")
   const [sftpHostId, setSftpHostId] = createSignal<string>("")
   const [followCwd, setFollowCwd] = createSignal(true)
   const [monitorEnabled, setMonitorEnabled] = createSignal(true)
-  const [monitorExpanded, setMonitorExpanded] = createSignal(true)
+  const [monitorExpanded, setMonitorExpanded] = createSignal(false)
 
   const [sftpPaths, setSftpPaths] = createStore<Record<string, string>>({})
   const [metricsByShell, setMetricsByShell] = createStore<Record<string, SSHMetrics>>({})
+  const [cpuHistoryByShell, setCpuHistoryByShell] = createStore<Record<string, number[]>>({})
   const [exitedShells, setExitedShells] = createStore<Record<string, boolean>>({})
 
+  // Modals
   const [dialogOpen, setDialogOpen] = createSignal(false)
   const [editingHost, setEditingHost] = createSignal<SSHHost | undefined>(undefined)
+  const [duplicatingHost, setDuplicatingHost] = createSignal<SSHHost | undefined>(undefined)
   const [defaultFolderId, setDefaultFolderId] = createSignal<string>("")
+  const [folderPrompt, setFolderPrompt] = createSignal<FolderPromptState | undefined>(undefined)
+  const [deleteConfirm, setDeleteConfirm] = createSignal<DeleteConfirmState | undefined>(undefined)
+
   const [connectingHostId, setConnectingHostId] = createSignal<string>("")
   const [importing, setImporting] = createSignal(false)
   const [notice, setNotice] = createSignal<{ kind: "info" | "error"; text: string } | undefined>(undefined)
@@ -73,7 +95,8 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
   const hosts = () => (hostsQuery.isPending ? [] : (hostsQuery.data ?? []))
   const shells = () => (shellsQuery.isPending ? [] : (shellsQuery.data ?? []))
 
-  // Keep activeTabId valid whenever open shells change.
+  const openHostIds = createMemo(() => new Set(shells().map((s) => s.hostId)))
+
   createEffect(() => {
     const list = shells()
     const current = activeTabId()
@@ -88,7 +111,6 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
 
   const activeShell = createMemo<SSHShell | undefined>(() => shells().find((s) => s.id === activeTabId()))
 
-  // When switching active shell tab, follow its host in the SFTP sidebar.
   createEffect(() => {
     const sh = activeShell()
     if (sh?.hostId) {
@@ -116,7 +138,17 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
     setNotice({ kind, text })
   }
 
-  const openShellForHost = async (host: SSHHost) => {
+  // mobaxtauri behavior: double-click switches to an existing running tab if one
+  // is already open unless forceNewTab (Ctrl+Double-Click or "Open New Tab") is true.
+  const openShellForHost = async (host: SSHHost, forceNewTab = false) => {
+    if (!forceNewTab) {
+      const existing = shells().find((s) => s.hostId === host.id && s.status === "running" && !exitedShells[s.id])
+      if (existing) {
+        setActiveTabId(existing.id)
+        setSftpHostId(host.id)
+        return
+      }
+    }
     setNotice(undefined)
     setConnectingHostId(host.id)
     try {
@@ -148,17 +180,43 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
     }
   }
 
-  const handleSaveHost = async (hostId: string | undefined, input: SSHHostUpsert) => {
+  const handleSaveHost = async (hostId: string | undefined, input: SSHHostUpsert, connectAfter: boolean) => {
+    let saved: SSHHost
     if (hostId) {
-      await props.transport.updateHost(hostId, input)
+      saved = await props.transport.updateHost(hostId, input)
     } else {
-      await props.transport.createHost(input)
+      saved = await props.transport.createHost(input)
     }
     await queryClient.invalidateQueries({ queryKey: ["ssh", props.transport.scopeKey, "hosts"] })
+    if (connectAfter) {
+      void openShellForHost(saved, true)
+    }
   }
 
-  const handleDeleteHost = async (host: SSHHost) => {
-    if (!window.confirm(labels().confirmDeleteHost(host.name))) return
+  const handleMoveHost = async (host: SSHHost, targetFolderId: string) => {
+    try {
+      await props.transport.updateHost(host.id, {
+        folderId: targetFolderId,
+        name: host.name,
+        host: host.host,
+        port: host.port,
+        username: host.username,
+        authType: host.authType,
+        proxyType: host.proxyType,
+        proxyHost: host.proxyHost,
+        proxyPort: host.proxyPort,
+        proxyUser: host.proxyUser,
+        jumpHostId: host.jumpHostId,
+        note: host.note,
+        aiPolicy: host.aiPolicy,
+      })
+      await queryClient.invalidateQueries({ queryKey: ["ssh", props.transport.scopeKey, "hosts"] })
+    } catch (err) {
+      showNotice("error", errorMessage(err))
+    }
+  }
+
+  const performDeleteHost = async (host: SSHHost) => {
     try {
       await props.transport.deleteHost(host.id)
       await invalidateAll()
@@ -167,33 +225,29 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
     }
   }
 
-  const handleCreateFolder = async (parentId?: string) => {
-    const name = window.prompt(labels().folderNamePrompt)
-    if (!name || !name.trim()) return
-    try {
-      await props.transport.createFolder({ name: name.trim(), parentId: parentId || "" })
-      await queryClient.invalidateQueries({ queryKey: ["ssh", props.transport.scopeKey, "folders"] })
-    } catch (err) {
-      showNotice("error", errorMessage(err))
-    }
-  }
-
-  const handleRenameFolder = async (folder: SSHFolder) => {
-    const next = window.prompt(labels().renamePrompt, folder.name)
-    if (!next || !next.trim() || next.trim() === folder.name) return
-    try {
-      await props.transport.updateFolder(folder.id, { name: next.trim(), parentId: folder.parentId, sortOrder: folder.sortOrder })
-      await queryClient.invalidateQueries({ queryKey: ["ssh", props.transport.scopeKey, "folders"] })
-    } catch (err) {
-      showNotice("error", errorMessage(err))
-    }
-  }
-
-  const handleDeleteFolder = async (folder: SSHFolder) => {
-    if (!window.confirm(labels().confirmDeleteFolder(folder.name))) return
+  const performDeleteFolder = async (folder: SSHFolder) => {
     try {
       await props.transport.deleteFolder(folder.id)
       await invalidateAll()
+    } catch (err) {
+      showNotice("error", errorMessage(err))
+    }
+  }
+
+  const handleFolderPromptConfirm = async (name: string) => {
+    const state = folderPrompt()
+    if (!state) return
+    try {
+      if (state.kind === "create") {
+        await props.transport.createFolder({ name, parentId: state.parentId })
+      } else {
+        await props.transport.updateFolder(state.folder.id, {
+          name,
+          parentId: state.folder.parentId,
+          sortOrder: state.folder.sortOrder,
+        })
+      }
+      await queryClient.invalidateQueries({ queryKey: ["ssh", props.transport.scopeKey, "folders"] })
     } catch (err) {
       showNotice("error", errorMessage(err))
     }
@@ -213,7 +267,7 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
     }
   }
 
-  // Drag splitter for resizable MobaXterm left sidebar.
+  // Drag splitter for resizable MobaXterm left sidebar
   let draggingSplitter = false
   const onPointerMove = (e: MouseEvent) => {
     if (!draggingSplitter) return
@@ -257,8 +311,7 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
           class="flex min-h-0 shrink-0 flex-col border-r border-border-weak-base bg-v2-background-bg-base"
           style={{ width: `${sidebarWidth()}px` }}
         >
-          {/* Segmented sidebar switcher */}
-          <div class="flex items-center border-b border-border-weak-base bg-v2-background-bg-deep p-1 gap-1 text-xs">
+          <div class="flex items-center gap-1 border-b border-border-weak-base bg-v2-background-bg-deep p-1 text-xs">
             <button
               type="button"
               class="flex flex-1 items-center justify-center gap-1.5 rounded px-2 py-1 transition-colors"
@@ -295,28 +348,38 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
               folders={folders()}
               hosts={hosts()}
               activeHostId={activeShell()?.hostId || sftpHostId()}
+              openHostIds={openHostIds()}
               loading={hostsQuery.isFetching || foldersQuery.isFetching}
               importing={importing()}
               labels={labels()}
-              onConnect={(h) => void openShellForHost(h)}
+              onConnect={(h, forceNew) => void openShellForHost(h, forceNew)}
               onBrowseSFTP={(h) => {
                 setSftpHostId(h.id)
                 setSidebarTab("sftp")
               }}
               onCreateHost={(fid) => {
                 setEditingHost(undefined)
+                setDuplicatingHost(undefined)
                 setDefaultFolderId(fid || "")
                 setDialogOpen(true)
               }}
               onEditHost={(h) => {
                 setEditingHost(h)
+                setDuplicatingHost(undefined)
                 setDefaultFolderId(h.folderId)
                 setDialogOpen(true)
               }}
-              onDeleteHost={(h) => void handleDeleteHost(h)}
-              onCreateFolder={(pid) => void handleCreateFolder(pid)}
-              onRenameFolder={(f) => void handleRenameFolder(f)}
-              onDeleteFolder={(f) => void handleDeleteFolder(f)}
+              onDuplicateHost={(h) => {
+                setEditingHost(undefined)
+                setDuplicatingHost(h)
+                setDefaultFolderId(h.folderId)
+                setDialogOpen(true)
+              }}
+              onDeleteHost={(h) => setDeleteConfirm({ kind: "host", host: h })}
+              onMoveHost={(h, fid) => void handleMoveHost(h, fid)}
+              onCreateFolder={(pid) => setFolderPrompt({ kind: "create", parentId: pid || "" })}
+              onRenameFolder={(f) => setFolderPrompt({ kind: "rename", folder: f })}
+              onDeleteFolder={(f) => setDeleteConfirm({ kind: "folder", folder: f })}
               onImportConfig={() => void handleImportConfig()}
               onRefresh={() => void invalidateAll()}
             />
@@ -399,7 +462,7 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
                           type="button"
                           class="shrink-0 rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-strong"
                           title={labels().newTabForHost}
-                          onClick={() => void openShellForHost(h())}
+                          onClick={() => void openShellForHost(h(), true)}
                         >
                           <IconPlus class="size-3.5" />
                         </button>
@@ -466,7 +529,7 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
                             <button
                               type="button"
                               class="flex items-center gap-2.5 rounded-lg border border-border-weak-base bg-v2-background-bg-base px-3 py-2 text-left transition-colors hover:border-border-strong-base hover:bg-surface-base-hover"
-                              onClick={() => void openShellForHost(h)}
+                              onClick={() => void openShellForHost(h, false)}
                             >
                               <IconServer class="size-4 shrink-0 text-v2-text-text-muted" />
                               <div class="min-w-0 flex-1">
@@ -498,7 +561,10 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
                         onCWD={(cwd) => {
                           if (followCwd()) setSftpPaths(sh.id, cwd)
                         }}
-                        onMetrics={(m) => setMetricsByShell(sh.id, m)}
+                        onMetrics={(m) => {
+                          setMetricsByShell(sh.id, m)
+                          setCpuHistoryByShell(sh.id, (prev) => [...(prev ?? []), m.cpuPercent].slice(-12))
+                        }}
                         onExit={() => setExitedShells(sh.id, true)}
                         onRef={(handle) => termHandles.set(sh.id, handle)}
                       />
@@ -515,6 +581,7 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
               <MonitorBar
                 hostName={sh().hostName}
                 metrics={metricsByShell[sh().id]}
+                cpuHistory={cpuHistoryByShell[sh().id]}
                 enabled={monitorEnabled()}
                 expanded={monitorExpanded()}
                 labels={labels()}
@@ -526,10 +593,11 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
         </main>
       </div>
 
-      {/* Add / Edit SSH Host modal */}
+      {/* Add / Edit / Duplicate SSH Host modal */}
       <Show when={dialogOpen()}>
         <HostDialog
           host={editingHost()}
+          duplicateSource={duplicatingHost()}
           defaultFolderId={defaultFolderId()}
           folders={folders()}
           allHosts={hosts()}
@@ -538,6 +606,44 @@ export function SSHWorkspace(props: SSHWorkspaceProps) {
           onSave={handleSaveHost}
           onClose={() => setDialogOpen(false)}
         />
+      </Show>
+
+      {/* Folder Create / Rename modal */}
+      <Show when={folderPrompt()}>
+        {(fp) => (
+          <PromptDialog
+            title={fp().kind === "create" ? labels().newFolder : labels().renameFolderTitle}
+            label={fp().kind === "create" ? labels().folderNamePrompt : labels().renamePrompt}
+            initialValue={fp().kind === "rename" ? (fp() as { kind: "rename"; folder: SSHFolder }).folder.name : ""}
+            confirmLabel={labels().ok}
+            cancelLabel={labels().cancel}
+            onConfirm={handleFolderPromptConfirm}
+            onClose={() => setFolderPrompt(undefined)}
+          />
+        )}
+      </Show>
+
+      {/* Delete Host / Folder confirmation modal */}
+      <Show when={deleteConfirm()}>
+        {(dc) => (
+          <ConfirmDialog
+            title={dc().kind === "host" ? labels().deleteHostTitle : labels().deleteFolderTitle}
+            message={
+              dc().kind === "host"
+                ? labels().confirmDeleteHost((dc() as { kind: "host"; host: SSHHost }).host.name)
+                : labels().confirmDeleteFolder((dc() as { kind: "folder"; folder: SSHFolder }).folder.name)
+            }
+            confirmLabel={labels().delete}
+            cancelLabel={labels().cancel}
+            danger
+            onConfirm={() =>
+              dc().kind === "host"
+                ? performDeleteHost((dc() as { kind: "host"; host: SSHHost }).host)
+                : performDeleteFolder((dc() as { kind: "folder"; folder: SSHFolder }).folder)
+            }
+            onClose={() => setDeleteConfirm(undefined)}
+          />
+        )}
       </Show>
     </div>
   )

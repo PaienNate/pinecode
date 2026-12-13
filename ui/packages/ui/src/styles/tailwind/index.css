@@ -8,6 +8,7 @@
 @source not "../../../../app/src/**/*.test.{ts,tsx}";
 @source "../../../../session-ui/src";
 @source "../../../../gui-plugins/src";
+@source "../../../../ssh-ui/src";
 @source not "../../../../session-ui/src/**/*.test.{ts,tsx}";
 @source "../../../src";
 @source not "../../../src/assets";

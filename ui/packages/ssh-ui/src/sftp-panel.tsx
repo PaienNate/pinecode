@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/solid-query"
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
 import IconArrowUp from "~icons/lucide/arrow-up"
+import IconCopy from "~icons/lucide/copy"
 import IconDownload from "~icons/lucide/download"
 import IconEye from "~icons/lucide/eye"
 import IconEyeOff from "~icons/lucide/eye-off"
@@ -10,14 +11,17 @@ import IconFolderPlus from "~icons/lucide/folder-plus"
 import IconHome from "~icons/lucide/home"
 import IconLink from "~icons/lucide/link"
 import IconLoader2 from "~icons/lucide/loader-2"
+import IconMoreVertical from "~icons/lucide/more-vertical"
 import IconPencil from "~icons/lucide/pencil"
 import IconRefreshCw from "~icons/lucide/refresh-cw"
 import IconSave from "~icons/lucide/save"
 import IconTrash2 from "~icons/lucide/trash-2"
 import IconUpload from "~icons/lucide/upload"
 import IconX from "~icons/lucide/x"
+import { ContextMenu, type ContextMenuEntry } from "./context-menu"
 import { errorMessage, formatBytes, formatDateTime, joinRemotePath } from "./format"
 import { type SSHLabels } from "./labels"
+import { ConfirmDialog, PromptDialog } from "./prompt-dialog"
 import { type SSHHost, type SSHSFTPEntry, type SSHTransport } from "./types"
 
 type SFTPPanelProps = {
@@ -30,12 +34,38 @@ type SFTPPanelProps = {
   onToggleFollowCwd: () => void
 }
 
+function copyTextFallback(text: string): void {
+  if (typeof navigator !== "undefined" && navigator.clipboard && window.isSecureContext) {
+    void navigator.clipboard.writeText(text).catch(() => {})
+    return
+  }
+  const ta = document.createElement("textarea")
+  ta.value = text
+  ta.style.position = "fixed"
+  ta.style.opacity = "0"
+  document.body.appendChild(ta)
+  ta.select()
+  try {
+    document.execCommand("copy")
+  } catch {
+    // ignore fallback failure
+  }
+  ta.remove()
+}
+
 export function SFTPPanel(props: SFTPPanelProps) {
   const [pathInput, setPathInput] = createSignal("")
   const [showHidden, setShowHidden] = createSignal(false)
   const [dragging, setDragging] = createSignal(false)
+  const [selectedPath, setSelectedPath] = createSignal("")
   const [uploadProgress, setUploadProgress] = createSignal<number | undefined>(undefined)
   const [actionError, setActionError] = createSignal("")
+
+  // Context menu & in-app dialogs (no window.prompt / window.confirm)
+  const [menu, setMenu] = createSignal<{ x: number; y: number; entry?: SSHSFTPEntry } | undefined>(undefined)
+  const [mkdirOpen, setMkdirOpen] = createSignal(false)
+  const [renamingEntry, setRenamingEntry] = createSignal<SSHSFTPEntry | undefined>(undefined)
+  const [deletingEntry, setDeletingEntry] = createSignal<SSHSFTPEntry | undefined>(undefined)
 
   // Quick text file editor modal state
   const [editingPath, setEditingPath] = createSignal<string | undefined>(undefined)
@@ -110,38 +140,33 @@ export function SFTPPanel(props: SFTPPanelProps) {
     }
   }
 
-  const handleMkdir = async () => {
+  const performMkdir = async (name: string) => {
     const h = props.host
     if (!h) return
-    const name = window.prompt(props.labels.sftpNewFolderPrompt)
-    if (!name || !name.trim()) return
     setActionError("")
     try {
-      await props.transport.sftpMkdir(h.id, joinRemotePath(activePath(), name.trim()))
+      await props.transport.sftpMkdir(h.id, joinRemotePath(activePath(), name))
       await listing.refetch()
     } catch (err) {
       setActionError(errorMessage(err))
     }
   }
 
-  const handleRename = async (entry: SSHSFTPEntry) => {
+  const performRename = async (entry: SSHSFTPEntry, nextName: string) => {
     const h = props.host
-    if (!h) return
-    const nextName = window.prompt(props.labels.renamePrompt, entry.name)
-    if (!nextName || !nextName.trim() || nextName.trim() === entry.name) return
+    if (!h || nextName === entry.name) return
     setActionError("")
     try {
-      await props.transport.sftpRename(h.id, entry.path, joinRemotePath(activePath(), nextName.trim()))
+      await props.transport.sftpRename(h.id, entry.path, joinRemotePath(activePath(), nextName))
       await listing.refetch()
     } catch (err) {
       setActionError(errorMessage(err))
     }
   }
 
-  const handleDelete = async (entry: SSHSFTPEntry) => {
+  const performDelete = async (entry: SSHSFTPEntry) => {
     const h = props.host
     if (!h) return
-    if (!window.confirm(props.labels.sftpConfirmDelete(entry.name))) return
     setActionError("")
     try {
       await props.transport.sftpDelete(h.id, entry.path)
@@ -199,6 +224,37 @@ export function SFTPPanel(props: SFTPPanelProps) {
     a.remove()
   }
 
+  const contextMenuItems = createMemo<ContextMenuEntry[]>(() => {
+    const m = menu()
+    if (!m) return []
+    const l = props.labels
+    const entry = m.entry
+    if (!entry) {
+      return [
+        { kind: "item", icon: IconFolderPlus, label: l.sftpNewFolder, onSelect: () => setMkdirOpen(true) },
+        { kind: "item", icon: IconUpload, label: l.sftpUpload, onSelect: () => fileInput?.click() },
+        { kind: "separator" },
+        { kind: "item", icon: IconCopy, label: l.sftpCopyPath, onSelect: () => copyTextFallback(activePath()) },
+        { kind: "item", icon: IconRefreshCw, label: l.refresh, onSelect: () => refresh() },
+      ]
+    }
+    const items: ContextMenuEntry[] = []
+    if (entry.isDir) {
+      items.push({ kind: "item", icon: IconFolder, label: entry.name, onSelect: () => navigate(entry.path) })
+    } else {
+      items.push({ kind: "item", icon: IconFileText, label: l.sftpEditFile, onSelect: () => void openEditor(entry) })
+      items.push({ kind: "item", icon: IconDownload, label: l.sftpDownload, onSelect: () => triggerDownload(entry) })
+    }
+    items.push(
+      { kind: "separator" },
+      { kind: "item", icon: IconCopy, label: l.sftpCopyPath, onSelect: () => copyTextFallback(entry.path) },
+      { kind: "item", icon: IconPencil, label: l.sftpRename, onSelect: () => setRenamingEntry(entry) },
+      { kind: "separator" },
+      { kind: "item", icon: IconTrash2, label: l.delete, danger: true, onSelect: () => setDeletingEntry(entry) },
+    )
+    return items
+  })
+
   return (
     <Show
       when={props.host}
@@ -224,7 +280,6 @@ export function SFTPPanel(props: SFTPPanelProps) {
           void handleUploadFiles(files)
         }}
       >
-        {/* Drag-and-drop upload overlay */}
         <Show when={dragging()}>
           <div class="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded border-2 border-dashed border-sky-400 bg-sky-500/15 backdrop-blur-[1px]">
             <div class="flex items-center gap-2 rounded bg-v2-background-bg-base px-3 py-2 text-xs font-medium text-sky-300 shadow">
@@ -279,7 +334,7 @@ export function SFTPPanel(props: SFTPPanelProps) {
             type="button"
             class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-strong"
             title={props.labels.sftpNewFolder}
-            onClick={() => void handleMkdir()}
+            onClick={() => setMkdirOpen(true)}
           >
             <IconFolderPlus class="size-3.5" />
           </button>
@@ -346,12 +401,9 @@ export function SFTPPanel(props: SFTPPanelProps) {
           </div>
         </form>
 
-        {/* Upload progress & errors */}
         <Show when={uploadProgress() !== undefined}>
           <div class="border-b border-border-weak-base bg-sky-500/10 px-2.5 py-1 text-[11px] text-sky-300">
-            <div class="flex items-center justify-between">
-              <span>{props.labels.sftpUploading(uploadProgress() ?? 0)}</span>
-            </div>
+            <div>{props.labels.sftpUploading(uploadProgress() ?? 0)}</div>
             <div class="mt-1 h-1 w-full overflow-hidden rounded-full bg-surface-base-hover">
               <div class="h-full bg-sky-400 transition-all" style={{ width: `${uploadProgress() ?? 0}%` }} />
             </div>
@@ -365,9 +417,15 @@ export function SFTPPanel(props: SFTPPanelProps) {
         </Show>
 
         {/* Full MobaXterm-style SFTP file table */}
-        <div class="min-h-0 flex-1 overflow-auto">
-          <table class="w-full min-w-[520px] border-collapse text-left text-[11px]">
-            <thead class="sticky top-0 z-10 bg-v2-background-bg-base text-[10px] uppercase tracking-wide text-v2-text-text-muted border-b border-border-weak-base">
+        <div
+          class="min-h-0 flex-1 overflow-auto"
+          onContextMenu={(e) => {
+            e.preventDefault()
+            setMenu({ x: e.clientX, y: e.clientY })
+          }}
+        >
+          <table class="w-full min-w-[540px] border-collapse text-left text-[11px]">
+            <thead class="sticky top-0 z-10 border-b border-border-weak-base bg-v2-background-bg-base text-[10px] uppercase tracking-wide text-v2-text-text-muted">
               <tr>
                 <th class="px-2 py-1.5 font-medium">{props.labels.sftpColName}</th>
                 <th class="px-2 py-1.5 text-right font-medium">{props.labels.sftpColSize}</th>
@@ -382,7 +440,7 @@ export function SFTPPanel(props: SFTPPanelProps) {
               <Show when={data()?.parent}>
                 {(parentPath) => (
                   <tr
-                    class="cursor-pointer hover:bg-surface-base-hover text-v2-text-text-muted"
+                    class="cursor-pointer text-v2-text-text-muted hover:bg-surface-base-hover"
                     onDblClick={() => navigate(parentPath())}
                     onClick={() => navigate(parentPath())}
                   >
@@ -417,87 +475,141 @@ export function SFTPPanel(props: SFTPPanelProps) {
                   }
                 >
                   <For each={entries()}>
-                    {(entry) => (
-                      <tr
-                        class="group cursor-pointer hover:bg-surface-base-hover text-v2-text-text-base"
-                        onDblClick={() => {
-                          if (entry.isDir) navigate(entry.path)
-                          else void openEditor(entry)
-                        }}
-                      >
-                        <td class="max-w-[180px] truncate px-2 py-1 text-v2-text-text-strong" title={entry.path}>
-                          <span class="inline-flex items-center gap-1.5">
-                            <Show
-                              when={entry.isDir}
-                              fallback={
-                                <Show
-                                  when={entry.isSymlink}
-                                  fallback={<IconFileText class="size-3.5 shrink-0 text-v2-text-text-muted" />}
+                    {(entry) => {
+                      const isSel = () => selectedPath() === entry.path
+                      return (
+                        <tr
+                          class="group cursor-pointer text-v2-text-text-base"
+                          classList={{
+                            "bg-surface-base-active": isSel(),
+                            "hover:bg-surface-base-hover": !isSel(),
+                          }}
+                          onClick={() => setSelectedPath(entry.path)}
+                          onDblClick={() => {
+                            if (entry.isDir) navigate(entry.path)
+                            else void openEditor(entry)
+                          }}
+                          onContextMenu={(e) => {
+                            e.preventDefault()
+                            e.stopPropagation()
+                            setSelectedPath(entry.path)
+                            setMenu({ x: e.clientX, y: e.clientY, entry })
+                          }}
+                        >
+                          <td class="max-w-[180px] truncate px-2 py-1 text-v2-text-text-strong" title={entry.path}>
+                            <span class="inline-flex items-center gap-1.5">
+                              <Show
+                                when={entry.isDir}
+                                fallback={
+                                  <Show
+                                    when={entry.isSymlink}
+                                    fallback={<IconFileText class="size-3.5 shrink-0 text-v2-text-text-muted" />}
+                                  >
+                                    <IconLink class="size-3.5 shrink-0 text-sky-400" />
+                                  </Show>
+                                }
+                              >
+                                <IconFolder class="size-3.5 shrink-0 text-amber-400/85" />
+                              </Show>
+                              <span class="truncate">{entry.name}</span>
+                            </span>
+                          </td>
+                          <td class="whitespace-nowrap px-2 py-1 text-right font-mono text-v2-text-text-muted">
+                            {entry.isDir ? "-" : formatBytes(entry.size)}
+                          </td>
+                          <td class="whitespace-nowrap px-2 py-1 font-mono text-v2-text-text-muted">
+                            {formatDateTime(entry.modTime)}
+                          </td>
+                          <td class="whitespace-nowrap px-2 py-1 font-mono text-v2-text-text-muted">{entry.mode}</td>
+                          <td class="whitespace-nowrap px-2 py-1 text-v2-text-text-muted">{entry.owner}</td>
+                          <td class="whitespace-nowrap px-2 py-1 text-v2-text-text-muted">{entry.group}</td>
+                          <td class="whitespace-nowrap px-2 py-1 text-right" onClick={(e) => e.stopPropagation()}>
+                            <div
+                              class="inline-flex items-center gap-0.5 transition-opacity"
+                              classList={{
+                                "opacity-100": isSel(),
+                                "opacity-0 group-hover:opacity-100": !isSel(),
+                              }}
+                            >
+                              <Show when={!entry.isDir}>
+                                <button
+                                  type="button"
+                                  class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-active hover:text-v2-text-text-strong"
+                                  title={props.labels.sftpDownload}
+                                  onClick={() => triggerDownload(entry)}
                                 >
-                                  <IconLink class="size-3.5 shrink-0 text-sky-400" />
-                                </Show>
-                              }
-                            >
-                              <IconFolder class="size-3.5 shrink-0 text-amber-400/85" />
-                            </Show>
-                            <span class="truncate">{entry.name}</span>
-                          </span>
-                        </td>
-                        <td class="whitespace-nowrap px-2 py-1 text-right font-mono text-v2-text-text-muted">
-                          {entry.isDir ? "-" : formatBytes(entry.size)}
-                        </td>
-                        <td class="whitespace-nowrap px-2 py-1 font-mono text-v2-text-text-muted">
-                          {formatDateTime(entry.modTime)}
-                        </td>
-                        <td class="whitespace-nowrap px-2 py-1 font-mono text-v2-text-text-muted">{entry.mode}</td>
-                        <td class="whitespace-nowrap px-2 py-1 text-v2-text-text-muted">{entry.owner}</td>
-                        <td class="whitespace-nowrap px-2 py-1 text-v2-text-text-muted">{entry.group}</td>
-                        <td class="whitespace-nowrap px-2 py-1 text-right" onClick={(e) => e.stopPropagation()}>
-                          <div class="inline-flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
-                            <Show when={!entry.isDir}>
+                                  <IconDownload class="size-3" />
+                                </button>
+                              </Show>
                               <button
                                 type="button"
                                 class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-active hover:text-v2-text-text-strong"
-                                title={props.labels.sftpDownload}
-                                onClick={() => triggerDownload(entry)}
+                                title={props.labels.moreActions}
+                                onClick={(e) => {
+                                  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+                                  setMenu({ x: rect.right, y: rect.bottom + 4, entry })
+                                }}
                               >
-                                <IconDownload class="size-3" />
+                                <IconMoreVertical class="size-3" />
                               </button>
-                              <button
-                                type="button"
-                                class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-active hover:text-v2-text-text-strong"
-                                title={props.labels.sftpEditFile}
-                                onClick={() => void openEditor(entry)}
-                              >
-                                <IconFileText class="size-3" />
-                              </button>
-                            </Show>
-                            <button
-                              type="button"
-                              class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-active hover:text-v2-text-text-strong"
-                              title={props.labels.sftpRename}
-                              onClick={() => void handleRename(entry)}
-                            >
-                              <IconPencil class="size-3" />
-                            </button>
-                            <button
-                              type="button"
-                              class="rounded p-1 text-v2-text-text-muted hover:bg-rose-500/15 hover:text-rose-400"
-                              title={props.labels.delete}
-                              onClick={() => void handleDelete(entry)}
-                            >
-                              <IconTrash2 class="size-3" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    )}
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    }}
                   </For>
                 </Show>
               </Show>
             </tbody>
           </table>
         </div>
+
+        {/* Context menu */}
+        <Show when={menu()}>
+          {(m) => <ContextMenu x={m().x} y={m().y} items={contextMenuItems()} onClose={() => setMenu(undefined)} />}
+        </Show>
+
+        {/* New remote folder modal */}
+        <Show when={mkdirOpen()}>
+          <PromptDialog
+            title={props.labels.sftpNewFolder}
+            label={props.labels.sftpNewFolderPrompt}
+            confirmLabel={props.labels.ok}
+            cancelLabel={props.labels.cancel}
+            onConfirm={performMkdir}
+            onClose={() => setMkdirOpen(false)}
+          />
+        </Show>
+
+        {/* Rename remote item modal */}
+        <Show when={renamingEntry()}>
+          {(entry) => (
+            <PromptDialog
+              title={props.labels.sftpRename}
+              label={props.labels.renamePrompt}
+              initialValue={entry().name}
+              confirmLabel={props.labels.ok}
+              cancelLabel={props.labels.cancel}
+              onConfirm={(nextName) => performRename(entry(), nextName)}
+              onClose={() => setRenamingEntry(undefined)}
+            />
+          )}
+        </Show>
+
+        {/* Delete remote item confirmation modal */}
+        <Show when={deletingEntry()}>
+          {(entry) => (
+            <ConfirmDialog
+              title={props.labels.sftpDeleteTitle}
+              message={props.labels.sftpConfirmDelete(entry().name)}
+              confirmLabel={props.labels.delete}
+              cancelLabel={props.labels.cancel}
+              danger
+              onConfirm={() => performDelete(entry())}
+              onClose={() => setDeletingEntry(undefined)}
+            />
+          )}
+        </Show>
 
         {/* Built-in remote text file editor modal */}
         <Show when={editingPath()}>
@@ -551,7 +663,7 @@ export function SFTPPanel(props: SFTPPanelProps) {
                   </button>
                   <button
                     type="button"
-                    class="inline-flex items-center gap-1.5 rounded bg-surface-base-active px-3 py-1 text-xs font-medium text-v2-text-text-strong hover:opacity-90 disabled:opacity-50"
+                    class="inline-flex items-center gap-1.5 rounded bg-sky-600 px-3 py-1 text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-50"
                     disabled={editLoading() || editSaving() || editTruncated()}
                     onClick={() => void saveEditor()}
                   >

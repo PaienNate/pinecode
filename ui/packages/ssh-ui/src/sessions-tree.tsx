@@ -2,11 +2,13 @@ import { createMemo, createSignal, For, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import IconChevronDown from "~icons/lucide/chevron-down"
 import IconChevronRight from "~icons/lucide/chevron-right"
+import IconCopy from "~icons/lucide/copy"
 import IconDownload from "~icons/lucide/download"
 import IconFolder from "~icons/lucide/folder"
 import IconFolderOpen from "~icons/lucide/folder-open"
 import IconFolderPlus from "~icons/lucide/folder-plus"
 import IconHardDrive from "~icons/lucide/hard-drive"
+import IconMoreVertical from "~icons/lucide/more-vertical"
 import IconPencil from "~icons/lucide/pencil"
 import IconPlus from "~icons/lucide/plus"
 import IconRefreshCw from "~icons/lucide/refresh-cw"
@@ -14,6 +16,8 @@ import IconSearch from "~icons/lucide/search"
 import IconServer from "~icons/lucide/server"
 import IconTerminal from "~icons/lucide/terminal"
 import IconTrash2 from "~icons/lucide/trash-2"
+import IconX from "~icons/lucide/x"
+import { ContextMenu, type ContextMenuEntry } from "./context-menu"
 import { type SSHLabels } from "./labels"
 import { type SSHFolder, type SSHHost } from "./types"
 
@@ -21,20 +25,30 @@ type SessionsTreeProps = {
   folders: SSHFolder[]
   hosts: SSHHost[]
   activeHostId?: string
+  openHostIds: Set<string>
   loading?: boolean
   importing?: boolean
   labels: SSHLabels
-  onConnect: (host: SSHHost) => void
+  onConnect: (host: SSHHost, forceNewTab?: boolean) => void
   onBrowseSFTP: (host: SSHHost) => void
   onCreateHost: (folderId?: string) => void
   onEditHost: (host: SSHHost) => void
+  onDuplicateHost: (host: SSHHost) => void
   onDeleteHost: (host: SSHHost) => void
+  onMoveHost: (host: SSHHost, targetFolderId: string) => void
   onCreateFolder: (parentId?: string) => void
   onRenameFolder: (folder: SSHFolder) => void
   onDeleteFolder: (folder: SSHFolder) => void
   onImportConfig: () => void
   onRefresh: () => void
 }
+
+type MenuTarget =
+  | { kind: "empty" }
+  | { kind: "folder"; folder: SSHFolder }
+  | { kind: "host"; host: SSHHost }
+
+type MenuState = MenuTarget & { x: number; y: number }
 
 const aiPolicyBadge = (policy: SSHHost["aiPolicy"]) => {
   switch (policy) {
@@ -51,6 +65,9 @@ const aiPolicyBadge = (policy: SSHHost["aiPolicy"]) => {
 
 export function SessionsTree(props: SessionsTreeProps) {
   const [query, setQuery] = createSignal("")
+  const [selectedHostId, setSelectedHostId] = createSignal<string>("")
+  const [dragOverFolderId, setDragOverFolderId] = createSignal<string | undefined>(undefined)
+  const [menu, setMenu] = createSignal<MenuState | undefined>(undefined)
   const [collapsed, setCollapsed] = createStore<Record<string, boolean>>({})
 
   const normalizedQuery = createMemo(() => query().trim().toLowerCase())
@@ -102,28 +119,110 @@ export function SessionsTree(props: SessionsTreeProps) {
     setCollapsed(id, (prev) => !prev)
   }
 
+  const handleDropHost = (e: DragEvent, targetFolderId: string) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setDragOverFolderId(undefined)
+    const hostId = e.dataTransfer?.getData("application/x-pinecode-ssh-host")
+    if (!hostId) return
+    const host = props.hosts.find((h) => h.id === hostId)
+    if (!host || host.folderId === targetFolderId) return
+    props.onMoveHost(host, targetFolderId)
+  }
+
+  const openMenuAtButton = (e: MouseEvent, next: MenuTarget) => {
+    e.stopPropagation()
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    setMenu({ ...next, x: rect.right, y: rect.bottom + 4 })
+  }
+
+  const menuItems = createMemo<ContextMenuEntry[]>(() => {
+    const m = menu()
+    if (!m) return []
+    const l = props.labels
+    if (m.kind === "empty") {
+      return [
+        { kind: "item", icon: IconPlus, label: l.newHost, onSelect: () => props.onCreateHost("") },
+        { kind: "item", icon: IconFolderPlus, label: l.newFolder, onSelect: () => props.onCreateFolder("") },
+        { kind: "separator" },
+        { kind: "item", icon: IconDownload, label: l.importSSHConfig, onSelect: () => props.onImportConfig() },
+        { kind: "item", icon: IconRefreshCw, label: l.refresh, onSelect: () => props.onRefresh() },
+      ]
+    }
+    if (m.kind === "folder") {
+      const folder = m.folder
+      return [
+        { kind: "item", icon: IconPlus, label: l.newHost, onSelect: () => props.onCreateHost(folder.id) },
+        { kind: "item", icon: IconFolderPlus, label: l.newSubfolder, onSelect: () => props.onCreateFolder(folder.id) },
+        { kind: "separator" },
+        { kind: "item", icon: IconPencil, label: l.renameFolderTitle, onSelect: () => props.onRenameFolder(folder) },
+        { kind: "item", icon: IconTrash2, label: l.delete, danger: true, onSelect: () => props.onDeleteFolder(folder) },
+      ]
+    }
+    const host = m.host
+    return [
+      { kind: "item", icon: IconTerminal, label: l.connect, onSelect: () => props.onConnect(host, false) },
+      { kind: "item", icon: IconPlus, label: l.openNewTab, onSelect: () => props.onConnect(host, true) },
+      { kind: "item", icon: IconHardDrive, label: l.browseSFTP, onSelect: () => props.onBrowseSFTP(host) },
+      { kind: "separator" },
+      { kind: "item", icon: IconPencil, label: l.edit, onSelect: () => props.onEditHost(host) },
+      { kind: "item", icon: IconCopy, label: l.duplicate, onSelect: () => props.onDuplicateHost(host) },
+      { kind: "separator" },
+      { kind: "item", icon: IconTrash2, label: l.delete, danger: true, onSelect: () => props.onDeleteHost(host) },
+    ]
+  })
+
   const renderHostRow = (host: SSHHost, depth: number) => {
     const badge = aiPolicyBadge(host.aiPolicy)
-    const isSelected = () => props.activeHostId === host.id
+    const isActive = () => props.activeHostId === host.id
+    const isSelected = () => selectedHostId() === host.id
+    const isOpen = () => props.openHostIds.has(host.id)
+
     return (
       <div
-        class="group flex items-center gap-1.5 rounded px-1.5 py-1 text-xs transition-colors cursor-pointer"
+        role="button"
+        tabIndex={0}
+        draggable={true}
+        class="group flex items-center gap-1.5 rounded-md px-1.5 py-1.5 text-xs transition-colors cursor-pointer select-none"
         classList={{
-          "bg-surface-base-active text-v2-text-text-strong": isSelected(),
-          "hover:bg-surface-base-hover text-v2-text-text-base": !isSelected(),
+          "bg-surface-base-active text-v2-text-text-strong": isActive() || isSelected(),
+          "hover:bg-surface-base-hover text-v2-text-text-base": !isActive() && !isSelected(),
         }}
         style={{ "padding-left": `${depth * 14 + 8}px` }}
-        title={host.note ? `${host.username}@${host.host}:${host.port} — ${host.note}` : `${host.username}@${host.host}:${host.port}`}
-        onDblClick={() => props.onConnect(host)}
-        onClick={() => props.onConnect(host)}
+        title={
+          host.note
+            ? `${host.username}@${host.host}:${host.port} — ${host.note}\n${props.labels.doubleClickHint}`
+            : `${host.username}@${host.host}:${host.port}\n${props.labels.doubleClickHint}`
+        }
+        onDragStart={(e) => {
+          e.dataTransfer?.setData("application/x-pinecode-ssh-host", host.id)
+          if (e.dataTransfer) e.dataTransfer.effectAllowed = "move"
+        }}
+        onClick={() => setSelectedHostId(host.id)}
+        onDblClick={(e) => {
+          setSelectedHostId(host.id)
+          props.onConnect(host, e.ctrlKey || e.metaKey)
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault()
+            props.onConnect(host, e.ctrlKey || e.metaKey)
+          }
+        }}
+        onContextMenu={(e) => {
+          e.preventDefault()
+          e.stopPropagation()
+          setSelectedHostId(host.id)
+          setMenu({ kind: "host", x: e.clientX, y: e.clientY, host })
+        }}
       >
         <span class="relative flex shrink-0 items-center justify-center text-v2-text-text-muted">
           <IconServer class="size-3.5" />
           <span
             class="absolute -bottom-0.5 -right-0.5 size-1.5 rounded-full border border-v2-background-bg-base"
             classList={{
-              "bg-emerald-400": host.connected,
-              "bg-neutral-500/60": !host.connected,
+              "bg-emerald-400": host.connected || isOpen(),
+              "bg-neutral-500/50": !host.connected && !isOpen(),
             }}
           />
         </span>
@@ -146,12 +245,20 @@ export function SessionsTree(props: SessionsTreeProps) {
           </div>
         </div>
 
-        <div class="hidden shrink-0 items-center gap-0.5 group-hover:flex" onClick={(e) => e.stopPropagation()}>
+        {/* Quick actions: always visible when selected, revealed on hover, plus explicit menu button */}
+        <div
+          class="flex shrink-0 items-center gap-0.5 transition-opacity"
+          classList={{
+            "opacity-100": isSelected() || isActive(),
+            "opacity-0 group-hover:opacity-100": !isSelected() && !isActive(),
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
           <button
             type="button"
             class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-active hover:text-v2-text-text-strong"
             title={props.labels.connect}
-            onClick={() => props.onConnect(host)}
+            onClick={() => props.onConnect(host, false)}
           >
             <IconTerminal class="size-3" />
           </button>
@@ -166,18 +273,10 @@ export function SessionsTree(props: SessionsTreeProps) {
           <button
             type="button"
             class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-active hover:text-v2-text-text-strong"
-            title={props.labels.edit}
-            onClick={() => props.onEditHost(host)}
+            title={props.labels.moreActions}
+            onClick={(e) => openMenuAtButton(e, { kind: "host", host })}
           >
-            <IconPencil class="size-3" />
-          </button>
-          <button
-            type="button"
-            class="rounded p-1 text-v2-text-text-muted hover:bg-rose-500/15 hover:text-rose-400"
-            title={props.labels.delete}
-            onClick={() => props.onDeleteHost(host)}
-          >
-            <IconTrash2 class="size-3" />
+            <IconMoreVertical class="size-3" />
           </button>
         </div>
       </div>
@@ -189,14 +288,32 @@ export function SessionsTree(props: SessionsTreeProps) {
     const childFolders = () => foldersByParent().get(folder.id) ?? []
     const childHosts = () => hostsByFolder().get(folder.id) ?? []
     const total = () => countInSubtree(folder.id)
+    const isDragTarget = () => dragOverFolderId() === folder.id
 
     return (
       <Show when={!normalizedQuery() || total() > 0}>
-        <div>
+        <div
+          class="rounded-md transition-colors"
+          classList={{ "bg-sky-500/10 ring-1 ring-sky-400/40": isDragTarget() }}
+          onDragOver={(e) => {
+            e.preventDefault()
+            e.stopPropagation()
+            setDragOverFolderId(folder.id)
+          }}
+          onDragLeave={(e) => {
+            if (e.currentTarget === e.target) setDragOverFolderId(undefined)
+          }}
+          onDrop={(e) => handleDropHost(e, folder.id)}
+        >
           <div
-            class="group flex items-center gap-1 rounded px-1.5 py-1 text-xs text-v2-text-text-base hover:bg-surface-base-hover cursor-pointer select-none"
+            class="group flex items-center gap-1 rounded-md px-1.5 py-1.5 text-xs text-v2-text-text-base hover:bg-surface-base-hover cursor-pointer select-none"
             style={{ "padding-left": `${depth * 14 + 4}px` }}
             onClick={() => toggleFolder(folder.id)}
+            onContextMenu={(e) => {
+              e.preventDefault()
+              e.stopPropagation()
+              setMenu({ kind: "folder", x: e.clientX, y: e.clientY, folder })
+            }}
           >
             <span class="shrink-0 text-v2-text-text-muted">
               <Show when={isCollapsed()} fallback={<IconChevronDown class="size-3.5" />}>
@@ -209,41 +326,15 @@ export function SessionsTree(props: SessionsTreeProps) {
               </Show>
             </span>
             <span class="min-w-0 flex-1 truncate font-medium">{folder.name}</span>
-            <span class="shrink-0 text-[10px] text-v2-text-text-muted group-hover:hidden">{total()}</span>
-            <div class="hidden shrink-0 items-center gap-0.5 group-hover:flex" onClick={(e) => e.stopPropagation()}>
-              <button
-                type="button"
-                class="rounded p-0.5 text-v2-text-text-muted hover:bg-surface-base-active hover:text-v2-text-text-strong"
-                title={props.labels.newHost}
-                onClick={() => props.onCreateHost(folder.id)}
-              >
-                <IconPlus class="size-3" />
-              </button>
-              <button
-                type="button"
-                class="rounded p-0.5 text-v2-text-text-muted hover:bg-surface-base-active hover:text-v2-text-text-strong"
-                title={props.labels.newFolder}
-                onClick={() => props.onCreateFolder(folder.id)}
-              >
-                <IconFolderPlus class="size-3" />
-              </button>
-              <button
-                type="button"
-                class="rounded p-0.5 text-v2-text-text-muted hover:bg-surface-base-active hover:text-v2-text-text-strong"
-                title={props.labels.edit}
-                onClick={() => props.onRenameFolder(folder)}
-              >
-                <IconPencil class="size-3" />
-              </button>
-              <button
-                type="button"
-                class="rounded p-0.5 text-v2-text-text-muted hover:bg-rose-500/15 hover:text-rose-400"
-                title={props.labels.delete}
-                onClick={() => props.onDeleteFolder(folder)}
-              >
-                <IconTrash2 class="size-3" />
-              </button>
-            </div>
+            <span class="shrink-0 text-[10px] text-v2-text-text-muted">{total()}</span>
+            <button
+              type="button"
+              class="shrink-0 rounded p-0.5 text-v2-text-text-muted opacity-0 transition-opacity hover:bg-surface-base-active hover:text-v2-text-text-strong group-hover:opacity-100"
+              title={props.labels.moreActions}
+              onClick={(e) => openMenuAtButton(e, { kind: "folder", folder })}
+            >
+              <IconMoreVertical class="size-3" />
+            </button>
           </div>
           <Show when={!isCollapsed()}>
             <For each={childFolders()}>{(sub) => renderFolder(sub, depth + 1)}</For>
@@ -256,55 +347,84 @@ export function SessionsTree(props: SessionsTreeProps) {
 
   return (
     <div class="flex min-h-0 flex-1 flex-col">
-      {/* Toolbar */}
-      <div class="flex items-center gap-1 border-b border-border-weak-base px-2 py-1.5">
-        <div class="relative flex min-w-0 flex-1 items-center">
+      {/* Header bar with clear New Host / New Folder / Import / Refresh actions (mobaxtauri style) */}
+      <div class="flex items-center justify-between gap-1 border-b border-border-weak-base px-2.5 py-1.5">
+        <span class="text-[11px] font-semibold uppercase tracking-wider text-v2-text-text-muted">
+          {props.labels.sessions}
+        </span>
+        <div class="flex items-center gap-0.5">
+          <button
+            type="button"
+            class="rounded p-1 text-sky-400 hover:bg-surface-base-hover"
+            title={props.labels.newHost}
+            onClick={() => props.onCreateHost("")}
+          >
+            <IconPlus class="size-3.5" />
+          </button>
+          <button
+            type="button"
+            class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-strong"
+            title={props.labels.newFolder}
+            onClick={() => props.onCreateFolder("")}
+          >
+            <IconFolderPlus class="size-3.5" />
+          </button>
+          <button
+            type="button"
+            class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-strong disabled:opacity-40"
+            title={props.labels.importSSHConfig}
+            disabled={props.importing}
+            onClick={() => props.onImportConfig()}
+          >
+            <IconDownload class="size-3.5" />
+          </button>
+          <button
+            type="button"
+            class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-strong"
+            title={props.labels.refresh}
+            onClick={() => props.onRefresh()}
+          >
+            <IconRefreshCw class={`size-3.5 ${props.loading ? "animate-spin" : ""}`} />
+          </button>
+        </div>
+      </div>
+
+      {/* Search bar */}
+      <div class="border-b border-border-weak-base px-2 py-1.5">
+        <div class="relative flex items-center">
           <IconSearch class="pointer-events-none absolute left-2 size-3.5 text-v2-text-text-muted" />
           <input
             type="text"
-            class="w-full rounded border border-border-weak-base bg-v2-background-bg-deep py-1 pl-7 pr-2 text-xs text-v2-text-text-strong placeholder:text-v2-text-text-muted focus:border-border-strong-base focus:outline-none"
+            class="w-full rounded border border-border-weak-base bg-v2-background-bg-deep py-1 pl-7 pr-6 text-xs text-v2-text-text-strong placeholder:text-v2-text-text-muted focus:border-border-strong-base focus:outline-none"
             placeholder={props.labels.searchHosts}
             value={query()}
             onInput={(e) => setQuery(e.currentTarget.value)}
           />
+          <Show when={query()}>
+            <button
+              type="button"
+              class="absolute right-1.5 rounded p-0.5 text-v2-text-text-muted hover:text-v2-text-text-strong"
+              onClick={() => setQuery("")}
+            >
+              <IconX class="size-3" />
+            </button>
+          </Show>
         </div>
-        <button
-          type="button"
-          class="shrink-0 rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-strong"
-          title={props.labels.newHost}
-          onClick={() => props.onCreateHost("")}
-        >
-          <IconPlus class="size-3.5" />
-        </button>
-        <button
-          type="button"
-          class="shrink-0 rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-strong"
-          title={props.labels.newFolder}
-          onClick={() => props.onCreateFolder("")}
-        >
-          <IconFolderPlus class="size-3.5" />
-        </button>
-        <button
-          type="button"
-          class="shrink-0 rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-strong disabled:opacity-40"
-          title={props.labels.importSSHConfig}
-          disabled={props.importing}
-          onClick={() => props.onImportConfig()}
-        >
-          <IconDownload class="size-3.5" />
-        </button>
-        <button
-          type="button"
-          class="shrink-0 rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-strong"
-          title={props.labels.refresh}
-          onClick={() => props.onRefresh()}
-        >
-          <IconRefreshCw class={`size-3.5 ${props.loading ? "animate-spin" : ""}`} />
-        </button>
       </div>
 
-      {/* Tree */}
-      <div class="min-h-0 flex-1 overflow-y-auto px-1 py-1.5">
+      {/* Tree list (supports right-click on empty area + drop-to-root) */}
+      <div
+        class="min-h-0 flex-1 overflow-y-auto px-1.5 py-1.5 space-y-0.5"
+        onContextMenu={(e) => {
+          e.preventDefault()
+          setMenu({ kind: "empty", x: e.clientX, y: e.clientY })
+        }}
+        onDragOver={(e) => {
+          e.preventDefault()
+          setDragOverFolderId("")
+        }}
+        onDrop={(e) => handleDropHost(e, "")}
+      >
         <Show
           when={props.hosts.length > 0 || props.folders.length > 0}
           fallback={
@@ -336,6 +456,15 @@ export function SessionsTree(props: SessionsTreeProps) {
           <For each={hostsByFolder().get("") ?? []}>{(host) => renderHostRow(host, 0)}</For>
         </Show>
       </div>
+
+      {/* Subtle MobaXterm usage hint */}
+      <div class="border-t border-border-weak-base px-2.5 py-1 text-[10px] text-v2-text-text-muted truncate">
+        {props.labels.doubleClickHint}
+      </div>
+
+      <Show when={menu()}>
+        {(m) => <ContextMenu x={m().x} y={m().y} items={menuItems()} onClose={() => setMenu(undefined)} />}
+      </Show>
     </div>
   )
 }

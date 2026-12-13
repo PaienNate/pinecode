@@ -1,4 +1,4 @@
-import { Show } from "solid-js"
+import { For, Show } from "solid-js"
 import IconActivity from "~icons/lucide/activity"
 import IconArrowDown from "~icons/lucide/arrow-down"
 import IconArrowUp from "~icons/lucide/arrow-up"
@@ -15,6 +15,7 @@ import { type SSHMetrics } from "./types"
 type MonitorBarProps = {
   hostName?: string
   metrics?: SSHMetrics
+  cpuHistory?: number[]
   enabled: boolean
   expanded: boolean
   labels: SSHLabels
@@ -36,7 +37,7 @@ export function MonitorBar(props: MonitorBarProps) {
 
   return (
     <div class="shrink-0 border-t border-border-weak-base bg-v2-background-bg-base text-[11px] text-v2-text-text-base select-none">
-      {/* Compact status strip (always visible when an SSH tab is open) */}
+      {/* Compact MobaXterm / mobaxtauri status strip with inline CPU sparkline */}
       <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-1">
         <div class="flex min-w-0 flex-wrap items-center gap-3">
           <button
@@ -62,9 +63,21 @@ export function MonitorBar(props: MonitorBarProps) {
           >
             {(m) => (
               <div class="flex flex-wrap items-center gap-3 font-mono text-[11px]">
-                <span class="inline-flex items-center gap-1">
+                <span class="inline-flex items-center gap-1.5">
                   <IconCpu class="size-3 text-v2-text-text-muted" />
                   <span>{cpuPct().toFixed(1)}%</span>
+                  <Show when={(props.cpuHistory?.length ?? 0) > 0}>
+                    <span class="inline-flex h-3.5 items-end gap-px">
+                      <For each={(props.cpuHistory ?? []).slice(-10)}>
+                        {(sample) => (
+                          <span
+                            class={`w-0.5 rounded-t ${barColor(sample)}`}
+                            style={{ height: `${Math.max(2, Math.round((Math.min(100, sample) / 100) * 14))}px` }}
+                          />
+                        )}
+                      </For>
+                    </span>
+                  </Show>
                 </span>
                 <span class="inline-flex items-center gap-1">
                   <IconMemoryStick class="size-3 text-v2-text-text-muted" />
@@ -96,11 +109,10 @@ export function MonitorBar(props: MonitorBarProps) {
         </label>
       </div>
 
-      {/* Expanded MobaXterm-style metrics grid */}
+      {/* Expanded metrics panel */}
       <Show when={props.expanded && props.enabled && props.metrics}>
         {(m) => (
           <div class="grid grid-cols-2 gap-2.5 border-t border-border-weak-base bg-v2-background-bg-deep px-3 py-2 sm:grid-cols-4">
-            {/* CPU */}
             <div class="space-y-1">
               <div class="flex items-center justify-between">
                 <span class="text-v2-text-text-muted">
@@ -116,7 +128,6 @@ export function MonitorBar(props: MonitorBarProps) {
               </div>
             </div>
 
-            {/* Memory + Swap */}
             <div class="space-y-1">
               <div class="flex items-center justify-between">
                 <span class="text-v2-text-text-muted">{props.labels.monitorMemory}</span>
@@ -135,7 +146,6 @@ export function MonitorBar(props: MonitorBarProps) {
               </div>
             </div>
 
-            {/* Disk */}
             <div class="space-y-1">
               <div class="flex items-center justify-between">
                 <span class="text-v2-text-text-muted">
@@ -151,7 +161,6 @@ export function MonitorBar(props: MonitorBarProps) {
               </div>
             </div>
 
-            {/* Network & Host */}
             <div class="space-y-1">
               <div class="flex items-center justify-between">
                 <span class="truncate font-medium text-v2-text-text-strong">{m().hostname || props.hostName}</span>

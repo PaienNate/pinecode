@@ -3247,6 +3247,19 @@ export const dict = {
   "ssh.monitorCollapse": "收起监控栏",
   "ssh.monitorExpand": "展开监控栏",
   "ssh.monitorWaiting": "正在采样远端主机指标...",
+  "ssh.newSubfolder": "新建子文件夹",
+  "ssh.renameFolderTitle": "重命名文件夹",
+  "ssh.deleteFolderTitle": "删除文件夹",
+  "ssh.deleteHostTitle": "删除 SSH 主机",
+  "ssh.openNewTab": "新标签页打开",
+  "ssh.duplicate": "复制主机配置",
+  "ssh.moreActions": "更多操作",
+  "ssh.doubleClickHint": "双击连接 · 右键菜单 · 拖拽整理文件夹",
+  "ssh.duplicateHostTitle": "复制 SSH 主机",
+  "ssh.ok": "确定",
+  "ssh.saveAndConnect": "保存并连接",
+  "ssh.sftpCopyPath": "复制远端路径",
+  "ssh.sftpDeleteTitle": "删除远端文件",
 } satisfies Partial<Record<Keys, string>>
 
 export default dict

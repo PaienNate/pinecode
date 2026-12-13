@@ -3311,6 +3311,19 @@ export const dict = {
   "ssh.monitorCollapse": "Collapse",
   "ssh.monitorExpand": "Expand",
   "ssh.monitorWaiting": "Sampling remote host telemetry...",
+  "ssh.newSubfolder": "New Subfolder",
+  "ssh.renameFolderTitle": "Rename Folder",
+  "ssh.deleteFolderTitle": "Delete Folder",
+  "ssh.deleteHostTitle": "Delete SSH Host",
+  "ssh.openNewTab": "Open New Tab",
+  "ssh.duplicate": "Duplicate",
+  "ssh.moreActions": "More actions",
+  "ssh.doubleClickHint": "Double-click to connect · Right-click for menu · Drag to move",
+  "ssh.duplicateHostTitle": "Duplicate SSH Host",
+  "ssh.ok": "OK",
+  "ssh.saveAndConnect": "Save & Connect",
+  "ssh.sftpCopyPath": "Copy Remote Path",
+  "ssh.sftpDeleteTitle": "Delete Remote Item",
 }
 
 export default dict

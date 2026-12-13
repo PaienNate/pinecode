@@ -5,6 +5,7 @@ export type SSHLabels = {
   searchHosts: string
   newHost: string
   newFolder: string
+  newSubfolder: string
   importSSHConfig: string
   importing: string
   importedCount: (count: number) => string
@@ -12,17 +13,25 @@ export type SSHLabels = {
   noHosts: string
   noHostsHint: string
   folderNamePrompt: string
+  renameFolderTitle: string
   renamePrompt: string
+  deleteFolderTitle: string
+  deleteHostTitle: string
   confirmDeleteFolder: (name: string) => string
   confirmDeleteHost: (name: string) => string
   connect: string
+  openNewTab: string
   browseSFTP: string
+  duplicate: string
   edit: string
   delete: string
+  moreActions: string
   rootFolder: string
+  doubleClickHint: string
   // Host dialog
   addHostTitle: string
   editHostTitle: string
+  duplicateHostTitle: string
   displayName: string
   folder: string
   hostname: string
@@ -63,7 +72,9 @@ export type SSHLabels = {
   testing: string
   testSuccess: (ms: number) => string
   cancel: string
+  ok: string
   save: string
+  saveAndConnect: string
   saving: string
   // Tabs & Terminal
   noOpenTabs: string
@@ -95,8 +106,10 @@ export type SSHLabels = {
   sftpColGroup: string
   sftpEmptyDir: string
   sftpDownload: string
+  sftpCopyPath: string
   sftpRename: string
   sftpEditFile: string
+  sftpDeleteTitle: string
   sftpConfirmDelete: (name: string) => string
   sftpNewFolderPrompt: string
   sftpTruncatedNotice: string
@@ -122,23 +135,32 @@ export const defaultSSHLabels: SSHLabels = {
   searchHosts: "Filter hosts...",
   newHost: "New SSH Host",
   newFolder: "New Folder",
+  newSubfolder: "New Subfolder",
   importSSHConfig: "Import ~/.ssh/config",
   importing: "Importing...",
   importedCount: (count) => `Imported ${count} host(s)`,
   refresh: "Refresh",
   noHosts: "No SSH hosts yet",
   noHostsHint: "Add an SSH session or import from ~/.ssh/config to get started.",
-  folderNamePrompt: "Folder name:",
-  renamePrompt: "New name:",
-  confirmDeleteFolder: (name) => `Delete folder "${name}"? Child hosts will move up to its parent.`,
-  confirmDeleteHost: (name) => `Delete SSH host "${name}"?`,
-  connect: "Connect Shell",
+  folderNamePrompt: "Folder name",
+  renameFolderTitle: "Rename Folder",
+  renamePrompt: "New name",
+  deleteFolderTitle: "Delete Folder",
+  deleteHostTitle: "Delete SSH Host",
+  confirmDeleteFolder: (name) => `Delete folder "${name}"? Child folders and hosts will move up to its parent.`,
+  confirmDeleteHost: (name) => `Delete SSH host "${name}"? Active terminals on this host will be closed.`,
+  connect: "Connect",
+  openNewTab: "Open New Tab",
   browseSFTP: "Open SFTP",
+  duplicate: "Duplicate",
   edit: "Edit",
   delete: "Delete",
+  moreActions: "More actions",
   rootFolder: "(Root)",
+  doubleClickHint: "Double-click to connect · Right-click for menu · Drag to move",
   addHostTitle: "New SSH Host",
   editHostTitle: "Edit SSH Host",
+  duplicateHostTitle: "Duplicate SSH Host",
   displayName: "Display Name",
   folder: "Folder",
   hostname: "Host / IP",
@@ -179,7 +201,9 @@ export const defaultSSHLabels: SSHLabels = {
   testing: "Testing...",
   testSuccess: (ms) => `Connected (${ms} ms)`,
   cancel: "Cancel",
+  ok: "OK",
   save: "Save",
+  saveAndConnect: "Save & Connect",
   saving: "Saving...",
   noOpenTabs: "No active SSH terminals",
   noOpenTabsHint: "Double-click a host in Sessions on the left, or pick a quick-connect host below.",
@@ -191,7 +215,7 @@ export const defaultSSHLabels: SSHLabels = {
   disconnected: "Disconnected",
   connecting: "Connecting...",
   exited: (code) => `Exited (${code})`,
-  sftpSelectHost: "Connect to a host or click a host's SFTP icon to browse remote files.",
+  sftpSelectHost: "Connect to a host or right-click a host to open SFTP.",
   sftpPathPlaceholder: "/remote/path",
   sftpUp: "Parent directory",
   sftpHome: "Home directory",
@@ -209,10 +233,12 @@ export const defaultSSHLabels: SSHLabels = {
   sftpColGroup: "Group",
   sftpEmptyDir: "Directory is empty",
   sftpDownload: "Download",
+  sftpCopyPath: "Copy Remote Path",
   sftpRename: "Rename",
   sftpEditFile: "Edit",
+  sftpDeleteTitle: "Delete Remote Item",
   sftpConfirmDelete: (name) => `Delete "${name}" on remote server?`,
-  sftpNewFolderPrompt: "New remote folder name:",
+  sftpNewFolderPrompt: "New remote folder name",
   sftpTruncatedNotice: "File exceeds 2 MiB preview ceiling; showing truncated head.",
   monitorTitle: "Remote Monitoring",
   monitorCPU: "CPU",

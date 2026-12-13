@@ -3,6 +3,7 @@ import IconCheckCircle2 from "~icons/lucide/check-circle-2"
 import IconKeyRound from "~icons/lucide/key-round"
 import IconLoader2 from "~icons/lucide/loader-2"
 import IconLock from "~icons/lucide/lock"
+import IconTerminal from "~icons/lucide/terminal"
 import IconUpload from "~icons/lucide/upload"
 import IconX from "~icons/lucide/x"
 import IconXCircle from "~icons/lucide/x-circle"
@@ -20,38 +21,45 @@ import {
 
 type HostDialogProps = {
   host?: SSHHost
+  /** When set, pre-fills from this host but creates a new host (mobaxtauri Duplicate flow). */
+  duplicateSource?: SSHHost
   defaultFolderId?: string
   folders: SSHFolder[]
   allHosts: SSHHost[]
   labels: SSHLabels
   onTest: (input: { hostId?: string; draft: SSHHostUpsert }) => Promise<SSHTestResult>
-  onSave: (hostId: string | undefined, input: SSHHostUpsert) => Promise<void>
+  onSave: (hostId: string | undefined, input: SSHHostUpsert, connectAfter: boolean) => Promise<void>
   onClose: () => void
 }
 
 export function HostDialog(props: HostDialogProps) {
-  const existing = () => props.host
-  const [name, setName] = createSignal(existing()?.name ?? "")
-  const [folderId, setFolderId] = createSignal(existing()?.folderId ?? props.defaultFolderId ?? "")
-  const [host, setHost] = createSignal(existing()?.host ?? "")
-  const [port, setPort] = createSignal(String(existing()?.port ?? 22))
-  const [username, setUsername] = createSignal(existing()?.username ?? "root")
-  const [authType, setAuthType] = createSignal<SSHAuthType>(existing()?.authType ?? "password")
+  const isDuplicate = () => Boolean(props.duplicateSource)
+  const existing = () => (isDuplicate() ? undefined : props.host)
+  const seed = () => props.duplicateSource ?? props.host
+
+  const [name, setName] = createSignal(
+    isDuplicate() && seed()?.name ? `${seed()!.name} (copy)` : (seed()?.name ?? ""),
+  )
+  const [folderId, setFolderId] = createSignal(seed()?.folderId ?? props.defaultFolderId ?? "")
+  const [host, setHost] = createSignal(seed()?.host ?? "")
+  const [port, setPort] = createSignal(String(seed()?.port ?? 22))
+  const [username, setUsername] = createSignal(seed()?.username ?? "root")
+  const [authType, setAuthType] = createSignal<SSHAuthType>(seed()?.authType ?? "password")
   const [password, setPassword] = createSignal("")
   const [clearPassword, setClearPassword] = createSignal(false)
   const [privateKey, setPrivateKey] = createSignal("")
   const [clearPrivateKey, setClearPrivateKey] = createSignal(false)
   const [passphrase, setPassphrase] = createSignal("")
   const [clearPassphrase, setClearPassphrase] = createSignal(false)
-  const [proxyType, setProxyType] = createSignal<SSHProxyType>(existing()?.proxyType ?? "none")
-  const [proxyHost, setProxyHost] = createSignal(existing()?.proxyHost ?? "")
-  const [proxyPort, setProxyPort] = createSignal(existing()?.proxyPort ? String(existing()?.proxyPort) : "")
-  const [proxyUser, setProxyUser] = createSignal(existing()?.proxyUser ?? "")
+  const [proxyType, setProxyType] = createSignal<SSHProxyType>(seed()?.proxyType ?? "none")
+  const [proxyHost, setProxyHost] = createSignal(seed()?.proxyHost ?? "")
+  const [proxyPort, setProxyPort] = createSignal(seed()?.proxyPort ? String(seed()?.proxyPort) : "")
+  const [proxyUser, setProxyUser] = createSignal(seed()?.proxyUser ?? "")
   const [proxyPass, setProxyPass] = createSignal("")
   const [clearProxyPass, setClearProxyPass] = createSignal(false)
-  const [jumpHostId, setJumpHostId] = createSignal(existing()?.jumpHostId ?? "")
-  const [aiPolicy, setAiPolicy] = createSignal<SSHAIPolicy>(existing()?.aiPolicy ?? "ask-write")
-  const [note, setNote] = createSignal(existing()?.note ?? "")
+  const [jumpHostId, setJumpHostId] = createSignal(seed()?.jumpHostId ?? "")
+  const [aiPolicy, setAiPolicy] = createSignal<SSHAIPolicy>(seed()?.aiPolicy ?? "ask-write")
+  const [note, setNote] = createSignal(seed()?.note ?? "")
   const [resetHostKey, setResetHostKey] = createSignal(false)
 
   const [testing, setTesting] = createSignal(false)
@@ -61,7 +69,6 @@ export function HostDialog(props: HostDialogProps) {
 
   let keyFileInput: HTMLInputElement | undefined
 
-  // Build indented folder options so nested folders read clearly in a native select.
   const folderOptions = createMemo(() => {
     const byParent = new Map<string, SSHFolder[]>()
     for (const f of props.folders) {
@@ -83,12 +90,18 @@ export function HostDialog(props: HostDialogProps) {
 
   const jumpHostCandidates = createMemo(() => props.allHosts.filter((h) => h.id !== existing()?.id))
 
+  const dialogTitle = () => {
+    if (isDuplicate()) return props.labels.duplicateHostTitle
+    if (existing()) return props.labels.editHostTitle
+    return props.labels.addHostTitle
+  }
+
   const buildPayload = (): SSHHostUpsert => {
     const parsedPort = Number.parseInt(port(), 10)
     const parsedProxyPort = Number.parseInt(proxyPort(), 10)
     return {
       folderId: folderId(),
-      name: name().trim() || host().trim(),
+      name: name().trim() || `${username().trim() || "root"}@${host().trim()}`,
       host: host().trim(),
       port: Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 22,
       username: username().trim() || "root",
@@ -137,8 +150,7 @@ export function HostDialog(props: HostDialogProps) {
     }
   }
 
-  const handleSubmit = async (e: Event) => {
-    e.preventDefault()
+  const doSave = async (connectAfter: boolean) => {
     if (!host().trim()) {
       setError(`${props.labels.hostname} is required`)
       return
@@ -146,13 +158,18 @@ export function HostDialog(props: HostDialogProps) {
     setError("")
     setSaving(true)
     try {
-      await props.onSave(existing()?.id, buildPayload())
+      await props.onSave(existing()?.id, buildPayload(), connectAfter)
       props.onClose()
     } catch (err) {
       setError(errorMessage(err))
     } finally {
       setSaving(false)
     }
+  }
+
+  const handleSubmit = (e: Event) => {
+    e.preventDefault()
+    void doSave(!existing() && !isDuplicate())
   }
 
   const inputCls =
@@ -163,7 +180,7 @@ export function HostDialog(props: HostDialogProps) {
     <div
       class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
       onClick={(e) => {
-        if (e.target === e.currentTarget) props.onClose()
+        if (e.target === e.currentTarget && !saving()) props.onClose()
       }}
     >
       <form
@@ -171,9 +188,7 @@ export function HostDialog(props: HostDialogProps) {
         onSubmit={handleSubmit}
       >
         <div class="flex items-center justify-between border-b border-border-weak-base px-4 py-3">
-          <h2 class="text-sm font-semibold text-v2-text-text-strong">
-            {existing() ? props.labels.editHostTitle : props.labels.addHostTitle}
-          </h2>
+          <h2 class="text-sm font-semibold text-v2-text-text-strong">{dialogTitle()}</h2>
           <button
             type="button"
             class="rounded p-1 text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-strong"
@@ -188,7 +203,43 @@ export function HostDialog(props: HostDialogProps) {
             <div class="rounded border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">{error()}</div>
           </Show>
 
-          {/* Basic connection info */}
+          {/* Primary connection target first (MobaXterm style) */}
+          <div class="grid grid-cols-12 gap-2.5">
+            <div class="col-span-6">
+              <label class={labelCls}>{props.labels.hostname} *</label>
+              <input
+                type="text"
+                required
+                autofocus
+                class={inputCls}
+                value={host()}
+                placeholder="192.168.1.10"
+                onInput={(e) => setHost(e.currentTarget.value)}
+              />
+            </div>
+            <div class="col-span-4">
+              <label class={labelCls}>{props.labels.username}</label>
+              <input
+                type="text"
+                class={inputCls}
+                value={username()}
+                placeholder="root"
+                onInput={(e) => setUsername(e.currentTarget.value)}
+              />
+            </div>
+            <div class="col-span-2">
+              <label class={labelCls}>{props.labels.port}</label>
+              <input
+                type="number"
+                min={1}
+                max={65535}
+                class={inputCls}
+                value={port()}
+                onInput={(e) => setPort(e.currentTarget.value)}
+              />
+            </div>
+          </div>
+
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label class={labelCls}>{props.labels.displayName}</label>
@@ -209,42 +260,7 @@ export function HostDialog(props: HostDialogProps) {
             </div>
           </div>
 
-          <div class="grid grid-cols-12 gap-2.5">
-            <div class="col-span-6">
-              <label class={labelCls}>{props.labels.hostname} *</label>
-              <input
-                type="text"
-                required
-                class={inputCls}
-                value={host()}
-                placeholder="192.168.1.10"
-                onInput={(e) => setHost(e.currentTarget.value)}
-              />
-            </div>
-            <div class="col-span-2">
-              <label class={labelCls}>{props.labels.port}</label>
-              <input
-                type="number"
-                min={1}
-                max={65535}
-                class={inputCls}
-                value={port()}
-                onInput={(e) => setPort(e.currentTarget.value)}
-              />
-            </div>
-            <div class="col-span-4">
-              <label class={labelCls}>{props.labels.username}</label>
-              <input
-                type="text"
-                class={inputCls}
-                value={username()}
-                placeholder="root"
-                onInput={(e) => setUsername(e.currentTarget.value)}
-              />
-            </div>
-          </div>
-
-          {/* Auth */}
+          {/* Authentication */}
           <div class="rounded border border-border-weak-base p-3 space-y-3">
             <div class="flex items-center justify-between">
               <span class="text-xs font-medium text-v2-text-text-strong">{props.labels.authSection}</span>
@@ -380,7 +396,7 @@ export function HostDialog(props: HostDialogProps) {
             </Show>
           </div>
 
-          {/* Proxy / Jump Host */}
+          {/* Proxy / Jump Host + AI Policy */}
           <div class="rounded border border-border-weak-base p-3 space-y-2.5">
             <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <div>
@@ -490,8 +506,8 @@ export function HostDialog(props: HostDialogProps) {
           {/* Note & Fingerprint */}
           <div>
             <label class={labelCls}>{props.labels.note}</label>
-            <input
-              type="text"
+            <textarea
+              rows={2}
               class={inputCls}
               value={note()}
               placeholder={props.labels.notePlaceholder}
@@ -542,7 +558,7 @@ export function HostDialog(props: HostDialogProps) {
           </Show>
         </div>
 
-        <div class="flex items-center justify-between border-t border-border-weak-base px-4 py-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-border-weak-base px-4 py-3">
           <button
             type="button"
             class="inline-flex items-center gap-1.5 rounded border border-border-weak-base px-3 py-1.5 text-xs text-v2-text-text-base hover:bg-surface-base-hover disabled:opacity-50"
@@ -559,19 +575,41 @@ export function HostDialog(props: HostDialogProps) {
             <button
               type="button"
               class="rounded border border-border-weak-base px-3 py-1.5 text-xs text-v2-text-text-base hover:bg-surface-base-hover"
+              disabled={saving()}
               onClick={() => props.onClose()}
             >
               {props.labels.cancel}
             </button>
+            <Show when={!existing() && !isDuplicate()}>
+              <button
+                type="button"
+                class="rounded border border-border-weak-base px-3 py-1.5 text-xs text-v2-text-text-strong hover:bg-surface-base-hover disabled:opacity-50"
+                disabled={saving()}
+                onClick={() => void doSave(false)}
+              >
+                {props.labels.save}
+              </button>
+            </Show>
             <button
               type="submit"
-              class="inline-flex items-center gap-1.5 rounded bg-surface-base-active px-3.5 py-1.5 text-xs font-medium text-v2-text-text-strong hover:opacity-90 disabled:opacity-50"
+              class="inline-flex items-center gap-1.5 rounded bg-sky-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-50"
               disabled={saving()}
             >
-              <Show when={saving()}>
+              <Show
+                when={saving()}
+                fallback={
+                  <Show when={!existing() && !isDuplicate()}>
+                    <IconTerminal class="size-3.5" />
+                  </Show>
+                }
+              >
                 <IconLoader2 class="size-3.5 animate-spin" />
               </Show>
-              {saving() ? props.labels.saving : props.labels.save}
+              {saving()
+                ? props.labels.saving
+                : !existing() && !isDuplicate()
+                  ? props.labels.saveAndConnect
+                  : props.labels.save}
             </button>
           </div>
         </div>
