@@ -29,6 +29,7 @@ import { usePlatform } from "@/runtime/platform/platform"
 import { SettingsList } from "@/settings/list"
 import { ExtensionLoadFailed } from "@/settings/extension-load"
 import { SettingsLspSection } from "@/settings/lsp-section"
+import { SettingsAgentPluginsSection } from "./agent-plugins"
 import { createSkillSwitch } from "@/settings/skill-switch"
 import { DialogSkill } from "@/settings/skill-dialog"
 import type { SettingsView } from "@/settings/surface"
@@ -136,15 +137,29 @@ export const SettingsExtensions: Component<{
           variant="pill"
           value={props.subtab ?? "mcps"}
           onChange={(value) => {
-            if (value === "mcps" || value === "skills" || value === "lsps") props.onSubtab(value)
+            if (value === "plugins" || value === "mcps" || value === "skills" || value === "lsps") {
+              props.onSubtab(value)
+            }
           }}
           class="settings-extensions-tabs settings-subtabs"
         >
           <Tabs.List>
+            <Tabs.Trigger value="plugins">{language.t("settings.extensions.tab.plugins")}</Tabs.Trigger>
             <Tabs.Trigger value="mcps">{language.t("settings.extensions.tab.mcps")}</Tabs.Trigger>
             <Tabs.Trigger value="skills">{language.t("settings.extensions.tab.skills")}</Tabs.Trigger>
             <Tabs.Trigger value="lsps">{language.t("settings.extensions.tab.lsps")}</Tabs.Trigger>
           </Tabs.List>
+
+          <Tabs.Content value="plugins">
+            <SettingsAgentPluginsSection
+              directory={props.directory}
+              onChanged={() => {
+                refreshMcp()
+                data.location.skill.invalidate()
+                void data.location.skill.sync().catch(() => undefined)
+              }}
+            />
+          </Tabs.Content>
 
           <Tabs.Content value="mcps">
             <div class="settings-section">

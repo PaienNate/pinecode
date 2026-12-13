@@ -112,5 +112,11 @@ describe("settings route", () => {
       server: undefined,
       subtab: "lsps",
     })
+    expect(parseSettingsView("?tab=extensions&subtab=plugins")).toEqual({
+      type: "root",
+      tab: "extensions",
+      server: undefined,
+      subtab: "plugins",
+    })
   })
 })

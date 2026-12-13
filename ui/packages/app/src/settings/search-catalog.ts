@@ -11,7 +11,7 @@ type Entry<Tab> = {
   keywords?: string
   description?: Label
   section?: Label
-  subtab?: "mcps" | "skills" | "lsps"
+  subtab?: "plugins" | "mcps" | "skills" | "lsps"
   available?: "desktop" | "linux" | "browser" | "mobile"
 }
 
@@ -364,6 +364,12 @@ export const serverSettings: Entry<SettingsServerTab | "servers">[] = [
   { tab: "extensions", label: "settings.tab.extensions" },
   {
     tab: "extensions",
+    subtab: "plugins",
+    label: "settings.extensions.tab.plugins",
+    keywords: "plugins claude codex agent marketplace hooks commands",
+  },
+  {
+    tab: "extensions",
     subtab: "mcps",
     label: "settings.extensions.tab.mcps",
     keywords: "model context protocol tools",
@@ -417,6 +423,12 @@ export const projectSettings: Entry<SettingsProjectTab>[] = [
   },
   { tab: "workspaces", label: "settings.tab.workspaces", keywords: "workspaces disk usage cleanup delete" },
   { tab: "extensions", label: "settings.tab.extensions" },
+  {
+    tab: "extensions",
+    subtab: "plugins",
+    label: "settings.extensions.tab.plugins",
+    keywords: "plugins claude codex agent marketplace hooks commands",
+  },
   {
     tab: "extensions",
     subtab: "mcps",

@@ -27,6 +27,7 @@ import { ConsoleName, ConsoleReplaced, createConsoleSources } from "@/settings/p
 import { ProjectFolderMissing } from "./project-folder-missing"
 import { SettingsList } from "@/settings/list"
 import { ExtensionLoadFailed } from "@/settings/extension-load"
+import { SettingsAgentPluginsSection } from "@/settings/providers/agent-plugins"
 import { SettingsLspSection } from "@/settings/lsp-section"
 import { createSkillSwitch } from "@/settings/skill-switch"
 import { DialogSkill } from "@/settings/skill-dialog"
@@ -166,8 +167,8 @@ const ProjectLanguageServers: Component = () => {
 }
 
 export const ProjectSettingsExtensions: Component<{
-  subtab?: "mcps" | "skills" | "lsps"
-  onSubtab: (value: "mcps" | "skills" | "lsps") => void
+  subtab?: "plugins" | "mcps" | "skills" | "lsps"
+  onSubtab: (value: "plugins" | "mcps" | "skills" | "lsps") => void
 }> = (props) => {
   const language = useLanguage()
   const serverSDK = useServerSDK()
@@ -407,15 +408,32 @@ export const ProjectSettingsExtensions: Component<{
           variant="pill"
           value={props.subtab ?? "mcps"}
           onChange={(value) => {
-            if (value === "mcps" || value === "skills" || value === "lsps") props.onSubtab(value)
+            if (value === "plugins" || value === "mcps" || value === "skills" || value === "lsps") {
+              props.onSubtab(value)
+            }
           }}
           class="project-settings-extension-tabs settings-subtabs"
         >
           <Tabs.List>
+            <Tabs.Trigger value="plugins">{language.t("settings.extensions.tab.plugins")}</Tabs.Trigger>
             <Tabs.Trigger value="mcps">{language.t("settings.extensions.tab.mcps")}</Tabs.Trigger>
             <Tabs.Trigger value="skills">{language.t("settings.extensions.tab.skills")}</Tabs.Trigger>
             <Tabs.Trigger value="lsps">{language.t("project.settings.extensions.tab.lsps")}</Tabs.Trigger>
           </Tabs.List>
+
+          <Tabs.Content value="plugins">
+            <SettingsAgentPluginsSection
+              directory={directorySDK().directory}
+              onChanged={() => {
+                refreshMcp()
+                const ref = { directory: directorySDK().directory }
+                data.location.skill.invalidate()
+                data.location.skill.invalidate(ref)
+                void data.location.skill.sync().catch(() => undefined)
+                void data.location.skill.sync(ref).catch(() => undefined)
+              }}
+            />
+          </Tabs.Content>
 
           <Tabs.Content value="mcps">
             <div class="project-settings-extension-section">
