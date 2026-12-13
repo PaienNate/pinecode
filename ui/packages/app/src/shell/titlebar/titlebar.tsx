@@ -196,7 +196,9 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
 
   const titlebarItems = useTitlebarItems()
   const hideVerticalTitlebar = createMemo(() => !!props.verticalTabs && !windows())
-  const actionInSidebarHeader = () => !windows() && !macTrafficLights() && !linux()
+  const hasTopSidebarToggle = () => windows() || platform.platform === "web"
+
+  const actionInSidebarHeader = () => !hasTopSidebarToggle() && !macTrafficLights() && !linux()
 
   command.register(() => [
     {
@@ -1029,7 +1031,7 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                                     mount={mount}
                                     ref={(element) => (element.className = "flex size-full min-h-0 flex-col")}
                                   >
-                                    <Show when={!windows()}>
+                                    <Show when={!hasTopSidebarToggle()}>
                                       <div
                                         data-slot="sidebar-header"
                                         data-has-action={actionInSidebarHeader() || linux() ? "" : undefined}

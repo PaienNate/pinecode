@@ -1,4 +1,4 @@
-import { createEffect, onCleanup, Show } from "solid-js"
+import { createEffect, For, onCleanup, Show } from "solid-js"
 import { createMediaQuery } from "@solid-primitives/media"
 import { Icon } from "@opencode/ui/icon"
 import { IconButton } from "@opencode/ui/icon-button"
@@ -9,20 +9,80 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useSettings } from "@/settings/model"
 import { sidebarUnread } from "@/shell/sidebar-peek"
+import { useSidebarActivity, type SidebarActivityState } from "@/shell/layout/project-avatar-state"
 
-// The toggle's dot for sidebar sessions with unread activity, shown while the sidebar is closed.
-function UnreadBadge(props: { show: boolean; ring: "base" | "deep" }) {
+// Corner status badge for the collapsed sidebar icon: reflects executing / failed / waiting / completed AI runs.
+function SidebarStatusBadge(props: { state: SidebarActivityState; show: boolean; ring: "base" | "deep" }) {
+  const ringVar = () =>
+    props.ring === "base" ? "var(--v2-background-bg-base)" : "var(--v2-background-bg-deep)"
+
+  const badgeBg = () => {
+    switch (props.state) {
+      case "error":
+        return "var(--icon-critical-base, #dc2626)"
+      case "waiting":
+        return "var(--icon-warning-base, #d97706)"
+      case "running":
+        return "var(--icon-info-base, #0284c7)"
+      case "done":
+        return "var(--icon-success-base, #16a34a)"
+      default:
+        return "transparent"
+    }
+  }
+
   return (
-    <Show when={props.show}>
+    <Show when={props.show && props.state !== "idle"}>
       <span
-        data-slot="sidebar-toggle-unread"
+        data-slot="sidebar-toggle-status"
+        data-status={props.state}
         aria-hidden="true"
-        class="pointer-events-none absolute -top-0.5 -end-0.5 size-[7px] rounded-full bg-v2-background-bg-accent"
-        classList={{
-          "shadow-[0_0_0_1.5px_var(--v2-background-bg-base)]": props.ring === "base",
-          "shadow-[0_0_0_1.5px_var(--v2-background-bg-deep)]": props.ring === "deep",
+        class="pointer-events-none absolute -top-1.5 -end-1.5 flex size-[13px] items-center justify-center rounded-full"
+        style={{
+          "background-color": badgeBg(),
+          color: "#ffffff",
+          "box-shadow": `0 0 0 1.5px ${ringVar()}`,
         }}
-      />
+      >
+        <Show when={props.state === "running" || props.state === "waiting"}>
+          <span
+            class="absolute inset-0 rounded-full opacity-55 animate-ping motion-reduce:animate-none"
+            style={{ "background-color": badgeBg() }}
+          />
+        </Show>
+        <Show when={props.state === "running"}>
+          <svg
+            viewBox="0 0 12 12"
+            fill="none"
+            class="relative size-[9px] animate-spin motion-reduce:animate-none"
+          >
+            <circle cx="6" cy="6" r="4.2" stroke="currentColor" stroke-opacity="0.3" stroke-width="1.6" />
+            <path
+              d="M6 1.8A4.2 4.2 0 0 1 10.2 6"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+            />
+          </svg>
+        </Show>
+        <Show when={props.state === "error" || props.state === "waiting"}>
+          <svg viewBox="0 0 12 12" fill="none" class="relative size-[9px]">
+            <path d="M6 2.7v3.9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+            <circle cx="6" cy="9" r="0.95" fill="currentColor" />
+          </svg>
+        </Show>
+        <Show when={props.state === "done"}>
+          <svg viewBox="0 0 12 12" fill="none" class="relative size-[9px]">
+            <path
+              d="M3 6.2 5.1 8.3 9.2 3.9"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </Show>
+      </span>
     </Show>
   )
 }
@@ -60,29 +120,74 @@ export const collapsedSidebarToggleEnd = contentStart + slotWidth
 export function SidebarToggle(props: { handoff?: "out" | "in" }) {
   const command = useCommand()
   const language = useLanguage()
+  const platform = usePlatform()
   const settings = useSettings()
   const keybind = () => command.keybindParts("sidebar.toggle")
   const side = props.handoff
   let full: SVGSVGElement | undefined
   let outline: HTMLSpanElement | undefined
-  const unread = () => !settings.appearance.sidebarOpen() && sidebarUnread()
+  const activity = useSidebarActivity(sidebarUnread)
+  const closed = () => !settings.appearance.sidebarOpen()
+  const showBadge = () => closed() && activity().state !== "idle"
+
+  const statusItems = () => {
+    const current = activity()
+    const items: Array<{ color: string; text: string }> = []
+
+    if (current.failed > 0) {
+      items.push({
+        color: "var(--icon-critical-base, #dc2626)",
+        text: language.t("command.sidebar.status.error", { count: current.failed }),
+      })
+    }
+
+    if (current.waiting > 0) {
+      items.push({
+        color: "var(--icon-warning-base, #d97706)",
+        text: language.t("command.sidebar.status.waiting", { count: current.waiting }),
+      })
+    }
+
+    if (current.running > 0) {
+      items.push({
+        color: "var(--icon-info-base, #0284c7)",
+        text: language.t("command.sidebar.status.running", { count: current.running }),
+      })
+    }
+
+    if (current.done > 0) {
+      items.push({
+        color: "var(--icon-success-base, #16a34a)",
+        text: language.t("command.sidebar.status.done", { count: current.done }),
+      })
+    }
+
+    return items
+  }
+
+  const ariaLabel = () => {
+    const base = language.t(closed() ? "command.sidebar.expand" : "command.sidebar.collapse")
+    const items = closed() ? statusItems() : []
+
+    return items.length > 0 ? `${base} (${items.map((item) => item.text).join(", ")})` : base
+  }
 
   const paints = {
-    out: (button: HTMLElement, closed: number) => {
+    out: (button: HTMLElement, closedRatio: number) => {
       travel.header = button
-      button.style.opacity = closed === 0 ? "" : "0"
+      button.style.opacity = closedRatio === 0 ? "" : "0"
     },
-    in: (button: HTMLElement, closed: number) => {
+    in: (button: HTMLElement, closedRatio: number) => {
       travel.toggle = button
-      const moving = closed > 0 && closed < 1
-      travel.dx = moving ? travel.x * (1 - closed) : 0
-      travel.dy = moving ? travel.y * (1 - closed) : 0
-      button.style.opacity = closed === 0 ? "0" : ""
+      const moving = closedRatio > 0 && closedRatio < 1
+      travel.dx = moving ? travel.x * (1 - closedRatio) : 0
+      travel.dy = moving ? travel.y * (1 - closedRatio) : 0
+      button.style.opacity = closedRatio === 0 ? "0" : ""
       button.style.transform = moving ? `translate3d(${travel.dx}px, ${travel.dy}px, 0)` : ""
 
-      if (full) full.style.opacity = `${1 - closed}`
+      if (full) full.style.opacity = `${1 - closedRatio}`
 
-      if (outline) outline.style.opacity = `${closed}`
+      if (outline) outline.style.opacity = `${closedRatio}`
     },
   }
 
@@ -92,15 +197,33 @@ export function SidebarToggle(props: { handoff?: "out" | "in" }) {
     <Tooltip
       class="shrink-0 [app-region:no-drag]"
       placement="bottom"
-      // Held shut while the closed sidebar peeks on hover, where it would cover the peek.
-      forceOpen={!settings.appearance.sidebarOpen() ? false : undefined}
+      // Held shut on desktop when hover-peek is active; web disables hover-peek so the status tooltip stays readable.
+      forceOpen={platform.platform !== "web" && closed() ? false : undefined}
       value={
-        <>
-          {language.t("command.sidebar.toggle")}
-          <Show when={keybind().length > 0}>
-            <Keybind keys={keybind()} variant="neutral" />
+        <div class="flex flex-col gap-1">
+          <div class="flex items-center gap-1.5">
+            <span>{language.t(closed() ? "command.sidebar.expand" : "command.sidebar.collapse")}</span>
+            <Show when={keybind().length > 0}>
+              <Keybind keys={keybind()} variant="neutral" />
+            </Show>
+          </div>
+          <Show when={showBadge()}>
+            <div class="flex flex-col gap-0.5 text-[11px] leading-tight">
+              <For each={statusItems()}>
+                {(item) => (
+                  <div class="flex items-center gap-1.5">
+                    <span
+                      aria-hidden="true"
+                      class="size-1.5 shrink-0 rounded-full"
+                      style={{ "background-color": item.color }}
+                    />
+                    <span>{item.text}</span>
+                  </div>
+                )}
+              </For>
+            </div>
           </Show>
-        </>
+        </div>
       }
     >
       <IconButton
@@ -111,7 +234,7 @@ export function SidebarToggle(props: { handoff?: "out" | "in" }) {
         class="shrink-0 focus-visible:-outline-offset-2"
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => settings.appearance.setSidebarOpen(!settings.appearance.sidebarOpen())}
-        aria-label={language.t(unread() ? "command.sidebar.toggle.unread" : "command.sidebar.toggle")}
+        aria-label={ariaLabel()}
         aria-expanded={settings.appearance.sidebarOpen()}
         aria-controls="vertical-tabs-sidebar"
         icon={
@@ -120,7 +243,7 @@ export function SidebarToggle(props: { handoff?: "out" | "in" }) {
               <Icon ref={full} name="layout-left-full" />
               <span ref={outline} class="absolute inset-0 flex">
                 <Icon name="layout-left" />
-                <UnreadBadge show={unread()} ring="base" />
+                <SidebarStatusBadge state={activity().state} show={showBadge()} ring="base" />
               </span>
             </span>
           ) : (
@@ -130,7 +253,7 @@ export function SidebarToggle(props: { handoff?: "out" | "in" }) {
                   side === "out" || (!side && settings.appearance.sidebarOpen()) ? "layout-left-full" : "layout-left"
                 }
               />
-              <UnreadBadge show={!side && unread()} ring="deep" />
+              <SidebarStatusBadge state={activity().state} show={!side && showBadge()} ring="deep" />
             </span>
           )
         }
@@ -139,17 +262,18 @@ export function SidebarToggle(props: { handoff?: "out" | "in" }) {
   )
 }
 
-// Where the collapsed sidebar's toggle sits at the start of the content area. Windows keeps its titlebar in vertical
-// tabs mode, so the toggle lives there instead.
+// Where the collapsed sidebar's toggle sits at the start of the content area. Web and Windows keep their toggle in the
+// top bar instead, so nothing floats over the workspace content.
 function useCollapsedSlot() {
   const platform = usePlatform()
   const settings = useSettings()
   const desktop = createMediaQuery("(min-width: 768px)")
-  const windows = () => platform.platform === "desktop" && platform.os === "windows"
+  const topBarToggle = () => platform.platform === "web" || (platform.platform === "desktop" && platform.os === "windows")
   const mac = () => platform.platform === "desktop" && platform.os === "macos" && !platform.windowFullscreen?.()
 
   return {
-    visible: () => !platform.settingsWindow && desktop() && !windows() && settings.appearance.tabLayout() !== "horizontal",
+    visible: () =>
+      !platform.settingsWindow && desktop() && !topBarToggle() && settings.appearance.tabLayout() !== "horizontal",
     open: settings.appearance.sidebarOpen,
     // Lays the toggle out as if the traffic lights were the header's first control.
     width: () =>

@@ -19,6 +19,7 @@ import { COMMAND_SEARCH_ID, useCommand } from "@/shell/commands/command"
 import { useLanguage } from "@/runtime/i18n/language"
 import {
   CollapsedSidebarToggle,
+  SidebarToggle,
   collapsedSidebarToggleEnd,
   measureSidebarToggles,
   paintCollapsedSlots,
@@ -224,9 +225,11 @@ function MainShell(props: ParentProps) {
     distance: () => state.tabsWidth,
   })
 
+  const peekEnabled = () => verticalTabs() && platform.platform !== "web"
+
   const peek = createSidebarPeek({
-    enabled: verticalTabs,
-    available: () => verticalTabs() && !preferences.appearance.sidebarOpen() && !sidebarMotion.present(),
+    enabled: peekEnabled,
+    available: () => peekEnabled() && !preferences.appearance.sidebarOpen() && !sidebarMotion.present(),
     open: preferences.appearance.sidebarOpen,
     aside: () => state.tabsAside,
     panel: () => state.tabsPanel,
@@ -309,16 +312,22 @@ function MainShell(props: ParentProps) {
       }}
     >
       <Titlebar verticalTabs={verticalTabs() ? { mount: state.tabsMount } : undefined} />
-      <nav
-        class="no-scrollbar flex shrink-0 items-center gap-1 overflow-x-auto px-2 py-1 sm:px-3"
+      <div
+        class="flex shrink-0 items-center gap-1 px-2 py-1 sm:px-3"
         style={{
           "padding-top": bottomTitlebar() ? "max(4px, env(safe-area-inset-top, 0px))" : undefined,
         }}
       >
-        <A href="/files" class="shrink-0 whitespace-nowrap rounded px-2 py-1 text-xs sm:text-sm hover:bg-surface-base-hover" activeClass="font-semibold">{language.t("personalFiles.title")}</A>
-        <A href="/search" class="shrink-0 whitespace-nowrap rounded px-2 py-1 text-xs sm:text-sm hover:bg-surface-base-hover" activeClass="font-semibold">{language.t("search.title")}</A>
-        <A href="/ssh" class="shrink-0 whitespace-nowrap rounded px-2 py-1 text-xs sm:text-sm hover:bg-surface-base-hover" activeClass="font-semibold">{language.t("ssh.title")}</A>
-      </nav>
+        <Show when={verticalTabs()}>
+          <SidebarToggle />
+          <div class="mx-1 h-4 w-px shrink-0 bg-border-weak-base" aria-hidden="true" />
+        </Show>
+        <nav class="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+          <A href="/files" class="shrink-0 whitespace-nowrap rounded px-2 py-1 text-xs sm:text-sm hover:bg-surface-base-hover" activeClass="font-semibold">{language.t("personalFiles.title")}</A>
+          <A href="/search" class="shrink-0 whitespace-nowrap rounded px-2 py-1 text-xs sm:text-sm hover:bg-surface-base-hover" activeClass="font-semibold">{language.t("search.title")}</A>
+          <A href="/ssh" class="shrink-0 whitespace-nowrap rounded px-2 py-1 text-xs sm:text-sm hover:bg-surface-base-hover" activeClass="font-semibold">{language.t("ssh.title")}</A>
+        </nav>
+      </div>
       <div class="relative flex flex-1 min-h-0 min-w-0 flex-row">
         {/* The empty inset above the panels moves the window, as the titlebar does. */}
         <Show when={dragInset()}>

@@ -155,3 +155,123 @@ export function sessionBusy(data: ServerData, sessionId: string) {
     data.session.pending.list(sessionId).some((item) => item.type !== "synthetic")
   )
 }
+
+export type SidebarActivityState = "error" | "waiting" | "running" | "done" | "idle"
+
+export type SidebarActivity = {
+  /** Highest-priority summary state for the collapsed sidebar corner badge. */
+  readonly state: SidebarActivityState
+  readonly running: number
+  readonly failed: number
+  readonly waiting: number
+  readonly done: number
+}
+
+export function summarizeSidebarActivity(counts: {
+  running: number
+  failed: number
+  waiting: number
+  done: number
+}): SidebarActivity {
+  const state: SidebarActivityState =
+    counts.failed > 0
+      ? "error"
+      : counts.waiting > 0
+        ? "waiting"
+        : counts.running > 0
+          ? "running"
+          : counts.done > 0
+            ? "done"
+            : "idle"
+
+  return {
+    state,
+    running: counts.running,
+    failed: counts.failed,
+    waiting: counts.waiting,
+    done: counts.done,
+  }
+}
+
+/**
+ * Aggregates live AI session activity across open tabs and known root sessions on connected servers
+ * so the collapsed sidebar icon can show running / error / waiting / completed badges.
+ */
+export function useSidebarActivity(fallbackUnread?: Accessor<boolean>): Accessor<SidebarActivity> {
+  const tabs = useTabs()
+  const global = useGlobal()
+  const settings = useSettings()
+
+  return createMemo(() => {
+    const seen = new Set<string>()
+    let runningCount = 0
+    let failedCount = 0
+    let waitingCount = 0
+    let doneCount = 0
+
+    const inspect = (server: ServerConnection.Key, ctx: ServerCtx, sessionId: string, snapshot?: SessionInfo) => {
+      const rootId = ctx.data.session.root(sessionId)
+      const dedupeKey = `${server}:${rootId}`
+
+      if (seen.has(dedupeKey)) return
+      seen.add(dedupeKey)
+
+      const session = ctx.data.session.get(rootId) ?? snapshot
+
+      if (session?.time.archived) return
+
+      const muted = global.sessionPreferences.muted(server, rootId)
+      const autoApprove = settings.permissions.autoApproves(projectSettingsKey(ctx.sdk.scope, session?.projectID))
+      const isWaiting = !muted && attention(ctx, rootId, true, autoApprove)
+      const isRunning = !isWaiting && running(ctx.data, rootId, true)
+      const isUnread = !muted && !isWaiting && !isRunning && ctx.notification.session.unread(rootId, session)
+      const isFailed = isUnread && session?.outcome === "failed"
+      const isDone = isUnread && !isFailed
+
+      if (isWaiting) waitingCount += 1
+
+      if (isRunning) runningCount += 1
+
+      if (isFailed) failedCount += 1
+
+      if (isDone) doneCount += 1
+    }
+
+    for (const tab of tabs.visible) {
+      if (tab.type !== "session") continue
+      const ctx = global.serverCtx(tab.server)
+
+      if (!ctx) continue
+      inspect(tab.server, ctx, tab.sessionId)
+    }
+
+    for (const conn of global.servers.list()) {
+      const server = ServerConnection.key(conn)
+      const ctx = global.serverCtx(server)
+
+      if (!ctx) continue
+
+      for (const session of ctx.data.session.list()) {
+        if (session.parentID || session.time.archived) continue
+        inspect(server, ctx, session.id, session)
+      }
+    }
+
+    if (
+      failedCount === 0 &&
+      waitingCount === 0 &&
+      runningCount === 0 &&
+      doneCount === 0 &&
+      fallbackUnread?.()
+    ) {
+      doneCount = 1
+    }
+
+    return summarizeSidebarActivity({
+      running: runningCount,
+      failed: failedCount,
+      waiting: waitingCount,
+      done: doneCount,
+    })
+  })
+}
