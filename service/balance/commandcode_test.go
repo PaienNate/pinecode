@@ -43,7 +43,7 @@ func TestCommandCodeFullReport(t *testing.T) {
 			return commandCodeJSONResponse(http.StatusOK, `{
 				"credits":{"monthlyCredits":65.5,"purchasedCredits":10,"freeCredits":2.5,"belowThreshold":false},
 				"windowLimits":{
-					"limited":false,
+					"limited":true,
 					"fiveHour":{"used":4,"cap":16,"exceeded":false,"resetAt":"2026-12-13T16:00:00Z"},
 					"weekly":{"used":12,"cap":40,"exceeded":false,"resetAt":1797600000000}
 				}

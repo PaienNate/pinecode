@@ -254,8 +254,15 @@ func (c *client) commandCode(ctx context.Context, row model.ProviderModel) (Read
 	usedFromSummary, hasUsedSummary := floatVal(summaryBody["totalMonthlyCredits"])
 
 	belowThreshold, _ := creditBlock["belowThreshold"].(bool)
-	limited, _ := limits["limited"].(bool)
-	available := !belowThreshold && !limited
+	fiveHourRaw := object(limits["fiveHour"])
+	weeklyRaw := object(limits["weekly"])
+	fiveHourExceeded, _ := fiveHourRaw["exceeded"].(bool)
+	weeklyExceeded, _ := weeklyRaw["exceeded"].(bool)
+	// Note: windowLimits.limited simply indicates that the plan has rolling
+	// 5h/weekly windows enabled (true for Go/GOAT/Pro/Max/Ultra), not that the
+	// account is currently throttled. Actual exhaustion is reported via
+	// belowThreshold or fiveHour/weekly .exceeded.
+	available := !belowThreshold && !fiveHourExceeded && !weeklyExceeded
 	out.Available = &available
 
 	var total float64
@@ -343,8 +350,8 @@ func (c *client) commandCode(ctx context.Context, row model.ProviderModel) (Read
 			ResetsAt:         resetTime(raw["resetAt"]),
 		})
 	}
-	appendWindow("five-hour", "five_hour", object(limits["fiveHour"]), plan.FiveHour)
-	appendWindow("weekly", "weekly", object(limits["weekly"]), plan.Weekly)
+	appendWindow("five-hour", "five_hour", fiveHourRaw, plan.FiveHour)
+	appendWindow("weekly", "weekly", weeklyRaw, plan.Weekly)
 
 	if len(out.Entries) == 0 {
 		return Reading{}, failure("invalid_response")
