@@ -55,7 +55,7 @@ export function RichStatsTable(props: {
 
   const SortHeader = (h: { col: SortKey; label: string; align?: "left" | "right" }) => (
     <th
-      class="cursor-pointer select-none whitespace-nowrap px-2.5 py-2 font-normal hover:text-v2-text-text-strong"
+      class="cursor-pointer select-none whitespace-nowrap px-2.5 py-2 font-normal hover:text-v2-text-text-base"
       classList={{ "text-right": h.align === "right" }}
       onClick={() => toggleSort(h.col)}
     >
@@ -103,7 +103,7 @@ export function RichStatsTable(props: {
                       }}
                       onClick={() => props.onSelect?.(selected() ? "" : row.name)}
                     >
-                      <td class="max-w-[150px] truncate px-2.5 py-2 font-mono text-12-medium text-v2-text-text-strong sm:max-w-[200px]" title={row.name}>
+                      <td class="max-w-[150px] truncate px-2.5 py-2 font-mono text-12-medium text-v2-text-text-base sm:max-w-[200px]" title={row.name}>
                         {row.name}
                       </td>
                       <td class="whitespace-nowrap px-2.5 py-2 text-right text-v2-text-text-muted">
@@ -137,7 +137,7 @@ export function RichStatsTable(props: {
                       <td class="whitespace-nowrap px-2.5 py-2 text-right text-v2-text-text-muted">
                         {formatSpeedTps(row.avgSpeedTps)}
                       </td>
-                      <td class="whitespace-nowrap px-2.5 py-2 text-right font-medium text-v2-text-text-strong">
+                      <td class="whitespace-nowrap px-2.5 py-2 text-right font-medium text-v2-text-text-base">
                         {fmtUsd(row.costUsd)}
                       </td>
                       <td class="whitespace-nowrap px-2.5 py-2 text-right text-v2-text-text-faint">

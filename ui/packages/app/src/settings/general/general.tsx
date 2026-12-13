@@ -524,7 +524,7 @@ export const ShellSetting: Component<{ controller: ShellSettingsController }> = 
       <Show when={portableShells().length > 0}>
         <div
           data-component="portable-shells-detected"
-          class="flex flex-col gap-2 rounded-lg border border-v2-border-accent-base/40 bg-v2-surface-surface-base px-3.5 py-3"
+          class="flex flex-col gap-2 rounded-lg border border-border-interactive-base/40 bg-v2-background-bg-base px-3.5 py-3"
         >
           <div class="flex flex-wrap items-center gap-2">
             <Badge variant="accent">{language.t("settings.general.row.shell.portableBadge")}</Badge>
@@ -555,7 +555,7 @@ export const ShellSetting: Component<{ controller: ShellSettingsController }> = 
 
       <div
         data-component="portable-shells-guide"
-        class="flex flex-col gap-2 rounded-lg border border-v2-border-border-base bg-v2-surface-surface-base/60 px-3.5 py-3"
+        class="flex flex-col gap-2 rounded-lg border border-v2-border-border-base bg-v2-background-bg-base/60 px-3.5 py-3"
       >
         <div class="text-12-medium text-v2-text-text-base">
           {language.t("settings.general.row.shell.portableGuideTitle")}

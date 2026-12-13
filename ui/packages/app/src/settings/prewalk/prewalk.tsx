@@ -227,7 +227,7 @@ export function SettingsPrewalk(props: { headerAction?: JSX.Element }) {
           {(err) => (
             <div
               role="alert"
-              class="flex items-center justify-between gap-3 rounded-lg border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger-subtle px-3.5 py-2.5 text-13-regular text-v2-state-fg-danger"
+              class="flex items-center justify-between gap-3 rounded-lg border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger px-3.5 py-2.5 text-13-regular text-v2-state-fg-danger"
             >
               <span>{err()}</span>
               <Button size="small" variant="outline" onClick={() => void load()}>

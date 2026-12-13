@@ -421,7 +421,7 @@ export const SettingsModels: Component<{
                         class="inline-flex shrink-0 items-center rounded px-1.5 py-0.5 font-mono text-11-medium"
                         classList={{
                           "bg-v2-overlay-simple-overlay-hover text-v2-state-fg-success": badge().allOK,
-                          "bg-v2-state-bg-danger-subtle text-v2-state-fg-danger": !badge().allOK,
+                          "bg-v2-state-bg-danger text-v2-state-fg-danger": !badge().allOK,
                         }}
                         title={badge().tooltip}
                         data-testid="model-doctor-badge"

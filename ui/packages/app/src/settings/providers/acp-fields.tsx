@@ -96,7 +96,7 @@ export function AcpFields(props: {
       data-testid="acp-fields"
     >
       <div class="flex flex-col gap-0.5">
-        <div class="text-13-medium text-v2-text-text-strong">{language.t("settings.providers.acp.title")}</div>
+        <div class="text-13-medium text-v2-text-text-base">{language.t("settings.providers.acp.title")}</div>
         <p class="m-0 text-12-regular text-v2-text-text-muted">{language.t("settings.providers.acp.description")}</p>
       </div>
 
@@ -110,7 +110,7 @@ export function AcpFields(props: {
               {(agent) => (
                 <button
                   type="button"
-                  class="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base px-2 py-1 text-left text-11-medium text-v2-text-text-base hover:border-v2-border-border-strong hover:text-v2-text-text-strong"
+                  class="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base px-2 py-1 text-left text-11-medium text-v2-text-text-base hover:border-v2-border-border-strong hover:text-v2-text-text-base"
                   title={`${agent.resolvedPath}${agent.description ? ` — ${agent.description}` : ""}`}
                   onClick={() => applyDetected(agent)}
                 >
@@ -241,7 +241,7 @@ export function AcpFields(props: {
                     {(method) => (
                       <button
                         type="button"
-                        class="rounded border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base px-1.5 py-0.5 font-mono text-11-regular text-v2-text-text-muted hover:text-v2-text-text-strong"
+                        class="rounded border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base px-1.5 py-0.5 font-mono text-11-regular text-v2-text-text-muted hover:text-v2-text-text-base"
                         onClick={() => update("authMethod", method)}
                       >
                         {method}
@@ -328,10 +328,10 @@ export function AcpFields(props: {
                       class="inline-flex max-w-full flex-wrap items-center gap-1 rounded border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base px-2 py-0.5 text-11-regular text-v2-text-text-muted"
                       title={m.description || m.name || m.id}
                     >
-                      <code class="font-mono text-v2-text-text-strong">{m.id}</code>
+                      <code class="font-mono text-v2-text-text-base">{m.id}</code>
                       <button
                         type="button"
-                        class="underline-offset-2 hover:text-v2-text-text-strong hover:underline"
+                        class="underline-offset-2 hover:text-v2-text-text-base hover:underline"
                         onClick={() => update("modeAgent", m.id)}
                       >
                         Agent
@@ -339,7 +339,7 @@ export function AcpFields(props: {
                       <span>·</span>
                       <button
                         type="button"
-                        class="underline-offset-2 hover:text-v2-text-text-strong hover:underline"
+                        class="underline-offset-2 hover:text-v2-text-text-base hover:underline"
                         onClick={() => update("modePlan", m.id)}
                       >
                         Plan
@@ -347,7 +347,7 @@ export function AcpFields(props: {
                       <span>·</span>
                       <button
                         type="button"
-                        class="underline-offset-2 hover:text-v2-text-text-strong hover:underline"
+                        class="underline-offset-2 hover:text-v2-text-text-base hover:underline"
                         onClick={() => update("modeAsk", m.id)}
                       >
                         Ask
@@ -360,7 +360,7 @@ export function AcpFields(props: {
           </Show>
 
           <div class="flex flex-col gap-1.5 border-t-[0.5px] border-v2-border-border-muted pt-3">
-            <span class="text-12-medium text-v2-text-text-strong">
+            <span class="text-12-medium text-v2-text-text-base">
               {language.t("settings.providers.acp.clientCapabilities")}
             </span>
             <p class="m-0 text-11-regular text-v2-text-text-muted">

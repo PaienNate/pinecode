@@ -213,7 +213,7 @@ export const ModelCatalogPanel: Component = () => {
     >
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <span class="text-12-medium text-v2-text-text-strong">{language.t("settings.models.catalog.title")}</span>
+          <span class="text-12-medium text-v2-text-text-base">{language.t("settings.models.catalog.title")}</span>
           <Show
             when={status()}
             fallback={
@@ -286,7 +286,7 @@ export const ModelCatalogPanel: Component = () => {
       <Show when={status()?.last_error}>
         {(err) => (
           <div
-            class="mt-2 rounded bg-v2-state-bg-warning-subtle px-2.5 py-1 text-11-regular text-v2-state-fg-warning"
+            class="mt-2 rounded bg-v2-state-bg-warning px-2.5 py-1 text-11-regular text-v2-state-fg-warning"
             data-testid="model-catalog-offline-note"
           >
             {language.t("settings.models.catalog.offlineNote", { error: err() })}

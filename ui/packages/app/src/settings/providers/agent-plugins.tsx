@@ -198,7 +198,7 @@ export const SettingsAgentPluginsSection: Component<{
                   }
 
                   return (
-                    <div class="flex flex-col border-b border-v2-border-border-subtle last:border-b-0">
+                    <div class="flex flex-col border-b border-v2-border-border-muted last:border-b-0">
                       <div
                         class="settings-extension-row settings-mcp-row border-b-0"
                         data-status={pluginDotStatus(item)}
@@ -265,20 +265,20 @@ export const SettingsAgentPluginsSection: Component<{
                       <Show when={isOpen()}>
                         <div class="flex flex-col gap-1.5 px-6 pb-3 text-11-regular text-v2-text-text-muted">
                           <div class="truncate" title={item.rootDir}>
-                            <span class="text-v2-text-text-subtle">
+                            <span class="text-v2-text-text-muted">
                               {language.t("settings.extensions.plugins.detail.root")}:{" "}
                             </span>
                             <bdi dir="ltr">{item.rootDir}</bdi>
                           </div>
                           <div class="truncate" title={item.manifestPath}>
-                            <span class="text-v2-text-text-subtle">
+                            <span class="text-v2-text-text-muted">
                               {language.t("settings.extensions.plugins.detail.manifest")}:{" "}
                             </span>
                             <bdi dir="ltr">{item.manifestPath}</bdi>
                           </div>
                           <Show when={item.skills.length > 0}>
                             <div>
-                              <span class="text-v2-text-text-subtle">
+                              <span class="text-v2-text-text-muted">
                                 {language.t("settings.extensions.plugins.detail.skills")}:{" "}
                               </span>
                               <bdi dir="ltr">{item.skills.join(", ")}</bdi>
@@ -286,7 +286,7 @@ export const SettingsAgentPluginsSection: Component<{
                           </Show>
                           <Show when={item.commands.length > 0}>
                             <div>
-                              <span class="text-v2-text-text-subtle">
+                              <span class="text-v2-text-text-muted">
                                 {language.t("settings.extensions.plugins.detail.commands")}:{" "}
                               </span>
                               <bdi dir="ltr">{item.commands.map((c) => `/${c}`).join(", ")}</bdi>
@@ -294,7 +294,7 @@ export const SettingsAgentPluginsSection: Component<{
                           </Show>
                           <Show when={item.mcpServers.length > 0}>
                             <div>
-                              <span class="text-v2-text-text-subtle">
+                              <span class="text-v2-text-text-muted">
                                 {language.t("settings.extensions.plugins.detail.mcps")}:{" "}
                               </span>
                               <bdi dir="ltr">{item.mcpServers.join(", ")}</bdi>
@@ -434,12 +434,12 @@ function DialogAgentPluginInstall(props: { directory?: string; onInstalled: () =
 
           <Show when={inspected()}>
             {(data) => (
-              <div class="flex flex-col gap-2 rounded-md border border-v2-border-border-subtle p-3">
+              <div class="flex flex-col gap-2 rounded-md border border-v2-border-border-muted p-3">
                 <Show when={data().kind === "plugin" && data().plugin}>
                   {(plugin) => (
                     <div class="flex flex-col gap-1.5">
                       <div class="flex flex-wrap items-center gap-1.5">
-                        <span class="text-13-medium text-v2-text-text">
+                        <span class="text-13-medium text-v2-text-text-base">
                           {plugin().displayName || plugin().name}
                         </span>
                         <Show when={plugin().version}>
@@ -466,7 +466,7 @@ function DialogAgentPluginInstall(props: { directory?: string; onInstalled: () =
 
                 <Show when={data().kind === "marketplace"}>
                   <div class="flex flex-col gap-2">
-                    <div class="text-13-medium text-v2-text-text">
+                    <div class="text-13-medium text-v2-text-text-base">
                       {language.t("settings.extensions.plugins.installDialog.marketplaceTitle", {
                         name: data().marketplaceName || data().source,
                         count: data().plugins.length,
@@ -478,10 +478,10 @@ function DialogAgentPluginInstall(props: { directory?: string; onInstalled: () =
                     <div class="flex max-h-60 flex-col gap-1.5 overflow-y-auto">
                       <For each={data().plugins}>
                         {(entry: AgentPluginMarketplaceItem) => (
-                          <div class="flex items-center justify-between gap-3 rounded border border-v2-border-border-subtle px-2.5 py-2">
+                          <div class="flex items-center justify-between gap-3 rounded border border-v2-border-border-muted px-2.5 py-2">
                             <div class="flex min-w-0 flex-1 flex-col gap-0.5">
                               <div class="flex items-center gap-1.5">
-                                <span class="text-12-medium text-v2-text-text truncate">
+                                <span class="text-12-medium text-v2-text-text-base truncate">
                                   {entry.displayName || entry.name}
                                 </span>
                                 <Show when={entry.version}>

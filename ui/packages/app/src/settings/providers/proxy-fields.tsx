@@ -29,7 +29,7 @@ export function ProxyFields(props: { value: string; onChange: (next: string) => 
     <div class="flex flex-col gap-3">
       <div class="flex items-center justify-between gap-3">
         <div class="flex flex-col gap-0.5">
-          <span class="text-12-medium text-v2-text-text-strong">
+          <span class="text-12-medium text-v2-text-text-base">
             {language.t("settings.providers.proxy.direct")}
           </span>
           <span class="text-12-regular text-v2-text-text-muted">

@@ -138,7 +138,7 @@ export function StatisticsSettingsPanel(props: {
   return (
     <div class="flex flex-col gap-4" data-testid="statistics-settings-panel">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h3 class="m-0 text-14-medium text-v2-text-text-strong">{language.t("usage.recorded.settings")}</h3>
+        <h3 class="m-0 text-14-medium text-v2-text-text-base">{language.t("usage.recorded.settings")}</h3>
         <Button size="small" variant="ghost-muted" onClick={props.onBack}>
           {language.t("usage.recorded.backToOverview")}
         </Button>
@@ -147,7 +147,7 @@ export function StatisticsSettingsPanel(props: {
       {/* Collect toggle */}
       <div class="flex items-center justify-between gap-4 rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 px-3.5 py-3">
         <div class="min-w-0">
-          <div class="text-13-medium text-v2-text-text-strong">{language.t("usage.recorded.settings.enable")}</div>
+          <div class="text-13-medium text-v2-text-text-base">{language.t("usage.recorded.settings.enable")}</div>
           <div class="mt-0.5 text-12-regular text-v2-text-text-muted">
             {language.t("usage.recorded.settings.enableHint")}
           </div>
@@ -165,7 +165,7 @@ export function StatisticsSettingsPanel(props: {
 
       {/* Timezone */}
       <div class="flex flex-col gap-2 rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 px-3.5 py-3">
-        <div class="text-13-medium text-v2-text-text-strong">{language.t("usage.recorded.settings.timezone")}</div>
+        <div class="text-13-medium text-v2-text-text-base">{language.t("usage.recorded.settings.timezone")}</div>
         <div class="text-12-regular text-v2-text-text-muted">{language.t("usage.recorded.settings.timezoneHint")}</div>
         <select
           class="mt-1 h-8 w-full max-w-[320px] rounded-md border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base px-2.5 text-12-regular text-v2-text-text-base"
@@ -182,7 +182,7 @@ export function StatisticsSettingsPanel(props: {
       <div class="flex flex-col gap-2.5 rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 px-3 py-3 sm:px-3.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="min-w-0 flex-1">
-            <div class="text-13-medium text-v2-text-text-strong">{language.t("usage.recorded.settings.prices")}</div>
+            <div class="text-13-medium text-v2-text-text-base">{language.t("usage.recorded.settings.prices")}</div>
             <div class="mt-0.5 text-12-regular text-v2-text-text-muted">
               {language.t("usage.recorded.settings.pricesHint")}
             </div>
@@ -275,7 +275,7 @@ export function StatisticsSettingsPanel(props: {
       {/* Clear statistics */}
       <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border-[0.5px] border-v2-state-border-danger/40 bg-v2-background-bg-layer-01 px-3.5 py-3">
         <div class="min-w-0">
-          <div class="text-13-medium text-v2-text-text-strong">{language.t("usage.recorded.settings.clearHeading")}</div>
+          <div class="text-13-medium text-v2-text-text-base">{language.t("usage.recorded.settings.clearHeading")}</div>
           <div class="mt-0.5 text-12-regular text-v2-text-text-muted">
             {language.t("usage.recorded.settings.clearHint")}
           </div>

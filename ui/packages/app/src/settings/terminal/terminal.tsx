@@ -243,7 +243,7 @@ export const SettingsTerminal: Component<{
 
         <section class="settings-section" data-action="settings-terminal-diagnostics">
           <h3 class="settings-section-title">{language.t("settings.terminal.section.diagnostics")}</h3>
-          <div class="flex flex-col gap-3 rounded-lg border border-v2-border-border-base bg-v2-surface-surface-base/70 p-4">
+          <div class="flex flex-col gap-3 rounded-lg border border-v2-border-border-base bg-v2-background-bg-base/70 p-4">
             <div class="flex flex-wrap items-start justify-between gap-3">
               <div class="flex min-w-0 flex-col gap-1">
                 <span class="text-12-regular text-v2-text-text-muted">
@@ -362,7 +362,7 @@ export const SettingsTerminal: Component<{
             </Show>
           </div>
 
-          <div class="flex flex-col gap-3 rounded-lg border border-v2-border-border-base bg-v2-surface-surface-base/70 p-4">
+          <div class="flex flex-col gap-3 rounded-lg border border-v2-border-border-base bg-v2-background-bg-base/70 p-4">
             <span class="text-12-regular text-v2-text-text-muted">
               {language.t("settings.terminal.sandbox.description")}
             </span>
@@ -370,7 +370,7 @@ export const SettingsTerminal: Component<{
             <Show when={sandboxSession() && serverCtx() ? { session: sandboxSession()!, url: serverCtx()!.sdk.url } : undefined}>
               {(live) => (
                 <div class="flex flex-col overflow-hidden rounded-md border border-v2-border-border-base bg-v2-background-bg-base">
-                  <div class="flex items-center justify-between gap-2 border-b border-v2-border-border-base bg-v2-surface-surface-base px-3 py-1.5 text-11-regular text-v2-text-text-muted">
+                  <div class="flex items-center justify-between gap-2 border-b border-v2-border-border-base bg-v2-background-bg-base px-3 py-1.5 text-11-regular text-v2-text-text-muted">
                     <span class="truncate font-mono">
                       {language.t("settings.terminal.sandbox.runningTag", { shell: live().session.shell })}
                     </span>
@@ -408,7 +408,7 @@ export const SettingsTerminal: Component<{
             </Button>
           </div>
 
-          <div class="flex flex-col gap-2 rounded-lg border border-v2-border-border-base bg-v2-surface-surface-base/70 p-4">
+          <div class="flex flex-col gap-2 rounded-lg border border-v2-border-border-base bg-v2-background-bg-base/70 p-4">
             <span class="text-12-regular text-v2-text-text-muted">
               {language.t("settings.terminal.sessions.description")}
             </span>
@@ -505,7 +505,7 @@ const DiagnosticResultCard: Component<{ title: string; check: ConfigShellTestChe
 
       <Show when={props.check.error}>
         {(err) => (
-          <div class="rounded border border-v2-border-danger-base/40 bg-v2-surface-danger-base/10 px-2.5 py-1.5 text-11-regular text-v2-text-danger-base">
+          <div class="rounded border border-v2-state-border-danger/40 bg-v2-state-bg-danger/10 px-2.5 py-1.5 text-11-regular text-v2-state-fg-danger">
             {err()}
           </div>
         )}
@@ -517,7 +517,7 @@ const DiagnosticResultCard: Component<{ title: string; check: ConfigShellTestChe
             <span class="text-[10px] uppercase tracking-wide text-v2-text-text-muted">
               {language.t("settings.terminal.diagnostics.outputLabel")}
             </span>
-            <pre class="m-0 max-h-36 overflow-auto rounded border border-v2-border-border-base bg-v2-surface-surface-base px-2.5 py-2 font-mono text-11-regular text-v2-text-text-base whitespace-pre-wrap break-all">
+            <pre class="m-0 max-h-36 overflow-auto rounded border border-v2-border-border-base bg-v2-background-bg-base px-2.5 py-2 font-mono text-11-regular text-v2-text-text-base whitespace-pre-wrap break-all">
               {output()}
             </pre>
           </div>

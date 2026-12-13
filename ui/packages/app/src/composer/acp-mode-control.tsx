@@ -216,7 +216,7 @@ export function ComposerACPModeControl(props: {
                     disabled={props.disabled || saving()}
                     class="inline-flex h-6 items-center gap-1 rounded px-2 text-12-medium transition-colors"
                     classList={{
-                      "bg-v2-background-bg-layer-02 text-v2-text-text-strong": current(),
+                      "bg-v2-background-bg-layer-02 text-v2-text-text-base": current(),
                       "text-v2-text-text-muted hover:text-v2-text-text-base": !current(),
                     }}
                     onClick={() => void toggleConfigBool(opt, !current())}

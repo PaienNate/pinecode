@@ -668,7 +668,7 @@ function PersonalWorkspace(props: { server: ServerConnection.HttpBase }) {
 
           <Show when={listing.error ? errMsg(listing.error) : actionError()}>
             {(detail) => (
-              <p role="alert" class="break-words text-[11px] text-text-critical-base">
+              <p role="alert" class="break-words text-[11px] text-v2-state-fg-danger">
                 {t("personalFiles.failed")} {detail()}
               </p>
             )}
@@ -875,7 +875,7 @@ function PersonalWorkspace(props: { server: ServerConnection.HttpBase }) {
                     const cur = p() as Extract<PreviewState, { status: "error" }>
                     return (
                       <div class="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
-                        <p class="text-xs text-text-critical-base">{cur.message}</p>
+                        <p class="text-xs text-v2-state-fg-danger">{cur.message}</p>
                         <Button size="small" onClick={() => void downloadFile(cur.path)}>
                           {t("personalFiles.download")}
                         </Button>

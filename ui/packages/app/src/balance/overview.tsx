@@ -214,7 +214,7 @@ export function UsageOverview(props: { sdk: ServerSDK; onOpenSession?: (sessionI
       <Show when={cardProps.rows.length > 0}>
         <section class="flex flex-col overflow-hidden rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base">
           <div class="flex items-center justify-between border-b-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 px-3 py-2">
-            <h4 class="m-0 text-12-medium text-v2-text-text-strong">{cardProps.title}</h4>
+            <h4 class="m-0 text-12-medium text-v2-text-text-base">{cardProps.title}</h4>
             <span class="text-11-regular text-v2-text-text-muted">{cardProps.rows.length}</span>
           </div>
           <ul class="m-0 flex list-none flex-col divide-y divide-v2-border-border-muted p-0">
@@ -276,7 +276,7 @@ export function UsageOverview(props: { sdk: ServerSDK; onOpenSession?: (sessionI
       <Show when={!!page.error}>
         <div
           role="alert"
-          class="flex items-center justify-between gap-2 rounded-lg border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger-subtle px-3 py-2 text-12-regular text-v2-state-fg-danger"
+          class="flex items-center justify-between gap-2 rounded-lg border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger px-3 py-2 text-12-regular text-v2-state-fg-danger"
         >
           <span>{language.t("usage.recorded.failed")}</span>
           <Button size="small" variant="outline" onClick={() => void page.refetch()}>
@@ -301,7 +301,7 @@ export function UsageOverview(props: { sdk: ServerSDK; onOpenSession?: (sessionI
           >
             {/* Disabled collection notice */}
             <Show when={view().settings.disabled}>
-              <div class="rounded-md border-[0.5px] border-v2-state-border-warning bg-v2-state-bg-warning-subtle px-3 py-2 text-12-regular text-v2-state-fg-warning">
+              <div class="rounded-md border-[0.5px] border-v2-state-border-warning bg-v2-state-bg-warning px-3 py-2 text-12-regular text-v2-state-fg-warning">
                 {language.t("usage.recorded.disabledNotice")}
               </div>
             </Show>
@@ -565,7 +565,7 @@ export function UsageOverview(props: { sdk: ServerSDK; onOpenSession?: (sessionI
             {/* Activity Calendar / Trend Chart */}
             <section class="rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base p-3">
               <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <span class="text-12-medium text-v2-text-text-strong">
+                <span class="text-12-medium text-v2-text-text-base">
                   {language.t("usage.recorded.calendar.yearCaption")}
                 </span>
                 <div class="flex flex-wrap items-center gap-1">
@@ -668,7 +668,7 @@ export function UsageOverview(props: { sdk: ServerSDK; onOpenSession?: (sessionI
                   data-testid="statistics-daily-table"
                 >
                   <div class="flex items-center justify-between border-b-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 px-3 py-2">
-                    <h4 class="m-0 text-12-medium text-v2-text-text-strong">{language.t("usage.recorded.days")}</h4>
+                    <h4 class="m-0 text-12-medium text-v2-text-text-base">{language.t("usage.recorded.days")}</h4>
                     <span class="text-11-regular text-v2-text-text-muted">{view().report.days.length}</span>
                   </div>
                   <div class="overflow-x-auto" data-scrollable>
@@ -700,7 +700,7 @@ export function UsageOverview(props: { sdk: ServerSDK; onOpenSession?: (sessionI
                                 {compactNum(day.cachedTokens)}
                               </td>
                               <td
-                                class="whitespace-nowrap px-2.5 py-2 text-right font-medium text-v2-text-text-strong"
+                                class="whitespace-nowrap px-2.5 py-2 text-right font-medium text-v2-text-text-base"
                                 title={fullNum(day.totalTokens)}
                               >
                                 {compactNum(day.totalTokens)}

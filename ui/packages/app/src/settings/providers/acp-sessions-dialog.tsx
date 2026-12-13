@@ -178,7 +178,7 @@ export function ACPSessionsDialog(props: {
                 <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:flex-nowrap sm:gap-3 sm:px-3.5">
                   <div class="flex min-w-0 basis-full flex-col gap-0.5 sm:basis-0 sm:flex-1">
                     <div class="flex flex-wrap items-center gap-2">
-                      <span class="min-w-0 truncate text-13-medium text-v2-text-text-strong">
+                      <span class="min-w-0 truncate text-13-medium text-v2-text-text-base">
                         {item.title?.trim() || item.acpSessionID}
                       </span>
                       <Show when={item.pinecodeSessionID}>

@@ -650,7 +650,7 @@ function VideoStage(props: MediaProps & { src: string }) {
         <video
           ref={video}
           data-slot="artifact-media"
-          class="w-full bg-black"
+          class="w-full bg-[#000000]"
           controls
           preload="metadata"
           playsinline
@@ -744,7 +744,7 @@ function ArtifactFrame(props: { path: string; content: FileContent; kind: "pdf" 
 
   return (
     <iframe
-      class="block h-full w-full flex-1 border-0 bg-white"
+      class="block h-full w-full flex-1 border-0 bg-[#ffffff]"
       title={getFilename(props.path)}
       data-file-find={props.kind === "html" ? "frame" : undefined}
       src={src()}
@@ -963,7 +963,7 @@ function ArtifactFont(props: { path: string; content: FileContent }) {
             {(size) => (
               <div class="flex items-baseline gap-4">
                 <span
-                  class="w-8 shrink-0 text-12-regular text-text-faint tabular-nums"
+                  class="w-8 shrink-0 text-12-regular text-v2-text-text-faint tabular-nums"
                   style={{ "font-family": "var(--font-family-mono)" }}
                 >
                   {size}

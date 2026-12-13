@@ -271,7 +271,7 @@ export function SettingsPrompts(props: { headerAction?: JSX.Element }) {
           {(message) => (
             <div
               role="alert"
-              class="flex items-center justify-between gap-3 rounded-lg border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger-subtle px-3.5 py-2.5 text-13-regular text-v2-state-fg-danger"
+              class="flex items-center justify-between gap-3 rounded-lg border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger px-3.5 py-2.5 text-13-regular text-v2-state-fg-danger"
             >
               <span>{message()}</span>
               <Button size="small" variant="outline" onClick={() => void load()}>
@@ -287,7 +287,7 @@ export function SettingsPrompts(props: { headerAction?: JSX.Element }) {
               <SettingsList>
                 <div class="flex flex-wrap items-center justify-between gap-2.5 py-3">
                   <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-initial sm:gap-2.5">
-                    <span class="shrink-0 text-13-medium text-v2-text-text-strong">{language.t("settings.prompts.template")}</span>
+                    <span class="shrink-0 text-13-medium text-v2-text-text-base">{language.t("settings.prompts.template")}</span>
                     <Select
                       appearance="base"
                       class="w-full max-w-full sm:w-56"
@@ -326,7 +326,7 @@ export function SettingsPrompts(props: { headerAction?: JSX.Element }) {
               <Show when={v().error}>
                 <p
                   role="alert"
-                  class="m-0 rounded-md border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger-subtle px-3 py-2 text-12-regular text-v2-state-fg-danger"
+                  class="m-0 rounded-md border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger px-3 py-2 text-12-regular text-v2-state-fg-danger"
                 >
                   {v().error}
                 </p>

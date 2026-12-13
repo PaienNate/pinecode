@@ -215,7 +215,7 @@ export function WorkbenchAuth(props: ParentProps) {
               onSubmit={bootstrap}
             >
               <div class="flex flex-col gap-1">
-                <h1 class="m-0 text-16-medium text-v2-text-text-strong">{language.t("auth.bootstrapTitle")}</h1>
+                <h1 class="m-0 text-16-medium text-v2-text-text-base">{language.t("auth.bootstrapTitle")}</h1>
                 <p class="m-0 text-12-regular text-v2-text-text-muted">{language.t("auth.bootstrapDescription")}</p>
               </div>
               <Field>
@@ -257,7 +257,7 @@ export function WorkbenchAuth(props: ParentProps) {
                 {(err) => (
                   <p
                     role="alert"
-                    class="m-0 rounded-md border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger-subtle px-3 py-2 text-12-regular text-v2-state-fg-danger"
+                    class="m-0 rounded-md border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger px-3 py-2 text-12-regular text-v2-state-fg-danger"
                   >
                     {err()}
                   </p>
@@ -285,7 +285,7 @@ export function WorkbenchAuth(props: ParentProps) {
               onSubmit={signin}
             >
               <div class="flex flex-col gap-1">
-                <h1 class="m-0 text-16-medium text-v2-text-text-strong">{language.t("auth.signin")}</h1>
+                <h1 class="m-0 text-16-medium text-v2-text-text-base">{language.t("auth.signin")}</h1>
                 <p class="m-0 text-12-regular text-v2-text-text-muted">{language.t("auth.signinDescription")}</p>
               </div>
               <Field>
@@ -317,7 +317,7 @@ export function WorkbenchAuth(props: ParentProps) {
                 {(err) => (
                   <p
                     role="alert"
-                    class="m-0 rounded-md border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger-subtle px-3 py-2 text-12-regular text-v2-state-fg-danger"
+                    class="m-0 rounded-md border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger px-3 py-2 text-12-regular text-v2-state-fg-danger"
                   >
                     {err()}
                   </p>

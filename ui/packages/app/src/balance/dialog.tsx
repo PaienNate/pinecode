@@ -141,7 +141,7 @@ export function BalanceDialog(props: {
               data-testid="balance-tab-balances"
               class="rounded-md px-3 py-1 text-12-medium transition-colors"
               classList={{
-                "bg-v2-background-bg-base text-v2-text-text-strong shadow-xs": tab() === "balances",
+                "bg-v2-background-bg-base text-v2-text-text-base shadow-xs": tab() === "balances",
                 "text-v2-text-text-muted hover:text-v2-text-text-base": tab() !== "balances",
               }}
               onClick={() => setTab("balances")}
@@ -155,7 +155,7 @@ export function BalanceDialog(props: {
               data-testid="balance-tab-statistics"
               class="rounded-md px-3 py-1 text-12-medium transition-colors"
               classList={{
-                "bg-v2-background-bg-base text-v2-text-text-strong shadow-xs": tab() === "statistics",
+                "bg-v2-background-bg-base text-v2-text-text-base shadow-xs": tab() === "statistics",
                 "text-v2-text-text-muted hover:text-v2-text-text-base": tab() !== "statistics",
               }}
               onClick={() => setTab("statistics")}
@@ -188,7 +188,7 @@ export function BalanceDialog(props: {
                       {language.t("balance.todaySpend.title")} · {today().date}
                     </span>
                     <div class="flex flex-wrap items-baseline gap-2.5">
-                      <span class="text-20-medium tabular-nums text-v2-text-text-strong">
+                      <span class="text-20-medium tabular-nums text-v2-text-text-base">
                         {formatUsd(today().costUsd)}
                       </span>
                       <span class="text-12-regular tabular-nums text-v2-text-text-muted">
@@ -213,7 +213,7 @@ export function BalanceDialog(props: {
                       {(item) => (
                         <div class="inline-flex items-center gap-1.5 rounded-md border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base px-2 py-1 text-11-regular tabular-nums">
                           <span class="font-medium text-v2-text-text-base">{item.provider}</span>
-                          <span class="text-v2-text-text-strong">{formatUsd(item.costUsd)}</span>
+                          <span class="text-v2-text-text-base">{formatUsd(item.costUsd)}</span>
                           <span class="text-v2-text-text-faint">({item.calls})</span>
                         </div>
                       )}
@@ -232,7 +232,7 @@ export function BalanceDialog(props: {
           <Show when={state().phase === "failed"}>
             <div
               role="alert"
-              class="mb-3 flex items-center justify-between gap-2 rounded-lg border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger-subtle px-3 py-2 text-12-regular text-v2-state-fg-danger"
+              class="mb-3 flex items-center justify-between gap-2 rounded-lg border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger px-3 py-2 text-12-regular text-v2-state-fg-danger"
             >
               <span>{language.t("balance.failed")}</span>
               <Button size="small" variant="outline" onClick={controller.retry}>
@@ -258,7 +258,7 @@ export function BalanceDialog(props: {
                   <div class="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
                     <div class="min-w-0 flex-1">
                       <div class="flex flex-wrap items-center gap-2">
-                        <h3 class="m-0 truncate text-14-medium text-v2-text-text-strong">{row.name}</h3>
+                        <h3 class="m-0 truncate text-14-medium text-v2-text-text-base">{row.name}</h3>
                         <Show when={todayByProvider().get(row.name.trim().toLowerCase())}>
                           {(spend) => (
                             <Badge variant="subtle">
@@ -352,7 +352,7 @@ export function BalanceDialog(props: {
                         >
                           <div class="flex flex-wrap items-baseline justify-between gap-1.5 sm:gap-2">
                             <span class="text-v2-text-text-muted">{language.t("balance.remaining")}</span>
-                            <strong class="font-medium text-v2-text-text-strong">
+                            <strong class="font-medium text-v2-text-text-base">
                               {amountLabel(entry as ProviderBalanceAmount, language.intl())}
                             </strong>
                           </div>

@@ -324,13 +324,13 @@ export function TerminalViewport(props: TerminalViewportProps) {
   return (
     <div class="relative flex flex-1 min-h-0 flex-col" classList={{ hidden: !props.active }}>
       <Show when={searchOpen()}>
-        <div class="flex items-center gap-1.5 border-b border-v2-border-border-base bg-v2-surface-surface-base px-2.5 py-1">
+        <div class="flex items-center gap-1.5 border-b border-v2-border-border-base bg-v2-background-bg-base px-2.5 py-1">
           <input
             ref={searchInput}
             type="text"
             value={searchQuery()}
             placeholder={label.searchPlaceholder()}
-            class="h-6 flex-1 rounded border border-v2-border-border-base bg-v2-background-bg-base px-2 text-12-regular text-v2-text-text-base outline-none focus:border-v2-border-accent-base"
+            class="h-6 flex-1 rounded border border-v2-border-border-base bg-v2-background-bg-base px-2 text-12-regular text-v2-text-text-base outline-none focus:border-border-interactive-base"
             onInput={(e) => {
               setSearchQuery(e.currentTarget.value)
               runSearch("next")
@@ -377,7 +377,7 @@ export function TerminalViewport(props: TerminalViewportProps) {
       </Show>
 
       <Show when={connState() === "disconnected" || connState() === "exited"}>
-        <div class="flex items-center justify-between gap-2 border-b border-v2-border-border-base bg-v2-surface-surface-base/80 px-3 py-1 text-11-regular text-v2-text-text-muted">
+        <div class="flex items-center justify-between gap-2 border-b border-v2-border-border-base bg-v2-background-bg-base/80 px-3 py-1 text-11-regular text-v2-text-text-muted">
           <span>
             {connState() === "exited"
               ? label.exited(String(exitCode() ?? 0))
@@ -386,7 +386,7 @@ export function TerminalViewport(props: TerminalViewportProps) {
           <Show when={connState() === "disconnected"}>
             <button
               type="button"
-              class="rounded border border-v2-border-border-base px-2 py-0.5 text-11-medium text-v2-text-text-base hover:bg-v2-surface-surface-hover"
+              class="rounded border border-v2-border-border-base px-2 py-0.5 text-11-medium text-v2-text-text-base hover:bg-v2-overlay-simple-overlay-hover"
               onClick={() => connect()}
             >
               {label.reconnect()}

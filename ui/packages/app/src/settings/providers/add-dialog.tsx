@@ -743,7 +743,7 @@ export const AddProviderDialog: Component<{
                         {(srv) => (
                           <button
                             type="button"
-                            class="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-md border-[0.5px] border-v2-border-border-strong bg-v2-background-bg-base px-2.5 py-1 text-left text-12-medium text-v2-text-text-strong transition-colors hover:bg-v2-overlay-simple-overlay-hover"
+                            class="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-md border-[0.5px] border-v2-border-border-strong bg-v2-background-bg-base px-2.5 py-1 text-left text-12-medium text-v2-text-text-base transition-colors hover:bg-v2-overlay-simple-overlay-hover"
                             onClick={() => applyLocalServer(srv)}
                           >
                             <span>{srv.name}</span>
@@ -775,7 +775,7 @@ export const AddProviderDialog: Component<{
                         }}
                         onClick={() => applyPreset(preset)}
                       >
-                        <span class="text-13-medium text-v2-text-text-strong">{preset.label}</span>
+                        <span class="text-13-medium text-v2-text-text-base">{preset.label}</span>
                         <span class="line-clamp-2 text-11-regular text-v2-text-text-muted">
                           {language.t(preset.descriptionKey)}
                         </span>
@@ -1142,7 +1142,7 @@ export const AddProviderDialog: Component<{
           <div class="flex flex-col gap-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex flex-col gap-0.5">
-                <h3 class="m-0 text-13-medium text-v2-text-text-strong">{language.t("settings.providers.custom.models")}</h3>
+                <h3 class="m-0 text-13-medium text-v2-text-text-base">{language.t("settings.providers.custom.models")}</h3>
                 <p class="m-0 text-12-regular text-v2-text-text-muted">{language.t("settings.providers.custom.modelsHint")}</p>
               </div>
               <Button

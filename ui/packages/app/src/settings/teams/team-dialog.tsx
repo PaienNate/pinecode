@@ -47,7 +47,7 @@ function Group(props: { title: string; hint: string; form: JSX.Element; list: JS
       style={{ "box-shadow": "0 0 0 0.5px var(--v2-border-border-base)" }}
     >
       <div class="flex flex-col gap-0.5">
-        <h3 class="m-0 text-13-medium text-v2-text-text-strong">{props.title}</h3>
+        <h3 class="m-0 text-13-medium text-v2-text-text-base">{props.title}</h3>
         <p class="m-0 text-12-regular text-v2-text-text-muted">{props.hint}</p>
       </div>
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,250px)_minmax(0,1fr)]">
@@ -254,7 +254,7 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
     const tabClass = (value: "skills" | "mcp") =>
       `rounded-md px-2.5 py-1 text-12-medium transition-colors ${
         tab() === value
-          ? "bg-v2-background-bg-layer-02 text-v2-text-text-strong"
+          ? "bg-v2-background-bg-layer-02 text-v2-text-text-base"
           : "text-v2-text-text-muted hover:text-v2-text-text-base"
       }`
 
@@ -710,7 +710,7 @@ export function DialogTeam(props: { team: TeamInfo; creating: boolean; directory
 
       <Show when={confirmDelete()}>
         <div
-          class="mx-4 mb-2 flex flex-wrap items-center gap-2 rounded-lg border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger-subtle px-3 py-2"
+          class="mx-4 mb-2 flex flex-wrap items-center gap-2 rounded-lg border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger px-3 py-2"
           role="alert"
         >
           <p class="m-0 min-w-0 flex-1 break-all text-12-regular text-v2-state-fg-danger">

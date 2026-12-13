@@ -771,7 +771,7 @@ export const SettingsMemory: Component<{
                 <div class="memory-list">
                   <For each={proposals()}>
                     {(prop: MemoryProposal) => (
-                      <div class="p-3.5 rounded-lg border border-v2-border-border-base bg-v2-surface-surface-base flex flex-col gap-2">
+                      <div class="p-3.5 rounded-lg border border-v2-border-border-base bg-v2-background-bg-base flex flex-col gap-2">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                           <div class="flex items-center gap-2">
                             <Badge variant="accent">{prop.action}</Badge>
@@ -824,7 +824,7 @@ export const SettingsMemory: Component<{
                 <div class="memory-list">
                   <For each={runs()}>
                     {(run) => (
-                      <div class="p-3 rounded-lg border border-v2-border-border-base bg-v2-surface-surface-base flex flex-wrap items-center justify-between gap-2 text-12-regular">
+                      <div class="p-3 rounded-lg border border-v2-border-border-base bg-v2-background-bg-base flex flex-wrap items-center justify-between gap-2 text-12-regular">
                         <div class="flex flex-wrap items-center gap-2">
                           <Badge variant={run.status === "succeeded" ? "accent" : run.status === "failed" ? "danger" : "neutral"}>
                             {run.status}

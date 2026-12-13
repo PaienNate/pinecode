@@ -81,6 +81,20 @@ A flash, a blanked area, a dialog that resizes or a reset scroll on first open a
 - A `<Suspense>` boundary only chooses what blanks; it does not prevent the suspension. Without a local boundary, the nearest one is often a whole dialog or route.
 - Suspend only on purpose, on first load, with a comment that says why.
 
+## Colors & Tailwind v4 Theme Tokens
+
+`ui/packages/ui/src/styles/tailwind/colors.css` declares `--color-*: initial;` at the top of `@theme`. This strips **all** built-in Tailwind color palettes (`red-*`, `amber-*`, `emerald-*`, `blue-*`, `sky-*`, `neutral-*`, `slate-*`, `gray-*`, `white`, `black`, etc.) so those classes emit **zero CSS** silently.
+
+- Never use default Tailwind palette classes (`bg-emerald-500`, `bg-amber-500`, `bg-red-500/10`, `bg-white`, `bg-black`, `text-blue-400`, etc.).
+- Never invent semantic token names without checking `ui/packages/ui/src/styles/tailwind/colors.css`. Common traps that emit **zero CSS**:
+  - `text-v2-text-text-strong` (does not exist — breaks `<input>` readability in dark mode!) → use `text-v2-text-text-base`
+  - `text-v2-text-text-subtle` / `text-text-muted` → use `text-v2-text-text-muted`
+  - `bg-v2-surface-surface-base` / `bg-v2-background-bg-raised` → use `bg-v2-background-bg-base` / `bg-v2-background-bg-layer-01`
+  - `bg-v2-state-bg-danger-subtle` / `bg-v2-state-bg-warning-subtle` → use `bg-v2-state-bg-danger` / `bg-v2-state-bg-warning`
+  - `text-text-critical-base` / `text-text-danger-base` / `text-v2-text-danger-base` → use `text-v2-state-fg-danger`
+  - `border-v2-border-border-subtle` / `border-v2-border-accent-base` → use `border-v2-border-border-muted` / `border-border-interactive-base`
+- Use verified tokens from `colors.css` (`bg-v2-background-bg-{base,deep,layer-01..04}`, `text-v2-text-text-{base,muted,faint,inverse,accent}`, `bg-v2-state-bg-{success,warning,danger,info}`, `text-v2-state-fg-{success,warning,danger,info}`, `border-v2-state-border-{success,warning,danger,info}`, `bg-icon-{success,warning,critical,info}-base`), or explicit arbitrary values (`bg-[#ffffff]`) / CSS custom properties with hex fallbacks when a literal color is genuinely needed.
+
 ## Typography
 
 - Use `--line-height-compact` (`16px`) for `13px` compact UI text and `--line-height-base` (`20px`) for body text.

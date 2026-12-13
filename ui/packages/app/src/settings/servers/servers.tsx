@@ -34,7 +34,7 @@ export const SettingsServerGeneral: Component<{ entry: SettingsServer }> = (prop
           <div class="flex min-w-0 flex-col gap-1">
             <div class="flex flex-wrap items-center gap-2">
               <h2 class="settings-tab-title">{language.t("settings.section.server")}</h2>
-              <span class="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-v2-border-border-base bg-v2-surface-surface-base px-2.5 py-0.5 text-11-regular text-v2-text-text-muted">
+              <span class="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-v2-border-border-base bg-v2-background-bg-base px-2.5 py-0.5 text-11-regular text-v2-text-text-muted">
                 <ServerHealthIndicator health={health()} />
                 <bdi class="truncate text-v2-text-text-base" dir="auto">
                   {props.entry.name}

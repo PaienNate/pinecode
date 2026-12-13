@@ -39,7 +39,7 @@ export function SessionNotFoundPanel(props: { sessionID: string; serverKey: Serv
           <div class="text-13-regular text-text-weak max-w-md">{language.t("session.error.notFound.description")}</div>
         </div>
         <div class="max-w-full flex flex-col items-center gap-1">
-          <div class="max-w-full text-11-regular text-text-faint break-all">{displayServer()}</div>
+          <div class="max-w-full text-11-regular text-v2-text-text-faint break-all">{displayServer()}</div>
           <code class="max-w-full rounded-[4px] px-1 py-0.5 font-mono text-xs font-medium leading-4 text-text-base break-all bg-[color-mix(in_oklch,var(--v2-text-text-base)_8%,transparent)]">
             {props.sessionID}
           </code>

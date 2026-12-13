@@ -282,7 +282,7 @@ export const DialogModelParams: Component<{
                 {(message) => (
                   <p
                     role="alert"
-                    class="m-0 rounded-md border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger-subtle px-3 py-2 text-12-regular text-v2-state-fg-danger"
+                    class="m-0 rounded-md border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger px-3 py-2 text-12-regular text-v2-state-fg-danger"
                   >
                     {message()}
                   </p>
@@ -451,7 +451,7 @@ export const DialogModelParams: Component<{
                       <For each={draft.fallbackModels}>
                         {(ref, index) => (
                           <div class="flex items-center justify-between gap-2 rounded-md border-[0.5px] border-v2-border-border-base bg-v2-background-bg-base px-2.5 py-1.5">
-                            <span class="min-w-0 truncate text-12-regular text-v2-text-text-strong">
+                            <span class="min-w-0 truncate text-12-regular text-v2-text-text-base">
                               <span class="mr-1.5 text-v2-text-text-muted">{index() + 1}.</span>
                               {fallbackLabel(ref)}
                             </span>
@@ -504,7 +504,7 @@ export const DialogModelParams: Component<{
               >
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span class="text-13-medium text-v2-text-text-strong">
+                    <span class="text-13-medium text-v2-text-text-base">
                       {language.t("settings.models.doctor.title")}
                     </span>
                     <span class="text-11-regular text-v2-text-text-muted">
@@ -550,7 +550,7 @@ export const DialogModelParams: Component<{
                               >
                                 {check.ok ? "✓" : check.skipped ? "–" : "✗"}
                               </span>
-                              <span class="shrink-0 text-v2-text-text-strong">
+                              <span class="shrink-0 text-v2-text-text-base">
                                 {doctorCheckLabel(check.name, language.t)}
                               </span>
                               <span class="min-w-0 truncate text-11-regular text-v2-text-text-muted" title={check.detail}>

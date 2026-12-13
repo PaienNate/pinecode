@@ -196,7 +196,7 @@ export const EgressSettingsSection: Component<{ server: ServerConnection.Any; ac
         </Button>
       </div>
 
-      <div class="flex flex-col gap-4 rounded-lg border border-v2-border-border-base bg-v2-surface-surface-base/70 p-4">
+      <div class="flex flex-col gap-4 rounded-lg border border-v2-border-border-base bg-v2-background-bg-base/70 p-4">
         <SettingsRow
           title={language.t("settings.terminal.egress.enable.title")}
           description={language.t("settings.terminal.egress.enable.description")}
@@ -275,7 +275,7 @@ export const EgressSettingsSection: Component<{ server: ServerConnection.Any; ac
                       type="text"
                       value={rule.pattern}
                       placeholder="*.github.com"
-                      class="h-8 min-w-44 flex-1 rounded-md border border-v2-border-border-base bg-v2-background-bg-base px-2.5 font-mono text-12-regular text-v2-text-text-base outline-none focus:border-v2-border-accent-base"
+                      class="h-8 min-w-44 flex-1 rounded-md border border-v2-border-border-base bg-v2-background-bg-base px-2.5 font-mono text-12-regular text-v2-text-text-base outline-none focus:border-border-interactive-base"
                       onInput={(e) => updateRule(idx(), { pattern: e.currentTarget.value })}
                     />
                     <Select
@@ -327,7 +327,7 @@ export const EgressSettingsSection: Component<{ server: ServerConnection.Any; ac
                         type="text"
                         value={cred.envName}
                         placeholder={language.t("settings.terminal.egress.credentials.envPlaceholder")}
-                        class="h-8 rounded-md border border-v2-border-border-base bg-v2-surface-surface-base px-2.5 font-mono text-12-regular text-v2-text-text-base outline-none focus:border-v2-border-accent-base"
+                        class="h-8 rounded-md border border-v2-border-border-base bg-v2-background-bg-base px-2.5 font-mono text-12-regular text-v2-text-text-base outline-none focus:border-border-interactive-base"
                         onInput={(e) => updateCredential(idx(), { envName: e.currentTarget.value })}
                       />
                       <input
@@ -340,7 +340,7 @@ export const EgressSettingsSection: Component<{ server: ServerConnection.Any; ac
                               })
                             : language.t("settings.terminal.egress.credentials.secretPlaceholder")
                         }
-                        class="h-8 rounded-md border border-v2-border-border-base bg-v2-surface-surface-base px-2.5 font-mono text-12-regular text-v2-text-text-base outline-none focus:border-v2-border-accent-base"
+                        class="h-8 rounded-md border border-v2-border-border-base bg-v2-background-bg-base px-2.5 font-mono text-12-regular text-v2-text-text-base outline-none focus:border-border-interactive-base"
                         onInput={(e) => updateCredential(idx(), { secret: e.currentTarget.value })}
                       />
                     </div>
@@ -349,7 +349,7 @@ export const EgressSettingsSection: Component<{ server: ServerConnection.Any; ac
                         type="text"
                         value={cred.allowedHosts}
                         placeholder={language.t("settings.terminal.egress.credentials.hostsPlaceholder")}
-                        class="h-8 min-w-52 flex-1 rounded-md border border-v2-border-border-base bg-v2-surface-surface-base px-2.5 font-mono text-12-regular text-v2-text-text-base outline-none focus:border-v2-border-accent-base"
+                        class="h-8 min-w-52 flex-1 rounded-md border border-v2-border-border-base bg-v2-background-bg-base px-2.5 font-mono text-12-regular text-v2-text-text-base outline-none focus:border-border-interactive-base"
                         onInput={(e) => updateCredential(idx(), { allowedHosts: e.currentTarget.value })}
                       />
                       <Button size="small" variant="neutral" onClick={() => removeCredential(idx())}>

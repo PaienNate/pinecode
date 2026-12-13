@@ -100,7 +100,7 @@ export function SettingsTeams(props: { directory?: string; headerAction?: JSX.El
                     >
                       <Icon name="branch-out" size="small" class="shrink-0 text-v2-icon-icon-muted" />
                       <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span class="truncate text-13-medium text-v2-text-text-strong" title={team.name}>
+                        <span class="truncate text-13-medium text-v2-text-text-base" title={team.name}>
                           {team.name}
                         </span>
                         <span

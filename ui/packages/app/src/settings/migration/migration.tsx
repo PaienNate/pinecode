@@ -476,7 +476,7 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
             {(msg) => (
               <div
                 role="alert"
-                class="rounded-lg border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger-subtle px-3.5 py-2.5 text-13-regular text-v2-state-fg-danger"
+                class="rounded-lg border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger px-3.5 py-2.5 text-13-regular text-v2-state-fg-danger"
               >
                 {msg()}
               </div>
@@ -488,7 +488,7 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
               role="status"
               class="flex flex-col gap-2 rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 p-4"
             >
-              <div class="flex items-center justify-between gap-2 text-13-medium text-v2-text-text-strong">
+              <div class="flex items-center justify-between gap-2 text-13-medium text-v2-text-text-base">
                 <span class="inline-flex items-center gap-2">
                   <Loader />
                   <span>
@@ -516,7 +516,7 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
             {(res) => (
               <section class="flex flex-col gap-2.5 rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 p-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                  <h3 class="m-0 text-13-medium text-v2-text-text-strong">{t("settings.migration.result.title")}</h3>
+                  <h3 class="m-0 text-13-medium text-v2-text-text-base">{t("settings.migration.result.title")}</h3>
                   <Badge variant={res().failed > 0 ? "danger" : "accent"}>
                     {res().failed > 0
                       ? t("settings.migration.result.partial", { failed: res().failed })
@@ -711,25 +711,25 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
                 <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                   <div class="rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 px-3 py-2.5">
                     <div class="text-11-regular text-v2-text-text-muted">{t("settings.migration.stat.sessions")}</div>
-                    <div class="mt-0.5 text-15-medium tabular-nums text-v2-text-text-strong">
+                    <div class="mt-0.5 text-15-medium tabular-nums text-v2-text-text-base">
                       {num(scanData().totalSessions)}
                     </div>
                   </div>
                   <div class="rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 px-3 py-2.5">
                     <div class="text-11-regular text-v2-text-text-muted">{t("settings.migration.stat.subagents")}</div>
-                    <div class="mt-0.5 text-15-medium tabular-nums text-v2-text-text-strong">
+                    <div class="mt-0.5 text-15-medium tabular-nums text-v2-text-text-base">
                       {num(scanData().subagentSessions)}
                     </div>
                   </div>
                   <div class="rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 px-3 py-2.5">
                     <div class="text-11-regular text-v2-text-text-muted">{t("settings.migration.stat.messages")}</div>
-                    <div class="mt-0.5 text-15-medium tabular-nums text-v2-text-text-strong">
+                    <div class="mt-0.5 text-15-medium tabular-nums text-v2-text-text-base">
                       {num(scanData().totalMessages)}
                     </div>
                   </div>
                   <div class="rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 px-3 py-2.5">
                     <div class="text-11-regular text-v2-text-text-muted">{t("settings.migration.stat.imported")}</div>
-                    <div class="mt-0.5 text-15-medium tabular-nums text-v2-text-text-strong">
+                    <div class="mt-0.5 text-15-medium tabular-nums text-v2-text-text-base">
                       {num(scanData().alreadyImported)}
                       <Show when={scanData().updatable > 0}>
                         <span class="ml-1 text-11-regular text-v2-text-text-accent">
@@ -785,7 +785,7 @@ export function SettingsMigration(props: { headerAction?: JSX.Element }) {
                                 onChange={(checked) => toggleCWD(proj.cwd, checked)}
                               >
                                 <span
-                                  class="block truncate font-mono text-12-regular text-v2-text-text-strong"
+                                  class="block truncate font-mono text-12-regular text-v2-text-text-base"
                                   title={proj.cwd}
                                 >
                                   {proj.cwd}

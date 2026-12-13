@@ -23,7 +23,7 @@ export function BalanceFields(props: {
 
   return (
     <div class="flex flex-col gap-3 rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 p-3.5">
-      <div class="text-13-medium text-v2-text-text-strong">{language.t("balance.title")}</div>
+      <div class="text-13-medium text-v2-text-text-base">{language.t("balance.title")}</div>
       <Field>
         <Field.Label>{language.t("balance.adapter")}</Field.Label>
         <Select

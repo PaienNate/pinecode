@@ -331,7 +331,7 @@ export const GatewayChannelDialog: Component<{
                       <div class="gateway-platform-card-head">
                         <GatewayPlatformAvatar platform={card.value} />
                         <Show when={platform() === card.value}>
-                          <Icon name="circle-check" size="small" class="text-v2-text-text-strong" />
+                          <Icon name="circle-check" size="small" class="text-v2-text-text-base" />
                         </Show>
                       </div>
                       <div class="flex flex-col gap-0.5">
@@ -408,7 +408,7 @@ export const GatewayChannelDialog: Component<{
                       <img src={task().qrImage} alt="QQ Bot QR Code" />
                     </div>
                     <div class="gateway-qr-info">
-                      <div class="flex items-center gap-2 text-13-medium text-v2-text-text-strong">
+                      <div class="flex items-center gap-2 text-13-medium text-v2-text-text-base">
                         <Loader />
                         <span>{t("settings.gateway.qq.qr.pending")}</span>
                       </div>

@@ -413,7 +413,7 @@ function Chip(
       data-item={props.item}
       data-dragging={flagAttr(draggable.isDragSource())}
       data-drop-target={flagAttr(droppable.isDropTarget())}
-      class="relative flex h-6 shrink-0 touch-none items-center gap-1 rounded-[6px] border border-v2-border-border-base bg-v2-background-bg-raised ps-1 pe-0.5 text-[12px] leading-4 font-medium text-v2-text-text-base shadow-xs select-none data-[dragging]:z-20 data-[dragging]:shadow-md"
+      class="relative flex h-6 shrink-0 touch-none items-center gap-1 rounded-[6px] border border-v2-border-border-base bg-v2-background-bg-layer-01 ps-1 pe-0.5 text-[12px] leading-4 font-medium text-v2-text-text-base shadow-xs select-none data-[dragging]:z-20 data-[dragging]:shadow-md"
     >
       <Show when={droppable.isDropTarget()}>
         <span

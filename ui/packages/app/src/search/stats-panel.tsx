@@ -172,7 +172,7 @@ export function SearchStatsPanel(props: {
               </Button>
             }
           >
-            <span class="text-text-critical-base">{t("search.actions.confirmClear")}</span>
+            <span class="text-v2-state-fg-danger">{t("search.actions.confirmClear")}</span>
             <Button
               size="small"
               variant="danger"

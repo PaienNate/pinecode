@@ -460,7 +460,7 @@ function SearchWorkspace(props: {
         {(detail) => (
           <div
             role="alert"
-            class="break-words border-b border-border-weak-base px-3 py-2 text-xs text-text-critical-base sm:px-4"
+            class="break-words border-b border-border-weak-base px-3 py-2 text-xs text-v2-state-fg-danger sm:px-4"
             style={{ "background-color": "rgba(239, 68, 68, 0.12)" }}
           >
             {t("search.error.failed")} {detail()}

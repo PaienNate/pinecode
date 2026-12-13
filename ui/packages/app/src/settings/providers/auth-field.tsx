@@ -402,7 +402,7 @@ export function ProviderAuthField(props: {
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex min-w-0 flex-1 flex-col gap-0.5">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="text-13-medium text-v2-text-text-strong">
+            <span class="text-13-medium text-v2-text-text-base">
               {language.t("settings.providers.auth.title")}
             </span>
             <Show when={status().connected}>
@@ -488,7 +488,7 @@ export function ProviderAuthField(props: {
                     <span class="text-12-regular text-v2-text-text-muted">
                       {language.t("settings.providers.auth.enterCode")}
                     </span>
-                    <code class="break-all font-mono text-16-medium tracking-wider text-v2-text-text-strong">{code()}</code>
+                    <code class="break-all font-mono text-16-medium tracking-wider text-v2-text-text-base">{code()}</code>
                   </div>
                   <Button size="small" variant="outline" onClick={() => void copyCode(code())}>
                     <Icon name={copied() ? "check" : "copy"} size="small" />
@@ -504,7 +504,7 @@ export function ProviderAuthField(props: {
 
             <div class="flex flex-wrap items-center gap-2.5">
               <a
-                class="inline-flex items-center gap-1.5 rounded-md border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 px-2.5 py-1 text-12-medium text-v2-text-text-strong no-underline hover:bg-v2-overlay-simple-overlay-hover"
+                class="inline-flex items-center gap-1.5 rounded-md border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 px-2.5 py-1 text-12-medium text-v2-text-text-base no-underline hover:bg-v2-overlay-simple-overlay-hover"
                 href={url()}
                 target="_blank"
                 rel="noopener noreferrer"

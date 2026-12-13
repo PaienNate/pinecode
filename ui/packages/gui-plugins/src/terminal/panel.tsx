@@ -193,7 +193,7 @@ export default function TerminalPanel(props: TerminalPanelProps) {
 
   return (
     <div class="pinecode-terminal-root">
-      <div class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-v2-border-border-base bg-v2-surface-surface-base/70 px-2">
+      <div class="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-v2-border-border-base bg-v2-background-bg-base/70 px-2">
         <div class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
           <For each={items()}>
             {(item) => {
@@ -207,7 +207,7 @@ export default function TerminalPanel(props: TerminalPanelProps) {
                   class="group flex h-7 max-w-48 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2 text-12-regular transition-colors"
                   classList={{
                     "border-v2-border-border-base bg-v2-background-bg-base text-v2-text-text-base": isActive(),
-                    "border-transparent text-v2-text-text-muted hover:bg-v2-surface-surface-hover": !isActive(),
+                    "border-transparent text-v2-text-text-muted hover:bg-v2-overlay-simple-overlay-hover": !isActive(),
                   }}
                   onClick={() => setActiveID(item.id)}
                   onDblClick={() => {
@@ -218,8 +218,8 @@ export default function TerminalPanel(props: TerminalPanelProps) {
                   <span
                     class="size-1.5 shrink-0 rounded-full"
                     classList={{
-                      "bg-emerald-500": item.status === "running",
-                      "bg-amber-500": item.status === "starting",
+                      "bg-icon-success-base": item.status === "running",
+                      "bg-icon-warning-base": item.status === "starting",
                       "bg-v2-text-text-muted/50": item.status === "exited" || item.status === "closed",
                     }}
                   />
@@ -250,7 +250,7 @@ export default function TerminalPanel(props: TerminalPanelProps) {
                   <button
                     type="button"
                     aria-label={ctx.t("close")}
-                    class="ml-0.5 inline-flex size-4 shrink-0 items-center justify-center rounded opacity-60 hover:bg-v2-surface-surface-hover hover:opacity-100"
+                    class="ml-0.5 inline-flex size-4 shrink-0 items-center justify-center rounded opacity-60 hover:bg-v2-overlay-simple-overlay-hover hover:opacity-100"
                     onClick={(e) => {
                       e.stopPropagation()
                       void closeTerminal(item.id)
@@ -297,13 +297,13 @@ export default function TerminalPanel(props: TerminalPanelProps) {
       </div>
 
       <Show when={restoreCount() > 0}>
-        <div class="flex shrink-0 items-center justify-between gap-2 border-b border-v2-border-border-base bg-v2-surface-surface-base/60 px-3 py-1.5 text-12-regular text-v2-text-text-base">
+        <div class="flex shrink-0 items-center justify-between gap-2 border-b border-v2-border-border-base bg-v2-background-bg-base/60 px-3 py-1.5 text-12-regular text-v2-text-text-base">
           <span>{ctx.t("restoreAvailable", { count: restoreCount() })}</span>
           <div class="flex items-center gap-1.5">
             <button
               type="button"
               disabled={restoring()}
-              class="rounded border border-v2-border-border-base bg-v2-background-bg-base px-2 py-0.5 text-12-medium hover:bg-v2-surface-surface-hover disabled:opacity-50"
+              class="rounded border border-v2-border-border-base bg-v2-background-bg-base px-2 py-0.5 text-12-medium hover:bg-v2-overlay-simple-overlay-hover disabled:opacity-50"
               onClick={() => void restoreSavedTerminals()}
             >
               {ctx.t("restoreAction")}
@@ -321,7 +321,7 @@ export default function TerminalPanel(props: TerminalPanelProps) {
 
       <Show when={errorMsg()}>
         {(msg) => (
-          <div class="border-b border-red-500/30 bg-red-500/10 px-3 py-1.5 text-12-regular text-red-400">
+          <div class="border-b border-v2-state-border-danger bg-v2-state-bg-danger px-3 py-1.5 text-12-regular text-v2-state-fg-danger">
             {msg()}
           </div>
         )}
@@ -335,7 +335,7 @@ export default function TerminalPanel(props: TerminalPanelProps) {
             <Show when={!loading()}>
               <button
                 type="button"
-                class="inline-flex items-center gap-1.5 rounded-md border border-v2-border-border-base bg-v2-surface-surface-base px-3 py-1.5 text-12-medium text-v2-text-text-base hover:bg-v2-surface-surface-hover"
+                class="inline-flex items-center gap-1.5 rounded-md border border-v2-border-border-base bg-v2-background-bg-base px-3 py-1.5 text-12-medium text-v2-text-text-base hover:bg-v2-overlay-simple-overlay-hover"
                 onClick={() => void createTerminal()}
               >
                 <IconPlus class="size-3.5" />

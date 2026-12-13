@@ -255,7 +255,7 @@ export const DialogMcpEditor: Component<{
   const modeBtnClass = (active: boolean) =>
     `rounded-md px-2.5 py-1 text-12-medium transition-colors ${
       active
-        ? "bg-v2-background-bg-base text-v2-text-text-strong shadow-xs"
+        ? "bg-v2-background-bg-base text-v2-text-text-base shadow-xs"
         : "text-v2-text-text-muted hover:text-v2-text-text-base"
     }`
 
@@ -333,7 +333,7 @@ export const DialogMcpEditor: Component<{
 
                 <div class="flex flex-col gap-3">
                   <div class="flex flex-wrap items-center justify-between gap-2">
-                    <span class="text-13-medium text-v2-text-text-strong">
+                    <span class="text-13-medium text-v2-text-text-base">
                       {language.t("settings.mcp.editor.field.entry")}
                     </span>
                     <div class="inline-flex items-center gap-0.5 rounded-lg border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 p-0.5">

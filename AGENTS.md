@@ -250,6 +250,7 @@ cd ui/packages/<pkg> && ./node_modules/.bin/tsc --noEmit
     3. 复杂多字段表单（联动校验、脏状态、数组项增删、提交锁）→ 需要时按需引入 `@tanstack/solid-form` + `zod`。
     4. 仅前三层覆盖不住的多阶段复杂交互（如输入队列、流式编辑器、Tab 拖拽、时间线节流、Worker 调度）→ 才写纯函数 `machine.ts` + Vitest；“鼠标 hover 行、弹窗开没开”等单值 UI 状态直接 `createSignal` / `createStore` 一两行搞定；**严禁引入 `XState`**。
   - 渲染期读取异步数据必须防 Suspense 闪烁：`useQuery` 使用 `query.isPending ? undefined : query.data`，存量 `createResource` 检查 `resource.state === "ready" || resource.state === "refreshing"`。
+  - **Tailwind v4 主题色板陷阱（强制）**：`ui/packages/ui/src/styles/tailwind/colors.css` 首行声明了 `--color-*: initial;`，**所有默认 Tailwind 色板均已被禁用**（`bg-amber-*`、`bg-emerald-*`、`bg-red-*`、`bg-blue-*`、`bg-sky-*`、`bg-neutral-*`、`bg-white`、`bg-black`、`text-red-*` 等不会生成任何 CSS）。同时严禁臆造不存在的语义 token（例如**不存在** `text-v2-text-text-strong`、`bg-v2-surface-surface-base`、`bg-v2-state-bg-danger-subtle`、`text-text-critical-base` 等——在 `<input>` 上写无效文字色会导致深色主题回退成黑字看不清）。写颜色类前必须核对 `ui/packages/ui/src/styles/tailwind/colors.css`：主文字用 `text-v2-text-text-base`（次级 `text-v2-text-text-muted` / `text-v2-text-text-faint`），背景用 `bg-v2-background-bg-base` / `bg-v2-background-bg-deep` / `bg-v2-background-bg-layer-01`，状态色用 `bg-v2-state-bg-{success,warning,danger,info}`、`text-v2-state-fg-{success,warning,danger,info}`、`border-v2-state-border-{success,warning,danger,info}`；确需纯白/纯黑或自定义色时使用任意值（如 `bg-[#ffffff]`）或带回退的内联 CSS 变量。
   - 禁止硬编码字体族名、禁止随意设置 `scrollbar-width: thin/auto`；时间线虚拟列表注意焦点保护与滚动读写分离。
 - **保留依赖与活代码**：
   - 勿删除 `ui/packages/session-ui` 的 `vite` devDependency（支撑 `vite/client` 的 `?raw` 与 `import.meta.glob` 类型）。

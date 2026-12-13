@@ -274,7 +274,7 @@ export default function SessionBtwPanel(props: { btw: BtwModel; session: Mounted
                           </div>
                         </Show>
                         <Show when={turn.error}>
-                          {(errMsg) => <div class="text-12-regular text-text-critical-base break-words">{errMsg()}</div>}
+                          {(errMsg) => <div class="text-12-regular text-v2-state-fg-danger break-words">{errMsg()}</div>}
                         </Show>
                         <Show when={turn.answer}>
                           {(ans) => (

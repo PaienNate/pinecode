@@ -262,7 +262,7 @@ export function RequestLogTable(props: {
         )
       case "cost":
         return (
-          <span class="whitespace-nowrap font-medium text-v2-text-text-strong" title={row.costUsd != null ? `$${row.costUsd.toFixed(6)}` : ""}>
+          <span class="whitespace-nowrap font-medium text-v2-text-text-base" title={row.costUsd != null ? `$${row.costUsd.toFixed(6)}` : ""}>
             {fmtUsd(row.costUsd)}
           </span>
         )
@@ -454,14 +454,14 @@ export function RequestLogTable(props: {
                                   <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
                                     <div class="rounded border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base px-2.5 py-1.5">
                                       <div class="text-11-regular text-v2-text-text-muted">{language.t("usage.logs.col.freshInput")}</div>
-                                      <div class="text-12-medium text-v2-text-text-strong">{fullNum(row.freshInputTokens)}</div>
+                                      <div class="text-12-medium text-v2-text-text-base">{fullNum(row.freshInputTokens)}</div>
                                       <Show when={row.inputCostUsd != null}>
                                         <div class="text-11-regular text-v2-text-text-faint">{fmtUsd(row.inputCostUsd)}</div>
                                       </Show>
                                     </div>
                                     <div class="rounded border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base px-2.5 py-1.5">
                                       <div class="text-11-regular text-v2-text-text-muted">{language.t("usage.logs.col.cacheRead")}</div>
-                                      <div class="text-12-medium text-v2-text-text-strong">
+                                      <div class="text-12-medium text-v2-text-text-base">
                                         {fullNum(row.cachedTokens)}
                                         <Show when={row.cacheHitRate != null && row.cacheHitRate > 0}>
                                           <span class="ml-1 text-11-regular text-v2-text-text-muted">
@@ -475,14 +475,14 @@ export function RequestLogTable(props: {
                                     </div>
                                     <div class="rounded border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base px-2.5 py-1.5">
                                       <div class="text-11-regular text-v2-text-text-muted">{language.t("usage.logs.col.output")}</div>
-                                      <div class="text-12-medium text-v2-text-text-strong">{fullNum(row.outputTokens)}</div>
+                                      <div class="text-12-medium text-v2-text-text-base">{fullNum(row.outputTokens)}</div>
                                       <Show when={row.outputCostUsd != null}>
                                         <div class="text-11-regular text-v2-text-text-faint">{fmtUsd(row.outputCostUsd)}</div>
                                       </Show>
                                     </div>
                                     <div class="rounded border-[0.5px] border-v2-border-border-muted bg-v2-background-bg-base px-2.5 py-1.5">
                                       <div class="text-11-regular text-v2-text-text-muted">{language.t("usage.logs.detail.timing")}</div>
-                                      <div class="text-12-medium text-v2-text-text-strong">{formatSpeedTps(row.speedTps)}</div>
+                                      <div class="text-12-medium text-v2-text-text-base">{formatSpeedTps(row.speedTps)}</div>
                                       <div class="text-11-regular text-v2-text-text-faint">
                                         TTFT {formatLatencyMs(row.firstTokenMs)} · {formatLatencyMs(row.durationMs)}
                                       </div>
@@ -490,7 +490,7 @@ export function RequestLogTable(props: {
                                   </div>
 
                                   <Show when={row.errorMessage}>
-                                    <pre class="m-0 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger-subtle p-2 font-mono text-11-regular text-v2-state-fg-danger">
+                                    <pre class="m-0 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger p-2 font-mono text-11-regular text-v2-state-fg-danger">
                                       {row.errorMessage}
                                     </pre>
                                   </Show>

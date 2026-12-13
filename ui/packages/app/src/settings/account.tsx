@@ -386,7 +386,7 @@ function DialogAccountManager() {
         </Show>
 
         <Show when={Boolean(users.error)}>
-          <div class="flex items-center justify-between rounded-lg border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger-subtle px-3 py-2 text-12-regular text-v2-state-fg-danger">
+          <div class="flex items-center justify-between rounded-lg border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger px-3 py-2 text-12-regular text-v2-state-fg-danger">
             <span>{users.error instanceof Error ? users.error.message : language.t("auth.actionFailed")}</span>
             <Button size="small" variant="outline" onClick={() => void users.refetch()}>
               {language.t("usage.retry")}

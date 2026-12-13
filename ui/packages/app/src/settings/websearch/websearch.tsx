@@ -178,7 +178,7 @@ export function SettingsWebSearch(props: { headerAction?: JSX.Element }) {
           {(err) => (
             <div
               role="alert"
-              class="flex items-center justify-between gap-3 rounded-lg border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger-subtle px-3.5 py-2.5 text-13-regular text-v2-state-fg-danger"
+              class="flex items-center justify-between gap-3 rounded-lg border-[0.5px] border-v2-state-border-danger bg-v2-state-bg-danger px-3.5 py-2.5 text-13-regular text-v2-state-fg-danger"
             >
               <span>{err()}</span>
               <Button size="small" variant="outline" onClick={() => void load()}>
@@ -271,7 +271,7 @@ export function SettingsWebSearch(props: { headerAction?: JSX.Element }) {
                                   })
                                 }
                               >
-                                <span class="text-13-medium text-v2-text-text-strong">{name}</span>
+                                <span class="text-13-medium text-v2-text-text-base">{name}</span>
                               </Checkbox>
                               <Show when={enabled()}>
                                 <Badge variant="subtle">#{index() + 1}</Badge>

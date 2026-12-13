@@ -300,7 +300,7 @@ export function OpenInAppMenuItemsV2(props: {
             props.state.copyPath(path())
           }}
         >
-          <Icon name="copy" class="text-icon-weak" />
+          <Icon name="copy" class="text-icon-weak-base" />
           {ctx.t("open.copyPath")}
         </Menu.Item>
       </Show>

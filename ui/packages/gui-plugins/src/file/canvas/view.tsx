@@ -74,7 +74,7 @@ function LiveFrame(props: { session: MountedSession; file: string; node: CanvasN
     })
   })
   return <Show when={frame()} keyed fallback={<span class="p-2">{ctx.t(error() ? "canvas.frameError" : "common.loading")}</span>}>{(data) =>
-    <iframe ref={element} class="block h-full w-full border-0 bg-white" src={data.url} title={props.node.file} sandbox="allow-scripts allow-forms allow-modals" referrerPolicy="no-referrer" />
+    <iframe ref={element} class="block h-full w-full border-0 bg-[#ffffff]" src={data.url} title={props.node.file} sandbox="allow-scripts allow-forms allow-modals" referrerPolicy="no-referrer" />
   }</Show>
 }
 
