@@ -73,6 +73,24 @@ export type CommandListResponseBody = {
     location: LocationPublicRef;
 };
 
+export type Config = {
+    autoRecall: boolean;
+    coreTokenBudget: number;
+    dreamEnabled: boolean;
+    dreamIntervalHours: number;
+    dreamMergeMode: string;
+    dreamMinSessions: number;
+    dreamModel?: string;
+    embeddingAPIKey?: string;
+    embeddingDim?: number;
+    embeddingEnabled: boolean;
+    embeddingModel?: string;
+    embeddingQueryPrefix?: string;
+    embeddingURL?: string;
+    enabled: boolean;
+    hasEmbeddingAPIKey: boolean;
+};
+
 export type ConfigAgentEncoded = {
     color?: string;
     description?: string;
@@ -475,6 +493,17 @@ export type Day = {
     totalTokens: number | null;
 };
 
+export type EmbeddingPreset = {
+    dim: number;
+    id: string;
+    local: boolean;
+    model: string;
+    name: string;
+    note: string;
+    queryPrefix?: string;
+    url: string;
+};
+
 export type ErrorDetail = {
     /**
      * Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id'
@@ -842,6 +871,36 @@ export type IndexStats = {
     userDocs: number;
 };
 
+export type Item = {
+    archiveReason?: string;
+    content: string;
+    createdAt: number;
+    decayDaysRemaining: number;
+    degradeTier: number;
+    degradedAt?: number;
+    effectiveWeight: number;
+    embeddingDim?: number;
+    embeddingModel?: string;
+    id: string;
+    importance: number;
+    kind: string;
+    lastRecalledAt?: number;
+    pinned: boolean;
+    projectID?: string;
+    recallCount: number;
+    scope: string;
+    sourceSessionID?: string;
+    status: string;
+    strength: number;
+    supersededBy?: string;
+    tags: Array<string>;
+    tier: string;
+    title: string;
+    tokenEstimate: number;
+    updatedAt: number;
+    veracity: string;
+};
+
 export type JobCodeMode = {
     id: string;
     kind: 'codemode';
@@ -1082,6 +1141,100 @@ export type McpToolInfo = {
     enabled: boolean;
     name: string;
     schema?: null | string | number | boolean | Array<unknown> | {};
+};
+
+export type MemoryConfigUpdateRequestBody = {
+    autoRecall?: boolean;
+    coreTokenBudget?: number;
+    dreamEnabled?: boolean;
+    dreamIntervalHours?: number;
+    dreamMergeMode?: 'review' | 'auto';
+    dreamMinSessions?: number;
+    dreamModel?: string;
+    embeddingAPIKey?: string;
+    embeddingDim?: number;
+    embeddingEnabled?: boolean;
+    embeddingModel?: string;
+    embeddingQueryPrefix?: string;
+    embeddingURL?: string;
+    enabled?: boolean;
+};
+
+export type MemoryDreamProposalsResponseBody = {
+    proposals: Array<Proposal>;
+};
+
+export type MemoryDreamRunsResponseBody = {
+    runs: Array<Run>;
+};
+
+export type MemoryEmbeddingRebuildResponseBody = {
+    updated: number;
+};
+
+export type MemoryEmbeddingTestRequestBody = {
+    apiKey?: string;
+    dim?: number;
+    model: string;
+    queryPrefix?: string;
+    url: string;
+};
+
+export type MemoryEmbeddingTestResponseBody = {
+    dim?: number;
+    error?: string;
+    latencyMs?: number;
+    ok: boolean;
+};
+
+export type MemoryItemArchiveRequestBody = {
+    reason?: string;
+    replacementID?: string;
+};
+
+export type MemoryItemCreateRequestBody = {
+    content: string;
+    importance?: number;
+    kind?: '' | 'preference' | 'correction' | 'fact' | 'decision' | 'workflow';
+    pinned?: boolean;
+    projectID?: string;
+    scope?: '' | 'global' | 'project';
+    tags?: Array<string>;
+    tier?: '' | 'core' | 'working' | 'episodic';
+    title: string;
+};
+
+export type MemoryItemListResponseBody = {
+    items: Array<Item>;
+};
+
+export type MemoryItemUpdateRequestBody = {
+    content?: string;
+    importance?: number;
+    kind?: 'preference' | 'correction' | 'fact' | 'decision' | 'workflow';
+    pinned?: boolean;
+    projectID?: string;
+    scope?: 'global' | 'project';
+    status?: 'tentative' | 'confirmed' | 'conflicted' | 'archived';
+    tags?: Array<string>;
+    tier?: 'core' | 'working' | 'episodic' | 'shadow';
+    title?: string;
+    veracity?: 'stated' | 'confirmed' | 'unknown' | 'inferred' | 'imported' | 'tool' | 'false';
+};
+
+export type MemoryItemWeightRequestBody = {
+    delta: number;
+};
+
+export type MemoryOverviewBody = {
+    config: Config;
+    presets: Array<EmbeddingPreset>;
+    stats: Stats;
+};
+
+export type MemoryProposalApproveResponseBody = {
+    item?: Item;
+    proposal: Proposal;
 };
 
 export type MessageMatch = {
@@ -1677,6 +1830,26 @@ export type PromptTemplateInfo = {
     source: string;
 };
 
+export type Proposal = {
+    action: string;
+    content: string;
+    createdAt: number;
+    id: string;
+    importance: number;
+    kind: string;
+    projectID?: string;
+    reason: string;
+    resolvedAt?: number;
+    runID: string;
+    scope: string;
+    secondaryID?: string;
+    sourceSessionID?: string;
+    status: string;
+    tags: Array<string>;
+    targetID?: string;
+    title: string;
+};
+
 export type ProviderAcpCapabilities = {
     acpMCP: boolean;
     additionalDirs: boolean;
@@ -2196,6 +2369,24 @@ export type RequestLog = {
     source?: string;
     speedTps?: number;
     statusCode: number;
+};
+
+export type Run = {
+    createdCount: number;
+    degradedCount: number;
+    durationMs: number;
+    error?: string;
+    finishedAt?: number;
+    id: string;
+    phase: string;
+    promotedCount: number;
+    proposalsCount: number;
+    sessionsScanned: number;
+    shadowedCount: number;
+    startedAt: number;
+    status: string;
+    summary: string;
+    trigger: string;
 };
 
 export type SearchSettingsUpdateRequestBody = {
@@ -3134,6 +3325,31 @@ export type StatisticsSettingsUpdateRequestBody = {
         [key: string]: Price;
     };
     timezone?: string;
+};
+
+export type Stats = {
+    conflictedCount: number;
+    coreCount: number;
+    coreTokenBudget: number;
+    coreTokensUsed: number;
+    dreamEnabled: boolean;
+    dreamIntervalHours: number;
+    dreamMergeMode: string;
+    dreamMinSessions: number;
+    dreamPhase?: string;
+    dreamRunning: boolean;
+    embeddingEnabled: boolean;
+    embeddingModel?: string;
+    enabled: boolean;
+    episodicCount: number;
+    lastDreamAt?: number;
+    pendingProposals: number;
+    sessionsSinceDream: number;
+    shadowCount: number;
+    staleEmbeddingCount: number;
+    tentativeCount: number;
+    totalCount: number;
+    workingCount: number;
 };
 
 export type Status = {
@@ -5047,6 +5263,437 @@ export type McpServerSetResponses = {
 };
 
 export type McpServerSetResponse = McpServerSetResponses[keyof McpServerSetResponses];
+
+export type MemoryConfigUpdateData = {
+    body: MemoryConfigUpdateRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/memory/config';
+};
+
+export type MemoryConfigUpdateErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type MemoryConfigUpdateError = MemoryConfigUpdateErrors[keyof MemoryConfigUpdateErrors];
+
+export type MemoryConfigUpdateResponses = {
+    /**
+     * OK
+     */
+    200: MemoryOverviewBody;
+};
+
+export type MemoryConfigUpdateResponse = MemoryConfigUpdateResponses[keyof MemoryConfigUpdateResponses];
+
+export type MemoryDreamProposalsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        status?: '' | 'pending' | 'approved' | 'rejected';
+        limit?: number;
+    };
+    url: '/api/memory/dream/proposals';
+};
+
+export type MemoryDreamProposalsErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type MemoryDreamProposalsError = MemoryDreamProposalsErrors[keyof MemoryDreamProposalsErrors];
+
+export type MemoryDreamProposalsResponses = {
+    /**
+     * OK
+     */
+    200: MemoryDreamProposalsResponseBody;
+};
+
+export type MemoryDreamProposalsResponse = MemoryDreamProposalsResponses[keyof MemoryDreamProposalsResponses];
+
+export type MemoryDreamProposalApproveData = {
+    body?: never;
+    path: {
+        proposalID: string;
+    };
+    query?: never;
+    url: '/api/memory/dream/proposals/{proposalID}/approve';
+};
+
+export type MemoryDreamProposalApproveErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type MemoryDreamProposalApproveError = MemoryDreamProposalApproveErrors[keyof MemoryDreamProposalApproveErrors];
+
+export type MemoryDreamProposalApproveResponses = {
+    /**
+     * OK
+     */
+    200: MemoryProposalApproveResponseBody;
+};
+
+export type MemoryDreamProposalApproveResponse = MemoryDreamProposalApproveResponses[keyof MemoryDreamProposalApproveResponses];
+
+export type MemoryDreamProposalRejectData = {
+    body?: never;
+    path: {
+        proposalID: string;
+    };
+    query?: never;
+    url: '/api/memory/dream/proposals/{proposalID}/reject';
+};
+
+export type MemoryDreamProposalRejectErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type MemoryDreamProposalRejectError = MemoryDreamProposalRejectErrors[keyof MemoryDreamProposalRejectErrors];
+
+export type MemoryDreamProposalRejectResponses = {
+    /**
+     * OK
+     */
+    200: Proposal;
+};
+
+export type MemoryDreamProposalRejectResponse = MemoryDreamProposalRejectResponses[keyof MemoryDreamProposalRejectResponses];
+
+export type MemoryDreamRunData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/memory/dream/run';
+};
+
+export type MemoryDreamRunErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type MemoryDreamRunError = MemoryDreamRunErrors[keyof MemoryDreamRunErrors];
+
+export type MemoryDreamRunResponses = {
+    /**
+     * OK
+     */
+    200: Run;
+};
+
+export type MemoryDreamRunResponse = MemoryDreamRunResponses[keyof MemoryDreamRunResponses];
+
+export type MemoryDreamRunsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        limit?: number;
+    };
+    url: '/api/memory/dream/runs';
+};
+
+export type MemoryDreamRunsErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type MemoryDreamRunsError = MemoryDreamRunsErrors[keyof MemoryDreamRunsErrors];
+
+export type MemoryDreamRunsResponses = {
+    /**
+     * OK
+     */
+    200: MemoryDreamRunsResponseBody;
+};
+
+export type MemoryDreamRunsResponse = MemoryDreamRunsResponses[keyof MemoryDreamRunsResponses];
+
+export type MemoryEmbeddingRebuildData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/memory/embedding/rebuild';
+};
+
+export type MemoryEmbeddingRebuildErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type MemoryEmbeddingRebuildError = MemoryEmbeddingRebuildErrors[keyof MemoryEmbeddingRebuildErrors];
+
+export type MemoryEmbeddingRebuildResponses = {
+    /**
+     * OK
+     */
+    200: MemoryEmbeddingRebuildResponseBody;
+};
+
+export type MemoryEmbeddingRebuildResponse = MemoryEmbeddingRebuildResponses[keyof MemoryEmbeddingRebuildResponses];
+
+export type MemoryEmbeddingTestData = {
+    body: MemoryEmbeddingTestRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/memory/embedding/test';
+};
+
+export type MemoryEmbeddingTestErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type MemoryEmbeddingTestError = MemoryEmbeddingTestErrors[keyof MemoryEmbeddingTestErrors];
+
+export type MemoryEmbeddingTestResponses = {
+    /**
+     * OK
+     */
+    200: MemoryEmbeddingTestResponseBody;
+};
+
+export type MemoryEmbeddingTestResponse = MemoryEmbeddingTestResponses[keyof MemoryEmbeddingTestResponses];
+
+export type MemoryItemListData = {
+    body?: never;
+    path?: never;
+    query?: {
+        scope?: '' | 'global' | 'project';
+        projectID?: string;
+        tier?: '' | 'core' | 'working' | 'episodic' | 'shadow';
+        kind?: '' | 'preference' | 'correction' | 'fact' | 'decision' | 'workflow';
+        status?: '' | 'tentative' | 'confirmed' | 'conflicted' | 'archived';
+        q?: string;
+        sort?: '' | 'weight' | 'recent' | 'recalled' | 'created';
+        limit?: number;
+        offset?: number;
+    };
+    url: '/api/memory/item';
+};
+
+export type MemoryItemListErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type MemoryItemListError = MemoryItemListErrors[keyof MemoryItemListErrors];
+
+export type MemoryItemListResponses = {
+    /**
+     * OK
+     */
+    200: MemoryItemListResponseBody;
+};
+
+export type MemoryItemListResponse = MemoryItemListResponses[keyof MemoryItemListResponses];
+
+export type MemoryItemCreateData = {
+    body: MemoryItemCreateRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/memory/item';
+};
+
+export type MemoryItemCreateErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type MemoryItemCreateError = MemoryItemCreateErrors[keyof MemoryItemCreateErrors];
+
+export type MemoryItemCreateResponses = {
+    /**
+     * OK
+     */
+    200: Item;
+};
+
+export type MemoryItemCreateResponse = MemoryItemCreateResponses[keyof MemoryItemCreateResponses];
+
+export type MemoryItemDeleteData = {
+    body?: never;
+    path: {
+        itemID: string;
+    };
+    query?: never;
+    url: '/api/memory/item/{itemID}';
+};
+
+export type MemoryItemDeleteErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type MemoryItemDeleteError = MemoryItemDeleteErrors[keyof MemoryItemDeleteErrors];
+
+export type MemoryItemDeleteResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type MemoryItemDeleteResponse = MemoryItemDeleteResponses[keyof MemoryItemDeleteResponses];
+
+export type MemoryItemUpdateData = {
+    body: MemoryItemUpdateRequestBody;
+    path: {
+        itemID: string;
+    };
+    query?: never;
+    url: '/api/memory/item/{itemID}';
+};
+
+export type MemoryItemUpdateErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type MemoryItemUpdateError = MemoryItemUpdateErrors[keyof MemoryItemUpdateErrors];
+
+export type MemoryItemUpdateResponses = {
+    /**
+     * OK
+     */
+    200: Item;
+};
+
+export type MemoryItemUpdateResponse = MemoryItemUpdateResponses[keyof MemoryItemUpdateResponses];
+
+export type MemoryItemArchiveData = {
+    body: MemoryItemArchiveRequestBody;
+    path: {
+        itemID: string;
+    };
+    query?: never;
+    url: '/api/memory/item/{itemID}/archive';
+};
+
+export type MemoryItemArchiveErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type MemoryItemArchiveError = MemoryItemArchiveErrors[keyof MemoryItemArchiveErrors];
+
+export type MemoryItemArchiveResponses = {
+    /**
+     * OK
+     */
+    200: Item;
+};
+
+export type MemoryItemArchiveResponse = MemoryItemArchiveResponses[keyof MemoryItemArchiveResponses];
+
+export type MemoryItemRestoreData = {
+    body?: never;
+    path: {
+        itemID: string;
+    };
+    query?: never;
+    url: '/api/memory/item/{itemID}/restore';
+};
+
+export type MemoryItemRestoreErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type MemoryItemRestoreError = MemoryItemRestoreErrors[keyof MemoryItemRestoreErrors];
+
+export type MemoryItemRestoreResponses = {
+    /**
+     * OK
+     */
+    200: Item;
+};
+
+export type MemoryItemRestoreResponse = MemoryItemRestoreResponses[keyof MemoryItemRestoreResponses];
+
+export type MemoryItemWeightData = {
+    body: MemoryItemWeightRequestBody;
+    path: {
+        itemID: string;
+    };
+    query?: never;
+    url: '/api/memory/item/{itemID}/weight';
+};
+
+export type MemoryItemWeightErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type MemoryItemWeightError = MemoryItemWeightErrors[keyof MemoryItemWeightErrors];
+
+export type MemoryItemWeightResponses = {
+    /**
+     * OK
+     */
+    200: Item;
+};
+
+export type MemoryItemWeightResponse = MemoryItemWeightResponses[keyof MemoryItemWeightResponses];
+
+export type MemoryOverviewData = {
+    body?: never;
+    path?: never;
+    query?: {
+        projectID?: string;
+    };
+    url: '/api/memory/overview';
+};
+
+export type MemoryOverviewErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type MemoryOverviewError = MemoryOverviewErrors[keyof MemoryOverviewErrors];
+
+export type MemoryOverviewResponses = {
+    /**
+     * OK
+     */
+    200: MemoryOverviewBody;
+};
+
+export type MemoryOverviewResponse = MemoryOverviewResponses[keyof MemoryOverviewResponses];
 
 export type MigrationCoddyRunData = {
     body: MigrationCoddyRunRequestBody;

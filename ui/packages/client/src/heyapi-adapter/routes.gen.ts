@@ -69,6 +69,22 @@ export type RouteKey =
 	| "mcp.server.get"
 	| "mcp.server.remove"
 	| "mcp.server.set"
+	| "memory.config.update"
+	| "memory.dream.proposal.approve"
+	| "memory.dream.proposal.reject"
+	| "memory.dream.proposals"
+	| "memory.dream.run"
+	| "memory.dream.runs"
+	| "memory.embedding.rebuild"
+	| "memory.embedding.test"
+	| "memory.item.archive"
+	| "memory.item.create"
+	| "memory.item.delete"
+	| "memory.item.list"
+	| "memory.item.restore"
+	| "memory.item.update"
+	| "memory.item.weight"
+	| "memory.overview"
 	| "migration.coddy.run"
 	| "migration.coddy.scan"
 	| "migration.coddy.status"
@@ -280,6 +296,22 @@ export const routes: Record<RouteKey, Route> = {
 	"mcp.server.get": { op: "mcpServerGet", path: ["server"], query: ["location[directory]"], body: false, unwrap: false },
 	"mcp.server.remove": { op: "mcpServerRemove", path: ["server"], query: ["location[directory]", "scope"], body: false, unwrap: false },
 	"mcp.server.set": { op: "mcpServerSet", path: ["server"], query: ["fingerprint", "location[directory]", "scope"], body: true, unwrap: false },
+	"memory.config.update": { op: "memoryConfigUpdate", path: [], query: [], body: true, unwrap: false },
+	"memory.dream.proposal.approve": { op: "memoryDreamProposalApprove", path: ["proposalID"], query: [], body: false, unwrap: false },
+	"memory.dream.proposal.reject": { op: "memoryDreamProposalReject", path: ["proposalID"], query: [], body: false, unwrap: false },
+	"memory.dream.proposals": { op: "memoryDreamProposals", path: [], query: ["limit", "status"], body: false, unwrap: false },
+	"memory.dream.run": { op: "memoryDreamRun", path: [], query: [], body: false, unwrap: false },
+	"memory.dream.runs": { op: "memoryDreamRuns", path: [], query: ["limit"], body: false, unwrap: false },
+	"memory.embedding.rebuild": { op: "memoryEmbeddingRebuild", path: [], query: [], body: false, unwrap: false },
+	"memory.embedding.test": { op: "memoryEmbeddingTest", path: [], query: [], body: true, unwrap: false },
+	"memory.item.archive": { op: "memoryItemArchive", path: ["itemID"], query: [], body: true, unwrap: false },
+	"memory.item.create": { op: "memoryItemCreate", path: [], query: [], body: true, unwrap: false },
+	"memory.item.delete": { op: "memoryItemDelete", path: ["itemID"], query: [], body: false, unwrap: false },
+	"memory.item.list": { op: "memoryItemList", path: [], query: ["kind", "limit", "offset", "projectID", "q", "scope", "sort", "status", "tier"], body: false, unwrap: false },
+	"memory.item.restore": { op: "memoryItemRestore", path: ["itemID"], query: [], body: false, unwrap: false },
+	"memory.item.update": { op: "memoryItemUpdate", path: ["itemID"], query: [], body: true, unwrap: false },
+	"memory.item.weight": { op: "memoryItemWeight", path: ["itemID"], query: [], body: true, unwrap: false },
+	"memory.overview": { op: "memoryOverview", path: [], query: ["projectID"], body: false, unwrap: false },
 	"migration.coddy.run": { op: "migrationCoddyRun", path: [], query: [], body: true, unwrap: false },
 	"migration.coddy.scan": { op: "migrationCoddyScan", path: [], query: [], body: true, unwrap: false },
 	"migration.coddy.status": { op: "migrationCoddyStatus", path: [], query: [], body: false, unwrap: false },
@@ -543,6 +575,34 @@ export type ContractApi = {
 			remove: Operation<HeyApi.McpServerRemoveData, HeyApi.McpServerRemoveResponse>;
 			set: Operation<HeyApi.McpServerSetData, HeyApi.McpServerSetResponse>;
 		};
+	};
+	memory: {
+		config: {
+			update: Operation<HeyApi.MemoryConfigUpdateData, HeyApi.MemoryConfigUpdateResponse>;
+		};
+		dream: {
+			proposal: {
+				approve: Operation<HeyApi.MemoryDreamProposalApproveData, HeyApi.MemoryDreamProposalApproveResponse>;
+				reject: Operation<HeyApi.MemoryDreamProposalRejectData, HeyApi.MemoryDreamProposalRejectResponse>;
+			};
+			proposals: Operation<HeyApi.MemoryDreamProposalsData, HeyApi.MemoryDreamProposalsResponse>;
+			run: Operation<HeyApi.MemoryDreamRunData, HeyApi.MemoryDreamRunResponse>;
+			runs: Operation<HeyApi.MemoryDreamRunsData, HeyApi.MemoryDreamRunsResponse>;
+		};
+		embedding: {
+			rebuild: Operation<HeyApi.MemoryEmbeddingRebuildData, HeyApi.MemoryEmbeddingRebuildResponse>;
+			test: Operation<HeyApi.MemoryEmbeddingTestData, HeyApi.MemoryEmbeddingTestResponse>;
+		};
+		item: {
+			archive: Operation<HeyApi.MemoryItemArchiveData, HeyApi.MemoryItemArchiveResponse>;
+			create: Operation<HeyApi.MemoryItemCreateData, HeyApi.MemoryItemCreateResponse>;
+			delete: Operation<HeyApi.MemoryItemDeleteData, HeyApi.MemoryItemDeleteResponse>;
+			list: Operation<HeyApi.MemoryItemListData, HeyApi.MemoryItemListResponse>;
+			restore: Operation<HeyApi.MemoryItemRestoreData, HeyApi.MemoryItemRestoreResponse>;
+			update: Operation<HeyApi.MemoryItemUpdateData, HeyApi.MemoryItemUpdateResponse>;
+			weight: Operation<HeyApi.MemoryItemWeightData, HeyApi.MemoryItemWeightResponse>;
+		};
+		overview: Operation<HeyApi.MemoryOverviewData, HeyApi.MemoryOverviewResponse>;
 	};
 	migration: {
 		coddy: {

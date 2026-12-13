@@ -249,6 +249,72 @@
         ],
         "type": "object"
       },
+      "Config": {
+        "additionalProperties": false,
+        "properties": {
+          "autoRecall": {
+            "type": "boolean"
+          },
+          "coreTokenBudget": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "dreamEnabled": {
+            "type": "boolean"
+          },
+          "dreamIntervalHours": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "dreamMergeMode": {
+            "type": "string"
+          },
+          "dreamMinSessions": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "dreamModel": {
+            "type": "string"
+          },
+          "embeddingAPIKey": {
+            "type": "string"
+          },
+          "embeddingDim": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "embeddingEnabled": {
+            "type": "boolean"
+          },
+          "embeddingModel": {
+            "type": "string"
+          },
+          "embeddingQueryPrefix": {
+            "type": "string"
+          },
+          "embeddingURL": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "hasEmbeddingAPIKey": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "coreTokenBudget",
+          "autoRecall",
+          "dreamEnabled",
+          "dreamIntervalHours",
+          "dreamMinSessions",
+          "dreamMergeMode",
+          "embeddingEnabled",
+          "hasEmbeddingAPIKey"
+        ],
+        "type": "object"
+      },
       "ConfigAgentEncoded": {
         "additionalProperties": false,
         "properties": {
@@ -1639,6 +1705,46 @@
         ],
         "type": "object"
       },
+      "EmbeddingPreset": {
+        "additionalProperties": false,
+        "properties": {
+          "dim": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "local": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "queryPrefix": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "url",
+          "model",
+          "dim",
+          "local",
+          "note"
+        ],
+        "type": "object"
+      },
       "ErrorDetail": {
         "additionalProperties": false,
         "properties": {
@@ -2941,6 +3047,129 @@
         ],
         "type": "object"
       },
+      "Item": {
+        "additionalProperties": false,
+        "properties": {
+          "archiveReason": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "decayDaysRemaining": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "degradeTier": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "degradedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "effectiveWeight": {
+            "format": "double",
+            "type": "number"
+          },
+          "embeddingDim": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "embeddingModel": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "importance": {
+            "format": "double",
+            "type": "number"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "lastRecalledAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "projectID": {
+            "type": "string"
+          },
+          "recallCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "sourceSessionID": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "strength": {
+            "format": "double",
+            "type": "number"
+          },
+          "supersededBy": {
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tier": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "tokenEstimate": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "updatedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "veracity": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "tier",
+          "kind",
+          "status",
+          "veracity",
+          "degradeTier",
+          "pinned",
+          "title",
+          "content",
+          "tags",
+          "importance",
+          "strength",
+          "effectiveWeight",
+          "recallCount",
+          "tokenEstimate",
+          "decayDaysRemaining",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
       "JobCodeMode": {
         "additionalProperties": false,
         "properties": {
@@ -3883,6 +4112,367 @@
         "required": [
           "enabled",
           "name"
+        ],
+        "type": "object"
+      },
+      "MemoryConfigUpdateRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "autoRecall": {
+            "type": "boolean"
+          },
+          "coreTokenBudget": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "dreamEnabled": {
+            "type": "boolean"
+          },
+          "dreamIntervalHours": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "dreamMergeMode": {
+            "enum": [
+              "review",
+              "auto"
+            ],
+            "type": "string"
+          },
+          "dreamMinSessions": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "dreamModel": {
+            "type": "string"
+          },
+          "embeddingAPIKey": {
+            "type": "string"
+          },
+          "embeddingDim": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "embeddingEnabled": {
+            "type": "boolean"
+          },
+          "embeddingModel": {
+            "type": "string"
+          },
+          "embeddingQueryPrefix": {
+            "type": "string"
+          },
+          "embeddingURL": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "MemoryDreamProposalsResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "proposals": {
+            "items": {
+              "$ref": "#/components/schemas/Proposal"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "proposals"
+        ],
+        "type": "object"
+      },
+      "MemoryDreamRunsResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/Run"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "runs"
+        ],
+        "type": "object"
+      },
+      "MemoryEmbeddingRebuildResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "updated": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "updated"
+        ],
+        "type": "object"
+      },
+      "MemoryEmbeddingTestRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "apiKey": {
+            "type": "string"
+          },
+          "dim": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "queryPrefix": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "model"
+        ],
+        "type": "object"
+      },
+      "MemoryEmbeddingTestResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "dim": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          },
+          "latencyMs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "type": "object"
+      },
+      "MemoryItemArchiveRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "replacementID": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MemoryItemCreateRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "importance": {
+            "format": "double",
+            "type": "number"
+          },
+          "kind": {
+            "enum": [
+              "",
+              "preference",
+              "correction",
+              "fact",
+              "decision",
+              "workflow"
+            ],
+            "type": "string"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "projectID": {
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "",
+              "global",
+              "project"
+            ],
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tier": {
+            "enum": [
+              "",
+              "core",
+              "working",
+              "episodic"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "content"
+        ],
+        "type": "object"
+      },
+      "MemoryItemListResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "MemoryItemUpdateRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "importance": {
+            "format": "double",
+            "type": "number"
+          },
+          "kind": {
+            "enum": [
+              "preference",
+              "correction",
+              "fact",
+              "decision",
+              "workflow"
+            ],
+            "type": "string"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "projectID": {
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "global",
+              "project"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "tentative",
+              "confirmed",
+              "conflicted",
+              "archived"
+            ],
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tier": {
+            "enum": [
+              "core",
+              "working",
+              "episodic",
+              "shadow"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "veracity": {
+            "enum": [
+              "stated",
+              "confirmed",
+              "unknown",
+              "inferred",
+              "imported",
+              "tool",
+              "false"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MemoryItemWeightRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "delta": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "delta"
+        ],
+        "type": "object"
+      },
+      "MemoryOverviewBody": {
+        "additionalProperties": false,
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/Config"
+          },
+          "presets": {
+            "items": {
+              "$ref": "#/components/schemas/EmbeddingPreset"
+            },
+            "type": "array"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/Stats"
+          }
+        },
+        "required": [
+          "stats",
+          "config",
+          "presets"
+        ],
+        "type": "object"
+      },
+      "MemoryProposalApproveResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/Item"
+          },
+          "proposal": {
+            "$ref": "#/components/schemas/Proposal"
+          }
+        },
+        "required": [
+          "proposal"
         ],
         "type": "object"
       },
@@ -6096,6 +6686,83 @@
         ],
         "type": "object"
       },
+      "Proposal": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "importance": {
+            "format": "double",
+            "type": "number"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "projectID": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "resolvedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "runID": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "secondaryID": {
+            "type": "string"
+          },
+          "sourceSessionID": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "targetID": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "runID",
+          "action",
+          "scope",
+          "kind",
+          "title",
+          "content",
+          "tags",
+          "importance",
+          "reason",
+          "status",
+          "createdAt"
+        ],
+        "type": "object"
+      },
       "ProviderACPCapabilities": {
         "additionalProperties": false,
         "properties": {
@@ -8000,6 +8667,81 @@
           "cachedTokens",
           "costUsd",
           "statusCode"
+        ],
+        "type": "object"
+      },
+      "Run": {
+        "additionalProperties": false,
+        "properties": {
+          "createdCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "degradedCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "durationMs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          },
+          "finishedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "promotedCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "proposalsCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sessionsScanned": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "shadowedCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "startedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "trigger": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "trigger",
+          "status",
+          "phase",
+          "sessionsScanned",
+          "createdCount",
+          "promotedCount",
+          "degradedCount",
+          "shadowedCount",
+          "proposalsCount",
+          "summary",
+          "startedAt",
+          "durationMs"
         ],
         "type": "object"
       },
@@ -11987,6 +12729,114 @@
         },
         "type": "object"
       },
+      "Stats": {
+        "additionalProperties": false,
+        "properties": {
+          "conflictedCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "coreCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "coreTokenBudget": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "coreTokensUsed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "dreamEnabled": {
+            "type": "boolean"
+          },
+          "dreamIntervalHours": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "dreamMergeMode": {
+            "type": "string"
+          },
+          "dreamMinSessions": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "dreamPhase": {
+            "type": "string"
+          },
+          "dreamRunning": {
+            "type": "boolean"
+          },
+          "embeddingEnabled": {
+            "type": "boolean"
+          },
+          "embeddingModel": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "episodicCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastDreamAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pendingProposals": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sessionsSinceDream": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "shadowCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "staleEmbeddingCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "tentativeCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "workingCount": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "coreTokensUsed",
+          "coreTokenBudget",
+          "totalCount",
+          "coreCount",
+          "workingCount",
+          "episodicCount",
+          "shadowCount",
+          "tentativeCount",
+          "conflictedCount",
+          "pendingProposals",
+          "staleEmbeddingCount",
+          "embeddingEnabled",
+          "dreamEnabled",
+          "dreamRunning",
+          "dreamMergeMode",
+          "sessionsSinceDream",
+          "dreamMinSessions",
+          "dreamIntervalHours"
+        ],
+        "type": "object"
+      },
       "Status": {
         "additionalProperties": false,
         "properties": {
@@ -15721,6 +16571,784 @@
         "summary": "Create or replace an MCP server",
         "tags": [
           "mcp"
+        ]
+      }
+    },
+    "/api/memory/config": {
+      "patch": {
+        "operationId": "memory.config.update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemoryConfigUpdateRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryOverviewBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Update Memory, Dream, and Chinese embedding settings",
+        "tags": [
+          "memory"
+        ]
+      }
+    },
+    "/api/memory/dream/proposals": {
+      "get": {
+        "operationId": "memory.dream.proposals",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "enum": [
+                "",
+                "pending",
+                "approved",
+                "rejected"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryDreamProposalsResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List Dream consolidation proposals",
+        "tags": [
+          "memory"
+        ]
+      }
+    },
+    "/api/memory/dream/proposals/{proposalID}/approve": {
+      "post": {
+        "operationId": "memory.dream.proposal.approve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposalID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryProposalApproveResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Approve and apply a pending Dream proposal",
+        "tags": [
+          "memory"
+        ]
+      }
+    },
+    "/api/memory/dream/proposals/{proposalID}/reject": {
+      "post": {
+        "operationId": "memory.dream.proposal.reject",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposalID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Proposal"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Reject a pending Dream proposal",
+        "tags": [
+          "memory"
+        ]
+      }
+    },
+    "/api/memory/dream/run": {
+      "post": {
+        "operationId": "memory.dream.run",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Trigger a Dream consolidation cycle immediately",
+        "tags": [
+          "memory"
+        ]
+      }
+    },
+    "/api/memory/dream/runs": {
+      "get": {
+        "operationId": "memory.dream.runs",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryDreamRunsResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List Dream consolidation run history",
+        "tags": [
+          "memory"
+        ]
+      }
+    },
+    "/api/memory/embedding/rebuild": {
+      "post": {
+        "operationId": "memory.embedding.rebuild",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryEmbeddingRebuildResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Rebuild stored embeddings for all active memories using the configured model",
+        "tags": [
+          "memory"
+        ]
+      }
+    },
+    "/api/memory/embedding/test": {
+      "post": {
+        "operationId": "memory.embedding.test",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemoryEmbeddingTestRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryEmbeddingTestResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Probe an OpenAI-compatible Chinese/multilingual embedding endpoint",
+        "tags": [
+          "memory"
+        ]
+      }
+    },
+    "/api/memory/item": {
+      "get": {
+        "operationId": "memory.item.list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "scope",
+            "schema": {
+              "enum": [
+                "",
+                "global",
+                "project"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "projectID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "tier",
+            "schema": {
+              "enum": [
+                "",
+                "core",
+                "working",
+                "episodic",
+                "shadow"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "enum": [
+                "",
+                "preference",
+                "correction",
+                "fact",
+                "decision",
+                "workflow"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "enum": [
+                "",
+                "tentative",
+                "confirmed",
+                "conflicted",
+                "archived"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "enum": [
+                "",
+                "weight",
+                "recent",
+                "recalled",
+                "created"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int64",
+              "maximum": 500,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryItemListResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List and search long-term memories with live weight metadata",
+        "tags": [
+          "memory"
+        ]
+      },
+      "post": {
+        "operationId": "memory.item.create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemoryItemCreateRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Create a new long-term memory item",
+        "tags": [
+          "memory"
+        ]
+      }
+    },
+    "/api/memory/item/{itemID}": {
+      "delete": {
+        "operationId": "memory.item.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "itemID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Permanently delete a memory item",
+        "tags": [
+          "memory"
+        ]
+      },
+      "patch": {
+        "operationId": "memory.item.update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "itemID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemoryItemUpdateRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Edit a memory item's content, tier, pin state, tags, or importance weight",
+        "tags": [
+          "memory"
+        ]
+      }
+    },
+    "/api/memory/item/{itemID}/archive": {
+      "post": {
+        "operationId": "memory.item.archive",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "itemID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemoryItemArchiveRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Move a memory item softly into the shadow layer",
+        "tags": [
+          "memory"
+        ]
+      }
+    },
+    "/api/memory/item/{itemID}/restore": {
+      "post": {
+        "operationId": "memory.item.restore",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "itemID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Resurrect a shadow memory item back into active memory",
+        "tags": [
+          "memory"
+        ]
+      }
+    },
+    "/api/memory/item/{itemID}/weight": {
+      "post": {
+        "operationId": "memory.item.weight",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "itemID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemoryItemWeightRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Boost or demote a memory item's importance weight",
+        "tags": [
+          "memory"
+        ]
+      }
+    },
+    "/api/memory/overview": {
+      "get": {
+        "operationId": "memory.overview",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "projectID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryOverviewBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read Memory \u0026 Dream statistics, active config, and Chinese embedding presets",
+        "tags": [
+          "memory"
         ]
       }
     },
