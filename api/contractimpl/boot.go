@@ -38,6 +38,7 @@ import (
 	"auth/internal/workspace/mcp"
 	"auth/internal/workspace/snapshot"
 	"auth/internal/workspace/terminal"
+	"auth/internal/workspace/tools/memorytool"
 	"auth/internal/workspace/tools/web"
 	"auth/model"
 	"auth/service/balance"
@@ -82,6 +83,7 @@ type Deps struct {
 	Egress         *egress.Service
 	ShellSnapshots *platform.ShellSnapshotManager
 	Memory         *memory.Manager
+	MemoryMCP      *memorytool.MCPServer
 	PrewalkStartup prewalk.StartupOptions
 }
 
@@ -150,6 +152,9 @@ func PrepareDeps(d Deps) Deps {
 	}
 	if d.Memory == nil {
 		d.Memory = newMemoryManager(d)
+	}
+	if d.MemoryMCP == nil && d.Memory != nil {
+		d.MemoryMCP = memorytool.NewMCPServer(d.Memory)
 	}
 	if db, err := d.db(); err == nil && db != nil {
 		syncKnownSecrets(db)

@@ -14,12 +14,14 @@ import (
 
 	"auth/api/contract"
 	"auth/internal/core/goal"
+	"auth/internal/core/memory"
 	"auth/internal/core/permission"
 	"auth/internal/core/piagent"
 	"auth/internal/host/agentconfig"
 	"auth/internal/host/config"
 	"auth/internal/llm"
 	"auth/internal/workspace/mcp"
+	"auth/internal/workspace/tools/memorytool"
 	"auth/model"
 	"auth/service/provider"
 	"auth/service/session"
@@ -812,6 +814,16 @@ func (d Deps) providerACPStatus(in any) (any, error) {
 	if dir != "" && d.mcpPool() != nil {
 		mcpSpecs = d.mcpPool().ACPServers(dir)
 	}
+	if d.MemoryMCP != nil && d.MemoryMCP.Active() {
+		if u, hdrs, ok := d.MemoryMCP.Endpoint(""); ok {
+			mcpSpecs = append(mcpSpecs, mcp.ACPServerSpec{
+				Name:      memorytool.MCPServerName,
+				Transport: "http",
+				URL:       u,
+				Headers:   hdrs,
+			})
+		}
+	}
 
 	snapshots := llm.ACPRuntimeSnapshots()
 	snapByName := map[string]llm.ACPRuntimeSnapshot{}
@@ -1089,6 +1101,21 @@ func acpMCPServers(pool *mcp.Pool, dir string) []llm.ACPMCPServer {
 	return out
 }
 
+func acpMCPServersWithMemory(pool *mcp.Pool, dir string, memMCP *memorytool.MCPServer, projectID string) []llm.ACPMCPServer {
+	out := acpMCPServers(pool, dir)
+	if memMCP != nil {
+		if u, hdrs, ok := memMCP.Endpoint(projectID); ok {
+			out = append(out, llm.ACPMCPServer{
+				Name:      memorytool.MCPServerName,
+				Transport: "http",
+				URL:       u,
+				Headers:   hdrs,
+			})
+		}
+	}
+	return out
+}
+
 func acpMCPBridge(pool *mcp.Pool, dir string) llm.ACPMCPBridge {
 	if pool == nil || strings.TrimSpace(dir) == "" {
 		return nil
@@ -1326,7 +1353,7 @@ func (d Deps) providerACPSessionsDelete(ctx context.Context, in any) (any, error
 
 const acpCustomPromptAppendMaxBytes = 4 << 10
 
-func acpSystemPromptAppend(ctx context.Context, db *gorm.DB, sessionID string) string {
+func acpSystemPromptAppend(ctx context.Context, db *gorm.DB, sessionID string, mem *memory.Manager, projectID string) string {
 	var sections []string
 	if lang := strings.TrimSpace(preferredLanguage(ctx)); lang != "" {
 		sections = append(sections, "Preferred user interface language: "+lang+".")
@@ -1350,6 +1377,12 @@ func acpSystemPromptAppend(ctx context.Context, db *gorm.DB, sessionID string) s
 				sections = append(sections, "Active session goal: "+strings.TrimSpace(g.Objective))
 			}
 		}
+	}
+	if mem != nil && mem.Config().Enabled {
+		if coreBlock := strings.TrimSpace(mem.RenderCorePrompt(ctx, projectID)); coreBlock != "" {
+			sections = append(sections, coreBlock)
+		}
+		sections = append(sections, "PineCode long-term memory MCP server (`pinecode-memory`) is connected: use `memory_search` / `memory_read` / `memory_core` to recall user preferences or past decisions, and use `memory_note` / `memory_edit` when the user asks to remember something or establishes a durable preference/correction.")
 	}
 	return strings.Join(sections, "\n\n")
 }

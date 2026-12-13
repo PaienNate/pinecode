@@ -117,6 +117,11 @@ func (m *Manager) now() time.Time {
 	return time.Now()
 }
 
+// Config returns the normalized runtime configuration snapshot.
+func (m *Manager) Config() Config {
+	return m.cfg()
+}
+
 func (m *Manager) cfg() Config {
 	c := m.configFn()
 	if c.CoreTokenBudget <= 0 {

@@ -202,6 +202,13 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 			return nil
 		}))
 	}
+	if deps.MemoryMCP != nil {
+		if err := deps.MemoryMCP.Start(); err != nil {
+			slog.Default().WarnContext(ctx, "内置记忆 MCP 回环服务启动失败", "error", err)
+		} else {
+			sup.Add(funcService("memory-mcp", deps.MemoryMCP.Serve))
+		}
+	}
 
 	gwRegistry := gateway.NewRegistry()
 	gatewayplatform.RegisterAll(gwRegistry)

@@ -1164,10 +1164,10 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 				ResumeExternal:        resumeExternal,
 				ForkFromSessionID:     forkID,
 				ForkAfterDigest:       forkDigest,
-				MCPServers:            acpMCPServers(d.mcpPool(), row.Directory),
+				MCPServers:            acpMCPServersWithMemory(d.mcpPool(), row.Directory, d.MemoryMCP, row.ProjectID),
 				MCPBridge:             acpMCPBridge(d.mcpPool(), row.Directory),
 				AdditionalDirectories: acpAdditionalDirectories(db, row, d.Directory),
-				SystemPromptAppend:    acpSystemPromptAppend(ctx, db, sessionID),
+				SystemPromptAppend:    acpSystemPromptAppend(ctx, db, sessionID, d.Memory, row.ProjectID),
 				SteerWake:             run.steerCh,
 				ClaimSteer: func() ([]llm.Message, error) {
 					claimed, cerr := d.claimPrompts(db, sessionID, "steer")
