@@ -27,8 +27,8 @@ func TestSQLiteTuningIsApplied(t *testing.T) {
 		{"journal_mode", "wal"},   // readers never block the writer
 		{"busy_timeout", "15000"}, // wait for a lock instead of failing
 		{"synchronous", "1"},      // NORMAL
-		{"cache_size", "-32768"},  // 32 MiB page cache per connection
-		{"temp_store", "2"},       // MEMORY temp tables for recursive CTEs
+		{"cache_size", "-4096"},   // 4 MiB page cache per connection
+		{"temp_store", "0"},       // DEFAULT/FILE to avoid bloating WASM linear memory
 		{"journal_size_limit", "67108864"},
 	}
 	for _, tc := range cases {

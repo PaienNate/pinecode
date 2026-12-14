@@ -226,6 +226,11 @@ cd ui/packages/<pkg> && ./node_modules/.bin/tsc --noEmit
   - 确需抑制检查时必须带具体 linter 名称与理由注释（`nolintlint`）。
 - **模块解耦**：核心 `internal/` 包不直接依赖数据库层，需要持久化时通过接口由上层注入（参见 `main.go` 中 `mcp.SetStore(model.NewMCPStore())`）。
 - **依赖约定**：不要引入需要 CGO 的依赖，保持纯 Go 跨平台编译能力。
+- **SQLite WASM 内存、连接池与编译缓存取舍**（`model/sqlite.go`、`model/kv.go`）：
+  - 本项目使用 `ncruces/go-sqlite3`（基于 `wazero`），**每条 SQLite 连接对应一个独立的 WASM 线性内存沙箱**，其 `mmap` 内存只涨不缩（不归 Go GC 管，也不响应 `FreeOSMemory`），只有连接 `Close()` 时才会 `munmap` 释放。因此刻意采用以下配置，**不要为了“调优吞吐”随意改回大缓存或长驻多连接**：
+    1. **连接级 PRAGMA**：`cache_size(-4096)`（4 MiB/连接，而非 32 MiB/连接）且不开启 `temp_store(2)`（保持默认 `FILE`）。取舍：单人自托管场景下 OS page cache 已覆盖 `auth.db` 热页，适度放小 SQLite 私有页缓存并将大排序落盘，可避免单次大查询/扫表永久撑爆几十 MiB 永不回收的 WASM 线性内存；批导入等一次性重操作可在独立事务/连接上临时放大 `cache_size` 并在完成后恢复。
+    2. **连接池收紧与空闲回收**：读池限制 `MaxOpenConns=2`、`MaxIdleConns=1`、`ConnMaxIdleTime=30s`；写连接对**文件库**设置 `ConnMaxIdleTime=2m`（**严禁对 `:memory:` 内存库设置空闲过期**，否则关闭唯一连接会导致内存库丢失）。取舍：牺牲极低频空闲后首条查询的毫秒级重连开销，换取高水位 WASM 连接及时 `Close()` 触发 `munmap` 归还物理内存。
+    3. **wazero 运行时配置与磁盘编译缓存**：`configureSQLiteRuntime` 将 64 位单连接 WASM 内存上限设为 128 MiB（32 位 32 MiB），并对文件库启用 `wazero.NewCompilationCacheWithDir(<dbDir>/wasm-cache)`。取舍：占用约 7.5 MiB 磁盘缓存，换取二次及以后重启跳过每次约 100 MiB 的 JIT 瞬时堆分配，并显著缩短冷启动时间。
 
 ### 5.3 前端代码规范（TypeScript / SolidJS）
 
@@ -256,6 +261,7 @@ cd ui/packages/<pkg> && ./node_modules/.bin/tsc --noEmit
   - 勿删除 `ui/packages/session-ui` 的 `vite` devDependency（支撑 `vite/client` 的 `?raw` 与 `import.meta.glob` 类型）。
   - 勿删除 `ui/packages/session-ui/src/lab/` 下的 fixtures/scenarios。
   - 保持 `ui/packages/app` 为单入口标准 Solid + Vite 应用，不叠加 PWA 或多余构建插件。
+  - **Shiki 死分支裁剪（`ui/packages/app/vite.config.ts`）**：全站代码高亮（Diff、Markdown、SSH 编辑器）统一走 `@pierre/highlights` + `OpenCodeTheme`，不走 Shiki；`vite.config.ts` 的 `stubUnusedShiki` 插件在主构建与 Worker 子构建中将 `@pierre/diffs` 不可达的 `shiki/*` 与 `@pierre/theming/themes` 替换为轻量 stub，避免将两份 ~13 MB 的 Shiki 语言/主题包打入 `ui/dist` 及单二进制。若未来确需启用 `preferredHighlighter: "shiki-*"`，移除该插件即可（误触发时会直接抛错提示）。
 
 ---
 

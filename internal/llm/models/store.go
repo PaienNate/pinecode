@@ -79,7 +79,6 @@ func ensureEmbeddedLoaded() {
 }
 
 func lookupMergedSpec(id string) (ModelSpec, bool) {
-	ensureEmbeddedLoaded()
 	store.mu.RLock()
 	if store.overlay != nil {
 		if v, ok := store.overlay[id]; ok {
@@ -88,6 +87,7 @@ func lookupMergedSpec(id string) (ModelSpec, bool) {
 		}
 	}
 	store.mu.RUnlock()
+	ensureEmbeddedLoaded()
 	v, ok := table[id]
 	return v, ok
 }
@@ -95,8 +95,9 @@ func lookupMergedSpec(id string) (ModelSpec, bool) {
 // ConfigureStore sets the disk path for the cached/imported catalog and loads
 // any existing cache file. A missing or unreadable cache file is ignored so
 // offline startup always succeeds with the embedded models.dev snapshot.
+// The embedded snapshot is decoded lazily on first fallback lookup/status/export
+// to keep startup memory lean when a disk cache already covers lookups.
 func ConfigureStore(cachePath string) error {
-	ensureEmbeddedLoaded()
 	cachePath = strings.TrimSpace(cachePath)
 
 	store.mu.Lock()

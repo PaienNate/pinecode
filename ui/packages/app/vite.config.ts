@@ -49,6 +49,57 @@ if (tailwindGenerate && typeof tailwindHotUpdate === "function") {
   }
 }
 
+// PineCode locks every code highlighter to `@pierre/highlights` (its own 179 KB WASM lexer covering
+// 80+ languages) plus the custom `OpenCodeTheme`:
+//   - Diff & file viewers: `packages/session-ui/src/pierre/{index,worker}.ts` (`preferredHighlighter: "highlights"`)
+//   - Markdown code blocks: `packages/ui/src/context/marked-parser.tsx` & `markdown.worker.ts`
+//   - SSH file editor: `packages/app/src/ssh/route.tsx`
+//
+// `@pierre/diffs` still contains a runtime `else` branch with dynamic imports for Shiki
+// (`shiki/langs`, `shiki/core`, `shiki/wasm`, `shiki/engine/*`, `shiki/textmate`, and
+// `@pierre/theming/themes`). Because Vite cannot prove `preferredHighlighter` is always
+// `"highlights"`, it previously emitted TWO full copies of all ~165 Shiki grammars + 75 TextMate
+// themes + Oniguruma WASM (~13 MB / ~400 files across main + `?worker&url` builds) into `ui/dist`,
+// which Go then embeds into the single binary via `//go:embed all:dist`.
+//
+// Stubbing those unreachable Shiki modules in both the main build and the worker sub-build keeps
+// the embedded binary lean without patching `node_modules`. If a future feature ever needs Shiki
+// (`preferredHighlighter: "shiki-js"` / `"shiki-wasm"`), remove `stubUnusedShiki` from `plugins`
+// and `worker.plugins` below; calling into Shiki while stubbed throws a clear error immediately.
+const SHIKI_STUB_ERROR =
+  'Shiki is stubbed out in PineCode web builds because all highlighters use @pierre/highlights (see stubUnusedShiki in ui/packages/app/vite.config.ts).'
+
+const SHIKI_STUBS: Record<string, string> = {
+  "shiki/langs": "export const bundledLanguages = {};\n",
+  "shiki/wasm": "export default {};\n",
+  "shiki/engine/oniguruma": `export const createOnigurumaEngine = () => { throw new Error(${JSON.stringify(SHIKI_STUB_ERROR)}); };\n`,
+  "shiki/engine/javascript": `export const createJavaScriptRegexEngine = () => { throw new Error(${JSON.stringify(SHIKI_STUB_ERROR)}); };\n`,
+  "shiki/core": [
+    `export const createCssVariablesTheme = () => { throw new Error(${JSON.stringify(SHIKI_STUB_ERROR)}); };`,
+    `export const createHighlighterCore = () => { throw new Error(${JSON.stringify(SHIKI_STUB_ERROR)}); };`,
+    `export const normalizeTheme = () => { throw new Error(${JSON.stringify(SHIKI_STUB_ERROR)}); };`,
+  ].join("\n"),
+  "shiki/textmate": "export const EncodedTokenMetadata = {};\nexport const INITIAL = null;\n",
+  "@pierre/theming/themes": "export const themes = { getTheme: () => undefined };\n",
+}
+
+const SHIKI_STUB_PREFIX = "\0pinecode-shiki-stub:"
+
+function createStubUnusedShikiPlugin(): Plugin {
+  return {
+    name: "pinecode-app:stub-unused-shiki",
+    enforce: "pre",
+    resolveId(id) {
+      if (Object.hasOwn(SHIKI_STUBS, id)) return `${SHIKI_STUB_PREFIX}${id}`
+    },
+    load(id) {
+      if (id.startsWith(SHIKI_STUB_PREFIX)) return SHIKI_STUBS[id.slice(SHIKI_STUB_PREFIX.length)]
+    },
+  }
+}
+
+const stubUnusedShiki = createStubUnusedShikiPlugin()
+
 // Embedded web builds skip sourcemaps by default (~58 MB saved); set PINECODE_SOURCEMAP=1 to emit them.
 const build: UserConfig["build"] = {
   assetsDir: "_assets",
@@ -59,6 +110,7 @@ const build: UserConfig["build"] = {
 export default defineConfig({
   plugins: [
     basePath,
+    stubUnusedShiki,
     bundleNestedWorkerDeps,
     ...tailwind,
     Icons({ compiler: "solid", autoInstall: false }),
@@ -83,7 +135,12 @@ export default defineConfig({
     // Feature gating reads this; one channel is enough for a self-hosted web app.
     "import.meta.env.VITE_OPENCODE_CHANNEL": JSON.stringify(process.env.OPENCODE_CHANNEL ?? "dev"),
   },
-  worker: { format: "es" },
+  worker: {
+    format: "es",
+    // Worker sub-builds (`?worker&url` for `@pierre/diffs/worker/worker.js`) do not inherit top-level
+    // plugins automatically, so apply the Shiki stub plugin here too.
+    plugins: () => [createStubUnusedShikiPlugin()],
+  },
   optimizeDeps: { exclude: [...workerDeps] },
   server: {
     host: "127.0.0.1",
@@ -93,6 +150,16 @@ export default defineConfig({
     // reaches it behind one origin, so a request is never cross-origin and CORS never enters the picture.
     proxy: {
       "/api": {
+        target: process.env.PINECODE_BACKEND ?? "http://127.0.0.1:4007",
+        changeOrigin: false,
+        ws: true,
+      },
+      "/redisui": {
+        target: process.env.PINECODE_BACKEND ?? "http://127.0.0.1:4007",
+        changeOrigin: false,
+        ws: true,
+      },
+      "/mqttui": {
         target: process.env.PINECODE_BACKEND ?? "http://127.0.0.1:4007",
         changeOrigin: false,
         ws: true,

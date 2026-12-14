@@ -130,11 +130,7 @@ func decodeEmbeddedCatalog() map[string]ModelSpec {
 		panic("models: embedded models.dev.json.gz: " + err.Error())
 	}
 	defer func() { _ = gr.Close() }()
-	raw, err := io.ReadAll(gr)
-	if err != nil {
-		panic("models: read embedded models.dev.json.gz: " + err.Error())
-	}
-	specs, err := extractModelsDev(raw)
+	specs, err := extractModelsDevReader(gr)
 	if err != nil {
 		panic("models: parse embedded models.dev.json.gz: " + err.Error())
 	}
@@ -307,10 +303,14 @@ func mergeSpecs(primary, fallback ModelSpec) ModelSpec {
 // both the full key and the bare suffix are indexed when no vendor entry
 // already claims the bare suffix.
 func extractModelsDev(api []byte) (map[string]ModelSpec, error) {
+	return extractModelsDevReader(bytes.NewReader(api))
+}
+
+func extractModelsDevReader(r io.Reader) (map[string]ModelSpec, error) {
 	var catalog map[string]struct {
 		Models map[string]rawModelsDevModel `json:"models"`
 	}
-	if err := json.Unmarshal(api, &catalog); err != nil {
+	if err := json.NewDecoder(r).Decode(&catalog); err != nil {
 		return nil, fmt.Errorf("read models.dev catalog: %w", err)
 	}
 

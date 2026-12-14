@@ -356,6 +356,49 @@ func TestCompactLegacyACPDiffsPreservesProjectionAndShrinksRow(t *testing.T) {
 	}
 }
 
+func TestMessagePageCacheEvictsByByteBudget(t *testing.T) {
+	cache := newMessagePageCacheWithBytes(16, 4096)
+	makePage := func(payload string) contract.SessionMessagesResponse {
+		return contract.SessionMessagesResponse{
+			Data: []contract.SessionMessageInfo{
+				{Value: map[string]any{"id": "m1", "text": payload}},
+			},
+		}
+	}
+
+	k1 := messagePageCacheKey{sessionID: "s1", leafID: "l1", limit: 20}
+	k2 := messagePageCacheKey{sessionID: "s2", leafID: "l2", limit: 20}
+	k3 := messagePageCacheKey{sessionID: "s3", leafID: "l3", limit: 20}
+
+	cache.put(k1, makePage(strings.Repeat("a", 1500)))
+	cache.put(k2, makePage(strings.Repeat("b", 1500)))
+	if _, ok := cache.get(k1); !ok {
+		t.Fatalf("expected k1 present while within byte budget")
+	}
+
+	// Adding k3 exceeds 4096 bytes and must evict the LRU entry (k2, since k1 was just touched).
+	cache.put(k3, makePage(strings.Repeat("c", 1500)))
+	if _, ok := cache.get(k2); ok {
+		t.Fatalf("expected LRU entry k2 to be evicted under byte budget")
+	}
+	if _, ok := cache.get(k1); !ok {
+		t.Fatalf("expected recently accessed k1 to remain cached")
+	}
+	if _, ok := cache.get(k3); !ok {
+		t.Fatalf("expected newly inserted k3 to be cached")
+	}
+
+	// Single oversized page larger than the budget must be skipped without clearing existing entries.
+	kHuge := messagePageCacheKey{sessionID: "huge", leafID: "lh", limit: 20}
+	cache.put(kHuge, makePage(strings.Repeat("x", 5000)))
+	if _, ok := cache.get(kHuge); ok {
+		t.Fatalf("expected oversized page to be skipped")
+	}
+	if _, ok := cache.get(k3); !ok {
+		t.Fatalf("expected existing entries preserved when skipping oversized page")
+	}
+}
+
 func mustEncodeMsg(t *testing.T, msg piagent.AgentMessage) json.RawMessage {
 	t.Helper()
 	raw, err := piagent.EncodeAgentMessage(msg)

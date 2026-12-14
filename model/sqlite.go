@@ -2,13 +2,53 @@ package model
 
 import (
 	"fmt"
+	"math/bits"
 	"net/url"
-	"runtime"
+	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/ncruces/go-sqlite3"
+	"github.com/tetratelabs/wazero"
+	wazeroapi "github.com/tetratelabs/wazero/api"
 	"gorm.io/gorm"
 )
+
+const (
+	sqliteReadPoolMaxOpen   = 2
+	sqliteReadPoolMaxIdle   = 1
+	sqliteReadConnIdleTime  = 30 * time.Second
+	sqliteWriteConnIdleTime = 2 * time.Minute
+)
+
+var sqliteRuntimeOnce sync.Once
+
+// configureSQLiteRuntime sets up ncruces/go-sqlite3's process-wide wazero
+// runtime before the first connection initializes SQLite WASM. Persisting the
+// compilation cache next to the database avoids the ~100 MiB transient JIT
+// allocation on subsequent restarts, while capping per-connection WASM linear
+// memory keeps runaway queries bounded.
+func configureSQLiteRuntime(dbPath string) {
+	sqliteRuntimeOnce.Do(func() {
+		if sqlite3.RuntimeConfig != nil {
+			return
+		}
+		cfg := wazero.NewRuntimeConfig().WithCoreFeatures(wazeroapi.CoreFeaturesV2)
+		if bits.UintSize < 64 {
+			cfg = cfg.WithMemoryLimitPages(512) // 32 MiB
+		} else {
+			cfg = cfg.WithMemoryLimitPages(2048) // 128 MiB
+		}
+		if !isMemoryPath(dbPath) {
+			cacheDir := filepath.Join(filepath.Dir(dbPath), "wasm-cache")
+			if cache, err := wazero.NewCompilationCacheWithDir(cacheDir); err == nil {
+				cfg = cfg.WithCompilationCache(cache)
+			}
+		}
+		sqlite3.RuntimeConfig = cfg //nolint:reassign // process-wide wazero configuration hook required by ncruces/go-sqlite3
+	})
+}
 
 // SQLite tuning for the read and write handles.
 //
@@ -29,8 +69,7 @@ import (
 var sqliteConnPragmas = []string{
 	"busy_timeout(15000)",
 	"synchronous(1)",               // NORMAL
-	"cache_size(-32768)",           // 32 MiB page cache per connection for large session logs
-	"temp_store(2)",                // MEMORY temp tables for recursive CTEs & sorting
+	"cache_size(-4096)",            // 4 MiB page cache per connection; OS page cache backs auth.db
 	"journal_size_limit(67108864)", // 64 MiB
 	"foreign_keys(1)",
 }
@@ -75,17 +114,10 @@ func isMemoryPath(path string) bool {
 	return path == "" || path == ":memory:" || strings.Contains(path, "mode=memory")
 }
 
-// sqliteReadPoolSize keeps the read pool near the CPU count without letting a
-// many-core host reserve a page cache per connection.
+// sqliteReadPoolSize keeps the read pool small so each WASM SQLite connection
+// (whose linear memory only grows until closed) stays bounded on single-user hosts.
 func sqliteReadPoolSize() int {
-	n := runtime.GOMAXPROCS(0)
-	if n < 2 {
-		return 2
-	}
-	if n > 4 {
-		return 4
-	}
-	return n
+	return sqliteReadPoolMaxOpen
 }
 
 // openSQLiteHandles opens the write handle and, for a file database, a separate
@@ -95,6 +127,8 @@ func sqliteReadPoolSize() int {
 // write connections only produces lock contention. Readers are the concurrent
 // path under WAL.
 func openSQLiteHandles(path string, open func(dsn string) (*gorm.DB, error)) (*gorm.DB, *gorm.DB, error) {
+	configureSQLiteRuntime(path)
+
 	write, err := open(sqliteDSN(path, "immediate"))
 	if err != nil {
 		return nil, nil, fmt.Errorf("打开 SQLite 写连接失败: %w", err)
@@ -114,13 +148,18 @@ func openSQLiteHandles(path string, open func(dsn string) (*gorm.DB, error)) (*g
 	if pool, err := write.DB(); err == nil {
 		pool.SetMaxOpenConns(1)
 		pool.SetMaxIdleConns(1)
+		// Only expire idle file-backed connections; closing the sole handle of
+		// an in-memory database would drop the entire database.
+		if !isMemoryPath(path) {
+			pool.SetConnMaxIdleTime(sqliteWriteConnIdleTime)
+		}
 	}
 	if read != write {
 		if pool, err := read.DB(); err == nil {
 			size := sqliteReadPoolSize()
 			pool.SetMaxOpenConns(size)
-			pool.SetMaxIdleConns(size)
-			pool.SetConnMaxIdleTime(5 * time.Minute)
+			pool.SetMaxIdleConns(sqliteReadPoolMaxIdle)
+			pool.SetConnMaxIdleTime(sqliteReadConnIdleTime)
 		}
 	}
 

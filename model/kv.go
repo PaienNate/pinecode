@@ -45,7 +45,8 @@ func initRedka(write, read *gorm.DB) error {
 	if ro != rw {
 		size := sqliteReadPoolSize()
 		ro.SetMaxOpenConns(size)
-		ro.SetMaxIdleConns(size)
+		ro.SetMaxIdleConns(sqliteReadPoolMaxIdle)
+		ro.SetConnMaxIdleTime(sqliteReadConnIdleTime)
 	}
 
 	kvDB = r

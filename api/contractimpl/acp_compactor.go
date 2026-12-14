@@ -12,8 +12,9 @@ import (
 )
 
 const (
-	legacyACPCompactBatchSize = 10
+	legacyACPCompactBatchSize = 20
 	legacyACPCompactYield     = 20 * time.Millisecond
+	legacyACPCompactedKVKey   = "migration:acp_legacy_diff_compacted:v1"
 )
 
 // compactLegacyACPEntryData rewrites a historical ACP assistant entry's
@@ -93,9 +94,19 @@ func compactLegacyACPEntryData(rawData, cwd string) (string, bool) {
 
 // CompactLegacyACPDiffs performs a gentle, resumable background pass that
 // compacts legacy ACP session_entry rows containing uncompressed full-file
-// diffs into compact precomputed unified diffs. Largest rows are processed
-// first so heavy historical sessions become fast within seconds of startup.
+// diffs into compact precomputed unified diffs. It walks rows in rowid order
+// (avoiding a full-table temporary sort in SQLite) and persists a completion
+// marker in KV so subsequent restarts skip the scan entirely.
 func (d Deps) CompactLegacyACPDiffs(ctx context.Context) error {
+	useKVMarker := d.DB == nil
+	if useKVMarker {
+		if kv := model.GetKV(); kv != nil {
+			if val, ok, err := kv.Get(legacyACPCompactedKVKey); err == nil && ok && len(val) > 0 {
+				return nil
+			}
+		}
+	}
+
 	db, err := d.db()
 	if err != nil {
 		return err
@@ -106,6 +117,7 @@ func (d Deps) CompactLegacyACPDiffs(ctx context.Context) error {
 	}
 
 	type candidateRow struct {
+		RowID     int64  `gorm:"column:rowid"`
 		ID        string `gorm:"column:id"`
 		SessionID string `gorm:"column:session_id"`
 		Data      string `gorm:"column:data"`
@@ -114,37 +126,34 @@ func (d Deps) CompactLegacyACPDiffs(ctx context.Context) error {
 
 	var compactedRows int
 	var savedBytes int64
-	seenIDs := make(map[string]struct{})
+	var lastRowID int64
 
 	for {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		var batch []candidateRow
-		const q = `SELECT e.id, e.session_id, e.data, COALESCE(s.directory, '') AS directory
+		const q = `SELECT e.rowid, e.id, e.session_id, e.data, COALESCE(s.directory, '') AS directory
  FROM session_entry e
  LEFT JOIN session s ON s.id = e.session_id
- WHERE e.type = 'message'
+ WHERE e.rowid > ?
+   AND e.type = 'message'
    AND instr(e.data, '"agentTools"') > 0
    AND instr(e.data, '"diffs"') > 0
- ORDER BY LENGTH(e.data) DESC
+ ORDER BY e.rowid ASC
  LIMIT ?`
-		if err := rdb.WithContext(ctx).Raw(q, legacyACPCompactBatchSize).Scan(&batch).Error; err != nil {
+		if err := rdb.WithContext(ctx).Raw(q, lastRowID, legacyACPCompactBatchSize).Scan(&batch).Error; err != nil {
 			return err
 		}
 		if len(batch) == 0 {
 			break
 		}
 
-		progressed := false
 		for _, row := range batch {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			if _, already := seenIDs[row.ID]; already {
-				continue
-			}
-			seenIDs[row.ID] = struct{}{}
+			lastRowID = row.RowID
 
 			nextData, changed := compactLegacyACPEntryData(row.Data, row.Directory)
 			if !changed || nextData == row.Data {
@@ -161,7 +170,6 @@ func (d Deps) CompactLegacyACPDiffs(ctx context.Context) error {
 			if res.RowsAffected > 0 {
 				compactedRows++
 				savedBytes += int64(len(row.Data) - len(nextData))
-				progressed = true
 				d.MsgCache.InvalidateSession(row.SessionID)
 			}
 
@@ -171,9 +179,13 @@ func (d Deps) CompactLegacyACPDiffs(ctx context.Context) error {
 			case <-time.After(legacyACPCompactYield):
 			}
 		}
+	}
 
-		if !progressed {
-			break
+	if useKVMarker {
+		if kv := model.GetKV(); kv != nil {
+			if err := kv.Set(legacyACPCompactedKVKey, []byte("1"), 0); err != nil {
+				slog.Default().WarnContext(ctx, "failed to persist legacy ACP compaction marker", "error", err)
+			}
 		}
 	}
 
