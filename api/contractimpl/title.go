@@ -105,7 +105,7 @@ func generateSessionTitle(parent context.Context, db *gorm.DB, row model.Session
 	if variant != "" && variant != "inherit" {
 		settings.ReasoningDefault = variant
 	}
-	p, err := llm.NewProvider(providerInputFromRow(selected, id, settings))
+	p, err := llm.NewProvider(withSessionIdentity(providerInputFromRow(selected, id, settings), &row))
 	if err != nil {
 		return err
 	}

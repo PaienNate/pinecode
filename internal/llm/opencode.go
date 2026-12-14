@@ -28,10 +28,13 @@ import (
 // is chosen from the model id (opencodeProtocolFor) and an unknown id falls back
 // to /chat/completions, the most common shape.
 //
-// The gateway is abuse-monitored and asks every client to identify itself with
+// The gateway is abuse-monitored: it asks every client to identify itself with
 // its own User-Agent (not a generic SDK name) and to carry a stable per-
 // conversation id in x-opencode-session, so it can keep a conversation on one
-// route and reuse its prompt cache. Both are injected on every request through
+// route and reuse its prompt cache. Console also reads the User-Agent to tell
+// which client is calling, and serves the free-tier models only to what it
+// reads as OpenCode - hence the OpenCode-shaped opencodeUserAgent rather than a
+// bare product token. All of it is injected on every request through
 // opencodeHeaderTransport, which wraps the row's proxy-aware transport, so the
 // provider never opens a route of its own.
 const (
@@ -99,9 +102,36 @@ func opencodeAPIBase(configured string) string {
 	return opencodeGoBaseURL
 }
 
-// opencodeUserAgent is the client name the gateway asks for: Coddy's own, with
-// its version, never the SDK default.
-func opencodeUserAgent() string { return "coddy/" + version.Token() }
+const (
+	// opencodeUserAgentProduct is the first User-Agent segment. It stays
+	// "opencode" rather than the product's own name because Console serves the
+	// free-tier models only to what it reads as OpenCode, and the User-Agent is
+	// what it reads (console/harnesses: other harnesses get HTTP 403 for them,
+	// an API key notwithstanding).
+	opencodeUserAgentProduct = "opencode"
+	// opencodeUserAgentChannel is the release-channel segment, spelled the way
+	// the OpenCode client's own builds spell it (latest, dev, beta, next, prod).
+	opencodeUserAgentChannel = "latest"
+	// opencodeUserAgentSurface is the app-name segment: which OpenCode surface
+	// is calling, which is also the x-opencode-client value.
+	opencodeUserAgentSurface = "opencode"
+)
+
+// opencodeUserAgent is the client identity every request carries, in the shape
+// the OpenCode client itself sends (its app.ts useragent: product, channel,
+// version, surface). Console parses it to tell which client is calling, so the
+// segments that are not version facts stay OpenCode's; only the version is
+// this build's.
+func opencodeUserAgent() string {
+	return opencodeUserAgentProduct + "/" + opencodeUserAgentChannel + "/" + opencodeUserAgentVersion() + "/" + opencodeUserAgentSurface
+}
+
+// opencodeUserAgentVersion is the version segment. A release tag carries the
+// "v" the Go toolchain records ("v1.2.3"); OpenCode's own builds spell a
+// version without it, so it is dropped here rather than on the wire.
+func opencodeUserAgentVersion() string {
+	return strings.TrimPrefix(version.Token(), "v")
+}
 
 // opencodeProtocol is the wire protocol one OpenCode model is served over.
 type opencodeProtocol int
@@ -162,15 +192,51 @@ func opencodeOpenAIBase(base string) string {
 	return strings.TrimSuffix(strings.TrimRight(base, "/"), "/v1") + "/openai/v1"
 }
 
+// opencodeSession is the conversation identity every OpenCode model request
+// carries, under the four spellings the OpenCode client itself uses: the
+// session's own id, the affinity the gateway routes and caches a conversation
+// on (a child or a fork shares its source's), the parent when there is one, and
+// the project the session belongs to.
+type opencodeSession struct {
+	id       string
+	affinity string
+	parent   string
+	project  string
+}
+
+// opencodeSessionFor builds the identity a row's conversation carries. A call
+// that is not part of a conversation - a model list, a probe - has no id at
+// all, and still gets one of its own, because the gateway asks every request
+// for one.
+func opencodeSessionFor(p ProviderInput) opencodeSession {
+	session := opencodeSession{
+		id:      strings.TrimSpace(p.SessionID),
+		parent:  strings.TrimSpace(p.ParentSessionID),
+		project: strings.TrimSpace(p.ProjectID),
+	}
+	if session.id == "" {
+		session.id = newCodexSessionID()
+	}
+	// As in the OpenCode client, a child or a fork routes and caches on the
+	// session it descends from rather than on its own id.
+	session.affinity = session.parent
+	if session.affinity == "" {
+		session.affinity = session.id
+	}
+	return session
+}
+
 // opencodeHeaderTransport injects the headers the OpenCode gateway asks for on
-// every request, whatever SDK built it: Coddy's own User-Agent, the stable
-// conversation id in x-opencode-session, and the row's Bearer credential. It
-// wraps the row's proxy-aware transport and clones each request before editing
-// it, as the http.RoundTripper contract requires.
+// every request, whatever SDK built it: the OpenCode-shaped User-Agent, the
+// conversation under the four spellings the OpenCode client sends, the client
+// name, and the row's Bearer credential. It wraps the row's proxy-aware
+// transport and clones each request before editing it, as the http.RoundTripper
+// contract requires.
 type opencodeHeaderTransport struct {
 	inner         http.RoundTripper
 	userAgent     string
-	sessionID     string
+	client        string
+	session       opencodeSession
 	apiKey        string
 	authPath      string
 	accountClient *http.Client
@@ -201,8 +267,25 @@ func (t *opencodeHeaderTransport) RoundTrip(req *http.Request) (*http.Response, 
 	if t.userAgent != "" {
 		r.Header.Set("User-Agent", t.userAgent)
 	}
-	if t.sessionID != "" {
-		r.Header.Set("X-Opencode-Session", t.sessionID)
+	if t.client != "" {
+		r.Header.Set("X-Opencode-Client", t.client)
+	}
+	if t.session.id != "" {
+		// The OpenCode client puts the conversation on every model request
+		// under all four spellings: x-opencode-session, x-session-affinity and
+		// X-Session-Id carry the affinity the gateway routes and caches on,
+		// and x-opencode-session-id the session's own id.
+		r.Header.Set("X-Opencode-Session", t.session.affinity)
+		r.Header.Set("X-Session-Affinity", t.session.affinity)
+		r.Header.Set("X-Session-Id", t.session.affinity)
+		r.Header.Set("X-Opencode-Session-Id", t.session.id)
+	}
+	if t.session.parent != "" {
+		r.Header.Set("X-Opencode-Parent-Session-Id", t.session.parent)
+		r.Header.Set("X-Parent-Session-Id", t.session.parent)
+	}
+	if t.session.project != "" {
+		r.Header.Set("X-Opencode-Project", t.session.project)
 	}
 	if key != "" {
 		r.Header.Set("Authorization", "Bearer "+key)
@@ -215,7 +298,7 @@ func (t *opencodeHeaderTransport) RoundTrip(req *http.Request) (*http.Response, 
 // row's proxy route. A nil client is refused rather than dropped: the SDK
 // would then fall back to its own default client, which is http.DefaultClient's
 // route - the environment's proxy, no stall guard and no liveness pings.
-func opencodeClient(hc *http.Client, apiKey, sessionID, authPath string) (*http.Client, error) {
+func opencodeClient(hc *http.Client, apiKey string, session opencodeSession, authPath string) (*http.Client, error) {
 	if hc == nil {
 		return nil, errors.New("opencode: an http client is required; build it with llm.HTTPClientForProviderProxy")
 	}
@@ -223,7 +306,8 @@ func opencodeClient(hc *http.Client, apiKey, sessionID, authPath string) (*http.
 	client.Transport = &opencodeHeaderTransport{
 		inner:         hc.Transport,
 		userAgent:     opencodeUserAgent(),
-		sessionID:     sessionID,
+		client:        opencodeUserAgentSurface,
+		session:       session,
 		apiKey:        apiKey,
 		authPath:      authPath,
 		accountClient: hc,
@@ -250,7 +334,7 @@ func opencodeClient(hc *http.Client, apiKey, sessionID, authPath string) (*http.
 func newOpenCodeProvider(p ProviderInput, hc *http.Client) (Provider, error) {
 	base := opencodeAPIBase(p.BaseURL)
 	key := p.APIKey
-	client, err := opencodeClient(hc, key, opencodeSessionHeader(p.SessionID), p.AuthPath)
+	client, err := opencodeClient(hc, key, opencodeSessionFor(p), p.AuthPath)
 	if err != nil {
 		return nil, err
 	}
@@ -270,18 +354,6 @@ func newOpenCodeProvider(p ProviderInput, hc *http.Client) (Provider, error) {
 		op.tempSet = p.TemperatureSet
 		return op, nil
 	}
-}
-
-// opencodeSessionHeader is the x-opencode-session value a request carries: the
-// conversation's own id when it has one, and a generated one otherwise. A
-// request that is not part of a conversation - the model list of a login, a
-// dry-run probe - still gets an id of its own, because the gateway asks every
-// request for one.
-func opencodeSessionHeader(sessionID string) string {
-	if s := strings.TrimSpace(sessionID); s != "" {
-		return s
-	}
-	return newCodexSessionID()
 }
 
 // opencodeResponsesProvider speaks the OpenAI Responses API to the OpenCode

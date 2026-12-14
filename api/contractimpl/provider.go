@@ -973,6 +973,21 @@ func providerInputFromRow(row model.ProviderModel, modelID string, settings agen
 	return input
 }
 
+// withSessionIdentity stamps the conversation a provider input runs for. An
+// opencode row sends the session, its project and its parent on the wire: the
+// gateway routes and caches a conversation on that id, so a provider built
+// without one would look like a fresh conversation on every build. Every other
+// provider ignores the three.
+func withSessionIdentity(in llm.ProviderInput, session *model.SessionModel) llm.ProviderInput {
+	if session == nil {
+		return in
+	}
+	in.SessionID = session.ID
+	in.ProjectID = session.ProjectID
+	in.ParentSessionID = session.ParentID
+	return in
+}
+
 // reportedSupportedParameters extracts cached supported_parameters for modelID
 // from the provider's persisted model list so OpenRouter/RouterAI adapters know
 // whether to send `reasoning: {effort}` instead of `reasoning_effort`.

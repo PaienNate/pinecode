@@ -32,6 +32,18 @@ type modelResolver struct {
 	thinking        string
 	windowOverrides map[string]int
 	onFallback      func(from, to string, err error)
+	// session is the conversation every provider this resolver builds runs for,
+	// stamped on the input so an opencode row sends it (and its project and
+	// parent) on the wire. Nil is a call that is not a conversation.
+	session *model.SessionModel
+}
+
+// setSession names the conversation the resolver builds providers for. Call it
+// once, before the first Resolve.
+func (r *modelResolver) setSession(session *model.SessionModel) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.session = session
 }
 
 func newModelResolver(providers []model.ProviderModel, sessionModel string) *modelResolver {
@@ -64,7 +76,7 @@ func (r *modelResolver) Resolve(ref piagent.ModelRef) (llm.Provider, error) {
 	}
 
 	settings := r.settingsFor(row, ref.ID, r.thinking)
-	built, err := llm.NewProvider(providerInputFromRow(row, ref.ID, settings))
+	built, err := llm.NewProvider(withSessionIdentity(providerInputFromRow(row, ref.ID, settings), r.session))
 	if err != nil {
 		return nil, fmt.Errorf("model resolver: provider %s: %w", row.Name, err)
 	}
@@ -107,7 +119,7 @@ func (r *modelResolver) wrapWithFallbacks(primaryRow model.ProviderModel, primar
 		seen[ref] = true
 		seen[canonRef] = true
 		fbSettings := r.settingsFor(fbRow, fbModelID, "")
-		fbProvider, err := llm.NewProvider(providerInputFromRow(fbRow, fbModelID, fbSettings))
+		fbProvider, err := llm.NewProvider(withSessionIdentity(providerInputFromRow(fbRow, fbModelID, fbSettings), r.session))
 		if err != nil {
 			continue
 		}

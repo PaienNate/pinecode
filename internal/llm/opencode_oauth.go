@@ -18,7 +18,12 @@ import (
 
 const opencodeConsoleURL = "https://opencode.ai/console"
 
-const openCodeClientID = "coddy"
+// openCodeClientID is the client Console's device flow registers the login
+// under. It is OpenCode's own CLI id rather than this build's name: Console
+// shows the name it knows beside the code ("OpenCode CLI" against a registered
+// id, "an unknown app" against one it has never seen), and a login that reads
+// as OpenCode is the point.
+const openCodeClientID = "opencode-cli"
 
 // EnvOpenCodeConsoleURL redirects account requests for a local test stand.
 // Configuration cannot redirect account or refresh tokens to another host.

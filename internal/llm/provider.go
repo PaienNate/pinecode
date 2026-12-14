@@ -422,6 +422,13 @@ type ProviderInput struct {
 	// for the callers that are not a conversation (a model list, a dry-run
 	// probe), for which the OpenCode transport generates an id.
 	SessionID string
+	// ParentSessionID is the session a child run or a fork descends from, and
+	// ProjectID the project the conversation belongs to. The OpenCode client
+	// sends both beside the session id, and routes and caches a child on its
+	// parent, so a fork keeps the parent's prompt cache instead of starting a
+	// new route.
+	ParentSessionID string
+	ProjectID       string
 }
 
 // neuralDeepBaseURL is the default NeuralDeep deployment; neuralDeepEndpoints
@@ -515,8 +522,8 @@ func NewProvider(p ProviderInput) (Provider, error) {
 	case "opencode":
 		// One gateway, four wire protocols chosen per model id; the key is an
 		// explicit api_key or the login `coddy providers login opencode`
-		// stored, and every request carries Coddy's User-Agent and the
-		// conversation's x-opencode-session over the row's proxy route.
+		// stored, and every request carries the OpenCode-shaped User-Agent and
+		// the conversation's x-opencode-session over the row's proxy route.
 		opencode, err := newOpenCodeProvider(p, hc)
 		if err != nil {
 			return nil, err

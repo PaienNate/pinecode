@@ -591,7 +591,7 @@ func (d Deps) summarizerFor(db *gorm.DB, row model.SessionModel) (llm.Provider, 
 	settings, _ := agentConfig().ModelSettingsFor(modelReference(providerRow, modelID))
 	settings = applySessionVariant(settings, row.Model)
 
-	summarizer, err := llm.NewProvider(providerInputFromRow(providerRow, modelID, settings))
+	summarizer, err := llm.NewProvider(withSessionIdentity(providerInputFromRow(providerRow, modelID, settings), &row))
 	if err != nil {
 		return nil, "", "", err
 	}

@@ -175,10 +175,11 @@ func ListModels(ctx context.Context, in ProviderInput) ([]ModelEntry, error) {
 		req.Header.Set("Authorization", "Bearer "+in.APIKey)
 	}
 	if in.Type == "opencode" {
-		// The gateway asks every client to identify itself with its own name
-		// rather than a generic HTTP-library one, and to carry a session id on
-		// every request; opencodeClient injects both over the row's route.
-		wrapped, err := opencodeClient(hc, in.APIKey, opencodeSessionHeader(in.SessionID), in.AuthPath)
+		// The gateway asks every client to identify itself rather than answer
+		// as a generic HTTP library, and to carry a session id on every
+		// request; opencodeClient injects the OpenCode-shaped identity and both
+		// over the row's route.
+		wrapped, err := opencodeClient(hc, in.APIKey, opencodeSessionFor(in), in.AuthPath)
 		if err != nil {
 			return nil, err
 		}
