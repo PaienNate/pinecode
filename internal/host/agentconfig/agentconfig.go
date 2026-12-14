@@ -85,7 +85,28 @@ type Config struct {
 	// Memory configures long-term weight-driven memory, Chinese-capable optional
 	// embeddings, and background Dream consolidation.
 	Memory Memory `yaml:"memory,omitempty" json:"memory,omitempty" mapstructure:"memory"`
+
+	// Toolbox toggles optional built-in workspace clients (SSH, Redis, MQTT)
+	// and their corresponding AI tools and ACP loopback MCP servers.
+	Toolbox Toolbox `yaml:"toolbox,omitempty" json:"toolbox,omitempty" mapstructure:"toolbox"`
 }
+
+// Toolbox controls which built-in infrastructure tools are active in the UI
+// and exposed to AI / ACP agents.
+type Toolbox struct {
+	SSH   *bool `yaml:"ssh,omitempty"   json:"ssh,omitempty"   mapstructure:"ssh"`
+	Redis bool  `yaml:"redis,omitempty" json:"redis,omitempty" mapstructure:"redis"`
+	MQTT  bool  `yaml:"mqtt,omitempty"  json:"mqtt,omitempty"  mapstructure:"mqtt"`
+}
+
+// SSHEnabled reports whether the SSH workspace & AI tools are enabled (defaults to true).
+func (t Toolbox) SSHEnabled() bool { return t.SSH == nil || *t.SSH }
+
+// RedisEnabled reports whether the embedded Redis client & AI tools are enabled (defaults to false).
+func (t Toolbox) RedisEnabled() bool { return t.Redis }
+
+// MQTTEnabled reports whether the embedded MQTT client & AI tools are enabled (defaults to false).
+func (t Toolbox) MQTTEnabled() bool { return t.MQTT }
 
 // Memory configures PineCode's transparent long-term memory and Dream engine.
 type Memory struct {

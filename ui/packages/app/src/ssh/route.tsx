@@ -11,6 +11,8 @@ import {
 import { useLanguage } from "@/runtime/i18n/language"
 import { authTokenFromCredentials, createApiForServer } from "@/runtime/server/api"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
+import { useToolboxFavicon } from "@/toolbox/icons"
+import { useToolboxSettings } from "@/toolbox/use-toolbox"
 
 function buildServerBase(serverUrl: string): string {
   const trimmed = serverUrl.trim()
@@ -305,9 +307,11 @@ function createSSHTransport(server: ServerConnection.HttpBase): SSHTransport {
 }
 
 export default function SSHRoute() {
+  useToolboxFavicon("ssh")
   const language = useLanguage()
   const t = language.t
   const servers = useServers()
+  const toolbox = useToolboxSettings()
   const [serverKey, setServerKey] = createSignal("")
 
   const selected = createMemo(
@@ -472,35 +476,53 @@ export default function SSHRoute() {
   }))
 
   return (
-    <section class="mx-[var(--shell-inline-inset,8px)] mb-[var(--shell-bottom-inset,8px)] mt-[var(--shell-top-inset,8px)] flex min-h-0 w-[calc(100%-2*var(--shell-inline-inset,8px))] min-w-0 flex-1 flex-col overflow-hidden rounded-[10px] bg-v2-background-bg-base shadow-[var(--v2-elevation-raised)]">
+    <section class="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden bg-v2-background-bg-base">
       <Title>{`${t("ssh.title")} · PineCode`}</Title>
-      <Show when={servers.list.length > 1}>
-        <header class="flex items-center justify-between gap-2 border-b border-border-weak-base px-3 py-1.5">
-          <span class="text-xs font-medium text-v2-text-text-base">{t("ssh.title")}</span>
-          <select
-            aria-label={t("personalFiles.server")}
-            class="max-w-full min-w-0 rounded border border-border-weak-base bg-v2-background-bg-base px-2 py-0.5 text-xs text-v2-text-text-base"
-            value={selected() && ServerConnection.key(selected())}
-            onChange={(event) => setServerKey(event.currentTarget.value)}
-          >
-            <For each={servers.list}>
-              {(conn) => <option value={ServerConnection.key(conn)}>{servers.label(conn) || ServerConnection.key(conn)}</option>}
-            </For>
-          </select>
-        </header>
-      </Show>
-      <Show when={selected()} keyed>
-        {(conn) => (
-          <Show when={ServerConnection.http(conn)} keyed>
-            {(server) => (
-              <SSHWorkspace
-                transport={createSSHTransport(server)}
-                labels={labels()}
-                highlightCode={highlightSSHFile}
-              />
-            )}
-          </Show>
-        )}
+      <Show
+        when={toolbox.settings().ssh}
+        fallback={
+          <div class="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+            <div class="text-base font-medium text-v2-text-text-base">{t("ssh.disabledTitle")}</div>
+            <p class="max-w-md text-xs leading-relaxed text-v2-text-text-muted">{t("ssh.disabledDesc")}</p>
+            <button
+              type="button"
+              disabled={toolbox.isSaving()}
+              onClick={() => void toolbox.update({ ssh: true })}
+              class="rounded-md border border-v2-state-border-info bg-v2-state-bg-info px-3.5 py-1.5 text-xs font-medium text-v2-state-fg-info transition-opacity hover:opacity-90 disabled:opacity-50"
+            >
+              {t("ssh.enableButton")}
+            </button>
+          </div>
+        }
+      >
+        <Show when={servers.list.length > 1}>
+          <header class="flex items-center justify-between gap-2 border-b border-border-weak-base px-3 py-1.5">
+            <span class="text-xs font-medium text-v2-text-text-base">{t("ssh.title")}</span>
+            <select
+              aria-label={t("personalFiles.server")}
+              class="max-w-full min-w-0 rounded border border-border-weak-base bg-v2-background-bg-base px-2 py-0.5 text-xs text-v2-text-text-base"
+              value={selected() && ServerConnection.key(selected())}
+              onChange={(event) => setServerKey(event.currentTarget.value)}
+            >
+              <For each={servers.list}>
+                {(conn) => <option value={ServerConnection.key(conn)}>{servers.label(conn) || ServerConnection.key(conn)}</option>}
+              </For>
+            </select>
+          </header>
+        </Show>
+        <Show when={selected()} keyed>
+          {(conn) => (
+            <Show when={ServerConnection.http(conn)} keyed>
+              {(server) => (
+                <SSHWorkspace
+                  transport={createSSHTransport(server)}
+                  labels={labels()}
+                  highlightCode={highlightSSHFile}
+                />
+              )}
+            </Show>
+          )}
+        </Show>
       </Show>
     </section>
   )

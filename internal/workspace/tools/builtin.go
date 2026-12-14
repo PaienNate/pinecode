@@ -14,8 +14,10 @@ import (
 	"auth/internal/workspace/tools/history"
 	lsptool "auth/internal/workspace/tools/lsp"
 	"auth/internal/workspace/tools/memorytool"
+	"auth/internal/workspace/tools/mqtttool"
 	"auth/internal/workspace/tools/plan"
 	"auth/internal/workspace/tools/question"
+	"auth/internal/workspace/tools/redistool"
 	"auth/internal/workspace/tools/shell"
 	loadskills "auth/internal/workspace/tools/skills"
 	"auth/internal/workspace/tools/sshtool"
@@ -82,6 +84,12 @@ var memoryToolNames = []string{"memory_search", "memory_read", "memory_note", "m
 // sshToolNames are offered when the managed SSH workspace is available.
 var sshToolNames = sshtool.ToolNames()
 
+// redisToolNames are offered when the Redis toolbox feature is enabled.
+var redisToolNames = redistool.ToolNames()
+
+// mqttToolNames are offered when the MQTT toolbox feature is enabled.
+var mqttToolNames = mqtttool.ToolNames()
+
 // canvasToolNames are offered only to a session with a canvas, but they exist in
 // every build. A face may name them for a role that is never given a canvas
 // session: refusing the face would be rejecting a typo that is not one.
@@ -101,7 +109,7 @@ var codemodeToolNames = []string{codemode.SearchToolName, codemode.ExecuteToolNa
 // answers "is that a real tool", which is the question a face validation asks,
 // and a session without a canvas still has the two canvas tools in the source.
 func KnownToolNames() []string {
-	names := make([]string, 0, len(builtinBuilders)+len(planToolNames)+len(searchToolNames)+len(jobToolNames)+len(historyToolNames)+len(memoryToolNames)+len(sshToolNames)+len(canvasToolNames)+len(delegatedToolNames)+len(codemodeToolNames))
+	names := make([]string, 0, len(builtinBuilders)+len(planToolNames)+len(searchToolNames)+len(jobToolNames)+len(historyToolNames)+len(memoryToolNames)+len(sshToolNames)+len(redisToolNames)+len(mqttToolNames)+len(canvasToolNames)+len(delegatedToolNames)+len(codemodeToolNames))
 	for _, build := range builtinBuilders {
 		names = append(names, build().Definition.Name)
 	}
@@ -111,6 +119,8 @@ func KnownToolNames() []string {
 	names = append(names, historyToolNames...)
 	names = append(names, memoryToolNames...)
 	names = append(names, sshToolNames...)
+	names = append(names, redisToolNames...)
+	names = append(names, mqttToolNames...)
 	names = append(names, canvasToolNames...)
 	names = append(names, delegatedToolNames...)
 	names = append(names, codemodeToolNames...)
@@ -215,6 +225,18 @@ func Loadout(env *tooling.Env, face Face) []piagent.AgentTool {
 
 	if env != nil && env.SSH != nil {
 		for _, t := range sshtool.AllTools() {
+			registry.Register(t)
+		}
+	}
+
+	if env != nil && env.Redis != nil {
+		for _, t := range redistool.AllTools() {
+			registry.Register(t)
+		}
+	}
+
+	if env != nil && env.MQTT != nil {
+		for _, t := range mqtttool.AllTools() {
 			registry.Register(t)
 		}
 	}

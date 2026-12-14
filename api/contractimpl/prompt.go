@@ -34,11 +34,14 @@ import (
 	"auth/internal/security/redact"
 	"auth/internal/security/shellpolicy"
 	"auth/internal/workspace/hashline"
+	"auth/internal/workspace/redisbox"
 	"auth/internal/workspace/skills"
 	"auth/internal/workspace/sshbox"
 	"auth/internal/workspace/tooling"
 	"auth/internal/workspace/tools"
 	"auth/internal/workspace/tools/fs"
+	"auth/internal/workspace/tools/mqtttool"
+	"auth/internal/workspace/tools/redistool"
 	"auth/internal/workspace/tools/sshtool"
 	"auth/model"
 	"auth/service/provider"
@@ -258,7 +261,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	// budget to the adapter; an unconfigured model keeps the backend defaults.
 	modelSettings, _ := agentConfig().ModelSettingsFor(modelReference(providerRow, modelID))
 	modelSettings = applySessionVariant(modelSettings, row.Model)
-	streamProvider, err := llm.NewProvider(providerInputFromRow(providerRow, modelID, modelSettings))
+	streamProvider, err := llm.NewProvider(withSessionIdentity(providerInputFromRow(providerRow, modelID, modelSettings), row))
 	if err != nil {
 		return humaBadRequest(fmt.Sprintf("provider %s: %v", providerRow.Name, err))
 	}
@@ -275,6 +278,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		BaseURL:  providerRow.BaseURL,
 	}
 	resolver := newModelResolver(providers, row.Model)
+	resolver.setSession(row)
 	resolver.setOnFallback(func(from, to string, fbErr error) {
 		log.Printf("session %s model fallback: %s -> %s (%v)", sessionID, from, to, fbErr)
 		contract.PublishTypedEvent("session.model.fallback", map[string]any{
@@ -436,8 +440,14 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	if cfg.Memory.IsEnabled() && d.Memory != nil {
 		toolEnv.Memory = d.Memory
 	}
-	if d.SSH != nil {
+	if cfg.Toolbox.SSHEnabled() && d.SSH != nil {
 		toolEnv.SSH = d.SSH
+	}
+	if cfg.Toolbox.RedisEnabled() && d.Redis != nil {
+		toolEnv.Redis = d.Redis
+	}
+	if cfg.Toolbox.MQTTEnabled() && d.MQTT != nil {
+		toolEnv.MQTT = d.MQTT
 	}
 
 	// Plan mode: a read-only phase that ends when a plan is approved. Its local
@@ -631,7 +641,16 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	if cfg.Memory.IsEnabled() && d.Memory != nil {
 		coreMemoryBlock = d.Memory.RenderCorePrompt(runCtx, row.ProjectID)
 	}
-	sshHostBlock := sshtool.RenderHostDirectory(runCtx, d.SSH)
+	var sshHostBlock, redisConnBlock, mqttConnBlock string
+	if cfg.Toolbox.SSHEnabled() {
+		sshHostBlock = sshtool.RenderHostDirectory(runCtx, d.SSH)
+	}
+	if cfg.Toolbox.RedisEnabled() {
+		redisConnBlock = redistool.RenderConnectionDirectory(runCtx, d.Redis)
+	}
+	if cfg.Toolbox.MQTTEnabled() {
+		mqttConnBlock = mqtttool.RenderConnectionDirectory(runCtx, d.MQTT)
+	}
 	renderTurnPrompt := func(activeTools []piagent.AgentTool) (string, error) {
 		effectiveTools := toolsForModel(currentModel, activeTools)
 		profile := models.ProfileFor(modelID).WithContextWindow(contextWindow)
@@ -642,6 +661,12 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		}
 		if sshHostBlock != "" {
 			prompt = strings.TrimRight(prompt, "\n") + "\n\n" + sshHostBlock
+		}
+		if redisConnBlock != "" {
+			prompt = strings.TrimRight(prompt, "\n") + "\n\n" + redisConnBlock
+		}
+		if mqttConnBlock != "" {
+			prompt = strings.TrimRight(prompt, "\n") + "\n\n" + mqttConnBlock
 		}
 		if turnTeam != nil {
 			var teamErr error
@@ -858,6 +883,51 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 							} else {
 								action = "read"
 							}
+						} else {
+							action = "read"
+						}
+					}
+				}
+			}
+		}
+		if toolName == "redis_exec" {
+			var fields map[string]any
+			if len(rawArgs) > 0 {
+				_ = json.Unmarshal(rawArgs, &fields)
+			}
+			connQuery := textField(fields, "connection")
+			verb := textField(fields, "command")
+			if d.Redis != nil && connQuery != "" {
+				if conn, resolveErr := d.Redis.Resolve(ctx, connQuery); resolveErr == nil {
+					meta["redisConnection"] = conn.Name
+					meta["redisPolicy"] = string(conn.EffectiveAIPolicy())
+					switch conn.EffectiveAIPolicy() {
+					case redisbox.AIPolicyDeny:
+						return piagent.BeforeToolCallResult{
+							Block:  true,
+							Reason: fmt.Sprintf("AI access is denied on Redis connection %q (aiPolicy=deny).", conn.Name),
+						}
+					case redisbox.AIPolicyReadOnly:
+						if !redistool.IsReadOnlyCommand(verb) {
+							return piagent.BeforeToolCallResult{
+								Block:  true,
+								Reason: fmt.Sprintf("Redis connection %q is readonly for AI; refusing %s.", conn.Name, strings.ToUpper(verb)),
+							}
+						}
+						action = "read"
+					case redisbox.AIPolicyAskWrite:
+						if dangerous, reason := redistool.IsDangerousCommand(verb); dangerous {
+							action = "redis_dangerous"
+							save = nil
+							meta["dangerReason"] = reason
+						} else if redistool.IsReadOnlyCommand(verb) {
+							action = "read"
+						}
+					case redisbox.AIPolicyAllowAll:
+						if dangerous, reason := redistool.IsDangerousCommand(verb); dangerous {
+							action = "redis_dangerous"
+							save = nil
+							meta["dangerReason"] = reason
 						} else {
 							action = "read"
 						}
@@ -1260,10 +1330,10 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 				ResumeExternal:        resumeExternal,
 				ForkFromSessionID:     forkID,
 				ForkAfterDigest:       forkDigest,
-				MCPServers:            acpMCPServersWithBuiltins(d.mcpPool(), row.Directory, d.MemoryMCP, d.SSHMCP, row.ProjectID),
+				MCPServers:            acpMCPServersWithBuiltins(d.mcpPool(), row.Directory, d.MemoryMCP, d.SSHMCP, d.RedisMCP, d.MQTTMCP, row.ProjectID),
 				MCPBridge:             acpMCPBridge(d.mcpPool(), row.Directory),
 				AdditionalDirectories: acpAdditionalDirectories(db, row, d.Directory),
-				SystemPromptAppend:    acpSystemPromptAppend(ctx, db, sessionID, d.Memory, d.SSH, row.ProjectID),
+				SystemPromptAppend:    acpSystemPromptAppend(ctx, db, sessionID, d.Memory, d.SSH, d.Redis, d.MQTT, row.ProjectID),
 				SteerWake:             run.steerCh,
 				ClaimSteer: func() ([]llm.Message, error) {
 					claimed, cerr := d.claimPrompts(db, sessionID, "steer")
@@ -1818,8 +1888,26 @@ func permissionForTool(name string, args json.RawMessage, cwd string) (string, [
 		}
 		return "read", []string{"*"}, []string{"*"}
 
-	case "skill", "webfetch", "websearch", "canvas_inspect", "codemode_search", "memory_search", "memory_read", "ssh_list_hosts", "ssh_sftp_list", "ssh_sftp_read":
+	case "skill", "webfetch", "websearch", "canvas_inspect", "codemode_search", "memory_search", "memory_read", "ssh_list_hosts", "ssh_sftp_list", "ssh_sftp_read", "redis_list_connections", "redis_info", "redis_scan_keys", "redis_get", "mqtt_list_connections", "mqtt_status", "mqtt_search_messages":
 		return "read", []string{"*"}, []string{"*"}
+
+	case "redis_exec":
+		conn := textField(fields, "connection")
+		cmd := strings.ToUpper(strings.TrimSpace(textField(fields, "command")))
+		res := "*"
+		if conn != "" || cmd != "" {
+			res = conn + ":" + cmd
+		}
+		return "redis_exec", []string{res}, []string{"*"}
+
+	case "mqtt_subscribe", "mqtt_publish":
+		conn := textField(fields, "connection")
+		topic := textField(fields, "topic")
+		res := "*"
+		if conn != "" || topic != "" {
+			res = conn + ":" + topic
+		}
+		return name, []string{res}, []string{"*"}
 
 	case "ssh_sftp_write":
 		host := textField(fields, "host")

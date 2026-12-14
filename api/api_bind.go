@@ -11,6 +11,8 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"runtime"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -93,7 +95,11 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 	})
 	router.Use(func(c *gin.Context) {
 		c.Header("X-Content-Type-Options", "nosniff")
-		c.Header("X-Frame-Options", "DENY")
+		if isEmbeddedToolboxPath(c.Request.URL.Path) {
+			c.Header("X-Frame-Options", "SAMEORIGIN")
+		} else {
+			c.Header("X-Frame-Options", "DENY")
+		}
 		c.Header("Referrer-Policy", "no-referrer")
 		c.Next()
 	})
@@ -240,6 +246,76 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 			sup.Add(funcService("ssh-mcp", deps.SSHMCP.Serve))
 		}
 	}
+	if deps.Redis != nil {
+		redisMgr := deps.Redis
+		sup.Add(funcService("redis-manager-cleanup", func(c context.Context) error {
+			<-c.Done()
+			_ = redisMgr.Close()
+			return nil
+		}))
+		router.GET("/redisui", func(c *gin.Context) {
+			if !h.AuthorizeWorkbenchGin(c, noAuth) {
+				return
+			}
+			if !utils.Current().Agent.Toolbox.RedisEnabled() {
+				c.JSON(http.StatusNotFound, gin.H{"error": "Redis 客户端功能未启用"})
+				return
+			}
+			c.Redirect(http.StatusFound, "/redisui/")
+		})
+		router.Any("/redisui/*path", func(c *gin.Context) {
+			if !h.AuthorizeWorkbenchGin(c, noAuth) {
+				return
+			}
+			if !utils.Current().Agent.Toolbox.RedisEnabled() {
+				c.JSON(http.StatusNotFound, gin.H{"error": "Redis 客户端功能未启用"})
+				return
+			}
+			redisMgr.ServeHTTP(c.Writer, c.Request)
+		})
+	}
+	if deps.RedisMCP != nil {
+		if err := deps.RedisMCP.Start(); err != nil {
+			slog.Default().WarnContext(ctx, "内置 Redis MCP 回环服务启动失败", "error", err)
+		} else {
+			sup.Add(funcService("redis-mcp", deps.RedisMCP.Serve))
+		}
+	}
+	if deps.MQTT != nil {
+		mqttMgr := deps.MQTT
+		sup.Add(funcService("mqtt-manager-cleanup", func(c context.Context) error {
+			<-c.Done()
+			_ = mqttMgr.Close()
+			return nil
+		}))
+		router.GET("/mqttui", func(c *gin.Context) {
+			if !h.AuthorizeWorkbenchGin(c, noAuth) {
+				return
+			}
+			if !utils.Current().Agent.Toolbox.MQTTEnabled() {
+				c.JSON(http.StatusNotFound, gin.H{"error": "MQTT 客户端功能未启用"})
+				return
+			}
+			c.Redirect(http.StatusFound, "/mqttui/")
+		})
+		router.Any("/mqttui/*path", func(c *gin.Context) {
+			if !h.AuthorizeWorkbenchGin(c, noAuth) {
+				return
+			}
+			if !utils.Current().Agent.Toolbox.MQTTEnabled() {
+				c.JSON(http.StatusNotFound, gin.H{"error": "MQTT 客户端功能未启用"})
+				return
+			}
+			mqttMgr.ServeHTTP(c.Writer, c.Request)
+		})
+	}
+	if deps.MQTTMCP != nil {
+		if err := deps.MQTTMCP.Start(); err != nil {
+			slog.Default().WarnContext(ctx, "内置 MQTT MCP 回环服务启动失败", "error", err)
+		} else {
+			sup.Add(funcService("mqtt-mcp", deps.MQTTMCP.Serve))
+		}
+	}
 
 	gwRegistry := gateway.NewRegistry()
 	gatewayplatform.RegisterAll(gwRegistry)
@@ -358,6 +434,11 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 		}))
 	}
 
+	// Reclaim transient startup allocations (WASM SQLite compilation, Huma
+	// schema registration, model catalog parsing) before entering the serve loop.
+	runtime.GC()
+	debug.FreeOSMemory()
+
 	return serveHTTP(ctx, addr, router)
 }
 
@@ -459,4 +540,9 @@ func injectVersionMeta(document []byte, buildVersion string) []byte {
 	out = append(out, meta...)
 	out = append(out, document[end:]...)
 	return out
+}
+
+func isEmbeddedToolboxPath(p string) bool {
+	return p == "/redisui" || strings.HasPrefix(p, "/redisui/") ||
+		p == "/mqttui" || strings.HasPrefix(p, "/mqttui/")
 }

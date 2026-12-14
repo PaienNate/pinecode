@@ -21,12 +21,17 @@ import (
 	"auth/internal/host/config"
 	"auth/internal/llm"
 	"auth/internal/workspace/mcp"
+	"auth/internal/workspace/mqttbox"
+	"auth/internal/workspace/redisbox"
 	"auth/internal/workspace/sshbox"
 	"auth/internal/workspace/tools/memorytool"
+	"auth/internal/workspace/tools/mqtttool"
+	"auth/internal/workspace/tools/redistool"
 	"auth/internal/workspace/tools/sshtool"
 	"auth/model"
 	"auth/service/provider"
 	"auth/service/session"
+	"auth/utils"
 )
 
 // wrapACPStreamFn attaches the session's llm.Conversation metadata to every
@@ -826,10 +831,31 @@ func (d Deps) providerACPStatus(in any) (any, error) {
 			})
 		}
 	}
-	if d.SSHMCP != nil && d.SSHMCP.Active() {
+	tb := utils.Current().Agent.Toolbox
+	if tb.SSHEnabled() && d.SSHMCP != nil && d.SSHMCP.Active() {
 		if u, hdrs, ok := d.SSHMCP.Endpoint(); ok {
 			mcpSpecs = append(mcpSpecs, mcp.ACPServerSpec{
 				Name:      sshtool.MCPServerName,
+				Transport: "http",
+				URL:       u,
+				Headers:   hdrs,
+			})
+		}
+	}
+	if tb.RedisEnabled() && d.RedisMCP != nil && d.RedisMCP.Active() {
+		if u, hdrs, ok := d.RedisMCP.Endpoint(); ok {
+			mcpSpecs = append(mcpSpecs, mcp.ACPServerSpec{
+				Name:      redistool.MCPServerName,
+				Transport: "http",
+				URL:       u,
+				Headers:   hdrs,
+			})
+		}
+	}
+	if tb.MQTTEnabled() && d.MQTTMCP != nil && d.MQTTMCP.Active() {
+		if u, hdrs, ok := d.MQTTMCP.Endpoint(); ok {
+			mcpSpecs = append(mcpSpecs, mcp.ACPServerSpec{
+				Name:      mqtttool.MCPServerName,
 				Transport: "http",
 				URL:       u,
 				Headers:   hdrs,
@@ -1113,7 +1139,7 @@ func acpMCPServers(pool *mcp.Pool, dir string) []llm.ACPMCPServer {
 	return out
 }
 
-func acpMCPServersWithBuiltins(pool *mcp.Pool, dir string, memMCP *memorytool.MCPServer, sshMCP *sshtool.MCPServer, projectID string) []llm.ACPMCPServer {
+func acpMCPServersWithBuiltins(pool *mcp.Pool, dir string, memMCP *memorytool.MCPServer, sshMCP *sshtool.MCPServer, redisMCP *redistool.MCPServer, mqttMCP *mqtttool.MCPServer, projectID string) []llm.ACPMCPServer {
 	out := acpMCPServers(pool, dir)
 	if memMCP != nil {
 		if u, hdrs, ok := memMCP.Endpoint(projectID); ok {
@@ -1125,10 +1151,31 @@ func acpMCPServersWithBuiltins(pool *mcp.Pool, dir string, memMCP *memorytool.MC
 			})
 		}
 	}
-	if sshMCP != nil && sshMCP.Active() {
+	tb := utils.Current().Agent.Toolbox
+	if tb.SSHEnabled() && sshMCP != nil && sshMCP.Active() {
 		if u, hdrs, ok := sshMCP.Endpoint(); ok {
 			out = append(out, llm.ACPMCPServer{
 				Name:      sshtool.MCPServerName,
+				Transport: "http",
+				URL:       u,
+				Headers:   hdrs,
+			})
+		}
+	}
+	if tb.RedisEnabled() && redisMCP != nil && redisMCP.Active() {
+		if u, hdrs, ok := redisMCP.Endpoint(); ok {
+			out = append(out, llm.ACPMCPServer{
+				Name:      redistool.MCPServerName,
+				Transport: "http",
+				URL:       u,
+				Headers:   hdrs,
+			})
+		}
+	}
+	if tb.MQTTEnabled() && mqttMCP != nil && mqttMCP.Active() {
+		if u, hdrs, ok := mqttMCP.Endpoint(); ok {
+			out = append(out, llm.ACPMCPServer{
+				Name:      mqtttool.MCPServerName,
 				Transport: "http",
 				URL:       u,
 				Headers:   hdrs,
@@ -1375,7 +1422,7 @@ func (d Deps) providerACPSessionsDelete(ctx context.Context, in any) (any, error
 
 const acpCustomPromptAppendMaxBytes = 4 << 10
 
-func acpSystemPromptAppend(ctx context.Context, db *gorm.DB, sessionID string, mem *memory.Manager, sshMgr *sshbox.Manager, projectID string) string {
+func acpSystemPromptAppend(ctx context.Context, db *gorm.DB, sessionID string, mem *memory.Manager, sshMgr *sshbox.Manager, redisMgr *redisbox.Manager, mqttMgr *mqttbox.Manager, projectID string) string {
 	var sections []string
 	if lang := strings.TrimSpace(preferredLanguage(ctx)); lang != "" {
 		sections = append(sections, "Preferred user interface language: "+lang+".")
@@ -1406,9 +1453,24 @@ func acpSystemPromptAppend(ctx context.Context, db *gorm.DB, sessionID string, m
 		}
 		sections = append(sections, "PineCode long-term memory MCP server (`pinecode-memory`) is connected: use `memory_search` / `memory_read` / `memory_core` to recall user preferences or past decisions, and use `memory_note` / `memory_edit` when the user asks to remember something or establishes a durable preference/correction.")
 	}
-	if sshBlock := strings.TrimSpace(sshtool.RenderHostDirectory(ctx, sshMgr)); sshBlock != "" {
-		sections = append(sections, sshBlock)
-		sections = append(sections, "PineCode managed SSH MCP server (`pinecode-ssh`) is connected: use `ssh_list_hosts`, `ssh_exec`, `ssh_sftp_list`, `ssh_sftp_read`, and `ssh_sftp_write` to operate on configured servers without ever asking the user for passwords or private keys.")
+	tb := utils.Current().Agent.Toolbox
+	if tb.SSHEnabled() {
+		if sshBlock := strings.TrimSpace(sshtool.RenderHostDirectory(ctx, sshMgr)); sshBlock != "" {
+			sections = append(sections, sshBlock)
+			sections = append(sections, "PineCode managed SSH MCP server (`pinecode-ssh`) is connected: use `ssh_list_hosts`, `ssh_exec`, `ssh_sftp_list`, `ssh_sftp_read`, and `ssh_sftp_write` to operate on configured servers without ever asking the user for passwords or private keys.")
+		}
+	}
+	if tb.RedisEnabled() {
+		if redisBlock := strings.TrimSpace(redistool.RenderConnectionDirectory(ctx, redisMgr)); redisBlock != "" {
+			sections = append(sections, redisBlock)
+		}
+		sections = append(sections, "PineCode managed Redis MCP server (`pinecode-redis`) is connected: use `redis_list_connections`, `redis_info`, `redis_scan_keys`, `redis_get`, and `redis_exec` to inspect and operate on configured Redis servers without ever asking the user for passwords.")
+	}
+	if tb.MQTTEnabled() {
+		if mqttBlock := strings.TrimSpace(mqtttool.RenderConnectionDirectory(ctx, mqttMgr)); mqttBlock != "" {
+			sections = append(sections, mqttBlock)
+		}
+		sections = append(sections, "PineCode managed MQTT MCP server (`pinecode-mqtt`) is connected: use `mqtt_list_connections`, `mqtt_status`, `mqtt_search_messages`, `mqtt_subscribe`, and `mqtt_publish` to inspect, subscribe, and publish over configured MQTT brokers without ever asking the user for passwords.")
 	}
 	return strings.Join(sections, "\n\n")
 }

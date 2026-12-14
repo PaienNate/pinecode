@@ -29,6 +29,8 @@ import (
 	"auth/internal/workspace/tooling"
 	"auth/internal/workspace/tools"
 	"auth/internal/workspace/tools/memorytool"
+	"auth/internal/workspace/tools/mqtttool"
+	"auth/internal/workspace/tools/redistool"
 	"auth/internal/workspace/tools/sshtool"
 	"auth/internal/workspace/tools/subagent"
 	"auth/model"
@@ -208,6 +210,8 @@ func (d Deps) subagentTool(db *gorm.DB, row *model.SessionModel, team agentconfi
 			mcpPool:               d.mcpPool(),
 			memoryMCP:             d.MemoryMCP,
 			sshMCP:                d.SSHMCP,
+			redisMCP:              d.RedisMCP,
+			mqttMCP:               d.MQTTMCP,
 			runs:                  d.Runs,
 			jobs:                  d.Jobs,
 			parentID:              parentID,
@@ -266,6 +270,8 @@ type memberRun struct {
 	mcpPool               *mcp.Pool
 	memoryMCP             *memorytool.MCPServer
 	sshMCP                *sshtool.MCPServer
+	redisMCP              *redistool.MCPServer
+	mqttMCP               *mqtttool.MCPServer
 	runs                  *runRegistry
 	jobs                  *jobs.Manager
 	parentID              string
@@ -297,7 +303,7 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 
 	settings, _ := utils.Current().Agent.ModelSettingsFor(modelReference(in.providerRow, in.apiModel))
 	settings = applyThinkingOverride(settings, in.variant)
-	streamProvider, err := llm.NewProvider(providerInputFromRow(in.providerRow, in.apiModel, settings))
+	streamProvider, err := llm.NewProvider(withSessionIdentity(providerInputFromRow(in.providerRow, in.apiModel, settings), in.child))
 	if err != nil {
 		return subagent.Result{Status: "blocked", Blocked: err.Error(), TranscriptID: in.child.ID}
 	}
@@ -311,6 +317,7 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 		BaseURL:  in.providerRow.BaseURL,
 	}
 	resolver := newModelResolver([]model.ProviderModel{in.providerRow}, "")
+	resolver.setSession(in.child)
 	resolver.setCurrentTarget(currentModel, in.variant)
 	resolver.seed(currentModel, streamProvider)
 	if in.contextWindowOverride > 0 {
@@ -548,7 +555,7 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 				CWD:            in.directory,
 				Mode:           "agent",
 				PermissionMode: readPermissionMode(),
-				MCPServers:     acpMCPServersWithBuiltins(in.mcpPool, in.directory, in.memoryMCP, in.sshMCP, in.projectID),
+				MCPServers:     acpMCPServersWithBuiltins(in.mcpPool, in.directory, in.memoryMCP, in.sshMCP, in.redisMCP, in.mqttMCP, in.projectID),
 				MCPBridge:      acpMCPBridge(in.mcpPool, in.directory),
 				OnNotice: func(notice llm.ACPNotice) {
 					publishACPNotice(in.child.ID, notice)

@@ -27,6 +27,7 @@ import {
 import { createPanelMotion, guardClosingFocus, panelOpacity, setPanelResizing } from "@/shell/panel-motion"
 import { createSidebarPeek } from "@/shell/sidebar-peek"
 import { windowDragEnabled } from "@/session/header/drag-area"
+import { ToolboxSwitcher } from "@/toolbox/switcher"
 
 type SidebarPose = { closed: number; peek: number | undefined }
 
@@ -325,8 +326,8 @@ function MainShell(props: ParentProps) {
         <nav class="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
           <A href="/files" class="shrink-0 whitespace-nowrap rounded px-2 py-1 text-xs sm:text-sm hover:bg-surface-base-hover" activeClass="font-semibold">{language.t("personalFiles.title")}</A>
           <A href="/search" class="shrink-0 whitespace-nowrap rounded px-2 py-1 text-xs sm:text-sm hover:bg-surface-base-hover" activeClass="font-semibold">{language.t("search.title")}</A>
-          <A href="/ssh" class="shrink-0 whitespace-nowrap rounded px-2 py-1 text-xs sm:text-sm hover:bg-surface-base-hover" activeClass="font-semibold">{language.t("ssh.title")}</A>
         </nav>
+        <ToolboxSwitcher />
       </div>
       <div class="relative flex flex-1 min-h-0 min-w-0 flex-row">
         {/* The empty inset above the panels moves the window, as the titlebar does. */}

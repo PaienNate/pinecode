@@ -5,6 +5,8 @@ import (
 
 	"auth/internal/core/memory"
 	"auth/internal/workspace/jobs"
+	"auth/internal/workspace/mqttbox"
+	"auth/internal/workspace/redisbox"
 	"auth/internal/workspace/sshbox"
 )
 
@@ -142,6 +144,12 @@ type Env struct {
 
 	// SSH exposes PineCode's managed SSH workspace engine to passwordless SSH tools.
 	SSH *sshbox.Manager
+
+	// Redis exposes PineCode's managed Redis connections to passwordless Redis tools.
+	Redis *redisbox.Manager
+
+	// MQTT exposes PineCode's embedded MQTT console to passwordless MQTT tools.
+	MQTT *mqttbox.Manager
 }
 
 // SessionSearchRequest describes a model-initiated historical session search.

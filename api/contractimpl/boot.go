@@ -37,11 +37,15 @@ import (
 	"auth/internal/workspace/jobs"
 	"auth/internal/workspace/lsp"
 	"auth/internal/workspace/mcp"
+	"auth/internal/workspace/mqttbox"
 	"auth/internal/workspace/plugins"
+	"auth/internal/workspace/redisbox"
 	"auth/internal/workspace/snapshot"
 	"auth/internal/workspace/sshbox"
 	"auth/internal/workspace/terminal"
 	"auth/internal/workspace/tools/memorytool"
+	"auth/internal/workspace/tools/mqtttool"
+	"auth/internal/workspace/tools/redistool"
 	"auth/internal/workspace/tools/sshtool"
 	"auth/internal/workspace/tools/web"
 	"auth/model"
@@ -92,6 +96,10 @@ type Deps struct {
 	SSH             *sshbox.Manager
 	SSHMCP          *sshtool.MCPServer
 	SSHMetricsCache *sshMetricsSampleCache
+	Redis           *redisbox.Manager
+	RedisMCP        *redistool.MCPServer
+	MQTT            *mqttbox.Manager
+	MQTTMCP         *mqtttool.MCPServer
 	Plugins         *plugins.Manager
 	PrewalkStartup  prewalk.StartupOptions
 }
@@ -174,6 +182,18 @@ func PrepareDeps(d Deps) Deps {
 	if d.SSHMetricsCache == nil {
 		d.SSHMetricsCache = newSSHMetricsSampleCache()
 	}
+	if d.Redis == nil {
+		d.Redis = newRedisManager(d)
+	}
+	if d.RedisMCP == nil && d.Redis != nil {
+		d.RedisMCP = redistool.NewMCPServer(d.Redis)
+	}
+	if d.MQTT == nil {
+		d.MQTT = newMQTTManager()
+	}
+	if d.MQTTMCP == nil && d.MQTT != nil {
+		d.MQTTMCP = mqtttool.NewMCPServer(d.MQTT)
+	}
 	if d.Plugins == nil {
 		d.Plugins = plugins.NewManager(agentconfig.Home())
 	}
@@ -197,7 +217,7 @@ func New(d Deps) contract.Handler {
 
 	return func(ctx context.Context, opID string, in any) (any, error) {
 		switch opID {
-		case "location.reload", "experimental.config.update", "config.egress.update", "memory.config.update", "model.config.update", "model.catalog.config.update", "prewalk.settings.update", "team.save", "team.delete", "lsp.enable", "lsp.disable":
+		case "location.reload", "experimental.config.update", "config.egress.update", "memory.config.update", "model.config.update", "model.catalog.config.update", "prewalk.settings.update", "team.save", "team.delete", "lsp.enable", "lsp.disable", "toolbox.settings.update":
 			runtimeSettingsMu.Lock()
 			defer runtimeSettingsMu.Unlock()
 		}
@@ -403,6 +423,20 @@ func New(d Deps) contract.Handler {
 			return d.sshSFTPRead(ctx, in.(*contract.SSHSFTPReadRequest))
 		case "ssh.sftp.write":
 			return d.sshSFTPWrite(ctx, in.(*contract.SSHSFTPWriteRequest))
+		case "toolbox.settings.get":
+			return d.toolboxSettingsGet()
+		case "toolbox.settings.update":
+			return d.toolboxSettingsUpdate(in.(*contract.ToolboxSettingsUpdateRequest))
+		case "redis.connection.list":
+			return d.redisConnectionList(ctx)
+		case "redis.connection.create":
+			return d.redisConnectionCreate(ctx, in.(*contract.RedisConnectionCreateRequest))
+		case "redis.connection.update":
+			return d.redisConnectionUpdate(ctx, in.(*contract.RedisConnectionUpdateRequest))
+		case "redis.connection.delete":
+			return d.redisConnectionDelete(ctx, in.(*contract.RedisConnectionDeleteRequest))
+		case "redis.connection.test":
+			return d.redisConnectionTest(ctx, in.(*contract.RedisConnectionTestRequest))
 		case "websearch.settings.update":
 			return d.webSearchUpdate(in.(*contract.WebSearchUpdateRequest))
 		case "websearch.test":

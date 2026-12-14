@@ -14,6 +14,8 @@ import Shell from "@/shell/shell"
 import { useTabs } from "@/shell/tabs/tabs"
 import { requireServerKey } from "./session"
 import { PluginAttachment } from "@/runtime/plugin/root"
+import { PluginServerCover } from "@/runtime/plugin/server-shell"
+import { ToastRegion } from "@/shell/notifications/toast"
 
 export const File = lazy(() => import("@opencode/session-ui/file").then((module) => ({ default: module.File })))
 
@@ -24,6 +26,10 @@ const PersonalFiles = lazy(() => import("@/personal-files/route"))
 const SearchRoute = lazy(() => import("@/search/route"))
 
 const SSHRoute = lazy(() => import("@/ssh/route"))
+
+const RedisRoute = lazy(() => import("@/toolbox/redis-route"))
+
+const MQTTRoute = lazy(() => import("@/toolbox/mqtt-route"))
 
 const DraftRoute = lazy(() => import("@/new-session/route").then((module) => ({ default: module.DraftRoute })))
 
@@ -46,6 +52,8 @@ export function preloadRoute(url: string) {
   if (pathname === "/files") return PersonalFiles.preload().then(() => undefined)
   if (pathname === "/search") return SearchRoute.preload().then(() => undefined)
   if (pathname === "/ssh") return SSHRoute.preload().then(() => undefined)
+  if (pathname === "/redis") return RedisRoute.preload().then(() => undefined)
+  if (pathname === "/mqtt") return MQTTRoute.preload().then(() => undefined)
 
   if (/^\/server\/[^/]+\/session\/[^/]+$/.test(pathname))
     return TargetSessionRouteContent.preload().then(() => undefined)
@@ -55,32 +63,38 @@ export function preloadRoute(url: string) {
 
 export function AppRoutes() {
   return (
-    <Route component={AppLayout}>
-      <Route path="/" component={Home} />
-      <Route path="/files" component={PersonalFiles} />
-      <Route path="/search" component={SearchRoute} />
-      <Route path="/ssh" component={SSHRoute} />
-      <Route path="/settings" component={SettingsScreen} />
-      <Route
-        path="/server/:serverKey/session/:id"
-        component={() => (
-          <SessionRouteFrame>
-            <Suspense
-              fallback={
-                <div class="flex min-h-0 flex-1 px-[var(--shell-inline-inset,8px)] pb-[var(--shell-bottom-inset,8px)] pt-[var(--shell-top-inset,8px)]">
-                  <SessionPanelFrame raised />
-                </div>
-              }
-            >
-              <TargetServerRoute>
-                <TargetSessionRouteContent />
-              </TargetServerRoute>
-            </Suspense>
-          </SessionRouteFrame>
-        )}
-      />
-      <Route path="/new-session" component={DraftRoute} />
-    </Route>
+    <>
+      <Route component={StandaloneToolboxLayout}>
+        <Route path="/ssh" component={SSHRoute} />
+        <Route path="/redis" component={RedisRoute} />
+        <Route path="/mqtt" component={MQTTRoute} />
+      </Route>
+      <Route component={AppLayout}>
+        <Route path="/" component={Home} />
+        <Route path="/files" component={PersonalFiles} />
+        <Route path="/search" component={SearchRoute} />
+        <Route path="/settings" component={SettingsScreen} />
+        <Route
+          path="/server/:serverKey/session/:id"
+          component={() => (
+            <SessionRouteFrame>
+              <Suspense
+                fallback={
+                  <div class="flex min-h-0 flex-1 px-[var(--shell-inline-inset,8px)] pb-[var(--shell-bottom-inset,8px)] pt-[var(--shell-top-inset,8px)]">
+                    <SessionPanelFrame raised />
+                  </div>
+                }
+              >
+                <TargetServerRoute>
+                  <TargetSessionRouteContent />
+                </TargetServerRoute>
+              </Suspense>
+            </SessionRouteFrame>
+          )}
+        />
+        <Route path="/new-session" component={DraftRoute} />
+      </Route>
+    </>
   )
 }
 
@@ -108,6 +122,28 @@ function TargetServerRoute(props: ParentProps) {
           {props.children}
         </ServerProvider>
       )}
+    </Show>
+  )
+}
+
+function StandaloneToolboxLayout(props: ParentProps) {
+  const servers = useServers()
+  const global = useGlobal()
+
+  const signedOut = () => {
+    const only = servers.list.length === 1 ? servers.list[0] : undefined
+    if (only?.type !== "http") return
+    return isServerUnauthorized(global.servers.health[ServerConnection.key(only)]) ? only : undefined
+  }
+
+  return (
+    <Show when={servers.list.length > 0 && !signedOut()} fallback={<ConnectServerScreen url={signedOut()?.http.url} />}>
+      <div class="relative flex h-screen w-screen min-h-0 min-w-0 flex-col overflow-hidden bg-v2-background-bg-base select-none [&_input]:select-text [&_textarea]:select-text [&_[contenteditable]]:select-text">
+        <PluginServerCover>
+          <Suspense>{props.children}</Suspense>
+        </PluginServerCover>
+        <ToastRegion />
+      </div>
     </Show>
   )
 }

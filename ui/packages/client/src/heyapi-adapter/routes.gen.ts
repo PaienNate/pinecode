@@ -142,6 +142,11 @@ export type RouteKey =
 	| "provider.probe"
 	| "provider.remove"
 	| "provider.update"
+	| "redis.connection.create"
+	| "redis.connection.delete"
+	| "redis.connection.list"
+	| "redis.connection.test"
+	| "redis.connection.update"
 	| "search.index.clear"
 	| "search.messages"
 	| "search.rebuild"
@@ -237,6 +242,8 @@ export type RouteKey =
 	| "terminal.restore.clear"
 	| "terminal.restore.list"
 	| "terminal.update"
+	| "toolbox.settings.get"
+	| "toolbox.settings.update"
 	| "vcs.branch.list"
 	| "vcs.diff"
 	| "vcs.get"
@@ -396,6 +403,11 @@ export const routes: Record<RouteKey, Route> = {
 	"provider.probe": { op: "providerProbe", path: [], query: [], body: true, unwrap: false },
 	"provider.remove": { op: "providerRemove", path: ["providerID"], query: [], body: false, unwrap: false },
 	"provider.update": { op: "providerUpdate", path: ["providerID"], query: [], body: true, unwrap: true },
+	"redis.connection.create": { op: "redisConnectionCreate", path: [], query: [], body: true, unwrap: true },
+	"redis.connection.delete": { op: "redisConnectionDelete", path: ["id"], query: [], body: false, unwrap: false },
+	"redis.connection.list": { op: "redisConnectionList", path: [], query: [], body: false, unwrap: false },
+	"redis.connection.test": { op: "redisConnectionTest", path: [], query: [], body: true, unwrap: true },
+	"redis.connection.update": { op: "redisConnectionUpdate", path: ["id"], query: [], body: true, unwrap: true },
 	"search.index.clear": { op: "searchIndexClear", path: [], query: [], body: false, unwrap: false },
 	"search.messages": { op: "searchMessages", path: [], query: ["from", "groupBy", "limit", "offset", "projectID", "q", "role", "sort", "to"], body: false, unwrap: false },
 	"search.rebuild": { op: "searchRebuild", path: [], query: [], body: false, unwrap: false },
@@ -491,6 +503,8 @@ export const routes: Record<RouteKey, Route> = {
 	"terminal.restore.clear": { op: "terminalRestoreClear", path: [], query: ["directory"], body: false, unwrap: false },
 	"terminal.restore.list": { op: "terminalRestoreList", path: [], query: ["directory"], body: false, unwrap: false },
 	"terminal.update": { op: "terminalUpdate", path: ["id"], query: [], body: true, unwrap: true },
+	"toolbox.settings.get": { op: "toolboxSettingsGet", path: [], query: [], body: false, unwrap: true },
+	"toolbox.settings.update": { op: "toolboxSettingsUpdate", path: [], query: [], body: true, unwrap: true },
 	"vcs.branch.list": { op: "vcsBranchList", path: [], query: ["limit", "location[directory]", "search"], body: false, unwrap: false },
 	"vcs.diff": { op: "vcsDiff", path: [], query: ["base", "context", "location[directory]", "mode", "untracked"], body: false, unwrap: false },
 	"vcs.get": { op: "vcsGet", path: [], query: ["location[directory]"], body: false, unwrap: false },
@@ -767,6 +781,15 @@ export type ContractApi = {
 		remove: Operation<HeyApi.ProviderRemoveData, HeyApi.ProviderRemoveResponse>;
 		update: Operation<HeyApi.ProviderUpdateData, HeyApi.ProviderUpdateResponseBody["data"]>;
 	};
+	redis: {
+		connection: {
+			create: Operation<HeyApi.RedisConnectionCreateData, HeyApi.RedisConnectionCreateResponseBody["data"]>;
+			delete: Operation<HeyApi.RedisConnectionDeleteData, HeyApi.RedisConnectionDeleteResponse>;
+			list: Operation<HeyApi.RedisConnectionListData, HeyApi.RedisConnectionListResponse>;
+			test: Operation<HeyApi.RedisConnectionTestData, HeyApi.RedisConnectionTestResponseBody["data"]>;
+			update: Operation<HeyApi.RedisConnectionUpdateData, HeyApi.RedisConnectionUpdateResponseBody["data"]>;
+		};
+	};
 	search: {
 		index: {
 			clear: Operation<HeyApi.SearchIndexClearData, HeyApi.SearchIndexClearResponse>;
@@ -923,6 +946,12 @@ export type ContractApi = {
 			list: Operation<HeyApi.TerminalRestoreListData, HeyApi.TerminalRestoreListResponse>;
 		};
 		update: Operation<HeyApi.TerminalUpdateData, HeyApi.TerminalUpdateResponseBody["data"]>;
+	};
+	toolbox: {
+		settings: {
+			get: Operation<HeyApi.ToolboxSettingsGetData, HeyApi.ToolboxSettingsGetResponse["data"]>;
+			update: Operation<HeyApi.ToolboxSettingsUpdateData, HeyApi.ToolboxSettingsUpdateResponse["data"]>;
+		};
 	};
 	vcs: {
 		branch: {

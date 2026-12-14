@@ -30,6 +30,7 @@ import { SettingsList } from "@/settings/list"
 import { ExtensionLoadFailed } from "@/settings/extension-load"
 import { SettingsLspSection } from "@/settings/lsp-section"
 import { SettingsAgentPluginsSection } from "./agent-plugins"
+import { SettingsBuiltinSkillsSection } from "./builtin-skills"
 import { createSkillSwitch } from "@/settings/skill-switch"
 import { DialogSkill } from "@/settings/skill-dialog"
 import type { SettingsView } from "@/settings/surface"
@@ -137,18 +138,23 @@ export const SettingsExtensions: Component<{
           variant="pill"
           value={props.subtab ?? "mcps"}
           onChange={(value) => {
-            if (value === "plugins" || value === "mcps" || value === "skills" || value === "lsps") {
+            if (value === "builtins" || value === "plugins" || value === "mcps" || value === "skills" || value === "lsps") {
               props.onSubtab(value)
             }
           }}
           class="settings-extensions-tabs settings-subtabs"
         >
           <Tabs.List>
+            <Tabs.Trigger value="builtins">{language.t("settings.extensions.tab.builtins")}</Tabs.Trigger>
             <Tabs.Trigger value="plugins">{language.t("settings.extensions.tab.plugins")}</Tabs.Trigger>
             <Tabs.Trigger value="mcps">{language.t("settings.extensions.tab.mcps")}</Tabs.Trigger>
             <Tabs.Trigger value="skills">{language.t("settings.extensions.tab.skills")}</Tabs.Trigger>
             <Tabs.Trigger value="lsps">{language.t("settings.extensions.tab.lsps")}</Tabs.Trigger>
           </Tabs.List>
+
+          <Tabs.Content value="builtins">
+            <SettingsBuiltinSkillsSection />
+          </Tabs.Content>
 
           <Tabs.Content value="plugins">
             <SettingsAgentPluginsSection

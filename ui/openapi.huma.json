@@ -8856,6 +8856,268 @@
         ],
         "type": "object"
       },
+      "RedisConnection": {
+        "additionalProperties": false,
+        "properties": {
+          "addr": {
+            "type": "string"
+          },
+          "aiPolicy": {
+            "enum": [
+              "readonly",
+              "ask-write",
+              "allow-all",
+              "deny"
+            ],
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "double",
+            "type": "number"
+          },
+          "db": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "hasPassword": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "insecureSkipVerify": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "double",
+            "type": "number"
+          },
+          "useTls": {
+            "type": "boolean"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "addr",
+          "username",
+          "hasPassword",
+          "db",
+          "useTls",
+          "insecureSkipVerify",
+          "aiPolicy",
+          "note",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "RedisConnectionCreateResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RedisConnection"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "RedisConnectionListResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/RedisConnection"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "RedisConnectionTestRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "addr": {
+            "type": "string"
+          },
+          "db": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "insecureSkipVerify": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "useTls": {
+            "type": "boolean"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "addr"
+        ],
+        "type": "object"
+      },
+      "RedisConnectionTestResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RedisTestResult"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "RedisConnectionUpdateRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "addr": {
+            "type": "string"
+          },
+          "aiPolicy": {
+            "enum": [
+              "readonly",
+              "ask-write",
+              "allow-all",
+              "deny"
+            ],
+            "type": "string"
+          },
+          "clearPassword": {
+            "type": "boolean"
+          },
+          "db": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "insecureSkipVerify": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "useTls": {
+            "type": "boolean"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RedisConnectionUpdateResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RedisConnection"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "RedisConnectionUpsertBody": {
+        "additionalProperties": false,
+        "properties": {
+          "addr": {
+            "type": "string"
+          },
+          "aiPolicy": {
+            "enum": [
+              "readonly",
+              "ask-write",
+              "allow-all",
+              "deny"
+            ],
+            "type": "string"
+          },
+          "clearPassword": {
+            "type": "boolean"
+          },
+          "db": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "insecureSkipVerify": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "useTls": {
+            "type": "boolean"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "addr"
+        ],
+        "type": "object"
+      },
+      "RedisTestResult": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "latencyMs": {
+            "format": "double",
+            "type": "number"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "serverVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "latencyMs"
+        ],
+        "type": "object"
+      },
       "Report": {
         "additionalProperties": false,
         "properties": {
@@ -14796,6 +15058,53 @@
           "text",
           "type"
         ],
+        "type": "object"
+      },
+      "ToolboxSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "mqtt": {
+            "type": "boolean"
+          },
+          "redis": {
+            "type": "boolean"
+          },
+          "ssh": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ssh",
+          "redis",
+          "mqtt"
+        ],
+        "type": "object"
+      },
+      "ToolboxSettingsResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ToolboxSettings"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "ToolboxSettingsUpdateRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "mqtt": {
+            "type": "boolean"
+          },
+          "redis": {
+            "type": "boolean"
+          },
+          "ssh": {
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "Totals": {
@@ -21177,6 +21486,200 @@
         ]
       }
     },
+    "/api/redis/connections": {
+      "get": {
+        "operationId": "redis.connection.list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedisConnectionListResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List configured Redis connections",
+        "tags": [
+          "redis"
+        ]
+      },
+      "post": {
+        "operationId": "redis.connection.create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RedisConnectionUpsertBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedisConnectionCreateResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Create a Redis connection",
+        "tags": [
+          "redis"
+        ]
+      }
+    },
+    "/api/redis/connections/test": {
+      "post": {
+        "operationId": "redis.connection.test",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RedisConnectionTestRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedisConnectionTestResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Test connectivity to a Redis server",
+        "tags": [
+          "redis"
+        ]
+      }
+    },
+    "/api/redis/connections/{id}": {
+      "delete": {
+        "operationId": "redis.connection.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete a Redis connection",
+        "tags": [
+          "redis"
+        ]
+      },
+      "patch": {
+        "operationId": "redis.connection.update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RedisConnectionUpdateRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedisConnectionUpdateResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Update a Redis connection",
+        "tags": [
+          "redis"
+        ]
+      }
+    },
     "/api/search/index": {
       "delete": {
         "operationId": "search.index.clear",
@@ -25529,6 +26032,76 @@
         "summary": "Rename an interactive PTY terminal",
         "tags": [
           "terminal"
+        ]
+      }
+    },
+    "/api/toolbox/settings": {
+      "get": {
+        "operationId": "toolbox.settings.get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolboxSettingsResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get enabled toolbox features (SSH, Redis, MQTT)",
+        "tags": [
+          "toolbox"
+        ]
+      },
+      "put": {
+        "operationId": "toolbox.settings.update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolboxSettingsUpdateRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolboxSettingsResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Update enabled toolbox features (SSH, Redis, MQTT)",
+        "tags": [
+          "toolbox"
         ]
       }
     },

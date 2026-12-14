@@ -112,7 +112,8 @@ func shouldExclude(c *gin.Context) bool {
 	}
 
 	urlPath := c.Request.URL.Path
-	if urlPath == "/api/event" || strings.HasPrefix(urlPath, "/api/experimental/media/") {
+	if urlPath == "/api/event" || strings.HasPrefix(urlPath, "/api/experimental/media/") ||
+		((strings.HasPrefix(urlPath, "/redisui/") || strings.HasPrefix(urlPath, "/mqttui/")) && strings.Contains(urlPath, "/stream")) {
 		return true
 	}
 

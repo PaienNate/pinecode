@@ -11,7 +11,7 @@ type Entry<Tab> = {
   keywords?: string
   description?: Label
   section?: Label
-  subtab?: "plugins" | "mcps" | "skills" | "lsps"
+  subtab?: "builtins" | "plugins" | "mcps" | "skills" | "lsps"
   available?: "desktop" | "linux" | "browser" | "mobile"
 }
 
@@ -362,6 +362,12 @@ export const serverSettings: Entry<SettingsServerTab | "servers">[] = [
     keywords: "title name thread regenerate ai model automatic small",
   },
   { tab: "extensions", label: "settings.tab.extensions" },
+  {
+    tab: "extensions",
+    subtab: "builtins",
+    label: "settings.extensions.tab.builtins",
+    keywords: "builtin ssh redis mqtt toolbox 内置技能 工具箱",
+  },
   {
     tab: "extensions",
     subtab: "plugins",

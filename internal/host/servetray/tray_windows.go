@@ -70,12 +70,65 @@ func folderLabel(folder string) string {
 var (
 	desktopModeMu   sync.Mutex
 	desktopModeItem *systray.MenuItem
+
+	toolboxMu    sync.Mutex
+	toolboxGroup *systray.MenuItem
+	toolboxSSH   *systray.MenuItem
+	toolboxRedis *systray.MenuItem
+	toolboxMQTT  *systray.MenuItem
 )
 
 func setDesktopModeMenuItem(item *systray.MenuItem) {
 	desktopModeMu.Lock()
 	desktopModeItem = item
 	desktopModeMu.Unlock()
+}
+
+func setToolboxMenuItems(group, sshItem, redisItem, mqttItem *systray.MenuItem) {
+	toolboxMu.Lock()
+	toolboxGroup = group
+	toolboxSSH = sshItem
+	toolboxRedis = redisItem
+	toolboxMQTT = mqttItem
+	toolboxMu.Unlock()
+}
+
+func syncPlatformToolbox(state ToolboxState) {
+	toolboxMu.Lock()
+	group := toolboxGroup
+	sshItem := toolboxSSH
+	redisItem := toolboxRedis
+	mqttItem := toolboxMQTT
+	toolboxMu.Unlock()
+	if group == nil {
+		return
+	}
+	if sshItem != nil {
+		if state.SSH {
+			sshItem.Show()
+		} else {
+			sshItem.Hide()
+		}
+	}
+	if redisItem != nil {
+		if state.Redis {
+			redisItem.Show()
+		} else {
+			redisItem.Hide()
+		}
+	}
+	if mqttItem != nil {
+		if state.MQTT {
+			mqttItem.Show()
+		} else {
+			mqttItem.Hide()
+		}
+	}
+	if state.SSH || state.Redis || state.MQTT {
+		group.Show()
+	} else {
+		group.Hide()
+	}
 }
 
 func syncPlatformDesktopMode(enabled bool) {
@@ -143,6 +196,7 @@ func runPlatformTray(ctx context.Context, opts Options, serve func(context.Conte
 
 	systray.Run(t.readyTray, func() {
 		setDesktopModeMenuItem(nil)
+		setToolboxMenuItems(nil, nil, nil, nil)
 		releaseSingleInstanceMutex()
 	})
 
@@ -202,6 +256,16 @@ func (t *serveTray) ready() {
 		item := openProject.AddSubMenuItem(folderLabel(folder), folder)
 		go t.loopProject(item, folder)
 	}
+	toolboxMenu := systray.AddMenuItem("工具箱", "快速打开内置工具工作区")
+	sshToolItem := toolboxMenu.AddSubMenuItem("SSH 终端", "在新窗口打开内置 SSH 终端与 SFTP 工作区")
+	redisToolItem := toolboxMenu.AddSubMenuItem("Redis 客户端", "在新窗口打开内置 Redis 客户端")
+	mqttToolItem := toolboxMenu.AddSubMenuItem("MQTT 客户端", "在新窗口打开内置 MQTT 客户端")
+	setToolboxMenuItems(toolboxMenu, sshToolItem, redisToolItem, mqttToolItem)
+	if t.opts.Toolbox != nil {
+		syncPlatformToolbox(t.opts.Toolbox())
+	} else {
+		syncPlatformToolbox(ToolboxState{SSH: true})
+	}
 	var contextMenu *systray.MenuItem
 	if t.opts.Home != "" {
 		contextMenu = systray.AddMenuItemCheckbox(
@@ -249,6 +313,21 @@ func (t *serveTray) ready() {
 		}()
 	}
 	go t.loopProject(chooseFolder, "")
+	go func() {
+		for range sshToolItem.ClickedCh {
+			t.open(ToolboxURL(t.opts.URL, "ssh"))
+		}
+	}()
+	go func() {
+		for range redisToolItem.ClickedCh {
+			t.open(ToolboxURL(t.opts.URL, "redis"))
+		}
+	}()
+	go func() {
+		for range mqttToolItem.ClickedCh {
+			t.open(ToolboxURL(t.opts.URL, "mqtt"))
+		}
+	}()
 	if contextMenu != nil {
 		go func() {
 			for range contextMenu.ClickedCh {

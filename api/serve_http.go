@@ -116,6 +116,14 @@ func serveHTTP(ctx context.Context, addr string, handler http.Handler) error {
 			contract.PublishTypedEvent("config.updated", map[string]any{})
 			return nil
 		},
+		Toolbox: func() servetray.ToolboxState {
+			tb := utils.Current().Agent.Toolbox
+			return servetray.ToolboxState{
+				SSH:   tb.SSHEnabled(),
+				Redis: tb.RedisEnabled(),
+				MQTT:  tb.MQTTEnabled(),
+			}
+		},
 		Quit: cancel,
 		Log:  slog.Default(),
 		NewSession: func(folder string) (string, error) {

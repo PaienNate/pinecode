@@ -2435,6 +2435,81 @@ export type QueryStats = {
     zeroHitQueries: number;
 };
 
+export type RedisConnection = {
+    addr: string;
+    aiPolicy: 'readonly' | 'ask-write' | 'allow-all' | 'deny';
+    createdAt: number;
+    db: number;
+    hasPassword: boolean;
+    id: string;
+    insecureSkipVerify: boolean;
+    name: string;
+    note: string;
+    updatedAt: number;
+    useTls: boolean;
+    username: string;
+};
+
+export type RedisConnectionCreateResponseBody = {
+    data: RedisConnection;
+};
+
+export type RedisConnectionListResponseBody = {
+    data: Array<RedisConnection>;
+};
+
+export type RedisConnectionTestRequestBody = {
+    addr: string;
+    db?: number;
+    id?: string;
+    insecureSkipVerify?: boolean;
+    name?: string;
+    password?: string;
+    useTls?: boolean;
+    username?: string;
+};
+
+export type RedisConnectionTestResponseBody = {
+    data: RedisTestResult;
+};
+
+export type RedisConnectionUpdateRequestBody = {
+    addr?: string;
+    aiPolicy?: 'readonly' | 'ask-write' | 'allow-all' | 'deny';
+    clearPassword?: boolean;
+    db?: number;
+    insecureSkipVerify?: boolean;
+    name?: string;
+    note?: string;
+    password?: string;
+    useTls?: boolean;
+    username?: string;
+};
+
+export type RedisConnectionUpdateResponseBody = {
+    data: RedisConnection;
+};
+
+export type RedisConnectionUpsertBody = {
+    addr: string;
+    aiPolicy?: 'readonly' | 'ask-write' | 'allow-all' | 'deny';
+    clearPassword?: boolean;
+    db?: number;
+    insecureSkipVerify?: boolean;
+    name?: string;
+    note?: string;
+    password?: string;
+    useTls?: boolean;
+    username?: string;
+};
+
+export type RedisTestResult = {
+    error?: string;
+    latencyMs: number;
+    ok: boolean;
+    serverVersion?: string;
+};
+
 export type Report = {
     dataset: string;
     days: Array<Day>;
@@ -3879,6 +3954,22 @@ export type ToolFileContent = {
 export type ToolTextContent = {
     text: string;
     type: 'text';
+};
+
+export type ToolboxSettings = {
+    mqtt: boolean;
+    redis: boolean;
+    ssh: boolean;
+};
+
+export type ToolboxSettingsResponseBody = {
+    data: ToolboxSettings;
+};
+
+export type ToolboxSettingsUpdateRequestBody = {
+    mqtt?: boolean;
+    redis?: boolean;
+    ssh?: boolean;
 };
 
 export type Totals = {
@@ -7574,6 +7665,135 @@ export type ProviderModelsResponses = {
 
 export type ProviderModelsResponse = ProviderModelsResponses[keyof ProviderModelsResponses];
 
+export type RedisConnectionListData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/redis/connections';
+};
+
+export type RedisConnectionListErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type RedisConnectionListError = RedisConnectionListErrors[keyof RedisConnectionListErrors];
+
+export type RedisConnectionListResponses = {
+    /**
+     * OK
+     */
+    200: RedisConnectionListResponseBody;
+};
+
+export type RedisConnectionListResponse = RedisConnectionListResponses[keyof RedisConnectionListResponses];
+
+export type RedisConnectionCreateData = {
+    body: RedisConnectionUpsertBody;
+    path?: never;
+    query?: never;
+    url: '/api/redis/connections';
+};
+
+export type RedisConnectionCreateErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type RedisConnectionCreateError = RedisConnectionCreateErrors[keyof RedisConnectionCreateErrors];
+
+export type RedisConnectionCreateResponses = {
+    /**
+     * OK
+     */
+    200: RedisConnectionCreateResponseBody;
+};
+
+export type RedisConnectionCreateResponse = RedisConnectionCreateResponses[keyof RedisConnectionCreateResponses];
+
+export type RedisConnectionTestData = {
+    body: RedisConnectionTestRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/redis/connections/test';
+};
+
+export type RedisConnectionTestErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type RedisConnectionTestError = RedisConnectionTestErrors[keyof RedisConnectionTestErrors];
+
+export type RedisConnectionTestResponses = {
+    /**
+     * OK
+     */
+    200: RedisConnectionTestResponseBody;
+};
+
+export type RedisConnectionTestResponse = RedisConnectionTestResponses[keyof RedisConnectionTestResponses];
+
+export type RedisConnectionDeleteData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/redis/connections/{id}';
+};
+
+export type RedisConnectionDeleteErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type RedisConnectionDeleteError = RedisConnectionDeleteErrors[keyof RedisConnectionDeleteErrors];
+
+export type RedisConnectionDeleteResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type RedisConnectionDeleteResponse = RedisConnectionDeleteResponses[keyof RedisConnectionDeleteResponses];
+
+export type RedisConnectionUpdateData = {
+    body: RedisConnectionUpdateRequestBody;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/redis/connections/{id}';
+};
+
+export type RedisConnectionUpdateErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type RedisConnectionUpdateError = RedisConnectionUpdateErrors[keyof RedisConnectionUpdateErrors];
+
+export type RedisConnectionUpdateResponses = {
+    /**
+     * OK
+     */
+    200: RedisConnectionUpdateResponseBody;
+};
+
+export type RedisConnectionUpdateResponse = RedisConnectionUpdateResponses[keyof RedisConnectionUpdateResponses];
+
 export type SearchIndexClearData = {
     body?: never;
     path?: never;
@@ -10149,6 +10369,56 @@ export type TerminalUpdateResponses = {
 };
 
 export type TerminalUpdateResponse = TerminalUpdateResponses[keyof TerminalUpdateResponses];
+
+export type ToolboxSettingsGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/toolbox/settings';
+};
+
+export type ToolboxSettingsGetErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ToolboxSettingsGetError = ToolboxSettingsGetErrors[keyof ToolboxSettingsGetErrors];
+
+export type ToolboxSettingsGetResponses = {
+    /**
+     * OK
+     */
+    200: ToolboxSettingsResponseBody;
+};
+
+export type ToolboxSettingsGetResponse = ToolboxSettingsGetResponses[keyof ToolboxSettingsGetResponses];
+
+export type ToolboxSettingsUpdateData = {
+    body: ToolboxSettingsUpdateRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/toolbox/settings';
+};
+
+export type ToolboxSettingsUpdateErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ToolboxSettingsUpdateError = ToolboxSettingsUpdateErrors[keyof ToolboxSettingsUpdateErrors];
+
+export type ToolboxSettingsUpdateResponses = {
+    /**
+     * OK
+     */
+    200: ToolboxSettingsResponseBody;
+};
+
+export type ToolboxSettingsUpdateResponse = ToolboxSettingsUpdateResponses[keyof ToolboxSettingsUpdateResponses];
 
 export type VcsGetData = {
     body?: never;

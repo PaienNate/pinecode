@@ -16,6 +16,14 @@ import (
 	"strings"
 )
 
+// ToolboxState reports which built-in workspace tools should appear in the
+// system tray's Toolbox submenu.
+type ToolboxState struct {
+	SSH   bool
+	Redis bool
+	MQTT  bool
+}
+
 // Options is what the tray needs from the process that serves.
 type Options struct {
 	// URL is the web UI's root, for example http://127.0.0.1:12345/.
@@ -38,6 +46,9 @@ type Options struct {
 	DesktopMode func() bool
 	// SetDesktopMode persists a tray toggle of DesktopMode.
 	SetDesktopMode func(bool) error
+	// Toolbox reports the initial enabled state of built-in toolbox apps
+	// (SSH / Redis / MQTT) shown under the tray's Toolbox submenu.
+	Toolbox func() ToolboxState
 	// NewSession creates a chat in a folder and answers its session id. The
 	// tray opens that session's page, which is the workspace the operator
 	// picked.
@@ -63,6 +74,17 @@ func sessionURL(baseURL, sessionID string) string {
 // the Explorer entry runs.
 func SessionURL(baseURL, sessionID string) string { return sessionURL(baseURL, sessionID) }
 
+// ToolboxURL returns the standalone page URL for a built-in toolbox app
+// (e.g. "ssh", "redis", "mqtt") under the web UI root.
+func ToolboxURL(baseURL, slug string) string {
+	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	slug = strings.Trim(strings.TrimSpace(slug), "/")
+	if baseURL == "" || slug == "" {
+		return baseURL
+	}
+	return baseURL + "/" + slug
+}
+
 // Available reports whether this build has a serve tray. The caller checks it
 // before reading the session store for recent workspaces, so a Linux server
 // does not pay for a menu it can never draw.
@@ -84,6 +106,10 @@ func Run(ctx context.Context, opts Options, serve func(context.Context) error) e
 // from outside the tray (for example, the Web Settings page). No-op when no
 // tray is active.
 func SyncDesktopMode(enabled bool) { syncPlatformDesktopMode(enabled) }
+
+// SyncToolbox updates the live tray Toolbox submenu items when built-in skills
+// are toggled from the Web Settings page. No-op when no tray is active.
+func SyncToolbox(state ToolboxState) { syncPlatformToolbox(state) }
 
 // BrowserURL returns the HTTP origin for a bound server, using loopback for wildcard listeners.
 func BrowserURL(addr net.Addr) string {

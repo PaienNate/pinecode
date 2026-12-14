@@ -167,8 +167,8 @@ const ProjectLanguageServers: Component = () => {
 }
 
 export const ProjectSettingsExtensions: Component<{
-  subtab?: "plugins" | "mcps" | "skills" | "lsps"
-  onSubtab: (value: "plugins" | "mcps" | "skills" | "lsps") => void
+  subtab?: "builtins" | "plugins" | "mcps" | "skills" | "lsps"
+  onSubtab: (value: "builtins" | "plugins" | "mcps" | "skills" | "lsps") => void
 }> = (props) => {
   const language = useLanguage()
   const serverSDK = useServerSDK()
@@ -406,7 +406,7 @@ export const ProjectSettingsExtensions: Component<{
         <ProjectFolderMissing />
         <Tabs
           variant="pill"
-          value={props.subtab ?? "mcps"}
+          value={props.subtab && props.subtab !== "builtins" ? props.subtab : "mcps"}
           onChange={(value) => {
             if (value === "plugins" || value === "mcps" || value === "skills" || value === "lsps") {
               props.onSubtab(value)
