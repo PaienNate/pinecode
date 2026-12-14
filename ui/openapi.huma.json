@@ -10849,6 +10849,79 @@
         ],
         "type": "object"
       },
+      "ServerVersionInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "enum": [
+              "stable",
+              "prerelease",
+              "dev"
+            ],
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "core": {
+            "type": "string"
+          },
+          "dirty": {
+            "type": "boolean"
+          },
+          "goVersion": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "type": "string"
+          },
+          "update": {
+            "$ref": "#/components/schemas/ServerVersionUpdate"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "core",
+          "channel",
+          "goVersion",
+          "update"
+        ],
+        "type": "object"
+      },
+      "ServerVersionUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "checked": {
+            "type": "boolean"
+          },
+          "checkedAt": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "hasUpdate": {
+            "type": "boolean"
+          },
+          "latestPublishedAt": {
+            "type": "string"
+          },
+          "latestVersion": {
+            "type": "string"
+          },
+          "releaseUrl": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "checked",
+          "hasUpdate"
+        ],
+        "type": "object"
+      },
       "SessionACPConfigSetRequestBody": {
         "additionalProperties": false,
         "properties": {
@@ -22025,6 +22098,68 @@
           }
         },
         "summary": "Get live host, Go runtime, and PineCode metrics with recent history",
+        "tags": [
+          "server"
+        ]
+      }
+    },
+    "/api/server/version": {
+      "get": {
+        "operationId": "server.version.get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerVersionInfo"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get PineCode SemVer metadata and cached update check state",
+        "tags": [
+          "server"
+        ]
+      }
+    },
+    "/api/server/version/check": {
+      "post": {
+        "operationId": "server.version.check",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerVersionInfo"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Check GitHub Releases for a newer PineCode version",
         "tags": [
           "server"
         ]

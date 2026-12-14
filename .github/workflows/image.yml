@@ -44,6 +44,18 @@ jobs:
             type=semver,pattern={{version}}
             type=sha,prefix=sha-
 
+      - name: Resolve SemVer build metadata
+        id: ver
+        run: |
+          set -eu
+          ver="$(git describe --tags --long --match 'v*' 2>/dev/null || true)"
+          if [[ "${GITHUB_REF:-}" == refs/tags/v* ]] && [ -z "$ver" ]; then
+            ver="${GITHUB_REF_NAME}"
+          fi
+          build_time="$(git show -s --format=%cI HEAD 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "version=${ver}" >> "$GITHUB_OUTPUT"
+          echo "build_time=${build_time}" >> "$GITHUB_OUTPUT"
+
       - name: Build and push Docker image
         uses: docker/build-push-action@v6
         with:
@@ -51,6 +63,9 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            PINECODE_VERSION=${{ steps.ver.outputs.version }}
+            PINECODE_BUILD_TIME=${{ steps.ver.outputs.build_time }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 

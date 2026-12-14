@@ -16,6 +16,7 @@ import (
 	"auth/internal/host/agentconfig"
 	"auth/internal/host/platform"
 	"auth/internal/host/servetray"
+	"auth/internal/host/version"
 	"auth/internal/llm"
 	"auth/internal/migration/apidump"
 	"auth/internal/migration/routegen"
@@ -35,6 +36,10 @@ func main() {
 }
 
 func run() error {
+	if len(os.Args) > 1 && os.Args[1] == "version" {
+		fmt.Println(version.FormatCLI())
+		return nil
+	}
 	if len(os.Args) > 1 && os.Args[1] == "user" {
 		return runLocalAccount(os.Args[2:])
 	}
@@ -48,6 +53,7 @@ func run() error {
 		return runImportOpenCode(os.Args[2:])
 	}
 	var opts struct {
+		Version     bool   `short:"v" long:"version" description:"输出当前版本号、发布时间与构建信息后退出"`
 		NoAuth      bool   `long:"no-auth" description:"仅在回环地址禁用工作台登录（本地测试）"`
 		Multi       bool   `short:"m" long:"multi" description:"允许同时运行多个 PineCode 实例（跳过重复运行提示）"`
 		HideUI      bool   `long:"hide-ui" description:"启动时不自动打开界面（常用于开机自启动）"`
@@ -67,6 +73,11 @@ func run() error {
 			return nil
 		}
 		return err
+	}
+
+	if opts.Version {
+		fmt.Println(version.FormatCLI())
+		return nil
 	}
 
 	prewalkStartup := prewalk.StartupOptions{
@@ -142,6 +153,7 @@ func run() error {
 	if kv := model.GetKV(); kv != nil {
 		web.SetCacheStore(kv)
 		userService.SetSigninThrottleStore(kv)
+		version.SetCacheStore(kv)
 	}
 	if imported, err := mcp.ImportExternal(agentconfig.Home(), ""); err != nil {
 		slog.Default().Warn("导入外部 MCP 配置失败", "error", err)

@@ -75,6 +75,7 @@ ui/dist/*
 
 # 本地编译产物
 bin/
+output/
 /auth
 /genadapter
 

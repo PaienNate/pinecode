@@ -115,7 +115,12 @@ jobs:
           mkdir -p output
           name="pinecode_${GOOS}_${GOARCH}"
           if [ "$GOOS" = "windows" ]; then name="${name}.exe"; fi
-          go build -trimpath -ldflags "-s -w" -o "output/${name}" .
+          ver="$(git describe --tags --long --match 'v*' 2>/dev/null || true)"
+          if [[ "${GITHUB_REF:-}" == refs/tags/v* ]] && [ -z "$ver" ]; then
+            ver="${GITHUB_REF_NAME}"
+          fi
+          build_time="$(git show -s --format=%cI HEAD 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)"
+          go build -trimpath -ldflags "-s -w -X auth/internal/host/version.buildVersion=${ver} -X auth/internal/host/version.buildTime=${build_time}" -o "output/${name}" .
           ls -lh "output/${name}"
       - uses: actions/upload-artifact@v4
         with:

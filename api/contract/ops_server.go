@@ -20,6 +20,8 @@ func RegisterServer(api huma.API, h Handler) {
 	huma.Register(api, ServerMetricsOp, wrap[ServerMetricsRequest, ServerMetricsResponse]("server.metrics", h))
 	huma.Register(api, ServerGCOp, wrap[ServerGCRequest, ServerGCResponse]("server.gc", h))
 	huma.Register(api, ServerGoroutinesOp, wrap[ServerGoroutinesRequest, ServerGoroutinesResponse]("server.goroutines", h))
+	huma.Register(api, ServerVersionOp, wrap[ServerVersionRequest, ServerVersionResponse]("server.version.get", h))
+	huma.Register(api, ServerVersionCheckOp, wrap[ServerVersionCheckRequest, ServerVersionResponse]("server.version.check", h))
 }
 
 // ServerInfoRequest is the request for GET /api/info.
@@ -217,5 +219,59 @@ var ServerGoroutinesOp = huma.Operation{
 	Path:        "/api/server/goroutines",
 	OperationID: "server.goroutines",
 	Summary:     "Capture a live Go goroutine stack dump",
+	Tags:        []string{"server"},
+}
+
+// ServerVersionRequest is the request for GET /api/server/version.
+type ServerVersionRequest struct {
+	_ struct{} `json:"-"`
+}
+
+// ServerVersionCheckRequest is the request for POST /api/server/version/check.
+type ServerVersionCheckRequest struct {
+	_ struct{} `json:"-"`
+}
+
+// ServerVersionUpdate describes the cached or freshly fetched GitHub Release update status.
+type ServerVersionUpdate struct {
+	Checked           bool   `json:"checked"`
+	CheckedAt         string `json:"checkedAt,omitempty"`
+	LatestVersion     string `json:"latestVersion,omitempty"`
+	LatestPublishedAt string `json:"latestPublishedAt,omitempty"`
+	ReleaseURL        string `json:"releaseUrl,omitempty"`
+	HasUpdate         bool   `json:"hasUpdate"`
+	Error             string `json:"error,omitempty"`
+}
+
+// ServerVersionInfo carries PineCode's SemVer metadata and update check state.
+type ServerVersionInfo struct {
+	Version     string              `json:"version"`
+	Core        string              `json:"core"`
+	Channel     string              `json:"channel"               enum:"stable,prerelease,dev"`
+	Commit      string              `json:"commit,omitempty"`
+	Dirty       bool                `json:"dirty,omitempty"`
+	PublishedAt string              `json:"publishedAt,omitempty"`
+	GoVersion   string              `json:"goVersion"`
+	Update      ServerVersionUpdate `json:"update"`
+}
+
+// ServerVersionResponse is the 200 response for server.version and server.version.check.
+type ServerVersionResponse struct {
+	Body ServerVersionInfo
+}
+
+var ServerVersionOp = huma.Operation{
+	Method:      http.MethodGet,
+	Path:        "/api/server/version",
+	OperationID: "server.version.get",
+	Summary:     "Get PineCode SemVer metadata and cached update check state",
+	Tags:        []string{"server"},
+}
+
+var ServerVersionCheckOp = huma.Operation{
+	Method:      http.MethodPost,
+	Path:        "/api/server/version/check",
+	OperationID: "server.version.check",
+	Summary:     "Check GitHub Releases for a newer PineCode version",
 	Tags:        []string{"server"},
 }

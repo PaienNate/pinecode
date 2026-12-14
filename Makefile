@@ -18,6 +18,11 @@ UI_EMBED_DIR ?= ui/dist
 
 BINARY ?= bin/pinecode
 
+# SemVer build metadata derived from Git tags (`v*`) and commit timestamp.
+VERSION_DESC ?= $(shell git describe --tags --long --match "v*" --dirty 2>/dev/null || true)
+BUILD_TIME ?= $(shell git show -s --format=%cI HEAD 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)
+VERSION_LDFLAGS := -X auth/internal/host/version.buildVersion=$(VERSION_DESC) -X auth/internal/host/version.buildTime=$(BUILD_TIME)
+
 .DEFAULT_GOAL := build
 
 .PHONY: all build ui embed backend clean help
@@ -47,7 +52,7 @@ embed:
 
 backend:
 	@mkdir -p "$(dir $(BINARY))"
-	$(GO) build -trimpath -o "$(BINARY)" .
+	$(GO) build -trimpath -ldflags "$(VERSION_LDFLAGS)" -o "$(BINARY)" .
 
 build: ui embed backend
 

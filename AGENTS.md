@@ -13,7 +13,7 @@ PineCode 是基于 **Go 后端 + SolidJS 前端** 的自托管 Web 编码代理�
 - **只保留 Web 面**：桌面壳、TUI、浏览器插件、独立主题包均已移除，**不要重新引入**。
 - **单二进制分发**：前端构建产物通过 `//go:embed all:dist` 打包进 Go 二进制；SQLite 驱动使用纯 Go 的 `ncruces/go-sqlite3`（`CGO_ENABLED=0` 可跨平台编译）。
 - **契约单向驱动**：`api/contract/*.go` 是接口契约的唯一权威，OpenAPI 文档与前端 TypeScript 客户端均由其单向生成。
-- **版本唯一来源**：版本信息由 `internal/host/version` 通过 `github.com/earthboundkid/versioninfo/v2` 读取 Go build info，**不使用 `-ldflags` 注入版本号**。
+- **版本唯一来源（SemVer 2.0）**：以 Git Tag（`v*`）为唯一发版源，由 `internal/host/version` 使用 `github.com/Masterminds/semver/v3` 结合 `Makefile`/CI/`Dockerfile` 注入的 `buildVersion`（`git describe --tags --long --match "v*"`）与 `versioninfo/v2` 的 VCS 元数据生成带发布日期的 SemVer 字符串（正式版 `vX.Y.Z+YYYYMMDD`，开发版 `vX.Y.(Z+1)-dev.N+YYYYMMDD.<sha>`）；裸 `go run` 自动回退 `v0.0.0-dev+YYYYMMDD.<sha>`，不维护额外的手动版本号文件。
 
 ---
 

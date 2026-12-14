@@ -412,6 +412,13 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 		contract.PublishTypedEvent("model.updated", map[string]any{})
 		return nil
 	}))
+	sup.Add(periodicService("version-update-check", 24*time.Hour, func(c context.Context) error {
+		st := version.DefaultChecker().Check(c, false)
+		if st.Error != "" {
+			slog.Default().DebugContext(c, "后台版本更新检查跳过", "error", st.Error)
+		}
+		return nil
+	}))
 	sup.Add(periodicService("token-cleanup", time.Hour, func(c context.Context) error {
 		if err := userService.AccessTokenCleanupExpired(); err != nil {
 			slog.Default().WarnContext(c, "清理过期令牌失败", "error", err)

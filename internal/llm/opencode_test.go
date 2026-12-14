@@ -38,7 +38,7 @@ func TestOpenCodeUserAgentReadsAsOpenCode(t *testing.T) {
 	t.Parallel()
 
 	ua := opencodeUserAgent()
-	if want := "opencode/latest/" + version.Token() + "/opencode"; ua != want {
+	if want := "opencode/latest/" + strings.TrimPrefix(version.Token(), "v") + "/opencode"; ua != want {
 		t.Fatalf("opencodeUserAgent() = %q, want %q", ua, want)
 	}
 	if parts := strings.Split(ua, "/"); len(parts) != 4 {

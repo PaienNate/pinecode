@@ -156,6 +156,8 @@ export type RouteKey =
 	| "server.goroutines"
 	| "server.info"
 	| "server.metrics"
+	| "server.version.check"
+	| "server.version.get"
 	| "session.acp.config.set"
 	| "session.acp.mode.set"
 	| "session.active"
@@ -417,6 +419,8 @@ export const routes: Record<RouteKey, Route> = {
 	"server.goroutines": { op: "serverGoroutines", path: [], query: [], body: false, unwrap: false },
 	"server.info": { op: "serverInfo", path: [], query: [], body: false, unwrap: false },
 	"server.metrics": { op: "serverMetrics", path: [], query: [], body: false, unwrap: false },
+	"server.version.check": { op: "serverVersionCheck", path: [], query: [], body: false, unwrap: false },
+	"server.version.get": { op: "serverVersionGet", path: [], query: [], body: false, unwrap: false },
 	"session.acp.config.set": { op: "sessionAcpConfigSet", path: ["sessionID"], query: [], body: true, unwrap: false },
 	"session.acp.mode.set": { op: "sessionAcpModeSet", path: ["sessionID"], query: [], body: true, unwrap: false },
 	"session.active": { op: "sessionActive", path: [], query: [], body: false, unwrap: true },
@@ -806,6 +810,10 @@ export type ContractApi = {
 		goroutines: Operation<HeyApi.ServerGoroutinesData, HeyApi.ServerGoroutinesResponse>;
 		info: Operation<HeyApi.ServerInfoData, HeyApi.ServerInfoResponse>;
 		metrics: Operation<HeyApi.ServerMetricsData, HeyApi.ServerMetricsResponse>;
+		version: {
+			check: Operation<HeyApi.ServerVersionCheckData, HeyApi.ServerVersionCheckResponse>;
+			get: Operation<HeyApi.ServerVersionGetData, HeyApi.ServerVersionGetResponse>;
+		};
 	};
 	session: {
 		acp: {

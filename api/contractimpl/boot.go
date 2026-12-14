@@ -451,6 +451,10 @@ func New(d Deps) contract.Handler {
 			return d.serverGC()
 		case "server.goroutines":
 			return d.serverGoroutines()
+		case "server.version.get":
+			return d.serverVersion()
+		case "server.version.check":
+			return d.serverVersionCheck(ctx)
 		case "location.get":
 			return d.locationGet(in)
 		case "vcs.init":

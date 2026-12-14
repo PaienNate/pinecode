@@ -27,7 +27,12 @@ COPY . .
 COPY --from=ui /src/ui/packages/app/dist/ ./ui/dist/
 RUN find ./ui/dist -name '*.map' -delete
 
-RUN go build -trimpath -ldflags="-s -w" -o /build/binary . && \
+ARG PINECODE_VERSION=""
+ARG PINECODE_BUILD_TIME=""
+RUN set -eu; \
+    VER="${PINECODE_VERSION:-$(git describe --tags --long --match 'v*' --dirty 2>/dev/null || true)}"; \
+    BT="${PINECODE_BUILD_TIME:-$(git show -s --format=%cI HEAD 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)}"; \
+    go build -trimpath -ldflags="-s -w -X auth/internal/host/version.buildVersion=${VER} -X auth/internal/host/version.buildTime=${BT}" -o /build/binary . && \
     chmod +x /build/binary
 
 

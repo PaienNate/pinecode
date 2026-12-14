@@ -2941,6 +2941,27 @@ export type ServerStorageMetrics = {
     logDir: string;
 };
 
+export type ServerVersionInfo = {
+    channel: 'stable' | 'prerelease' | 'dev';
+    commit?: string;
+    core: string;
+    dirty?: boolean;
+    goVersion: string;
+    publishedAt?: string;
+    update: ServerVersionUpdate;
+    version: string;
+};
+
+export type ServerVersionUpdate = {
+    checked: boolean;
+    checkedAt?: string;
+    error?: string;
+    hasUpdate: boolean;
+    latestPublishedAt?: string;
+    latestVersion?: string;
+    releaseUrl?: string;
+};
+
 export type SessionAcpConfigSetRequestBody = {
     boolValue?: boolean;
     configID: string;
@@ -8003,6 +8024,56 @@ export type ServerMetricsResponses = {
 };
 
 export type ServerMetricsResponse = ServerMetricsResponses[keyof ServerMetricsResponses];
+
+export type ServerVersionGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/server/version';
+};
+
+export type ServerVersionGetErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ServerVersionGetError = ServerVersionGetErrors[keyof ServerVersionGetErrors];
+
+export type ServerVersionGetResponses = {
+    /**
+     * OK
+     */
+    200: ServerVersionInfo;
+};
+
+export type ServerVersionGetResponse = ServerVersionGetResponses[keyof ServerVersionGetResponses];
+
+export type ServerVersionCheckData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/server/version/check';
+};
+
+export type ServerVersionCheckErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type ServerVersionCheckError = ServerVersionCheckErrors[keyof ServerVersionCheckErrors];
+
+export type ServerVersionCheckResponses = {
+    /**
+     * OK
+     */
+    200: ServerVersionInfo;
+};
+
+export type ServerVersionCheckResponse = ServerVersionCheckResponses[keyof ServerVersionCheckResponses];
 
 export type SessionListData = {
     body?: never;
