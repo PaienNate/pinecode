@@ -1,10 +1,12 @@
 import "@pierre/trees/web-components"
 import { FileTree, type FileTreeDirectoryHandle, type FileTreeItemHandle } from "@pierre/trees"
 import { getIcon } from "@opencode/ui/icons/catalog"
+import { showToast } from "@opencode/ui/toast"
 import { createMemo, createSignal, onCleanup, onMount, untrack } from "solid-js"
 import { builtinContext } from "@opencode/plugin/gui/builtin"
 import type { ChangeKind } from "@opencode/plugin/gui/review"
 import { createKeyed, usePlugin, type FileNode, type MountedSession, type SessionScreen } from "@opencode/plugin/gui"
+import { downloadWorkspaceFile } from "./download"
 import { startFileDrag } from "./drag"
 import { OpenInAppContextMenuV2, useOpenInApp } from "./open-in-app"
 import { resolveOpenInAppPath } from "./path"
@@ -441,8 +443,34 @@ export default function PierreFileTree(props: {
     return resolveOpenInAppPath(file.root, node.absolute || node.path)
   }
 
+  const handleContextDownload = (targetPath: string) => {
+    void downloadWorkspaceFile(props.session, file.root, targetPath).catch(() => {
+      if (ctx.signal.aborted) return
+      showToast({ variant: "error", title: ctx.t("common.requestFailed") })
+    })
+  }
+
+  const handleContextCopyPath = (targetPath: string) => {
+    void ctx.system
+      .copy(targetPath)
+      .then(() => {
+        if (ctx.signal.aborted) return
+        showToast({ variant: "success", title: ctx.t("common.copied"), description: targetPath })
+      })
+      .catch(() => {
+        if (ctx.signal.aborted) return
+        showToast({ variant: "error", title: ctx.t("common.requestFailed") })
+      })
+  }
+
   return (
-    <OpenInAppContextMenuV2 state={openIn} resolvePath={resolveContextPath} fit>
+    <OpenInAppContextMenuV2
+      state={openIn}
+      resolvePath={resolveContextPath}
+      onDownload={handleContextDownload}
+      onCopyPath={handleContextCopyPath}
+      fit
+    >
       <div
         ref={wrapper}
         data-component="file-tree-v2"

@@ -1,9 +1,11 @@
 import { createFileTreeIconResolver, getBuiltInSpriteSheet } from "@pierre/trees"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { createVirtualizer, defaultRangeExtractor } from "@tanstack/solid-virtual"
+import { showToast } from "@opencode/ui/toast"
 import { getDirectory, getFilename } from "@opencode/util/path"
 import type { ChangeKind } from "@opencode/plugin/gui/review"
 import { createKeyed, usePlugin, type MountedSession, type SessionScreen } from "@opencode/plugin/gui"
+import { downloadWorkspaceFile } from "./download"
 import { OpenInAppContextMenuV2, useOpenInApp } from "./open-in-app"
 import { resolveOpenInAppPath } from "./path"
 import { FILE_TREE_ROW_HEIGHT, kindChange, normalizeFileTreeV2Path } from "./tree-model"
@@ -136,8 +138,33 @@ export default function SessionFileList(props: {
     }
   }
 
+  const handleContextDownload = (targetPath: string) => {
+    void downloadWorkspaceFile(props.session, props.screen.file.root, targetPath).catch(() => {
+      if (ctx.signal.aborted) return
+      showToast({ variant: "error", title: ctx.t("common.requestFailed") })
+    })
+  }
+
+  const handleContextCopyPath = (targetPath: string) => {
+    void ctx.system
+      .copy(targetPath)
+      .then(() => {
+        if (ctx.signal.aborted) return
+        showToast({ variant: "success", title: ctx.t("common.copied"), description: targetPath })
+      })
+      .catch(() => {
+        if (ctx.signal.aborted) return
+        showToast({ variant: "error", title: ctx.t("common.requestFailed") })
+      })
+  }
+
   return (
-    <OpenInAppContextMenuV2 state={openIn} resolvePath={resolveContextPath}>
+    <OpenInAppContextMenuV2
+      state={openIn}
+      resolvePath={resolveContextPath}
+      onDownload={handleContextDownload}
+      onCopyPath={handleContextCopyPath}
+    >
       <div
         ref={setRoot}
         id={props.id}

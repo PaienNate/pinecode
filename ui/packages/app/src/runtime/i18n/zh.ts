@@ -557,6 +557,11 @@ export const dict = {
   "dialog.directory.action.selectFolder": "选择文件夹",
   "dialog.directory.breadcrumbs": "文件夹路径",
   "dialog.directory.readError": "无法读取此文件夹",
+  "dialog.directory.newFolder": "新建文件夹",
+  "dialog.directory.newFolderDefault": "新建文件夹",
+  "dialog.directory.rename": "重命名",
+  "dialog.directory.folderNamePlaceholder": "输入文件夹名称",
+  "dialog.directory.invalidFolderName": "文件夹名称无效（不能包含路径分隔符）",
 
   "dialog.server.add.title": "添加服务器",
   "dialog.server.add.url": "服务器 URL",

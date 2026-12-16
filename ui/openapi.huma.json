@@ -1578,6 +1578,9 @@
             "format": "double",
             "type": "number"
           },
+          "model": {
+            "type": "string"
+          },
           "shell": {
             "type": "string"
           }
@@ -2596,6 +2599,34 @@
         "required": [
           "data",
           "location"
+        ],
+        "type": "object"
+      },
+      "FsMkdirRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "FsRenameRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
         ],
         "type": "object"
       },
@@ -17067,6 +17098,108 @@
           }
         },
         "summary": "List directory",
+        "tags": [
+          "filesystem"
+        ]
+      }
+    },
+    "/api/fs/mkdir": {
+      "post": {
+        "operationId": "fs.mkdir",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "location[directory]",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FsMkdirRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FsUploadResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Create a directory",
+        "tags": [
+          "filesystem"
+        ]
+      }
+    },
+    "/api/fs/rename": {
+      "post": {
+        "operationId": "fs.rename",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "location[directory]",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FsRenameRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FsUploadResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Rename a file or directory",
         "tags": [
           "filesystem"
         ]

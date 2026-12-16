@@ -312,16 +312,21 @@ export function OpenInAppContextMenuV2(
   props: ParentProps<{
     state?: OpenInAppState
     resolvePath: (event: MouseEvent) => string | undefined
+    onDownload?: (path: string) => void
+    onCopyPath?: (path: string) => void
     /** Keeps the trigger within its container, for content that clips its own rows rather than scrolling sideways. */
     fit?: boolean
   }>,
 ) {
+  const ctx = usePlugin()
   const state = props.state
-
-  if (!state) return props.children
   const [open, setOpen] = createSignal(false)
   const [path, setPath] = createSignal("")
   let hoveredRow: HTMLElement | undefined
+
+  const hasDesktopOpen = () => Boolean(state?.canOpen())
+  const hasWebActions = () => Boolean(props.onDownload || props.onCopyPath)
+  const enabled = () => hasDesktopOpen() || hasWebActions()
 
   const clearHover = () => {
     if (!hoveredRow) return
@@ -337,7 +342,7 @@ export function OpenInAppContextMenuV2(
   }
 
   return (
-    <Show when={state.canOpen()} fallback={props.children}>
+    <Show when={enabled()} fallback={props.children}>
       <Menu.Context
         modal={false}
         onOpenChange={(next) => {
@@ -385,7 +390,44 @@ export function OpenInAppContextMenuV2(
         </Menu.Context.Trigger>
         <Menu.Context.Portal>
           <Menu.Context.Content class="open-in-app-v2-menu">
-            <OpenInAppMenuItemsV2 state={state} path={path} reveal selection={false} close={closeMenu} />
+            <Show when={props.onDownload}>
+              {(onDownload) => (
+                <Menu.Item
+                  onSelect={() => {
+                    const target = path()
+                    closeMenu()
+                    if (target) onDownload()(target)
+                  }}
+                >
+                  <Icon name="download" class="text-icon-weak-base" />
+                  {ctx.t("view.download")}
+                </Menu.Item>
+              )}
+            </Show>
+            <Show when={hasDesktopOpen() && state}>
+              {(desktopState) => (
+                <>
+                  <Show when={props.onDownload}>
+                    <Menu.Separator />
+                  </Show>
+                  <OpenInAppMenuItemsV2 state={desktopState()} path={path} reveal selection={false} close={closeMenu} />
+                </>
+              )}
+            </Show>
+            <Show when={!hasDesktopOpen() && props.onCopyPath}>
+              {(onCopyPath) => (
+                <Menu.Item
+                  onSelect={() => {
+                    const target = path()
+                    closeMenu()
+                    if (target) onCopyPath()(target)
+                  }}
+                >
+                  <Icon name="copy" class="text-icon-weak-base" />
+                  {ctx.t("open.copyPath")}
+                </Menu.Item>
+              )}
+            </Show>
           </Menu.Context.Content>
         </Menu.Context.Portal>
       </Menu.Context>

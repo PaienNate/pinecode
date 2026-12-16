@@ -227,3 +227,60 @@ func TestPersonalFiles(t *testing.T) {
 		t.Fatalf("other download = %x, want %x", otherDownload.Body.Bytes(), data)
 	}
 }
+
+func TestFileMkdirAndRename(t *testing.T) {
+	app, dir := newApp(t)
+	query := "?location%5Bdirectory%5D=" + url.QueryEscape(dir)
+
+	// Relative mkdir inside workspace
+	if code, body := post(t, app, "/api/fs/mkdir"+query, map[string]string{"path": "alpha"}); code != 200 {
+		t.Fatalf("mkdir relative: %d %s", code, body)
+	}
+	if info, err := os.Stat(filepath.Join(dir, "alpha")); err != nil || !info.IsDir() {
+		t.Fatalf("alpha dir missing: info=%v err=%v", info, err)
+	}
+	// Duplicate mkdir -> 409
+	if code, body := post(t, app, "/api/fs/mkdir"+query, map[string]string{"path": "alpha"}); code != 409 {
+		t.Fatalf("mkdir duplicate: want 409 got %d %s", code, body)
+	}
+	// Traversal rejected
+	if code, body := post(t, app, "/api/fs/mkdir"+query, map[string]string{"path": "../escape"}); code < 400 {
+		t.Fatalf("mkdir traversal: want 4xx got %d %s", code, body)
+	}
+
+	// Absolute mkdir (used by Open Project dialog on any host path)
+	hostRoot := t.TempDir()
+	absFolder := filepath.Join(hostRoot, "New Folder")
+	if code, body := post(t, app, "/api/fs/mkdir"+query, map[string]string{"path": absFolder}); code != 200 {
+		t.Fatalf("mkdir absolute: %d %s", code, body)
+	}
+	if info, err := os.Stat(absFolder); err != nil || !info.IsDir() {
+		t.Fatalf("absFolder missing: info=%v err=%v", info, err)
+	}
+
+	// Absolute rename (used by Open Project dialog)
+	absRenamed := filepath.Join(hostRoot, "Renamed Project")
+	if code, body := post(t, app, "/api/fs/rename"+query, map[string]string{"from": absFolder, "to": absRenamed}); code != 200 {
+		t.Fatalf("rename absolute: %d %s", code, body)
+	}
+	if _, err := os.Stat(absFolder); !os.IsNotExist(err) {
+		t.Fatalf("old absFolder still exists: %v", err)
+	}
+	if info, err := os.Stat(absRenamed); err != nil || !info.IsDir() {
+		t.Fatalf("absRenamed missing: info=%v err=%v", info, err)
+	}
+
+	// Relative rename and conflict
+	if code, body := post(t, app, "/api/fs/mkdir"+query, map[string]string{"path": "beta"}); code != 200 {
+		t.Fatalf("mkdir beta: %d %s", code, body)
+	}
+	if code, body := post(t, app, "/api/fs/rename"+query, map[string]string{"from": "alpha", "to": "beta"}); code != 409 {
+		t.Fatalf("rename conflict: want 409 got %d %s", code, body)
+	}
+	if code, body := post(t, app, "/api/fs/rename"+query, map[string]string{"from": "alpha", "to": "gamma"}); code != 200 {
+		t.Fatalf("rename relative: %d %s", code, body)
+	}
+	if info, err := os.Stat(filepath.Join(dir, "gamma")); err != nil || !info.IsDir() {
+		t.Fatalf("gamma missing: info=%v err=%v", info, err)
+	}
+}

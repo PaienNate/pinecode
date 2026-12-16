@@ -96,6 +96,7 @@ export type PickerTreeEvent =
     }
   | { readonly type: "dir.failed"; readonly dir: string; readonly attempt: number }
   | { readonly type: "dir.timed-out"; readonly dir: string; readonly attempt: number }
+  | { readonly type: "root.refresh"; readonly selectTarget?: string }
   | { readonly type: "disposed" }
 
 export type PickerTreeEffect =
@@ -164,6 +165,10 @@ export function transitionPickerTree(
   }
 
   if (state.status !== "ready") return unchanged(state)
+
+  if (event.type === "root.refresh") {
+    return open(state, { root: state.root, selectChild: event.selectTarget }, true)
+  }
 
   if (event.type === "dir.expanded") {
     const dir = event.dir.replace(/\/+$/, "")
@@ -347,29 +352,46 @@ function openRoot(
   )
 
   const children = nodes.flatMap((node) => (node.type === "directory" && node.name !== ".git" ? [node.name] : []))
-  const entry = state.selectChild ? `${getFilename(state.selectChild)}/` : undefined
+  const relativeChild = state.selectChild ? pickerRelativePath(state.root, state.selectChild) : undefined
+  const nestedChild = relativeChild && relativeChild.includes("/") ? relativeChild : undefined
+  const entry = state.selectChild && !nestedChild ? `${getFilename(state.selectChild)}/` : undefined
+
+  const ready: ReadyTree = {
+    ...listed.state,
+    issued: state.issued + children.length,
+    selected: entry ? (policy.selection(state.root, entry) ?? "") : "",
+    dirs: {
+      ...listed.state.dirs,
+      ...Object.fromEntries(
+        children.map((name, index) => [
+          name,
+          { status: "loading" as const, attempt: state.issued + index + 1, priority: "background" as const },
+        ]),
+      ),
+    },
+  }
+
+  const baseEffects: PickerTreeEffect[] = [
+    ...listed.effects,
+    ...(nestedChild ? [] : [entry ? ({ type: "tree.select", entry } as const) : ({ type: "tree.focus-initial" } as const)]),
+    ...children.map((name, index) => list(state.root, name, state.issued + index + 1, "background")),
+    ...submitted(state.submit),
+  ]
+
+  if (nestedChild && state.selectChild) {
+    return advanceReveal(
+      {
+        ...ready,
+        reveal: { target: state.selectChild, relative: nestedChild, index: 0, fromInput: false, submit: false },
+      },
+      baseEffects,
+      policy,
+    )
+  }
 
   return {
-    state: {
-      ...listed.state,
-      issued: state.issued + children.length,
-      selected: entry ? (policy.selection(state.root, entry) ?? "") : "",
-      dirs: {
-        ...listed.state.dirs,
-        ...Object.fromEntries(
-          children.map((name, index) => [
-            name,
-            { status: "loading" as const, attempt: state.issued + index + 1, priority: "background" as const },
-          ]),
-        ),
-      },
-    },
-    effects: [
-      ...listed.effects,
-      entry ? { type: "tree.select", entry } : { type: "tree.focus-initial" },
-      ...children.map((name, index) => list(state.root, name, state.issued + index + 1, "background")),
-      ...submitted(state.submit),
-    ],
+    state: ready,
+    effects: baseEffects,
   }
 }
 

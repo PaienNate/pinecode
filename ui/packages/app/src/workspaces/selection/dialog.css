@@ -127,6 +127,37 @@
   border-bottom: 0.5px solid var(--v2-border-border-base);
 }
 
+.directory-picker-inline-edit {
+  display: flex;
+  min-width: 0;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 0.5px solid var(--v2-border-border-base);
+  background: var(--v2-background-bg-layer-01);
+}
+
+.directory-picker-inline-edit-label {
+  flex-shrink: 0;
+  color: var(--v2-text-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.directory-picker-inline-edit-input {
+  min-width: 0;
+  flex: 1 1 auto;
+  height: 24px;
+  padding: 0 8px;
+  border: 0.5px solid var(--v2-border-border-focus);
+  border-radius: 4px;
+  background: var(--v2-background-bg-base);
+  color: var(--v2-text-text-base);
+  font-size: 12px;
+  outline: none;
+}
+
 .directory-picker-breadcrumbs {
   display: flex;
   min-width: 0;

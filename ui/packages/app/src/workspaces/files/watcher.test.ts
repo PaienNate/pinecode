@@ -111,4 +111,56 @@ describe("file watcher invalidation", () => {
 
     expect(refresh).toEqual([])
   })
+
+  test("refreshes workspace root when a file is created at root or root changes", () => {
+    const refresh: string[] = []
+
+    invalidateFromWatcher(filesystemEvent("newfile.txt", "add"), {
+      normalize: (input) => input,
+      hasFile: () => false,
+      loadFile: () => {},
+      node: () => undefined,
+      isDirLoaded: (path) => path === "",
+      refreshDir: (path) => refresh.push(path),
+    })
+
+    invalidateFromWatcher(filesystemEvent(".", "change"), {
+      normalize: (input) => input,
+      hasFile: () => false,
+      loadFile: () => {},
+      node: () => undefined,
+      isDirLoaded: (path) => path === "",
+      refreshDir: (path) => refresh.push(path),
+    })
+
+    expect(refresh).toEqual(["", ""])
+  })
+
+  test("refreshes loaded ancestor when a file is created inside a brand-new folder", () => {
+    const refresh: string[] = []
+
+    invalidateFromWatcher(filesystemEvent("brandnew/sub/a.ts", "add"), {
+      normalize: (input) => input,
+      hasFile: () => false,
+      loadFile: () => {},
+      node: () => undefined,
+      isDirLoaded: (path) => path === "",
+      refreshDir: (path) => refresh.push(path),
+    })
+
+    // Already-known collapsed directory should not trigger a root refresh.
+    invalidateFromWatcher(filesystemEvent("existing/sub/b.ts", "add"), {
+      normalize: (input) => input,
+      hasFile: () => false,
+      loadFile: () => {},
+      node: (path) =>
+        path === "existing"
+          ? { path: "existing", type: "directory", name: "existing", absolute: "/repo/existing", ignored: false }
+          : undefined,
+      isDirLoaded: (path) => path === "",
+      refreshDir: (path) => refresh.push(path),
+    })
+
+    expect(refresh).toEqual([""])
+  })
 })

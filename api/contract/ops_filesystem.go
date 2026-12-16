@@ -22,6 +22,8 @@ func RegisterFilesystem(api huma.API, h Handler) {
 	huma.Register(api, ExperimentalFsWatchOp, wrap[ExperimentalFsWatchRequest, ExperimentalFsWatchResponse]("experimental.fs.watch", h))
 	registerOptionalRawBody(api, ExperimentalFsWriteOp, wrap[ExperimentalFsWriteRequest, ExperimentalFsWriteResponse]("experimental.fs.write", h))
 	registerOptionalRawBody(api, FsUploadOp, wrap[FsUploadRequest, FsUploadResponse]("fs.upload", h))
+	huma.Register(api, FsMkdirOp, wrap[FsMkdirRequest, FsMkdirResponse]("fs.mkdir", h))
+	huma.Register(api, FsRenameOp, wrap[FsRenameRequest, FsRenameResponse]("fs.rename", h))
 	huma.Register(api, FsFindOp, wrap[FsFindRequest, FsFindResponse]("fs.find", h))
 	huma.Register(api, FsListOp, wrap[FsListRequest, FsListResponse]("fs.list", h))
 	huma.Register(api, FsReadOp, wrap[FsReadRequest, FsReadResponse]("fs.read", h))
@@ -130,6 +132,49 @@ var FsUploadOp = huma.Operation{
 	MaxBodyBytes: MaxUploadBytes,
 	Summary:      "Upload a new file without overwriting",
 	Tags:         []string{"filesystem"},
+}
+
+type FsMkdirRequestBody struct {
+	Path string `json:"path"`
+}
+
+type FsMkdirRequest struct {
+	LocationDirectory string `query:"location[directory]"`
+	Body              FsMkdirRequestBody
+}
+
+type FsMkdirResponse struct {
+	Body FsUploadResult
+}
+
+var FsMkdirOp = huma.Operation{
+	Method:      http.MethodPost,
+	Path:        "/api/fs/mkdir",
+	OperationID: "fs.mkdir",
+	Summary:     "Create a directory",
+	Tags:        []string{"filesystem"},
+}
+
+type FsRenameRequestBody struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+type FsRenameRequest struct {
+	LocationDirectory string `query:"location[directory]"`
+	Body              FsRenameRequestBody
+}
+
+type FsRenameResponse struct {
+	Body FsUploadResult
+}
+
+var FsRenameOp = huma.Operation{
+	Method:      http.MethodPost,
+	Path:        "/api/fs/rename",
+	OperationID: "fs.rename",
+	Summary:     "Rename a file or directory",
+	Tags:        []string{"filesystem"},
 }
 
 // FsFindRequest is the request for GET /api/fs/find.

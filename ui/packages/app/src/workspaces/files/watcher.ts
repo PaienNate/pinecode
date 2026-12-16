@@ -14,11 +14,17 @@ type WatcherOps = {
 }
 
 export function invalidateFromWatcher(event: WatcherEvent, ops: WatcherOps) {
-  const path = ops.normalize(event.data.file)
+  const raw = ops.normalize(event.data.file)
+  const path = raw === "." ? "" : raw
 
-  if (!path) return
+  if (!path) {
+    if (event.data.event === "change" && ops.isDirLoaded("")) {
+      ops.refreshDir("")
+    }
+    return
+  }
 
-  if (path.startsWith(".git/") || path.startsWith(".git\\")) return
+  if (path === ".git" || path.startsWith(".git/") || path.startsWith(".git\\")) return
 
   if (ops.hasFile(path) || ops.isOpen?.(path)) {
     ops.loadFile(path)
@@ -34,9 +40,24 @@ export function invalidateFromWatcher(event: WatcherEvent, ops: WatcherOps) {
   }
 
   // Paths keep the native separator, so a Windows event names `src\sub\a.ts`.
-  const parent = path.split(/[/\\]/).slice(0, -1).join("/")
+  const parts = path.split(/[/\\]/).filter(Boolean)
+  const parent = parts.slice(0, -1).join("/")
 
-  if (!ops.isDirLoaded(parent)) return
+  if (ops.isDirLoaded(parent)) {
+    ops.refreshDir(parent)
+    return
+  }
 
-  ops.refreshDir(parent)
+  // When a tool creates a file inside a brand-new nested directory (e.g. `newdir/a.ts`),
+  // walk up to the nearest loaded ancestor and refresh it if the intermediate folder is not yet in the tree.
+  for (let i = parts.length - 1; i >= 1; i--) {
+    const ancestor = parts.slice(0, i - 1).join("/")
+    const child = parts.slice(0, i).join("/")
+    if (ops.isDirLoaded(ancestor)) {
+      if (!ops.node(child)) {
+        ops.refreshDir(ancestor)
+      }
+      return
+    }
+  }
 }

@@ -74,10 +74,46 @@ export const { use: useFile, provider: FileProvider, context: FileContext } = cr
         }),
     })
 
+    const watchedDirs = new Set<string>()
+
+    const sendDirWatch = (dir: string, directory: string) => {
+      if (!directory) return
+      void serverSDK.api.experimental.fs.watch({ path: dir || ".", location: { directory } }).catch(() => {})
+    }
+
+    const watchDir = (input: string) => {
+      const directory = scope()
+      if (!directory) return false
+      const dir = path.normalizeDir(input)
+      if (dir && path.absolute(dir)) return false
+      if (watchedDirs.has(dir)) return false
+      watchedDirs.add(dir)
+      sendDirWatch(dir, directory)
+      return true
+    }
+
+    const unwatchDir = (input: string, directory = scope()) => {
+      const dir = path.normalizeDir(input)
+      if (!dir) return
+      if (!watchedDirs.delete(dir) || !directory) return
+      void serverSDK.api.experimental.fs.unwatch({ path: dir, location: { directory } }).catch(() => {})
+    }
+
+    const unwatchAllDirs = (directory: string) => {
+      if (watchedDirs.size === 0) return
+      const dirs = Array.from(watchedDirs)
+      watchedDirs.clear()
+      if (!directory) return
+      for (const dir of dirs) {
+        void serverSDK.api.experimental.fs.unwatch({ path: dir || ".", location: { directory } }).catch(() => {})
+      }
+    }
+
     const tree = createFileTreeStore({
       normalizeDir: path.normalizeDir,
-      list: (dir) =>
-        serverSDK.api.fs.list({ path: dir, location: { directory: scope() } }).then((x) =>
+      list: (dir) => {
+        watchDir(dir)
+        return serverSDK.api.fs.list({ path: dir, location: { directory: scope() } }).then((x) =>
           x.data.map((entry) => ({
             ...entry,
             type: entry.type as "directory" | "file",
@@ -85,7 +121,8 @@ export const { use: useFile, provider: FileProvider, context: FileContext } = cr
             absolute: `${scope()}/${entry.path}`,
             ignored: false,
           })),
-        ),
+        )
+      },
       onError: (message) => {
         showToast({
           variant: "error",
@@ -225,7 +262,8 @@ export const { use: useFile, provider: FileProvider, context: FileContext } = cr
     // same update reads the new one: a file tab can load its file before a later watcher runs, and a reset after that
     // load would discard its reply.
     createComputed(
-      on(scope, (directory) => {
+      on(scope, (directory, previous) => {
+        if (previous && previous !== directory) unwatchAllDirs(previous)
         batch(() => {
           dispatch({ type: "scope.changed", directory })
           tree.reset()
@@ -373,7 +411,11 @@ export const { use: useFile, provider: FileProvider, context: FileContext } = cr
     }
 
     createEffect(() => {
-      const stop = serverSDK.event.on("server.connected", () => attachment.files.opened().forEach(watch))
+      const stop = serverSDK.event.on("server.connected", () => {
+        attachment.files.opened().forEach(watch)
+        const directory = scope()
+        watchedDirs.forEach((dir) => sendDirWatch(dir, directory))
+      })
 
       onCleanup(stop)
     })
@@ -402,9 +444,24 @@ export const { use: useFile, provider: FileProvider, context: FileContext } = cr
       withPath(input, (file) => view().setSelectedLines(file, range))
 
     onCleanup(() => {
+      unwatchAllDirs(untrack(scope))
       dispatch({ type: "disposed" })
       viewCache.clear()
     })
+
+    const expandTreeDir = (input: string, behavior?: { list?: boolean }) => {
+      const wasLoaded = tree.isLoaded(input)
+      tree.expandDir(input, behavior)
+      if (behavior?.list !== false) {
+        const newlyWatched = watchDir(input)
+        if (wasLoaded && newlyWatched) void tree.listDir(input, { force: true })
+      }
+    }
+
+    const collapseTreeDir = (input: string) => {
+      tree.collapseDir(input)
+      unwatchDir(input)
+    }
 
     return {
       ready: () => view().ready(),
@@ -415,8 +472,8 @@ export const { use: useFile, provider: FileProvider, context: FileContext } = cr
         refresh: (input: string) => tree.listDir(input, { force: true }),
         state: tree.dirState,
         children: tree.children,
-        expand: tree.expandDir,
-        collapse: tree.collapseDir,
+        expand: expandTreeDir,
+        collapse: collapseTreeDir,
       },
       get,
       notFound: (input: string) => selectFileMissing(fileEntry(path.normalize(input))),

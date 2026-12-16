@@ -9,6 +9,7 @@ import { artifactKind } from "@opencode/util/artifact"
 import { getDirectory, getFilename } from "@opencode/util/path"
 import { usePlugin, type MountedSession, type SessionScreen } from "@opencode/plugin/gui"
 import { current, useShared } from "./context"
+import { downloadWorkspaceFile } from "./download"
 import { OpenInAppMenuItemsV2, useOpenInApp } from "./open-in-app"
 import { resolveOpenInAppPath } from "./path"
 
@@ -67,6 +68,10 @@ export function ArtifactToolbar(props: {
       .catch(failed)
   }
 
+  const download = () => {
+    void downloadWorkspaceFile(props.session, props.screen.file.root, props.path, props.text).catch(failed)
+  }
+
   return (
     <div data-slot="artifact-toolbar" data-menu-open={store.open || undefined}>
       <div data-slot="artifact-filename" title={props.path}>
@@ -116,6 +121,16 @@ export function ArtifactToolbar(props: {
               />
             </Tooltip>
           </Show>
+          <Tooltip value={ctx.t("view.download")}>
+            <IconButton
+              data-slot="artifact-download"
+              variant="ghost-muted"
+              size="large"
+              aria-label={ctx.t("view.download")}
+              onClick={download}
+              icon={<Icon name="download" size="normal" />}
+            />
+          </Tooltip>
           <Menu gutter={0} placement="bottom-end" open={store.open} onOpenChange={(open) => setStore("open", open)}>
             <Menu.Trigger
               as={IconButton}
@@ -126,15 +141,10 @@ export function ArtifactToolbar(props: {
             />
             <Menu.Portal>
               <Menu.Content class="artifact-actions-menu">
-                <Show when={props.text !== undefined}>
-                  <Menu.Item
-                    onSelect={() => {
-                      void ctx.system.save({ name: getFilename(props.path), content: props.text ?? "" }).catch(failed)
-                    }}
-                  >
-                    {ctx.t("view.download")}
-                  </Menu.Item>
-                </Show>
+                <Menu.Item onSelect={download}>
+                  <Icon name="download" size="small" />
+                  {ctx.t("view.download")}
+                </Menu.Item>
                 <Show when={props.onModeChange}>
                   <Menu.Item onSelect={toggleMode}>{modeLabel()}</Menu.Item>
                 </Show>

@@ -447,6 +447,7 @@ export type ConfigPatch = {
     codemode?: 'off' | 'mcp' | 'full';
     desktop?: ConfigPatchDesktop;
     max_cost_usd?: number;
+    model?: string;
     shell?: string;
 };
 
@@ -753,6 +754,15 @@ export type FsFindResponseBody = {
 export type FsListResponseBody = {
     data: Array<FileSystemEntry>;
     location: LocationPublicRef;
+};
+
+export type FsMkdirRequestBody = {
+    path: string;
+};
+
+export type FsRenameRequestBody = {
+    from: string;
+    to: string;
 };
 
 export type FsUploadResult = {
@@ -4971,6 +4981,60 @@ export type FsListResponses = {
 };
 
 export type FsListResponse = FsListResponses[keyof FsListResponses];
+
+export type FsMkdirData = {
+    body: FsMkdirRequestBody;
+    path?: never;
+    query?: {
+        'location[directory]'?: string;
+    };
+    url: '/api/fs/mkdir';
+};
+
+export type FsMkdirErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type FsMkdirError = FsMkdirErrors[keyof FsMkdirErrors];
+
+export type FsMkdirResponses = {
+    /**
+     * OK
+     */
+    200: FsUploadResult;
+};
+
+export type FsMkdirResponse = FsMkdirResponses[keyof FsMkdirResponses];
+
+export type FsRenameData = {
+    body: FsRenameRequestBody;
+    path?: never;
+    query?: {
+        'location[directory]'?: string;
+    };
+    url: '/api/fs/rename';
+};
+
+export type FsRenameErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type FsRenameError = FsRenameErrors[keyof FsRenameErrors];
+
+export type FsRenameResponses = {
+    /**
+     * OK
+     */
+    200: FsUploadResult;
+};
+
+export type FsRenameResponse = FsRenameResponses[keyof FsRenameResponses];
 
 export type FsUploadData = {
     body?: Blob | File;

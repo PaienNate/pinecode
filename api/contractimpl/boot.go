@@ -299,6 +299,10 @@ func New(d Deps) contract.Handler {
 			return d.fileList(in.(*contract.FsListRequest))
 		case "fs.upload":
 			return d.fileUpload(ctx, in.(*contract.FsUploadRequest))
+		case "fs.mkdir":
+			return d.fileMkdir(in.(*contract.FsMkdirRequest))
+		case "fs.rename":
+			return d.fileRename(in.(*contract.FsRenameRequest))
 		case "fs.find":
 			return d.fileFind(ctx, in.(*contract.FsFindRequest))
 		case "experimental.fs.watch":

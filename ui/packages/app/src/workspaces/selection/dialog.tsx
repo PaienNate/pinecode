@@ -17,6 +17,9 @@ import { TextInput } from "@opencode/ui/text-input"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, untrack } from "solid-js"
+import { showToast } from "@opencode/ui/toast"
+import { getFilename } from "@opencode/util/path"
+import { formatServerError } from "@/runtime/server/errors"
 import { useServer } from "@/runtime/server/current"
 import { inferHomeDirectory } from "@/runtime/server/global-sync/bootstrap"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -436,6 +439,106 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
     if (untrack(machines).tree !== previous) dispatchCombobox({ type: "cleared" })
   }
 
+  const [contextTarget, setContextTarget] = createSignal<{ kind: "root" | "folder"; path: string }>({
+    kind: "root",
+    path: "",
+  })
+  const [folderEdit, setFolderEdit] = createSignal<
+    | { mode: "mkdir"; parentPath: string; value: string }
+    | { mode: "rename"; targetPath: string; parentPath: string; originalName: string; value: string }
+    | undefined
+  >()
+  const [folderBusy, setFolderBusy] = createSignal(false)
+  let folderEditInput: HTMLInputElement | undefined
+  let contextHoveredRow: HTMLElement | undefined
+
+  const clearContextHover = () => {
+    if (!contextHoveredRow) return
+    delete contextHoveredRow.dataset.itemContextHover
+    contextHoveredRow = undefined
+  }
+  onCleanup(clearContextHover)
+
+  const joinAbsolutePath = (parent: string, name: string) => {
+    const cleanParent = parent.replace(/[/\\]+$/, "")
+    if (!cleanParent) return `/${name}`
+    const sep = cleanParent.includes("\\") && !cleanParent.includes("/") ? "\\" : "/"
+    return `${cleanParent}${sep}${name}`
+  }
+
+  const focusFolderEditInput = () => {
+    requestAnimationFrame(() => {
+      const el = folderEditInput
+      if (!el) return
+      el.focus()
+      el.select()
+    })
+  }
+
+  const startMkdir = (parentPath: string) => {
+    if (!parentPath) return
+    setFolderEdit({
+      mode: "mkdir",
+      parentPath,
+      value: language.t("dialog.directory.newFolderDefault"),
+    })
+    focusFolderEditInput()
+  }
+
+  const startRename = (targetPath: string) => {
+    const parentPath = pickerParent(targetPath)
+    const originalName = getFilename(targetPath)
+    if (!targetPath || !originalName || parentPath === targetPath) return
+    setFolderEdit({
+      mode: "rename",
+      targetPath,
+      parentPath,
+      originalName,
+      value: originalName,
+    })
+    focusFolderEditInput()
+  }
+
+  const submitFolderEdit = async () => {
+    const edit = folderEdit()
+    const currentLoc = location()
+    if (!edit || !currentLoc || folderBusy()) return
+    const trimmed = edit.value.trim()
+    if (!trimmed || trimmed === "." || trimmed === ".." || /[/\\]/.test(trimmed)) {
+      showToast({ variant: "error", title: language.t("dialog.directory.invalidFolderName") })
+      return
+    }
+    if (edit.mode === "rename" && trimmed === edit.originalName) {
+      setFolderEdit(undefined)
+      return
+    }
+    const nextPath = joinAbsolutePath(edit.parentPath, trimmed)
+    setFolderBusy(true)
+    try {
+      if (edit.mode === "mkdir") {
+        await sdk.api.fs.mkdir({ location: currentLoc, path: nextPath })
+      } else {
+        await sdk.api.fs.rename({ location: currentLoc, from: edit.targetPath, to: nextPath })
+      }
+      setFolderEdit(undefined)
+      dispatchTree({ type: "root.refresh", selectTarget: nextPath })
+    } catch (error) {
+      showToast({
+        variant: "error",
+        title: language.t("common.requestFailed"),
+        description: formatServerError(error, language.t),
+      })
+    } finally {
+      setFolderBusy(false)
+    }
+  }
+
+  function findPickerTreeButton(event: Event) {
+    for (const target of event.composedPath()) {
+      if (target instanceof HTMLElement && target.dataset.type === "item" && target.dataset.itemPath) return target
+    }
+  }
+
   function resolve() {
     const path = treeView().result
 
@@ -496,7 +599,8 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
           font-weight: 500 !important;
           letter-spacing: -0.04px !important;
         }
-        button[data-type="item"]:hover {
+        button[data-type="item"]:hover,
+        button[data-type="item"][data-item-context-hover="true"] {
           background: var(--v2-overlay-simple-overlay-hover) !important;
           color: var(--v2-text-text-muted) !important;
         }
@@ -834,22 +938,130 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
                 )}
               </For>
             </nav>
+            <Show when={treeView().root && !treeView().loading && !treeView().error}>
+              <Tooltip placement="top" value={language.t("dialog.directory.newFolder")}>
+                <Button
+                  size="small"
+                  variant="ghost-muted"
+                  class="shrink-0"
+                  aria-label={language.t("dialog.directory.newFolder")}
+                  onClick={() => startMkdir(treeView().selected || treeView().root)}
+                >
+                  <Icon name="plus" />
+                  <span>{language.t("dialog.directory.newFolder")}</span>
+                </Button>
+              </Tooltip>
+            </Show>
           </div>
-          <div
-            class="directory-picker-browser"
-            ref={container}
-            // The modal's scroll lock sees only the shadow host, not the tree's inner scroller. Stopping the event here
-            // keeps the lock from cancelling it, and the passive listener leaves the scroller to the compositor.
-            on:touchmove={(event) => event.stopPropagation()}
-            on:wheel={{ handleEvent: (event: WheelEvent) => event.stopPropagation(), passive: true }}
+          <Show when={folderEdit()}>
+            {(edit) => (
+              <form
+                class="directory-picker-inline-edit"
+                data-owns-escape=""
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  void submitFolderEdit()
+                }}
+              >
+                <span class="directory-picker-inline-edit-label">
+                  {edit().mode === "mkdir"
+                    ? language.t("dialog.directory.newFolder")
+                    : language.t("dialog.directory.rename")}
+                </span>
+                <input
+                  ref={folderEditInput}
+                  type="text"
+                  class="directory-picker-inline-edit-input"
+                  value={edit().value}
+                  disabled={folderBusy()}
+                  placeholder={language.t("dialog.directory.folderNamePlaceholder")}
+                  onInput={(event) => {
+                    const value = event.currentTarget.value
+                    setFolderEdit((current) => (current ? { ...current, value } : undefined))
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      setFolderEdit(undefined)
+                    }
+                  }}
+                />
+                <Button size="small" variant="contrast" type="submit" disabled={folderBusy()}>
+                  {language.t("common.save")}
+                </Button>
+                <Button
+                  size="small"
+                  variant="ghost-muted"
+                  type="button"
+                  disabled={folderBusy()}
+                  onClick={() => setFolderEdit(undefined)}
+                >
+                  {language.t("common.cancel")}
+                </Button>
+              </form>
+            )}
+          </Show>
+          <Menu.Context
+            modal={false}
+            onOpenChange={(open) => {
+              if (!open) clearContextHover()
+            }}
           >
-            <Show when={treeView().loading}>
-              <div class="directory-picker-state">{language.t("common.loading")}</div>
-            </Show>
-            <Show when={treeView().error}>
-              <div class="directory-picker-state">{language.t("dialog.directory.readError")}</div>
-            </Show>
-          </div>
+            <Menu.Context.Trigger
+              as="div"
+              class="directory-picker-browser"
+              ref={container}
+              // The modal's scroll lock sees only the shadow host, not the tree's inner scroller. Stopping the event here
+              // keeps the lock from cancelling it, and the passive listener leaves the scroller to the compositor.
+              on:touchmove={(event: TouchEvent) => event.stopPropagation()}
+              on:wheel={{ handleEvent: (event: WheelEvent) => event.stopPropagation(), passive: true }}
+              on:contextmenu={{
+                capture: true,
+                handleEvent(event: MouseEvent) {
+                  clearContextHover()
+                  const root = treeView().root
+                  if (!root || treeView().loading || treeView().error) {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    return
+                  }
+                  const button = findPickerTreeButton(event)
+                  if (button?.dataset.itemType === "folder" && button.dataset.itemPath) {
+                    contextHoveredRow = button
+                    button.dataset.itemContextHover = "true"
+                    setContextTarget({
+                      kind: "folder",
+                      path: absoluteTreePath(root, button.dataset.itemPath),
+                    })
+                  } else {
+                    setContextTarget({ kind: "root", path: root })
+                  }
+                },
+              }}
+            >
+              <Show when={treeView().loading}>
+                <div class="directory-picker-state">{language.t("common.loading")}</div>
+              </Show>
+              <Show when={treeView().error}>
+                <div class="directory-picker-state">{language.t("dialog.directory.readError")}</div>
+              </Show>
+            </Menu.Context.Trigger>
+            <Menu.Context.Portal>
+              <Menu.Context.Content>
+                <Menu.Item onSelect={() => startMkdir(contextTarget().path)}>
+                  <Icon name="plus" />
+                  {language.t("dialog.directory.newFolder")}
+                </Menu.Item>
+                <Show when={contextTarget().kind === "folder"}>
+                  <Menu.Item onSelect={() => startRename(contextTarget().path)}>
+                    <Icon name="edit" />
+                    {language.t("dialog.directory.rename")}
+                  </Menu.Item>
+                </Show>
+              </Menu.Context.Content>
+            </Menu.Context.Portal>
+          </Menu.Context>
         </div>
       </DialogBody>
       <DialogFooter>

@@ -264,5 +264,105 @@ func (d Deps) fileWrite(in *contract.ExperimentalFsWriteRequest) (any, error) {
 	if err != nil {
 		return nil, fsError(path, err)
 	}
-	return &contract.ExperimentalFsWriteResponse{Body: contract.ExperimentalFsWriteResponseBody{Location: contract.LocationPublicRef{Directory: contract.AbsolutePath(dir)}, Data: contract.FileSystemWrite{Path: contract.AbsolutePath(filepath.Join(base, path))}}}, nil
+	fullPath := filepath.Join(base, path)
+	if base == dir {
+		contract.PublishLocatedEvent("filesystem.changed", dir, map[string]any{"file": fullPath, "event": "add"})
+	}
+	return &contract.ExperimentalFsWriteResponse{Body: contract.ExperimentalFsWriteResponseBody{Location: contract.LocationPublicRef{Directory: contract.AbsolutePath(dir)}, Data: contract.FileSystemWrite{Path: contract.AbsolutePath(fullPath)}}}, nil
+}
+
+func resolveFSPath(baseDir, raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", humaBadRequest("path is required")
+	}
+	cleaned := filepath.Clean(filepath.FromSlash(trimmed))
+	if cleaned == "." || cleaned == ".." {
+		return "", humaBadRequest("invalid path")
+	}
+	if !filepath.IsAbs(cleaned) {
+		if !filepath.IsLocal(cleaned) {
+			return "", humaBadRequest("invalid path")
+		}
+		cleaned = filepath.Join(baseDir, cleaned)
+	}
+	base := filepath.Base(cleaned)
+	if base == "" || base == "." || base == ".." || base == string(filepath.Separator) {
+		return "", humaBadRequest("invalid path")
+	}
+	return cleaned, nil
+}
+
+func (d Deps) fileMkdir(in *contract.FsMkdirRequest) (any, error) {
+	dir, err := d.resolve(in.LocationDirectory)
+	if err != nil {
+		return nil, err
+	}
+	target, err := resolveFSPath(dir, in.Body.Path)
+	if err != nil {
+		return nil, err
+	}
+	parentDir := filepath.Dir(target)
+	baseName := filepath.Base(target)
+	root, err := d.fileRoot(parentDir)
+	if err != nil {
+		return nil, fsError(target, err)
+	}
+	defer root.Close()
+	if err := root.Mkdir(baseName, 0o750); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return nil, huma.Error409Conflict("a file or folder with this name already exists")
+		}
+		return nil, fsError(target, err)
+	}
+	if pathWithinRoot(target, dir) {
+		contract.PublishLocatedEvent("filesystem.changed", dir, map[string]any{"file": target, "event": "add"})
+	}
+	return &contract.FsMkdirResponse{Body: contract.FsUploadResult{Path: filepath.ToSlash(target)}}, nil
+}
+
+func (d Deps) fileRename(in *contract.FsRenameRequest) (any, error) {
+	dir, err := d.resolve(in.LocationDirectory)
+	if err != nil {
+		return nil, err
+	}
+	fromTarget, err := resolveFSPath(dir, in.Body.From)
+	if err != nil {
+		return nil, err
+	}
+	toTarget, err := resolveFSPath(dir, in.Body.To)
+	if err != nil {
+		return nil, err
+	}
+	if fromTarget == toTarget {
+		return &contract.FsRenameResponse{Body: contract.FsUploadResult{Path: filepath.ToSlash(toTarget)}}, nil
+	}
+	fromParentRoot, err := d.fileRoot(filepath.Dir(fromTarget))
+	if err != nil {
+		return nil, fsError(fromTarget, err)
+	}
+	defer fromParentRoot.Close()
+	if _, err := fromParentRoot.Stat(filepath.Base(fromTarget)); err != nil {
+		return nil, fsError(fromTarget, err)
+	}
+	toParentRoot, err := d.fileRoot(filepath.Dir(toTarget))
+	if err != nil {
+		return nil, fsError(toTarget, err)
+	}
+	defer toParentRoot.Close()
+	if _, err := toParentRoot.Stat(filepath.Base(toTarget)); err == nil {
+		return nil, huma.Error409Conflict("a file or folder with this name already exists")
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, fsError(toTarget, err)
+	}
+	if err := os.Rename(fromTarget, toTarget); err != nil {
+		return nil, fsError(toTarget, err)
+	}
+	if pathWithinRoot(fromTarget, dir) {
+		contract.PublishLocatedEvent("filesystem.changed", dir, map[string]any{"file": fromTarget, "event": "unlink"})
+	}
+	if pathWithinRoot(toTarget, dir) {
+		contract.PublishLocatedEvent("filesystem.changed", dir, map[string]any{"file": toTarget, "event": "add"})
+	}
+	return &contract.FsRenameResponse{Body: contract.FsUploadResult{Path: filepath.ToSlash(toTarget)}}, nil
 }

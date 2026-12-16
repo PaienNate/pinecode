@@ -54,3 +54,81 @@ func TestWatchedFileChangeAndCancellation(t *testing.T) {
 	case <-time.After(600 * time.Millisecond):
 	}
 }
+
+func TestWatchedDirectoryCreateAndRemove(t *testing.T) {
+	app, dir := newApp(t)
+	sub := filepath.Join(dir, "src")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	events, cancel := contract.SubscribeEvents()
+	defer cancel()
+
+	watchURL := "/api/experimental/fs/watch"
+	// Watch workspace root "." and subdirectory "src"
+	if code, body := post(t, app, watchURL, map[string]string{"path": "."}); code != 204 {
+		t.Fatalf("watch root: %d %s", code, body)
+	}
+	if code, body := post(t, app, watchURL, map[string]string{"path": "src"}); code != 204 {
+		t.Fatalf("watch sub: %d %s", code, body)
+	}
+
+	waitForEvent := func(wantFile, wantAction string) {
+		t.Helper()
+		deadline := time.After(3 * time.Second)
+		for {
+			select {
+			case event := <-events:
+				if event["type"] != "filesystem.changed" {
+					continue
+				}
+				data, _ := event["data"].(map[string]any)
+				if data["file"] == wantFile && data["event"] == wantAction {
+					return
+				}
+			case <-deadline:
+				t.Fatalf("timed out waiting for filesystem.changed file=%s event=%s", wantFile, wantAction)
+			}
+		}
+	}
+
+	// External / AI creation in root and subdirectory
+	rootFile := filepath.Join(dir, "ai_created.txt")
+	if err := os.WriteFile(rootFile, []byte("hello"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	waitForEvent(rootFile, "add")
+
+	subFile := filepath.Join(sub, "module.go")
+	if err := os.WriteFile(subFile, []byte("package src\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	waitForEvent(subFile, "add")
+
+	// Removal emits unlink
+	if err := os.Remove(subFile); err != nil {
+		t.Fatal(err)
+	}
+	waitForEvent(subFile, "unlink")
+
+	// Unwatch subdirectory stops events for it
+	del := httptest.NewRequest(http.MethodDelete, watchURL, bytes.NewBufferString(`{"path":"src"}`))
+	del.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	app.ServeHTTP(rec, del)
+	if rec.Code != 204 {
+		t.Fatalf("unwatch sub: %d %s", rec.Code, rec.Body)
+	}
+	afterFile := filepath.Join(sub, "after_unwatch.go")
+	if err := os.WriteFile(afterFile, []byte("package src\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case event := <-events:
+		data, _ := event["data"].(map[string]any)
+		if data["file"] == afterFile {
+			t.Fatalf("unexpected event after unwatch: %v", event)
+		}
+	case <-time.After(350 * time.Millisecond):
+	}
+}

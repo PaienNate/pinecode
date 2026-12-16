@@ -11,6 +11,8 @@ export default {
   "upload.cancelled": "已取消",
   "upload.target": "上传目标",
   "upload.root": "使用工作区根目录",
+  "upload.dropHint": "支持拖拽文件到此处或文件树上传",
+  "upload.dropTarget": "松开鼠标上传至 {{folder}}",
   "tab.activity": "代理活动",
   "tree.all": "所有文件",
   "tab.notFound": "未找到文件：{{name}}",

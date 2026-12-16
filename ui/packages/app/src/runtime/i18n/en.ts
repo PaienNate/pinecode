@@ -902,6 +902,11 @@ export const dict = {
   "dialog.directory.recentProject": "{{name}} ({{path}})",
   "dialog.directory.gitRepo": "git repo",
   "dialog.directory.readError": "Unable to read this folder",
+  "dialog.directory.newFolder": "New folder",
+  "dialog.directory.newFolderDefault": "New Folder",
+  "dialog.directory.rename": "Rename",
+  "dialog.directory.folderNamePlaceholder": "Enter folder name",
+  "dialog.directory.invalidFolderName": "Invalid folder name (cannot contain path separators)",
 
   "dialog.server.add.title": "Add server",
   "dialog.server.add.url": "Server address",

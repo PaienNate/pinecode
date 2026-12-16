@@ -13,6 +13,7 @@ import {
 import { createStore } from "solid-js/store"
 import { Dynamic } from "solid-js/web"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
+import { Button } from "@opencode/ui/button"
 import { PreviewControls } from "@opencode/ui/preview-controls"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { FileIcon } from "@opencode/ui/file-icon"
@@ -39,6 +40,7 @@ import {
 import { FileViewer } from "@opencode/plugin/gui/file"
 import { uuid } from "@opencode/util/uuid"
 import { ArtifactToolbar } from "./artifact-toolbar"
+import { downloadWorkspaceFile } from "./download"
 import { findableHtml } from "./find"
 import {
   createArtifactViewerState,
@@ -135,6 +137,13 @@ export default function ArtifactView(props: {
 
   const size = () => formatBytes(locale.locale(), contentBytes(props.content))
 
+  const downloadFile = () => {
+    void downloadWorkspaceFile(props.session, props.screen.file.root, props.path, props.content.content).catch(() => {
+      if (ctx.signal.aborted) return
+      showToast({ variant: "error", title: ctx.t("common.requestFailed") })
+    })
+  }
+
   // A kind the file view does not render itself goes to the first plugin viewer that lists it.
   const viewer = createMemo(() => {
     const value = kind()
@@ -190,6 +199,7 @@ export default function ArtifactView(props: {
               path={props.path}
               size={size()}
               reason={selectArtifactReason(viewerState(), props.content)}
+              onDownload={downloadFile}
             />
           }
         >
@@ -218,6 +228,7 @@ export default function ArtifactView(props: {
                 path={props.path}
                 size={size()}
                 content={props.content}
+                onDownload={downloadFile}
                 onDetails={(content, details) => dispatchViewer({ type: "info.reported", content, info: { details } })}
                 onError={(content, reason) => dispatchViewer({ type: "decode.failed", content, reason })}
               />
@@ -990,6 +1001,7 @@ function ArtifactViewer(props: {
   path: string
   size: string
   content: FileContent
+  onDownload: () => void
   onDetails: (content: FileContent, details: readonly string[]) => void
   onError: (content: FileContent, reason?: string) => void
 }) {
@@ -1010,7 +1022,7 @@ function ArtifactViewer(props: {
   return (
     <Show
       when={!decoded().problem}
-      fallback={<ArtifactBinary path={props.path} size={props.size} reason={decoded().problem} />}
+      fallback={<ArtifactBinary path={props.path} size={props.size} reason={decoded().problem} onDownload={props.onDownload} />}
     >
       <ErrorBoundary
         // Taking the error makes Solid call this once per error, untracked, rather than render it as a reactive child.
@@ -1018,7 +1030,7 @@ function ArtifactViewer(props: {
           // Fails the file as a rejection does: its details leave the toolbar, and a reloaded file mounts a new viewer.
           untrack(decoded).onError()
 
-          return <ArtifactBinary path={props.path} size={props.size} />
+          return <ArtifactBinary path={props.path} size={props.size} onDownload={props.onDownload} />
         }}
       >
         <Dynamic
@@ -1032,7 +1044,7 @@ function ArtifactViewer(props: {
   )
 }
 
-function ArtifactBinary(props: { path: string; size: string; reason?: string }) {
+function ArtifactBinary(props: { path: string; size: string; reason?: string; onDownload?: () => void }) {
   const ctx = usePlugin()
 
   return (
@@ -1042,6 +1054,14 @@ function ArtifactBinary(props: { path: string; size: string; reason?: string }) 
         <div class="text-14-medium text-text-strong">{getFilename(props.path)}</div>
         <div class="text-13-regular text-text-weak">{ctx.t("view.binary", { size: props.size })}</div>
         <Show when={props.reason}>{(reason) => <div class="text-13-regular text-text-weak">{reason()}</div>}</Show>
+        <Show when={props.onDownload}>
+          {(onDownload) => (
+            <Button size="small" variant="neutral" onClick={() => onDownload()()}>
+              <Icon name="download" size="small" />
+              {ctx.t("view.download")}
+            </Button>
+          )}
+        </Show>
       </div>
     </div>
   )

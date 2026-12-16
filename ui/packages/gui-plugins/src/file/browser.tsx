@@ -12,7 +12,7 @@ import {
 } from "solid-js"
 import { createStore } from "solid-js/store"
 import { isCanvasHTML } from "./canvas/board"
-import { FileUpload } from "@opencode/ui/file-upload"
+import { FileUpload, type FileUploadHandle } from "@opencode/ui/file-upload"
 import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
 import { SessionFilePanelV2, SessionFilePanelV2Empty } from "@opencode/session-ui/v2/session-file-panel-v2"
@@ -67,8 +67,28 @@ export function SessionFileBrowserTab(props: {
   const shared = useShared()
   const file = props.screen.file
   const [uploadFolder, setUploadFolder] = createSignal("")
+  const [dropActive, setDropActive] = createSignal(false)
+  const [dropTarget, setDropTarget] = createSignal<string | undefined>()
   const [html, setHTML] = createSignal<string>()
   const [showing, setShowing] = createSignal(false)
+  let uploadHandle: FileUploadHandle | undefined
+
+  const hasExternalFiles = (event: DragEvent) => {
+    const types = event.dataTransfer?.types
+    return Boolean(types && Array.from(types).includes("Files"))
+  }
+
+  const resolveDropFolder = (event: DragEvent): string => {
+    for (const target of event.composedPath()) {
+      if (target instanceof HTMLElement && target.dataset.type === "item" && target.dataset.itemPath) {
+        const clean = target.dataset.itemPath.replace(/^\/+|\/+$/g, "")
+        if (target.dataset.itemType === "folder") return clean
+        const slash = clean.lastIndexOf("/")
+        return slash > 0 ? clean.slice(0, slash) : ""
+      }
+    }
+    return uploadFolder()
+  }
   createKeyed(
     () => `${props.session.key}\0${props.screen.file.root ?? ""}`,
     () => {
@@ -304,9 +324,21 @@ export function SessionFileBrowserTab(props: {
           {/* eslint-disable-next-line @typescript-eslint/unbound-method -- the value is passed on, not called here */}
           <Show when={file.upload} keyed>{(upload) => (
             <div class="p-2">
-              <FileUpload folder={uploadFolder()} upload={upload} refresh={(folder) => void file.tree.sync(folder, { force: true })}
-                labels={{ upload: ctx.t("upload.action"), cancel: ctx.t("upload.cancel"), done: ctx.t("upload.done"), cancelled: ctx.t("upload.cancelled"), target: ctx.t("upload.target") }} />
-              <Show when={uploadFolder()}><Button size="small" onClick={() => setUploadFolder("")}>{ctx.t("upload.root")}</Button></Show>
+              <FileUpload
+                folder={uploadFolder()}
+                upload={upload}
+                onRegister={(handle) => { uploadHandle = handle }}
+                refresh={(folder) => void file.tree.sync(folder, { force: true })}
+                labels={{
+                  upload: ctx.t("upload.action"),
+                  cancel: ctx.t("upload.cancel"),
+                  done: ctx.t("upload.done"),
+                  cancelled: ctx.t("upload.cancelled"),
+                  target: ctx.t("upload.target"),
+                  dropHint: ctx.t("upload.dropHint"),
+                }}
+              />
+              <Show when={uploadFolder()}><Button size="small" class="mt-1" onClick={() => setUploadFolder("")}>{ctx.t("upload.root")}</Button></Show>
             </div>
           )}</Show>
           <Show when={html()}>{(path) => (
@@ -316,6 +348,38 @@ export function SessionFileBrowserTab(props: {
               <Button size="small" onClick={() => shared.openSource(props.session, path())}>{ctx.t("view.viewSource")}</Button>
             </div>
           )}</Show>
+          <div
+            class="relative flex min-h-0 flex-1 flex-col"
+            classList={{ "ring-1 ring-inset ring-v2-state-border-info bg-v2-state-bg-info/30": dropActive() }}
+            onDragOver={(event) => {
+              if (!file.upload || !hasExternalFiles(event)) return
+              event.preventDefault()
+              if (event.dataTransfer) event.dataTransfer.dropEffect = "copy"
+              setDropActive(true)
+              setDropTarget(resolveDropFolder(event))
+            }}
+            onDragLeave={(event) => {
+              if (event.currentTarget.contains(event.relatedTarget as Node | null)) return
+              setDropActive(false)
+              setDropTarget(undefined)
+            }}
+            onDrop={(event) => {
+              if (!file.upload || !hasExternalFiles(event)) return
+              event.preventDefault()
+              event.stopPropagation()
+              const target = resolveDropFolder(event)
+              setDropActive(false)
+              setDropTarget(undefined)
+              setUploadFolder(target)
+              const dropped = Array.from(event.dataTransfer?.files ?? [])
+              if (dropped.length > 0) void uploadHandle?.uploadFiles(dropped, target)
+            }}
+          >
+            <Show when={dropActive()}>
+              <div class="pointer-events-none mx-2 mb-1 rounded border border-dashed border-v2-state-border-info bg-v2-state-bg-info px-2 py-1 text-11-medium text-v2-state-fg-info">
+                {ctx.t("upload.dropTarget", { folder: dropTarget() || "/" })}
+              </div>
+            </Show>
           <Switch
             fallback={
               <PierreFileTree
@@ -391,6 +455,7 @@ export function SessionFileBrowserTab(props: {
               )}
             </Match>
           </Switch>
+          </div>
         </SessionReviewV2Sidebar>
       }
     >

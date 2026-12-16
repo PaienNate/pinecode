@@ -41,7 +41,9 @@ export type RouteKey =
 	| "form.list"
 	| "fs.find"
 	| "fs.list"
+	| "fs.mkdir"
 	| "fs.read"
+	| "fs.rename"
 	| "fs.upload"
 	| "gateway.binding.delete"
 	| "gateway.binding.list"
@@ -304,7 +306,9 @@ export const routes: Record<RouteKey, Route> = {
 	"form.list": { op: "formList", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"fs.find": { op: "fsFind", path: [], query: ["limit", "location[directory]", "query", "type"], body: false, unwrap: false },
 	"fs.list": { op: "fsList", path: [], query: ["location[directory]", "path"], body: false, unwrap: false },
+	"fs.mkdir": { op: "fsMkdir", path: [], query: ["location[directory]"], body: true, unwrap: false },
 	"fs.read": { op: "fsRead", path: [], query: ["location[directory]", "path"], body: false, unwrap: false, binaryOutput: true },
+	"fs.rename": { op: "fsRename", path: [], query: ["location[directory]"], body: true, unwrap: false },
 	"fs.upload": { op: "fsUpload", path: [], query: ["location[directory]", "path"], body: true, unwrap: false, binaryInput: true },
 	"gateway.binding.delete": { op: "gatewayBindingDelete", path: ["bindingID"], query: [], body: false, unwrap: false },
 	"gateway.binding.list": { op: "gatewayBindingList", path: [], query: ["channelID"], body: false, unwrap: false },
@@ -595,7 +599,9 @@ export type ContractApi = {
 	fs: {
 		find: Operation<HeyApi.FsFindData, HeyApi.FsFindResponse>;
 		list: Operation<HeyApi.FsListData, HeyApi.FsListResponse>;
+		mkdir: Operation<HeyApi.FsMkdirData, HeyApi.FsMkdirResponse>;
 		read: Operation<HeyApi.FsReadData, Uint8Array<ArrayBuffer>>;
+		rename: Operation<HeyApi.FsRenameData, HeyApi.FsRenameResponse>;
 		upload: Operation<HeyApi.FsUploadData, HeyApi.FsUploadResponse>;
 	};
 	gateway: {

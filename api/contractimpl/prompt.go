@@ -1464,6 +1464,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 				"content":            toolContent,
 				"executed":           true,
 			})
+			publishToolFilesystemChange(row.Directory, event.ToolName, event.Args)
 			return nil
 
 		case piagent.EventMessageEnd:

@@ -11,6 +11,8 @@ export default {
   "upload.cancelled": "Cancelled",
   "upload.target": "Upload destination",
   "upload.root": "Use workspace root",
+  "upload.dropHint": "Drag & drop files here or onto the file tree",
+  "upload.dropTarget": "Drop to upload to {{folder}}",
   "tab.activity": "Agent activity",
   "tree.all": "All files",
   "tab.notFound": "File not found: {{name}}",

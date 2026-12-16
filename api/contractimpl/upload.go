@@ -27,6 +27,10 @@ func (d Deps) fileUpload(ctx context.Context, in *contract.FsUploadRequest) (any
 	if err != nil {
 		return nil, err
 	}
+	contract.PublishLocatedEvent("filesystem.changed", dir, map[string]any{
+		"file":  filepath.Join(dir, path),
+		"event": "add",
+	})
 	return &contract.FsUploadResponse{Body: contract.FsUploadResult{Path: filepath.ToSlash(path)}}, nil
 }
 

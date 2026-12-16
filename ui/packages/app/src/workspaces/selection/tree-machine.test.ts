@@ -291,3 +291,36 @@ test("a confirmed choice submits once it is selected, and never when it fails or
   expect(failed.effects).not.toContainEqual({ type: "submit" })
   expect(superseded.effects).not.toContainEqual({ type: "submit" })
 })
+
+test("root.refresh reloads the current root and selects a direct or nested target folder", () => {
+  const state = ready(HOME, [folder("work")])
+
+  const refreshedDirect = run([{ type: "root.refresh", selectTarget: `${HOME}/new-folder` }], state)
+  const directAttempt = refreshedDirect.state.status === "loading" ? refreshedDirect.state.attempt : -1
+  const loadedDirect = run(
+    [{ type: "dir.loaded", dir: "", attempt: directAttempt, nodes: [folder("work"), folder("new-folder")] }],
+    refreshedDirect.state,
+  )
+
+  expect(pickerTreeView(loadedDirect.state, policy).selected).toBe(`${HOME}/new-folder`)
+  expect(loadedDirect.effects).toContainEqual({ type: "tree.select", entry: "new-folder/" })
+
+  const refreshedNested = run([{ type: "root.refresh", selectTarget: `${HOME}/work/child` }], loadedDirect.state)
+  const nestedRootAttempt = refreshedNested.state.status === "loading" ? refreshedNested.state.attempt : -1
+  const loadedNestedRoot = run(
+    [{ type: "dir.loaded", dir: "", attempt: nestedRootAttempt, nodes: [folder("work")] }],
+    refreshedNested.state,
+  )
+  const workListEffect = loadedNestedRoot.effects.find(
+    (e): e is Extract<typeof e, { type: "list" }> => e.type === "list" && e.dir === "work",
+  )
+  expect(workListEffect).toBeDefined()
+
+  const loadedNestedWork = run(
+    [{ type: "dir.loaded", dir: "work", attempt: workListEffect!.attempt, nodes: [folder("child")] }],
+    loadedNestedRoot.state,
+  )
+  expect(pickerTreeView(loadedNestedWork.state, policy).selected).toBe(`${HOME}/work/child`)
+  expect(loadedNestedWork.effects).toContainEqual({ type: "tree.expand", dir: "work" })
+  expect(loadedNestedWork.effects).toContainEqual({ type: "tree.select", entry: "work/child/" })
+})

@@ -1,25 +1,55 @@
 package contractimpl
 
 import (
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
+
+	"github.com/fsnotify/fsnotify"
 
 	"auth/api/contract"
 )
 
 type watchedPath struct{ directory, path string }
+
 type watchLease struct {
 	info    fs.FileInfo
 	expires time.Time
 }
+
+type dirWatchLease struct {
+	absDir    string
+	expires   time.Time
+	useNotify bool
+	entries   map[string]bool // fallback snapshot: entry name -> isDir
+}
+
 type fileWatches struct {
-	mu      sync.Mutex
-	leases  map[watchedPath]watchLease
-	running bool
+	mu        sync.Mutex
+	leases    map[watchedPath]watchLease
+	dirLeases map[watchedPath]dirWatchLease
+	running   bool
+	fsWatcher *fsnotify.Watcher
+}
+
+func readDirSnapshot(absDir string) map[string]bool {
+	entries, err := os.ReadDir(absDir)
+	if err != nil {
+		return nil
+	}
+	snap := make(map[string]bool, len(entries))
+	for _, e := range entries {
+		if e.Name() == ".git" {
+			continue
+		}
+		snap[e.Name()] = e.IsDir()
+	}
+	return snap
 }
 
 func (d Deps) setWatch(directory, path string, enable bool) error {
@@ -27,16 +57,28 @@ func (d Deps) setWatch(directory, path string, enable bool) error {
 	if err != nil {
 		return err
 	}
-	path = filepath.Clean(path)
-	if path == "." || !filepath.IsLocal(path) {
+	trimmed := filepath.Clean(path)
+	if path == "" || trimmed == "." {
+		trimmed = "."
+	} else if !filepath.IsLocal(trimmed) {
 		return humaBadRequest("invalid watch path")
 	}
-	key := watchedPath{filepath.Clean(directory), path}
+	key := watchedPath{filepath.Clean(directory), trimmed}
 	w := d.Runs.watches
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.leases == nil {
+		w.leases = make(map[watchedPath]watchLease)
+	}
+	if w.dirLeases == nil {
+		w.dirLeases = make(map[watchedPath]dirWatchLease)
+	}
 	if !enable {
 		delete(w.leases, key)
+		if dl, ok := w.dirLeases[key]; ok {
+			delete(w.dirLeases, key)
+			w.maybeRemoveNotifyLocked(dl.absDir)
+		}
 		return nil
 	}
 	root, err := d.fileRoot(key.directory)
@@ -44,12 +86,37 @@ func (d Deps) setWatch(directory, path string, enable bool) error {
 		return err
 	}
 	defer root.Close()
-	info, err := root.Stat(path)
+	info, err := root.Stat(trimmed)
 	if err != nil {
-		return fsError(path, err)
+		return fsError(trimmed, err)
+	}
+	if info.IsDir() {
+		if _, exists := w.dirLeases[key]; !exists && len(w.dirLeases) >= 256 {
+			return humaBadRequest("too many watched directories")
+		}
+		absDir := key.directory
+		if trimmed != "." {
+			absDir = filepath.Join(key.directory, trimmed)
+		}
+		absDir = filepath.Clean(absDir)
+		useNotify := d.addNotifyDirLocked(w, absDir)
+		lease := dirWatchLease{
+			absDir:    absDir,
+			expires:   time.Now().Add(24 * time.Hour),
+			useNotify: useNotify,
+		}
+		if !useNotify {
+			lease.entries = readDirSnapshot(absDir)
+			if !w.running {
+				w.running = true
+				go d.pollWatches()
+			}
+		}
+		w.dirLeases[key] = lease
+		return nil
 	}
 	if !info.Mode().IsRegular() {
-		return humaBadRequest("watch path is not a file")
+		return humaBadRequest("watch path is not a file or directory")
 	}
 	if _, exists := w.leases[key]; !exists && len(w.leases) >= 512 {
 		return humaBadRequest("too many watched files")
@@ -60,6 +127,160 @@ func (d Deps) setWatch(directory, path string, enable bool) error {
 		go d.pollWatches()
 	}
 	return nil
+}
+
+func (d Deps) addNotifyDirLocked(w *fileWatches, absDir string) bool {
+	if w.fsWatcher == nil {
+		watcher, err := fsnotify.NewWatcher()
+		if err != nil {
+			return false
+		}
+		w.fsWatcher = watcher
+		go d.runDirWatcher(watcher)
+	}
+	return w.fsWatcher.Add(absDir) == nil
+}
+
+func (w *fileWatches) maybeRemoveNotifyLocked(absDir string) {
+	if w.fsWatcher == nil {
+		return
+	}
+	for _, dl := range w.dirLeases {
+		if dl.useNotify && dl.absDir == absDir {
+			return
+		}
+	}
+	_ = w.fsWatcher.Remove(absDir)
+	hasNotify := false
+	for _, dl := range w.dirLeases {
+		if dl.useNotify {
+			hasNotify = true
+			break
+		}
+	}
+	if !hasNotify {
+		_ = w.fsWatcher.Close()
+		w.fsWatcher = nil
+	}
+}
+
+func (d Deps) runDirWatcher(watcher *fsnotify.Watcher) {
+	w := d.Runs.watches
+	var done <-chan struct{}
+	if d.Lifetime != nil {
+		done = d.Lifetime.Done()
+	}
+	type pendingKey struct {
+		dir  string
+		file string
+	}
+	pending := make(map[pendingKey]string)
+	flushTimer := time.NewTimer(time.Hour)
+	if !flushTimer.Stop() {
+		select {
+		case <-flushTimer.C:
+		default:
+		}
+	}
+	defer flushTimer.Stop()
+	flushScheduled := false
+
+	sweepTicker := time.NewTicker(30 * time.Second)
+	defer sweepTicker.Stop()
+
+	flush := func() {
+		flushScheduled = false
+		if len(pending) == 0 {
+			return
+		}
+		for k, action := range pending {
+			contract.PublishLocatedEvent("filesystem.changed", k.dir, map[string]any{
+				"file":  k.file,
+				"event": action,
+			})
+		}
+		clear(pending)
+	}
+
+	cleanup := func() {
+		w.mu.Lock()
+		if w.fsWatcher == watcher {
+			w.fsWatcher = nil
+		}
+		w.mu.Unlock()
+		_ = watcher.Close()
+	}
+	defer cleanup()
+
+	for {
+		select {
+		case <-done:
+			return
+		case <-flushTimer.C:
+			flush()
+		case <-sweepTicker.C:
+			now := time.Now()
+			w.mu.Lock()
+			expiredDirs := make([]string, 0)
+			for key, dl := range w.dirLeases {
+				if dl.useNotify && !now.Before(dl.expires) {
+					delete(w.dirLeases, key)
+					expiredDirs = append(expiredDirs, dl.absDir)
+				}
+			}
+			for _, absDir := range expiredDirs {
+				w.maybeRemoveNotifyLocked(absDir)
+			}
+			active := w.fsWatcher == watcher
+			w.mu.Unlock()
+			if !active {
+				flush()
+				return
+			}
+		case ev, ok := <-watcher.Events:
+			if !ok {
+				flush()
+				return
+			}
+			base := filepath.Base(ev.Name)
+			if base == ".git" || base == "" || base == "." {
+				continue
+			}
+			var action string
+			switch {
+			case ev.Has(fsnotify.Create):
+				action = "add"
+			case ev.Has(fsnotify.Remove), ev.Has(fsnotify.Rename):
+				action = "unlink"
+			default:
+				continue
+			}
+			parent := filepath.Clean(filepath.Dir(ev.Name))
+			w.mu.Lock()
+			var matchedDirs []string
+			for key, dl := range w.dirLeases {
+				if dl.useNotify && dl.absDir == parent {
+					matchedDirs = append(matchedDirs, key.directory)
+				}
+			}
+			w.mu.Unlock()
+			if len(matchedDirs) == 0 {
+				continue
+			}
+			for _, wsDir := range matchedDirs {
+				pending[pendingKey{dir: wsDir, file: filepath.Clean(ev.Name)}] = action
+			}
+			if !flushScheduled {
+				flushScheduled = true
+				flushTimer.Reset(80 * time.Millisecond)
+			}
+		case _, ok := <-watcher.Errors:
+			if !ok {
+				flush()
+				return
+			}
+		}
+	}
 }
 
 func (d Deps) pollWatches() {
@@ -74,12 +295,21 @@ func (d Deps) pollWatches() {
 		key   watchedPath
 		lease watchLease
 	}
+	type dirPollCheck struct {
+		key   watchedPath
+		lease dirWatchLease
+	}
 	type watchUpdate struct {
 		key     watchedPath
 		remove  bool
 		changed bool
 		info    fs.FileInfo
 		action  string
+	}
+	type pendingEvent struct {
+		dir    string
+		file   string
+		action string
 	}
 	for {
 		var now time.Time
@@ -101,7 +331,18 @@ func (d Deps) pollWatches() {
 			}
 			checks = append(checks, watchCheck{key: key, lease: lease})
 		}
-		if len(w.leases) == 0 {
+		dirChecks := make([]dirPollCheck, 0)
+		for key, dl := range w.dirLeases {
+			if dl.useNotify {
+				continue
+			}
+			if !now.Before(dl.expires) {
+				delete(w.dirLeases, key)
+				continue
+			}
+			dirChecks = append(dirChecks, dirPollCheck{key: key, lease: dl})
+		}
+		if len(checks) == 0 && len(dirChecks) == 0 {
 			w.running = false
 			w.mu.Unlock()
 			return
@@ -139,12 +380,43 @@ func (d Deps) pollWatches() {
 			updates = append(updates, watchUpdate{key: item.key, changed: true, info: info, action: action})
 		}
 
-		type pendingEvent struct {
-			dir    string
-			file   string
-			action string
-		}
 		var events []pendingEvent
+		type dirUpdate struct {
+			key     watchedPath
+			entries map[string]bool
+		}
+		var dirUpdates []dirUpdate
+		for _, dc := range dirChecks {
+			nextSnap := readDirSnapshot(dc.lease.absDir)
+			if nextSnap == nil {
+				continue
+			}
+			changed := false
+			for name := range nextSnap {
+				if _, existed := dc.lease.entries[name]; !existed {
+					changed = true
+					events = append(events, pendingEvent{
+						dir:    dc.key.directory,
+						file:   filepath.Join(dc.lease.absDir, name),
+						action: "add",
+					})
+				}
+			}
+			for name := range dc.lease.entries {
+				if _, exists := nextSnap[name]; !exists {
+					changed = true
+					events = append(events, pendingEvent{
+						dir:    dc.key.directory,
+						file:   filepath.Join(dc.lease.absDir, name),
+						action: "unlink",
+					})
+				}
+			}
+			if changed {
+				dirUpdates = append(dirUpdates, dirUpdate{key: dc.key, entries: nextSnap})
+			}
+		}
+
 		w.mu.Lock()
 		for _, u := range updates {
 			current, ok := w.leases[u.key]
@@ -165,7 +437,20 @@ func (d Deps) pollWatches() {
 				})
 			}
 		}
-		if len(w.leases) == 0 {
+		for _, du := range dirUpdates {
+			if cur, ok := w.dirLeases[du.key]; ok && !cur.useNotify {
+				cur.entries = du.entries
+				w.dirLeases[du.key] = cur
+			}
+		}
+		hasPolledDirs := false
+		for _, dl := range w.dirLeases {
+			if !dl.useNotify {
+				hasPolledDirs = true
+				break
+			}
+		}
+		if len(w.leases) == 0 && !hasPolledDirs {
 			w.running = false
 			w.mu.Unlock()
 			for _, ev := range events {
@@ -178,5 +463,45 @@ func (d Deps) pollWatches() {
 		for _, ev := range events {
 			contract.PublishLocatedEvent("filesystem.changed", ev.dir, map[string]any{"file": ev.file, "event": ev.action})
 		}
+	}
+}
+
+func publishToolFilesystemChange(dir, toolName string, rawArgs json.RawMessage) {
+	if strings.TrimSpace(dir) == "" || len(rawArgs) == 0 {
+		return
+	}
+	name := strings.ToLower(strings.TrimSpace(toolName))
+	var action string
+	switch name {
+	case "write", "write_file", "create_file", "edit", "edit_file", "apply_patch", "patch", "mkdir", "canvas_create", "canvas_write":
+		action = "add"
+	case "delete", "delete_file", "remove", "remove_file", "rm":
+		action = "unlink"
+	case "move", "rename":
+		action = "add"
+	default:
+		return
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(rawArgs, &fields); err != nil {
+		return
+	}
+	for _, key := range []string{"path", "file_path", "filePath", "file", "target", "destination", "to", "from", "source"} {
+		raw, ok := fields[key].(string)
+		if !ok || strings.TrimSpace(raw) == "" {
+			continue
+		}
+		target := filepath.Clean(filepath.FromSlash(strings.TrimSpace(raw)))
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(dir, target)
+		}
+		evAction := action
+		if key == "from" || key == "source" {
+			evAction = "unlink"
+		}
+		contract.PublishLocatedEvent("filesystem.changed", filepath.Clean(dir), map[string]any{
+			"file":  target,
+			"event": evAction,
+		})
 	}
 }
