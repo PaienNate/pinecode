@@ -51,7 +51,12 @@ import {
 import { visibilityTargets } from "./visibility-targets"
 import { createModelPaint, modelPaintKey } from "@/providers/models/paint"
 import { formatContextCompact, ModelCatalogPanel } from "./catalog-panel"
-import { createTitleModelController, createTitleModelSelection, parseTitleModelRef } from "./title-model"
+import {
+  createDefaultModelController,
+  createTitleModelController,
+  createTitleModelSelection,
+  parseTitleModelRef,
+} from "./title-model"
 
 import "@/settings/settings.css"
 
@@ -76,6 +81,8 @@ export const SettingsModels: Component<{
   const models = useModels()
   const server = useServer()
   const serverSdk = useServerSDK()
+  const defaultModel = createDefaultModelController()
+  const defaultModelSelection = createTitleModelSelection(models, defaultModel)
   const titleModel = createTitleModelController()
   const titleModelSelection = createTitleModelSelection(models, titleModel)
 
@@ -131,6 +138,27 @@ export const SettingsModels: Component<{
     })),
   )
 
+  const parsedDefaultModel = createMemo(() => parseTitleModelRef(defaultModel.current()))
+
+  const selectedDefaultModel = createMemo(() => {
+    const ref = parsedDefaultModel()
+
+    if (!ref) return undefined
+    return (
+      models.find({ providerID: ref.providerID, modelID: ref.modelID }) ??
+      models.find({ providerID: ref.providerID, modelID: `${ref.providerID}/${ref.modelID}` })
+    )
+  })
+
+  const defaultModelLabel = createMemo(() => {
+    const raw = defaultModel.current()
+
+    if (!raw) return language.t("settings.models.defaultModel.automatic")
+    const item = selectedDefaultModel()
+
+    return item ? item.name : raw
+  })
+
   const parsedTitleModel = createMemo(() => parseTitleModelRef(titleModel.current()))
 
   const selectedTitleModel = createMemo(() => {
@@ -157,6 +185,16 @@ export const SettingsModels: Component<{
       <SettingsServerDataScope server={server.conn} directory={props.directory}>
         <LocationProvider directory={props.directory ?? ""}>
           <DialogModelLeaderboard />
+        </LocationProvider>
+      </SettingsServerDataScope>
+    ))
+  }
+
+  const openDefaultModelPicker = () => {
+    void dialog.show(() => (
+      <SettingsServerDataScope server={server.conn} directory={props.directory}>
+        <LocationProvider directory={props.directory ?? ""}>
+          <DialogSelectModel model={defaultModelSelection} />
         </LocationProvider>
       </SettingsServerDataScope>
     ))
@@ -681,6 +719,42 @@ export const SettingsModels: Component<{
         <section class="settings-section settings-models-preferences">
           <h3 class="settings-section-title">{language.t("settings.models.sessionDefaults")}</h3>
           <SettingsList>
+            <SettingsRow
+              title={language.t("settings.models.defaultModel.title")}
+              description={language.t("settings.models.defaultModel.description")}
+            >
+              <div class="settings-models-title-control">
+                <Show when={defaultModel.current()}>
+                  <Button size="normal" variant="ghost-muted" onClick={() => defaultModel.select("")}>
+                    {language.t("common.reset")}
+                  </Button>
+                </Show>
+                <Button
+                  data-action="settings-default-model"
+                  size="normal"
+                  variant="ghost-muted"
+                  aria-label={language.t("settings.models.defaultModel.title")}
+                  onClick={openDefaultModelPicker}
+                >
+                  <span class="flex min-w-0 items-center whitespace-nowrap leading-4">
+                    <Show when={selectedDefaultModel()}>
+                      {(item) => (
+                        <>
+                          <bdi class="min-w-0 shrink-[2] truncate text-v2-text-text-faint">{item().provider.name}</bdi>
+                          <Slash />
+                          <span class="sr-only">{" / "}</span>
+                        </>
+                      )}
+                    </Show>
+                    <bdi class="min-w-0 truncate">{defaultModelLabel()}</bdi>
+                  </span>
+                  <Show when={selectedDefaultModel() && parsedDefaultModel()?.variant}>
+                    {(variant) => <span class="text-v2-text-text-faint capitalize">{variant()}</span>}
+                  </Show>
+                  <Icon name="chevron-down" />
+                </Button>
+              </div>
+            </SettingsRow>
             <SettingsRow
               title={language.t("settings.models.titleModel.title")}
               description={language.t("settings.models.titleModel.description")}

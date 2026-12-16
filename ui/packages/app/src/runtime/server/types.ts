@@ -128,6 +128,7 @@ export type Provider = {
   /** Integration that connects this provider; differs from `id` for Console-managed providers. */
   integrationID?: string
   name: string
+  defaultModel?: string
   source: "env" | "config" | "custom" | "api"
   env: string[]
   key?: string

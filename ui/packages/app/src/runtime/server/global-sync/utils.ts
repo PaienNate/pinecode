@@ -72,6 +72,7 @@ export function normalizeProviderList(
       canonical: provider.canonical,
       integrationID: provider.integrationID,
       name: provider.name,
+      defaultModel: provider.defaultModel?.trim() || undefined,
       source: "custom",
       env: [],
       options: asOptions(provider.settings),
@@ -145,7 +146,16 @@ export function normalizeProviderList(
     connected: providers.map((provider) => provider.id),
     default: Object.fromEntries(
       providers.flatMap((provider) => {
-        const model = models?.find((item) => item.providerID === provider.id && item.status !== "deprecated")
+        const preferred = provider.defaultModel?.trim()
+        const model =
+          (preferred
+            ? models?.find(
+                (item) =>
+                  item.providerID === provider.id &&
+                  item.status !== "deprecated" &&
+                  (item.modelID === preferred || item.id === preferred || item.id === `${provider.id}/${preferred}`),
+              )
+            : undefined) ?? models?.find((item) => item.providerID === provider.id && item.status !== "deprecated")
 
         return model ? [[provider.id, model.id]] : []
       }),

@@ -45,6 +45,7 @@ import { normalizeAgentList } from "@/runtime/server/global-sync/utils"
 import { useServerSDK } from "@/runtime/server/client"
 import { ScopedKey, type ServerScope } from "@/runtime/server/scope"
 import { useConfiguredModel } from "./configured"
+import { defaultCatalogModel, latestSessionModel } from "./fallback"
 
 const ModelKeySchema = Schema.Struct({
   providerID: Schema.String,
@@ -398,18 +399,11 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
       }
     }
 
-    const defaultModel = () => {
-      for (const provider of providers.connected()) {
-        const first = Object.values(provider.models)[0]
+    const recentSessionModel = () => latestSessionModel(data.session.list(), validModel)
 
-        if (!first) continue
-        const model = { providerID: provider.id, modelID: first.id }
+    const defaultModel = () => defaultCatalogModel(providers.connected(), providers.default(), validModel)
 
-        if (validModel(model)) return model
-      }
-    }
-
-    const fallback = createMemo(() => firstModel(configuredModel, recentModel, defaultModel))
+    const fallback = createMemo(() => firstModel(configuredModel, recentModel, recentSessionModel, defaultModel))
 
     const durable = () => {
       const session = id()
@@ -635,6 +629,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
       },
       trackSessionCommit(sessionID: string, selection: { agent: string; model: ModelKey; variant?: string }) {
         const target = workspace()
+        if (validModel(selection.model)) models.recent.push(selection.model)
 
         const next = target.dispatch({
           type: "commit.tracked",
@@ -768,6 +763,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
           selection: { agent: string; model: ModelKey; variant: string | undefined; choices: AgentChoices },
         ) {
           setDraft(undefined)
+          if (validModel(selection.model)) models.recent.push(selection.model)
           const target = acquireWorkspace(serverSDK.scope, dir, platform)
           target.workspace.dispatch({
             type: "session.promoted",

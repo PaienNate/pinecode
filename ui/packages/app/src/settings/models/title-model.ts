@@ -45,6 +45,14 @@ function extractGlobalTitleModel(entries: readonly ConfigEntry[]) {
   return formatConfigModelSelection(latest ?? undefined)
 }
 
+export function extractGlobalDefaultModel(entries: readonly ConfigEntry[]) {
+  const latest = globalConfigDocuments(entries)
+    .flatMap((entry) => (entry.info.model !== undefined ? [entry.info.model] : []))
+    .at(-1)
+
+  return formatConfigModelSelection(latest ?? undefined)
+}
+
 export function parseTitleModelRef(raw: string): TitleModelRef | undefined {
   const trimmed = raw.trim()
 
@@ -104,6 +112,36 @@ export function createTitleModelController() {
             model: value || undefined,
           },
         },
+      })
+    },
+    onError: (failure) => notifyServerSettingError(language, failure),
+  })
+
+  return {
+    current: setting.value,
+    select: setting.select,
+  }
+}
+
+export function createDefaultModelController() {
+  const language = useLanguage()
+  const serverSdk = useServerSDK()
+
+  const setting = createOptimisticSetting({
+    source: () => serverSdk,
+    initial: "",
+    initialMeta: undefined,
+    load: async (sdk) => {
+      const entries = await sdk.api.config.get()
+
+      return {
+        meta: undefined,
+        value: extractGlobalDefaultModel(entries),
+      }
+    },
+    write: async (value, sdk) => {
+      await sdk.api.experimental.config.update({
+        model: value,
       })
     },
     onError: (failure) => notifyServerSettingError(language, failure),

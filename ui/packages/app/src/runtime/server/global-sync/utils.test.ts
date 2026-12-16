@@ -125,6 +125,52 @@ describe("normalizeProviderList", () => {
 
     expect(result.all.get("opencode")?.models.model?.capabilities.reasoning).toBe(expected)
   })
+
+  test("prefers provider.defaultModel in result.default over the first listed model", () => {
+    const providers: ProviderListOutput["data"] = [
+      {
+        id: "prv_acp",
+        name: "Gemini ACP",
+        activation: "manual",
+        package: "acp",
+        defaultModel: "gemini-4-neon",
+      },
+    ]
+
+    const models: ModelListOutput["data"] = [
+      {
+        id: "prv_acp/gemini-3-flash",
+        modelID: "gemini-3-flash",
+        providerID: "prv_acp",
+        name: "Gemini 3 Flash",
+        capabilities: { tools: true, input: ["text"], output: ["text"] },
+        variants: [],
+        time: { released: 1 },
+        cost: [],
+        status: "active",
+        enabled: true,
+        limit: { context: 128_000, output: 8_192 },
+      },
+      {
+        id: "prv_acp/gemini-4-neon",
+        modelID: "gemini-4-neon",
+        providerID: "prv_acp",
+        name: "Gemini 4 Neon",
+        capabilities: { tools: true, input: ["text"], output: ["text"] },
+        variants: [],
+        time: { released: 2 },
+        cost: [],
+        status: "active",
+        enabled: true,
+        limit: { context: 128_000, output: 8_192 },
+      },
+    ]
+
+    const result = normalizeProviderList(providers, models)
+
+    expect(result.all.get("prv_acp")?.defaultModel).toBe("gemini-4-neon")
+    expect(result.default).toEqual({ prv_acp: "prv_acp/gemini-4-neon" })
+  })
 })
 
 describe("normalizeProjectInfo", () => {

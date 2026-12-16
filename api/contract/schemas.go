@@ -308,6 +308,7 @@ type ConfigPatch struct {
 	CodeMode   *string             `json:"codemode,omitempty" enum:"off,mcp,full"`
 	Desktop    *ConfigPatchDesktop `json:"desktop,omitempty"`
 	MaxCostUSD *float64            `json:"max_cost_usd,omitempty"`
+	Model      *ConfigModelShort   `json:"model,omitempty"`
 	Shell      *string             `json:"shell,omitempty"`
 }
 

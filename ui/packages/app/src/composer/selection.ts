@@ -21,6 +21,7 @@ import { cycleModelSpeed } from "@/providers/models/speed"
 import type { AgentChoices } from "@/providers/models/selection-machine"
 import { useComposerState } from "./persistence"
 import { useConfiguredModel } from "@/providers/models/configured"
+import { defaultCatalogModel, latestSessionModel } from "@/providers/models/fallback"
 import { useGlobal } from "@/runtime/server/runtime"
 import { composerModelLabelKey, composerModelLabels, composerProviderName } from "./model-label"
 import { clearSwitchedModel } from "./submit"
@@ -175,6 +176,7 @@ export function createComposerModelSelection(input: {
   agent: () => { name: string; model?: ModelKey; variant?: string } | undefined
 }) {
   const sdk = useWorkspaceLocation()
+  const data = useData()
   const models = useModels()
   const local = useLocal()
   const prompt = useComposerState()
@@ -204,19 +206,21 @@ export function createComposerModelSelection(input: {
 
   const recent = () => models.recent.list().find(valid)
 
-  const fallback = () =>
-    providers.connected().flatMap((provider) => {
-      const modelID = Object.values(provider.models)[0]?.id
+  const recentSession = () => latestSessionModel(data.session.list(), valid)
 
-      return modelID ? [{ providerID: provider.id, modelID }] : []
-    })[0]
+  const fallback = () => defaultCatalogModel(providers.connected(), providers.default(), valid)
 
   const key = () => {
     if (!configuredModel.ready()) return
 
-    return [prompt.model.current(), input.agent()?.model, configuredModel(), recent(), fallback()].find(
-      (item): item is ModelKey => !!item && valid(item),
-    )
+    return [
+      prompt.model.current(),
+      input.agent()?.model,
+      configuredModel(),
+      recent(),
+      recentSession(),
+      fallback(),
+    ].find((item): item is ModelKey => !!item && valid(item))
   }
 
   const current = () => {

@@ -220,6 +220,27 @@ func (d Deps) experimentalConfigUpdate(in any) (any, error) {
 		changed = true
 	}
 
+	if req.Body.Model != nil {
+		raw := strings.TrimSpace(string(*req.Body.Model))
+		if raw == "" {
+			cfg.Agent.Model = agentconfig.Model{}
+		} else {
+			base, variant, _ := strings.Cut(raw, "#")
+			providerID, modelID, ok := strings.Cut(strings.TrimSpace(base), "/")
+			providerID = strings.TrimSpace(providerID)
+			modelID = strings.TrimSpace(modelID)
+			if !ok || providerID == "" || modelID == "" {
+				return nil, humaBadRequest("无效的默认模型格式（应为 providerID/modelID）")
+			}
+			cfg.Agent.Model = agentconfig.Model{
+				ProviderID: providerID,
+				ID:         modelID,
+				Variant:    strings.TrimSpace(variant),
+			}
+		}
+		changed = true
+	}
+
 	if req.Body.Shell != nil {
 		cfg.Agent.Shell.Command = strings.TrimSpace(*req.Body.Shell)
 		changed = true

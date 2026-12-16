@@ -199,6 +199,9 @@ const createModelsController = (directory: Accessor<string | undefined>) => {
   }
 
   const push = (model: ModelKey) => {
+    const head = store.recent[0]
+
+    if (head && head.providerID === model.providerID && head.modelID === model.modelID) return
     const uniq = uniqueModels([model, ...store.recent])
 
     if (uniq.length > RECENT_LIMIT) uniq.pop()
