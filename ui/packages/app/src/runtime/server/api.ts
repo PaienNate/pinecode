@@ -55,4 +55,32 @@ export function fileStreamUrl(server: ServerConnection.HttpBase, input: { path: 
   return url.href
 }
 
+/**
+ * Direct browser download URL for personal files when cookie authentication is used (no Basic Auth password).
+ * Returning a direct URL lets the browser stream downloads natively under the click user gesture on mobile & desktop.
+ */
+export function personalFileDownloadUrl(server: ServerConnection.HttpBase, path: string): string | undefined {
+  if (server.password) return undefined
+  const raw = server.url.trim()
+  const origin = typeof window !== "undefined" ? window.location.href : undefined
+  let base: URL
+  try {
+    if (raw) {
+      const withSlash = raw.endsWith("/") ? raw : `${raw}/`
+      base = origin ? new URL(withSlash, origin) : new URL(withSlash)
+    } else if (origin) {
+      base = new URL("/", origin)
+    } else {
+      return undefined
+    }
+  } catch {
+    return undefined
+  }
+
+  const url = new URL("api/personal/files/download", base)
+  url.searchParams.set("path", path)
+
+  return url.href
+}
+
 export type ServerApi = MediaClient<OpenCodeClient>

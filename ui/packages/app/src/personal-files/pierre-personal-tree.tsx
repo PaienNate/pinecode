@@ -29,7 +29,7 @@ const PERSONAL_TREE_CSS = `
     --trees-item-margin-x: 0px;
   }
   [data-file-tree-virtualized-root="true"] { padding-block-start: 4px; }
-  [data-file-tree-virtualized-scroll="true"] { padding-block: 0 8px; padding-inline: 8px; overflow-x: auto; }
+  [data-file-tree-virtualized-scroll="true"] { padding-block: 0 8px; padding-inline: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
   [data-file-tree-virtualized-list="true"] { width: max-content; min-width: max(100%, var(--file-tree-min-width, 0px)); }
   [data-item-section="spacing"] {
     padding-left: 0;
@@ -58,7 +58,8 @@ const PERSONAL_TREE_CSS = `
     cursor: pointer;
     font-weight: 500;
   }
-  button[data-type="item"]:hover {
+  button[data-type="item"]:hover,
+  button[data-type="item"][data-item-context-hover="true"] {
     --row-overlay: var(--v2-overlay-simple-overlay-hover);
     background-color: var(--row-overlay) !important;
   }
@@ -80,7 +81,7 @@ function isDirectoryHandle(handle: FileTreeItemHandle | null | undefined): handl
   return Boolean(handle?.isDirectory())
 }
 
-function findTreeItemButton(event: Event): HTMLElement | undefined {
+export function findPersonalTreeItemButton(event: Event): HTMLElement | undefined {
   for (const target of event.composedPath()) {
     if (target instanceof HTMLElement && target.dataset.type === "item" && target.dataset.itemPath) {
       return target
@@ -256,7 +257,7 @@ export function PierrePersonalTree(props: PierrePersonalTreeProps) {
       data-total-rows={props.paths.length}
       class="group/file-tree-v2 h-full w-full min-h-0"
       onClick={(event) => {
-        const item = findTreeItemButton(event)
+        const item = findPersonalTreeItemButton(event)
         if (!item?.dataset.itemPath) return
         const clean = stripTrailingSlash(item.dataset.itemPath)
         if (item.dataset.itemType === "file") {
@@ -266,7 +267,7 @@ export function PierrePersonalTree(props: PierrePersonalTreeProps) {
         }
       }}
       onDblClick={(event) => {
-        const item = findTreeItemButton(event)
+        const item = findPersonalTreeItemButton(event)
         if (!item?.dataset.itemPath) return
         if (item.dataset.itemType !== "file") {
           props.onDirectoryDoubleClick(stripTrailingSlash(item.dataset.itemPath))

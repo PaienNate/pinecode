@@ -4,7 +4,8 @@ import { useQuery } from "@tanstack/solid-query"
 import { Title } from "@solidjs/meta"
 import { Button } from "@opencode/ui/button"
 import { FileIcon } from "@opencode/ui/file-icon"
-import { FileUpload } from "@opencode/ui/file-upload"
+import { FileUpload, type FileUploadHandle } from "@opencode/ui/file-upload"
+import { Menu } from "@opencode/ui/menu"
 import { ResizeHandle } from "@opencode/ui/resize-handle"
 import { showToast } from "@opencode/ui/toast"
 import {
@@ -13,6 +14,7 @@ import {
   chunkLongLinesForPreview,
   type CodeMirrorEditorHandle,
 } from "@opencode/ssh-ui"
+import IconArrowLeft from "~icons/lucide/arrow-left"
 import IconArrowUp from "~icons/lucide/arrow-up"
 import IconCopy from "~icons/lucide/copy"
 import IconDownload from "~icons/lucide/download"
@@ -25,10 +27,10 @@ import IconSparkles from "~icons/lucide/sparkles"
 import IconWrapText from "~icons/lucide/wrap-text"
 import IconX from "~icons/lucide/x"
 import { useLanguage } from "@/runtime/i18n/language"
-import { createApiForServer } from "@/runtime/server/api"
+import { createApiForServer, personalFileDownloadUrl } from "@/runtime/server/api"
 import { progressFetch } from "@/runtime/server/upload-progress"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
-import { PierrePersonalTree } from "./pierre-personal-tree"
+import { findPersonalTreeItemButton, PierrePersonalTree } from "./pierre-personal-tree"
 
 type Entry = { path: string; type: string }
 
@@ -206,7 +208,14 @@ type PreviewState =
   | { status: "error"; path: string; message: string }
   | { status: "text"; path: string; content: string; bytes: number }
   | { status: "media"; path: string; kind: "image" | "pdf" | "audio" | "video"; url: string; bytes: number }
-  | { status: "binary"; path: string; bytes: number; reason: "binary" | "too-large" }
+  | { status: "binary"; path: string; bytes?: number; reason: "binary" | "too-large" }
+
+type TreeContextTarget = { kind: "file" | "directory"; absPath: string; relPath: string }
+
+function hasExternalFiles(event: DragEvent): boolean {
+  const types = event.dataTransfer?.types
+  return Boolean(types && Array.from(types).includes("Files"))
+}
 
 function PersonalWorkspace(props: { server: ServerConnection.HttpBase }) {
   const language = useLanguage()
@@ -221,6 +230,18 @@ function PersonalWorkspace(props: { server: ServerConnection.HttpBase }) {
   const [mkdirName, setMkdirName] = createSignal("")
   const [actionError, setActionError] = createSignal("")
   const [busy, setBusy] = createSignal(false)
+  const [mobilePane, setMobilePane] = createSignal<"tree" | "preview">("tree")
+  const [contextTarget, setContextTarget] = createSignal<TreeContextTarget | undefined>(undefined)
+  const [dropActive, setDropActive] = createSignal(false)
+  let uploadHandle: FileUploadHandle | undefined
+  let contextHoveredRow: HTMLElement | undefined
+
+  const clearContextHover = () => {
+    if (contextHoveredRow) {
+      delete contextHoveredRow.dataset.itemContextHover
+      contextHoveredRow = undefined
+    }
+  }
 
   // Lazy tree state under the active root directory
   const [entriesByDir, setEntriesByDir] = createStore<Record<string, Entry[]>>({})
@@ -245,6 +266,7 @@ function PersonalWorkspace(props: { server: ServerConnection.HttpBase }) {
   }
 
   onCleanup(() => {
+    clearContextHover()
     previewAbort?.abort()
     revokeObjectUrl()
   })
@@ -297,6 +319,7 @@ function PersonalWorkspace(props: { server: ServerConnection.HttpBase }) {
     previewAbort?.abort()
     revokeObjectUrl()
     setPreview({ status: "idle" })
+    setMobilePane("tree")
     setSelectedRel(undefined)
     setSelectedKind(undefined)
     setFilter("")
@@ -383,17 +406,24 @@ function PersonalWorkspace(props: { server: ServerConnection.HttpBase }) {
     const absPath = toAbsolute(resolvedRoot(), relPath)
     setSelectedRel(relPath)
     setSelectedKind("file")
+    setMobilePane("preview")
     setForceHighlight(false)
     setDetectedLang("text")
 
     previewAbort?.abort()
     revokeObjectUrl()
 
+    const ext = extOf(absPath)
+    // Skip fetching known binary/archive/Office files into JS memory just to show a binary notice.
+    if (BINARY_EXTS.has(ext)) {
+      setPreview({ status: "binary", path: absPath, reason: "binary" })
+      return
+    }
+
     const controller = new AbortController()
     previewAbort = controller
     setPreview({ status: "loading", path: absPath })
 
-    const ext = extOf(absPath)
     void api
       .download({ path: absPath }, { signal: controller.signal })
       .then((raw) => {
@@ -422,7 +452,7 @@ function PersonalWorkspace(props: { server: ServerConnection.HttpBase }) {
           return
         }
 
-        if (BINARY_EXTS.has(ext) || looksBinary(bytes)) {
+        if (looksBinary(bytes)) {
           setPreview({ status: "binary", path: absPath, bytes: size, reason: "binary" })
           return
         }
@@ -441,23 +471,43 @@ function PersonalWorkspace(props: { server: ServerConnection.HttpBase }) {
       })
   }
 
-  const downloadFile = async (absPath: string) => {
+  const downloadFile = (absPath: string) => {
+    if (!absPath) return
+    setActionError("")
+    const directUrl = personalFileDownloadUrl(props.server, absPath)
+    if (directUrl) {
+      // Synchronous native download preserves user gesture on iOS Safari / mobile browsers and streams large files.
+      const anchor = document.createElement("a")
+      anchor.href = directUrl
+      anchor.download = basename(absPath)
+      anchor.rel = "noopener"
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+      return
+    }
     if (busy()) return
     setBusy(true)
-    setActionError("")
-    try {
-      const bytes = await api.download({ path: absPath })
-      const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }))
-      const anchor = document.createElement("a")
-      anchor.href = url
-      anchor.download = basename(absPath)
-      anchor.click()
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-    } catch (error) {
-      setActionError(errMsg(error))
-    } finally {
-      setBusy(false)
-    }
+    void api
+      .download({ path: absPath })
+      .then((bytes) => {
+        const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }))
+        const anchor = document.createElement("a")
+        anchor.href = url
+        anchor.download = basename(absPath)
+        document.body.appendChild(anchor)
+        anchor.click()
+        anchor.remove()
+        window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      })
+      .catch((error) => {
+        const msg = errMsg(error)
+        setActionError(msg)
+        showToast({ variant: "error", title: t("personalFiles.failed"), description: msg })
+      })
+      .finally(() => {
+        setBusy(false)
+      })
   }
 
   const handleMkdir = async () => {
@@ -522,10 +572,14 @@ function PersonalWorkspace(props: { server: ServerConnection.HttpBase }) {
 
   return (
     <div class="flex min-h-0 flex-1 flex-col md:flex-row">
-      {/* Left Sidebar: Matches Project File Explorer (@pierre/trees) */}
+      {/* Left Sidebar: Matches Project File Explorer (@pierre/trees); full-screen master view on mobile */}
       <aside
-        class="relative flex min-h-0 shrink-0 flex-col border-b border-border-weak-base md:border-b-0 md:border-r"
-        style={{ width: `${sidebarWidth()}px` }}
+        class="relative min-h-0 min-w-0 flex-col bg-v2-background-bg-base md:flex md:w-[var(--personal-sidebar-w)] md:flex-none md:shrink-0 md:border-r md:border-border-weak-base"
+        classList={{
+          "flex w-full flex-1": mobilePane() === "tree",
+          hidden: mobilePane() === "preview",
+        }}
+        style={{ "--personal-sidebar-w": `${sidebarWidth()}px` }}
       >
         {/* Roots + Path Jump */}
         <div class="flex shrink-0 flex-col gap-1.5 border-b border-border-weak-base px-2.5 py-2">
@@ -564,7 +618,7 @@ function PersonalWorkspace(props: { server: ServerConnection.HttpBase }) {
           >
             <button
               type="button"
-              class="inline-flex size-6 shrink-0 items-center justify-center rounded text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-base disabled:opacity-35"
+              class="inline-flex size-7 shrink-0 items-center justify-center rounded text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-base disabled:opacity-35 md:size-6"
               title={t("personalFiles.up")}
               disabled={!canGoUp()}
               onClick={() => navigateRoot(current()?.parent ?? "")}
@@ -572,7 +626,7 @@ function PersonalWorkspace(props: { server: ServerConnection.HttpBase }) {
               <IconArrowUp class="size-3.5" />
             </button>
             <input
-              class="h-6 min-w-0 flex-1 rounded border border-border-weak-base bg-v2-background-bg-deep px-2 font-mono text-[11px] text-v2-text-text-base focus:outline-none"
+              class="h-7 min-w-0 flex-1 rounded border border-border-weak-base bg-v2-background-bg-deep px-2 font-mono text-xs text-v2-text-text-base focus:outline-none md:h-6 md:text-[11px]"
               aria-label={t("personalFiles.path")}
               placeholder={home() || "/"}
               value={pathInput()}
@@ -580,7 +634,7 @@ function PersonalWorkspace(props: { server: ServerConnection.HttpBase }) {
             />
             <button
               type="button"
-              class="inline-flex size-6 shrink-0 items-center justify-center rounded text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-base"
+              class="inline-flex size-7 shrink-0 items-center justify-center rounded text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-base md:size-6"
               title={t("personalFiles.refresh")}
               onClick={() => void refreshDirectory(resolvedRoot())}
             >
@@ -588,13 +642,13 @@ function PersonalWorkspace(props: { server: ServerConnection.HttpBase }) {
             </button>
           </form>
 
-          {/* Filter + New Folder + Upload */}
+          {/* Filter + New Folder */}
           <div class="flex items-center gap-1">
             <div class="relative flex min-w-0 flex-1 items-center">
               <IconSearch class="pointer-events-none absolute left-2 size-3 text-v2-text-text-muted" />
               <input
                 type="text"
-                class="h-6 w-full rounded border border-border-weak-base bg-v2-background-bg-deep pl-6 pr-6 text-[11px] text-v2-text-text-base placeholder:text-v2-text-text-muted/70 focus:outline-none"
+                class="h-7 w-full rounded border border-border-weak-base bg-v2-background-bg-deep pl-6 pr-6 text-xs text-v2-text-text-base placeholder:text-v2-text-text-muted/70 focus:outline-none md:h-6 md:text-[11px]"
                 placeholder={t("personalFiles.filterPlaceholder")}
                 value={filter()}
                 onInput={(e) => setFilter(e.currentTarget.value)}
@@ -611,7 +665,7 @@ function PersonalWorkspace(props: { server: ServerConnection.HttpBase }) {
             </div>
             <button
               type="button"
-              class="inline-flex size-6 shrink-0 items-center justify-center rounded text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-base"
+              class="inline-flex size-7 shrink-0 items-center justify-center rounded text-v2-text-text-muted hover:bg-surface-base-hover hover:text-v2-text-text-base md:size-6"
               title={t("personalFiles.mkdir")}
               onClick={() => {
                 setShowMkdir((v) => !v)
@@ -620,29 +674,53 @@ function PersonalWorkspace(props: { server: ServerConnection.HttpBase }) {
             >
               <IconFolderPlus class="size-3.5" />
             </button>
-            <FileUpload
-              folder={activeTargetDir()}
-              disabled={!current()?.data}
-              refresh={(dir) => {
-                const rel = toRelative(resolvedRoot(), dir)
-                if (rel) setExpandedDirs(rel, true)
-                void refreshDirectory(dir)
-              }}
-              labels={{
-                upload: t("personalFiles.upload"),
-                cancel: t("personalFiles.cancel"),
-                done: t("personalFiles.done"),
-                cancelled: t("personalFiles.cancelled"),
-                target: t("personalFiles.target"),
-              }}
-              upload={async (dir, file, progress, signal) => {
-                await createApiForServer({ server: props.server, fetch: progressFetch(progress) }).personal.files.upload(
-                  { path: joinPath(dir, file.name), payload: file },
-                  { signal },
-                )
-              }}
-            />
           </div>
+
+          {/* Dedicated Upload Row (never squishes the search bar on mobile) */}
+          <FileUpload
+            folder={activeTargetDir()}
+            disabled={!current()?.data}
+            onRegister={(handle) => {
+              uploadHandle = handle
+            }}
+            refresh={(dir) => {
+              const rel = toRelative(resolvedRoot(), dir)
+              if (rel) setExpandedDirs(rel, true)
+              void refreshDirectory(dir)
+            }}
+            labels={{
+              upload: t("personalFiles.upload"),
+              cancel: t("personalFiles.cancel"),
+              done: t("personalFiles.done"),
+              cancelled: t("personalFiles.cancelled"),
+              target: t("personalFiles.target"),
+              dropHint: t("personalFiles.dropHint"),
+            }}
+            upload={async (dir, file, progress, signal) => {
+              await createApiForServer({ server: props.server, fetch: progressFetch(progress) }).personal.files.upload(
+                { path: joinPath(dir, file.name), payload: file },
+                { signal },
+              )
+            }}
+          />
+
+          <Show when={selectedKind() === "directory" && selectedRel()}>
+            {(rel) => (
+              <div class="flex items-center justify-between gap-2 rounded border border-border-weak-base bg-v2-background-bg-deep px-2 py-1">
+                <span class="min-w-0 flex-1 truncate font-mono text-[11px] text-v2-text-text-muted" title={rel()}>
+                  {rel()}
+                </span>
+                <Button
+                  size="small"
+                  variant="ghost"
+                  onClick={() => navigateRoot(toAbsolute(resolvedRoot(), rel()))}
+                >
+                  <IconFolderOpen class="size-3.5" />
+                  {t("personalFiles.enterFolder")}
+                </Button>
+              </div>
+            )}
+          </Show>
 
           <Show when={showMkdir()}>
             <form
@@ -653,7 +731,7 @@ function PersonalWorkspace(props: { server: ServerConnection.HttpBase }) {
               }}
             >
               <input
-                class="h-6 min-w-0 flex-1 rounded border border-border-weak-base bg-v2-background-bg-deep px-2 text-[11px] text-v2-text-text-base focus:outline-none"
+                class="h-7 min-w-0 flex-1 rounded border border-border-weak-base bg-v2-background-bg-deep px-2 text-xs text-v2-text-text-base focus:outline-none md:h-6 md:text-[11px]"
                 aria-label={t("personalFiles.folderName")}
                 placeholder={`${t("personalFiles.folderName")} (${basename(activeTargetDir())})`}
                 value={mkdirName()}
@@ -675,52 +753,151 @@ function PersonalWorkspace(props: { server: ServerConnection.HttpBase }) {
           </Show>
         </div>
 
-        {/* @pierre/trees File Tree */}
-        <div class="relative min-h-0 flex-1 overflow-hidden">
-          <Show when={!current() && listing.isFetching}>
-            <div class="flex h-full items-center justify-center gap-2 text-xs text-v2-text-text-muted">
-              <IconLoader2 class="size-4 animate-spin" />
-              <span>{t("personalFiles.loading")}</span>
-            </div>
+        {/* @pierre/trees File Tree with right-click menu & drag-and-drop upload */}
+        <Menu.Context
+          modal={false}
+          onOpenChange={(open) => {
+            if (!open) clearContextHover()
+          }}
+        >
+          <Menu.Context.Trigger
+            as="div"
+            class="relative min-h-0 flex-1 overflow-hidden"
+            classList={{ "ring-1 ring-inset ring-v2-state-border-info bg-v2-state-bg-info/30": dropActive() }}
+            onDragOver={(event: DragEvent) => {
+              if (!current()?.data || !hasExternalFiles(event)) return
+              event.preventDefault()
+              if (event.dataTransfer) event.dataTransfer.dropEffect = "copy"
+              setDropActive(true)
+            }}
+            onDragLeave={(event: DragEvent) => {
+              if ((event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) return
+              setDropActive(false)
+            }}
+            onDrop={(event: DragEvent) => {
+              if (!current()?.data || !hasExternalFiles(event)) return
+              event.preventDefault()
+              event.stopPropagation()
+              setDropActive(false)
+              const dropped = Array.from(event.dataTransfer?.files ?? [])
+              if (dropped.length > 0) void uploadHandle?.uploadFiles(dropped, activeTargetDir())
+            }}
+            on:contextmenu={{
+              capture: true,
+              handleEvent(event: MouseEvent) {
+                clearContextHover()
+                const item = findPersonalTreeItemButton(event)
+                if (!item?.dataset.itemPath) {
+                  setContextTarget(undefined)
+                  event.preventDefault()
+                  event.stopPropagation()
+                  return
+                }
+                contextHoveredRow = item
+                item.dataset.itemContextHover = "true"
+                const relPath = item.dataset.itemPath.replace(/\/+$/, "")
+                setContextTarget({
+                  kind: item.dataset.itemType === "file" ? "file" : "directory",
+                  relPath,
+                  absPath: toAbsolute(resolvedRoot(), relPath),
+                })
+              },
+            }}
+          >
+            <Show when={!current() && listing.isFetching}>
+              <div class="flex h-full items-center justify-center gap-2 text-xs text-v2-text-text-muted">
+                <IconLoader2 class="size-4 animate-spin" />
+                <span>{t("personalFiles.loading")}</span>
+              </div>
+            </Show>
+            <Show when={current() && treePaths().length === 0}>
+              <div class="flex h-full items-center justify-center px-4 text-center text-xs text-v2-text-text-muted">
+                {filter().trim() ? t("personalFiles.noMatches") : t("personalFiles.empty")}
+              </div>
+            </Show>
+            <Show when={current() && treePaths().length > 0}>
+              <PierrePersonalTree
+                rootKey={resolvedRoot()}
+                paths={treePaths()}
+                expandedPaths={expandedList()}
+                selectedPath={selectedRel()}
+                onExpansionChange={(relDir, expanded) => {
+                  setExpandedDirs(relDir, expanded)
+                  if (expanded) void loadDirectory(relDir)
+                }}
+                onFileSelect={(relPath) => openFilePreview(relPath)}
+                onDirectorySelect={(relDir) => {
+                  setSelectedRel(relDir)
+                  setSelectedKind("directory")
+                }}
+                onDirectoryDoubleClick={(relDir) => {
+                  navigateRoot(toAbsolute(resolvedRoot(), relDir))
+                }}
+              />
+            </Show>
+          </Menu.Context.Trigger>
+          <Show when={contextTarget()}>
+            {(target) => (
+              <Menu.Context.Portal>
+                <Menu.Context.Content>
+                  <Show when={target().kind === "file"}>
+                    <Menu.Item onSelect={() => downloadFile(target().absPath)}>
+                      <IconDownload class="size-3.5" />
+                      {t("personalFiles.download")}
+                    </Menu.Item>
+                  </Show>
+                  <Show when={target().kind === "directory"}>
+                    <Menu.Item onSelect={() => navigateRoot(target().absPath)}>
+                      <IconFolderOpen class="size-3.5" />
+                      {t("personalFiles.enterFolder")}
+                    </Menu.Item>
+                    <Menu.Item
+                      onSelect={() => {
+                        setSelectedRel(target().relPath)
+                        setSelectedKind("directory")
+                        setShowMkdir(true)
+                        setActionError("")
+                      }}
+                    >
+                      <IconFolderPlus class="size-3.5" />
+                      {t("personalFiles.mkdir")}
+                    </Menu.Item>
+                  </Show>
+                  <Menu.Item
+                    onSelect={() => {
+                      void copyText(target().absPath).then((ok) => {
+                        if (ok) showToast({ title: t("personalFiles.copiedPath") })
+                      })
+                    }}
+                  >
+                    <IconCopy class="size-3.5" />
+                    {t("personalFiles.copyPath")}
+                  </Menu.Item>
+                </Menu.Context.Content>
+              </Menu.Context.Portal>
+            )}
           </Show>
-          <Show when={current() && treePaths().length === 0}>
-            <div class="flex h-full items-center justify-center px-4 text-center text-xs text-v2-text-text-muted">
-              {filter().trim() ? t("personalFiles.noMatches") : t("personalFiles.empty")}
-            </div>
-          </Show>
-          <Show when={current() && treePaths().length > 0}>
-            <PierrePersonalTree
-              rootKey={resolvedRoot()}
-              paths={treePaths()}
-              expandedPaths={expandedList()}
-              selectedPath={selectedRel()}
-              onExpansionChange={(relDir, expanded) => {
-                setExpandedDirs(relDir, expanded)
-                if (expanded) void loadDirectory(relDir)
-              }}
-              onFileSelect={(relPath) => openFilePreview(relPath)}
-              onDirectorySelect={(relDir) => {
-                setSelectedRel(relDir)
-                setSelectedKind("directory")
-              }}
-              onDirectoryDoubleClick={(relDir) => {
-                navigateRoot(toAbsolute(resolvedRoot(), relDir))
-              }}
-            />
-          </Show>
-        </div>
+        </Menu.Context>
 
-        <ResizeHandle
-          direction="horizontal"
-          size={sidebarWidth()}
-          min={220}
-          max={560}
-          onResize={setSidebarWidth}
-        />
+        <div class="hidden md:block">
+          <ResizeHandle
+            direction="horizontal"
+            size={sidebarWidth()}
+            min={220}
+            max={560}
+            onResize={setSidebarWidth}
+          />
+        </div>
       </aside>
 
-      {/* Right Pane: File Preview & Actions */}
-      <div class="flex min-h-0 min-w-0 flex-1 flex-col bg-v2-background-bg-deep">
+      {/* Right Pane: File Preview & Actions; full-screen detail view on mobile */}
+      <div
+        class="min-h-0 min-w-0 flex-1 flex-col bg-v2-background-bg-deep md:flex"
+        classList={{
+          "flex w-full": mobilePane() === "preview",
+          hidden: mobilePane() === "tree",
+        }}
+      >
         <Show
           when={preview().status !== "idle"}
           fallback={
@@ -753,8 +930,16 @@ function PersonalWorkspace(props: { server: ServerConnection.HttpBase }) {
             return (
               <>
                 {/* Preview Header */}
-                <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border-weak-base bg-v2-background-bg-base px-4 py-2">
+                <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border-weak-base bg-v2-background-bg-base px-3 py-2 md:px-4">
                   <div class="flex min-w-0 flex-1 items-center gap-2">
+                    <button
+                      type="button"
+                      class="inline-flex shrink-0 items-center gap-1 rounded border border-border-weak-base px-2 py-1 text-xs text-v2-text-text-base hover:bg-surface-base-hover md:hidden"
+                      onClick={() => setMobilePane("tree")}
+                    >
+                      <IconArrowLeft class="size-3.5" />
+                      <span>{t("personalFiles.back")}</span>
+                    </button>
                     <FileIcon node={{ path: activePath(), type: "file" }} class="size-4 shrink-0" />
                     <span class="truncate text-xs font-medium text-v2-text-text-base" title={activePath()}>
                       {basename(activePath())}
@@ -774,7 +959,7 @@ function PersonalWorkspace(props: { server: ServerConnection.HttpBase }) {
                     </Show>
                   </div>
 
-                  <div class="flex shrink-0 items-center gap-1.5">
+                  <div class="flex shrink-0 flex-wrap items-center gap-1.5">
                     <Show when={p().status === "text"}>
                       <button
                         type="button"
@@ -823,7 +1008,7 @@ function PersonalWorkspace(props: { server: ServerConnection.HttpBase }) {
                     <Button
                       size="small"
                       disabled={busy()}
-                      onClick={() => void downloadFile(activePath())}
+                      onClick={() => downloadFile(activePath())}
                     >
                       <IconDownload class="size-3.5" />
                       {t("personalFiles.download")}
@@ -876,7 +1061,7 @@ function PersonalWorkspace(props: { server: ServerConnection.HttpBase }) {
                     return (
                       <div class="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
                         <p class="text-xs text-v2-state-fg-danger">{cur.message}</p>
-                        <Button size="small" onClick={() => void downloadFile(cur.path)}>
+                        <Button size="small" onClick={() => downloadFile(cur.path)}>
                           {t("personalFiles.download")}
                         </Button>
                       </div>
@@ -938,12 +1123,14 @@ function PersonalWorkspace(props: { server: ServerConnection.HttpBase }) {
                         <div class="flex flex-col gap-1">
                           <span class="text-sm font-medium text-v2-text-text-base">{basename(cur.path)}</span>
                           <span class="text-xs text-v2-text-text-muted">
-                            {cur.reason === "too-large"
+                            {cur.reason === "too-large" && cur.bytes !== undefined
                               ? t("personalFiles.tooLargeNotice", { size: formatBytes(cur.bytes) })
-                              : t("personalFiles.binaryNotice", { size: formatBytes(cur.bytes) })}
+                              : cur.bytes !== undefined
+                                ? t("personalFiles.binaryNotice", { size: formatBytes(cur.bytes) })
+                                : t("personalFiles.binaryNoticeNoSize")}
                           </span>
                         </div>
-                        <Button size="small" disabled={busy()} onClick={() => void downloadFile(cur.path)}>
+                        <Button size="small" disabled={busy()} onClick={() => downloadFile(cur.path)}>
                           <IconDownload class="size-3.5" />
                           {t("personalFiles.download")}
                         </Button>

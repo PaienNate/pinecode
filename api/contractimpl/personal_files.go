@@ -267,7 +267,11 @@ func servePersonalDownload(file *os.File) (any, error) {
 		g := humagin.Unwrap(ctx)
 		ctx.SetHeader("Cache-Control", "no-store")
 		ctx.SetHeader("Content-Type", "application/octet-stream")
-		ctx.SetHeader("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": stat.Name()}))
+		disposition := mime.FormatMediaType("attachment", map[string]string{"filename": stat.Name()})
+		if disposition == "" {
+			disposition = "attachment"
+		}
+		ctx.SetHeader("Content-Disposition", disposition)
 		ctx.SetHeader("X-Content-Type-Options", "nosniff")
 		ctx.SetHeader("Content-Security-Policy", "sandbox; default-src 'none'")
 		http.ServeContent(g.Writer, g.Request, stat.Name(), stat.ModTime(), file)
