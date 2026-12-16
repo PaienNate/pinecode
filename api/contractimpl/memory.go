@@ -212,7 +212,7 @@ func (d Deps) dreamCompleteFunc() memory.CompleteFunc {
 		if err != nil {
 			return "", err
 		}
-		callCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
+		callCtx, cancel := context.WithTimeout(ctx, 120*time.Second)
 		defer cancel()
 		started := time.Now()
 		resp, err := p.Complete(callCtx, []llm.Message{
@@ -245,47 +245,61 @@ func (d Deps) dreamSessionFeedFunc() memory.SessionFeedFunc {
 			limit = 10
 		}
 		// Only inspect sessions that have been idle for at least 5 minutes so we
-		// never summarize an actively streaming conversation.
+		// never summarize an actively streaming conversation. Scan oldest-first
+		// so a large backlog drains cleanly across runs without skipping history.
 		idleCutoff := time.Now().Add(-5 * time.Minute).UnixMilli()
-		q := db.WithContext(ctx).Model(&model.SessionModel{}).
-			Where("parent_id = '' AND time_archived = 0 AND time_updated <= ?", idleCutoff)
-		if !since.IsZero() {
-			q = q.Where("time_updated > ?", since.UnixMilli())
-		}
-		var sessions []model.SessionModel
-		if err := q.Order("time_updated DESC").Limit(limit).Find(&sessions).Error; err != nil {
-			return nil, err
-		}
+		pageSize := max(limit*2, 24)
+		const maxScanRows = 500
 
-		out := make([]memory.SessionTranscript, 0, len(sessions))
-		for _, sess := range sessions {
-			var entries []model.SessionEntryModel
-			if err := db.WithContext(ctx).
-				Where("session_id = ? AND type = ?", sess.ID, "message").
-				Order("seq ASC").Limit(60).Find(&entries).Error; err != nil {
-				continue
+		out := make([]memory.SessionTranscript, 0, limit)
+		for offset := 0; len(out) < limit && offset < maxScanRows; offset += pageSize {
+			q := db.WithContext(ctx).Model(&model.SessionModel{}).
+				Where("parent_id = '' AND time_archived = 0 AND time_updated <= ?", idleCutoff)
+			if !since.IsZero() {
+				q = q.Where("time_updated > ?", since.UnixMilli())
 			}
-			var b strings.Builder
-			for _, e := range entries {
-				role, text := extractEntryRoleAndText(e.Data)
-				if text == "" {
+			var sessions []model.SessionModel
+			if err := q.Order("time_updated ASC").Offset(offset).Limit(pageSize).Find(&sessions).Error; err != nil {
+				return nil, err
+			}
+			if len(sessions) == 0 {
+				break
+			}
+			for _, sess := range sessions {
+				if len(out) >= limit {
+					break
+				}
+				var entries []model.SessionEntryModel
+				if err := db.WithContext(ctx).
+					Where("session_id = ? AND type = ?", sess.ID, "message").
+					Order("seq ASC").Limit(60).Find(&entries).Error; err != nil {
 					continue
 				}
-				b.WriteString(role)
-				b.WriteString(": ")
-				b.WriteString(memory.TruncateRunes(text, 600))
-				b.WriteByte('\n')
+				var b strings.Builder
+				for _, e := range entries {
+					role, text := extractEntryRoleAndText(e.Data)
+					if text == "" {
+						continue
+					}
+					b.WriteString(role)
+					b.WriteString(": ")
+					b.WriteString(memory.TruncateRunes(text, 600))
+					b.WriteByte('\n')
+				}
+				if b.Len() == 0 {
+					continue
+				}
+				out = append(out, memory.SessionTranscript{
+					SessionID: sess.ID,
+					ProjectID: sess.ProjectID,
+					Title:     sess.Title,
+					UpdatedAt: time.UnixMilli(sess.TimeUpdated),
+					Text:      b.String(),
+				})
 			}
-			if b.Len() == 0 {
-				continue
+			if len(sessions) < pageSize {
+				break
 			}
-			out = append(out, memory.SessionTranscript{
-				SessionID: sess.ID,
-				ProjectID: sess.ProjectID,
-				Title:     sess.Title,
-				UpdatedAt: time.UnixMilli(sess.TimeUpdated),
-				Text:      b.String(),
-			})
 		}
 		return out, nil
 	}
@@ -531,6 +545,11 @@ func (d Deps) memoryItemDelete(ctx context.Context, req *contract.MemoryItemIDRe
 func (d Deps) memoryDreamRun(ctx context.Context) (*contract.MemoryDreamRunResponse, error) {
 	run, err := d.Memory.RunDream(ctx, "manual", true)
 	if err != nil {
+		if run != nil {
+			// Return the persisted failed run so UI refreshes logs and displays
+			// the structured failure status/error instead of a generic 400.
+			return &contract.MemoryDreamRunResponse{Body: *run}, nil //nolint:nilerr // failed run is returned in response body
+		}
 		return nil, humaBadRequest(err.Error())
 	}
 	if run == nil {

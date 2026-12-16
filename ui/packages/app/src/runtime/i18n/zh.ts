@@ -2911,6 +2911,7 @@ export const dict = {
   "settings.memory.dream.runNow": "立即 Dream 整理",
   "settings.memory.dream.running": "正在做梦整理…",
   "settings.memory.dream.completed": "Dream 记忆整理已完成",
+  "settings.memory.dream.failed": "Dream 记忆整理失败",
   "settings.memory.dream.proposalsHeading": "待审阅的 Dream 提案",
   "settings.memory.dream.noProposals": "当前无待审提案。点击「立即 Dream 整理」可从近期空闲会话中提炼候选记忆。",
   "settings.memory.dream.runsHeading": "历次 Dream 整理日志",

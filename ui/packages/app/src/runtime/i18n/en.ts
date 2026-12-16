@@ -2864,6 +2864,7 @@ export const dict = {
   "settings.memory.dream.runNow": "Dream now",
   "settings.memory.dream.running": "Dreaming...",
   "settings.memory.dream.completed": "Dream consolidation completed",
+  "settings.memory.dream.failed": "Dream consolidation failed",
   "settings.memory.dream.proposalsHeading": "Pending Dream proposals",
   "settings.memory.dream.noProposals": "No pending proposals. Run Dream to extract candidates from recent sessions.",
   "settings.memory.dream.runsHeading": "Dream run journal",

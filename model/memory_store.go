@@ -247,6 +247,7 @@ func (s *MemoryStore) UpsertRun(ctx context.Context, run memory.Run) error {
 		StartedAt:       run.StartedAt,
 		FinishedAt:      run.FinishedAt,
 		DurationMs:      run.DurationMs,
+		CursorAt:        run.CursorAt,
 	}
 	return h.WithContext(ctx).Clauses(clause.OnConflict{UpdateAll: true}).Create(&row).Error
 }
@@ -267,6 +268,45 @@ func (s *MemoryStore) LastSuccessfulRun(ctx context.Context) (*memory.Run, error
 	}
 	run := modelToRun(row)
 	return &run, nil
+}
+
+// LastCursorAt returns the highest persisted session scan watermark across all
+// Dream runs (including partially extracted runs that made forward progress).
+func (s *MemoryStore) LastCursorAt(ctx context.Context) (int64, error) {
+	h, err := s.rdb()
+	if err != nil {
+		return 0, err
+	}
+	var cursor int64
+	err = h.WithContext(ctx).
+		Model(&MemoryRunModel{}).
+		Select("COALESCE(MAX(cursor_at), 0)").
+		Where("cursor_at > 0").
+		Scan(&cursor).Error
+	if err != nil {
+		return 0, err
+	}
+	return cursor, nil
+}
+
+// RecoverInterruptedRuns marks any stale `running` Dream audit rows left behind
+// by a previous crash or restart as `failed` so they never linger forever.
+func (s *MemoryStore) RecoverInterruptedRuns(ctx context.Context, reason string, finishedAt int64) (int64, error) {
+	h, err := s.wdb()
+	if err != nil {
+		return 0, err
+	}
+	res := h.WithContext(ctx).
+		Model(&MemoryRunModel{}).
+		Where("status = ?", "running").
+		Updates(map[string]any{
+			"status":      "failed",
+			"phase":       "interrupted",
+			"error":       reason,
+			"finished_at": finishedAt,
+			"duration_ms": gorm.Expr("CASE WHEN started_at > 0 AND ? > started_at THEN ? - started_at ELSE 0 END", finishedAt, finishedAt),
+		})
+	return res.RowsAffected, res.Error
 }
 
 func memoryItemToModel(it memory.Item) MemoryItemModel {
@@ -392,5 +432,6 @@ func modelToRun(r MemoryRunModel) memory.Run {
 		StartedAt:       r.StartedAt,
 		FinishedAt:      r.FinishedAt,
 		DurationMs:      r.DurationMs,
+		CursorAt:        r.CursorAt,
 	}
 }

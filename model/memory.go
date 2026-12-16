@@ -74,6 +74,7 @@ type MemoryRunModel struct {
 	StartedAt       int64  `gorm:"index;not null"`
 	FinishedAt      int64
 	DurationMs      int64
+	CursorAt        int64 `gorm:"not null;default:0"`
 }
 
 // TableName overrides the GORM table name.

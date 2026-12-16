@@ -3,8 +3,11 @@ package memory
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -121,17 +124,29 @@ func (s *memTestStore) UpsertProposal(_ context.Context, prop Proposal) error {
 	return nil
 }
 
-func (s *memTestStore) ListRuns(_ context.Context, _ int) ([]Run, error) {
+func (s *memTestStore) ListRuns(_ context.Context, limit int) ([]Run, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := make([]Run, 0, len(s.runs))
 	for _, r := range s.runs {
 		out = append(out, r)
 	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].StartedAt != out[j].StartedAt {
+			return out[i].StartedAt > out[j].StartedAt
+		}
+		return out[i].ID > out[j].ID
+	})
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
 	return out, nil
 }
 
-func (s *memTestStore) UpsertRun(_ context.Context, run Run) error {
+func (s *memTestStore) UpsertRun(ctx context.Context, run Run) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.runs[run.ID] = run
@@ -152,6 +167,39 @@ func (s *memTestStore) LastSuccessfulRun(_ context.Context) (*Run, error) {
 		}
 	}
 	return latest, nil
+}
+
+func (s *memTestStore) LastCursorAt(_ context.Context) (int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var maxCursor int64
+	for _, r := range s.runs {
+		if r.CursorAt > maxCursor {
+			maxCursor = r.CursorAt
+		}
+	}
+	return maxCursor, nil
+}
+
+func (s *memTestStore) RecoverInterruptedRuns(_ context.Context, reason string, finishedAt int64) (int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var n int64
+	for id, r := range s.runs {
+		if r.Status != "running" {
+			continue
+		}
+		r.Status = "failed"
+		r.Phase = "interrupted"
+		r.Error = reason
+		r.FinishedAt = finishedAt
+		if r.StartedAt > 0 && finishedAt > r.StartedAt {
+			r.DurationMs = finishedAt - r.StartedAt
+		}
+		s.runs[id] = r
+		n++
+	}
+	return n, nil
 }
 
 func TestCJKTwoCharAndMixedCodeRecall(t *testing.T) {
@@ -548,5 +596,223 @@ func TestListSemanticSearchStaleInvalidationAndDreamOverlapDedup(t *testing.T) {
 	}
 	if r2.ProposalsCount != 0 {
 		t.Fatalf("expected duplicate pending proposal skipped, got %d", r2.ProposalsCount)
+	}
+}
+
+func TestDreamExtractFailurePreservesCursorBackoffAndPartialProgress(t *testing.T) {
+	t.Parallel()
+
+	baseNow := time.Date(2026, 12, 14, 21, 24, 0, 0, time.UTC)
+	now := baseNow
+	store := newMemTestStore()
+	cfg := DefaultConfig()
+	cfg.DreamEnabled = true
+	cfg.DreamMinSessions = 3
+	cfg.DreamIntervalHours = 12
+	cfg.DreamMergeMode = "review"
+	mgr := NewManager(store, func() Config { return cfg })
+	mgr.nowFn = func() time.Time { return now }
+	ctx := context.Background()
+
+	// Seed 6 idle sessions in ascending UpdatedAt order.
+	allSessions := make([]SessionTranscript, 6)
+	for i := range allSessions {
+		allSessions[i] = SessionTranscript{
+			SessionID: fmt.Sprintf("ses_%d", i+1),
+			Title:     fmt.Sprintf("会话 %d", i+1),
+			UpdatedAt: baseNow.Add(-time.Duration(60-i*5) * time.Minute),
+			Text:      fmt.Sprintf("User: 规则 %d", i+1),
+		}
+	}
+
+	feedFn := func(_ context.Context, since time.Time, limit int) ([]SessionTranscript, error) {
+		var out []SessionTranscript
+		for _, tr := range allSessions {
+			if !since.IsZero() && !tr.UpdatedAt.After(since) {
+				continue
+			}
+			out = append(out, tr)
+			if len(out) >= limit {
+				break
+			}
+		}
+		return out, nil
+	}
+
+	// 1. First auto run fails immediately on batch 1 (simulating 90s timeout).
+	batchCalls := 0
+	mgr.SetDreamProviders(
+		func(_ context.Context, _, _ string) (string, error) {
+			batchCalls++
+			return "", context.DeadlineExceeded
+		},
+		feedFn,
+	)
+
+	r1, err := mgr.RunDream(ctx, "auto", false)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected deadline exceeded error, got %v", err)
+	}
+	if r1 == nil || r1.Status != "failed" || r1.CursorAt != 0 {
+		t.Fatalf("failed extraction must mark run failed without advancing cursor, got %+v", r1)
+	}
+
+	// All 6 sessions must STILL be reported as pending (never skipped!).
+	stats, err := mgr.Stats(ctx, "")
+	if err != nil {
+		t.Fatalf("stats: %v", err)
+	}
+	if stats.SessionsSinceDream != 6 {
+		t.Fatalf("expected all 6 sessions still pending after failed dream, got %d", stats.SessionsSinceDream)
+	}
+
+	// 2. Auto retry 5m later must be held back by exponential failure backoff (15m).
+	now = baseNow.Add(5 * time.Minute)
+	skippedAuto, err := mgr.RunDream(ctx, "auto", false)
+	if err != nil || skippedAuto != nil {
+		t.Fatalf("expected auto retry within failure cooldown to be skipped, got run=%+v err=%v", skippedAuto, err)
+	}
+
+	// 3. Manual retry immediately runs: batch 1 (sessions 1..4) succeeds, batch 2 (5..6) fails.
+	callNum := 0
+	mgr.SetDreamProviders(
+		func(_ context.Context, _, _ string) (string, error) {
+			callNum++
+			if callNum == 1 {
+				return `[{"action":"create","scope":"global","kind":"preference","title":"第一批偏好","content":"第一批会话已成功提炼。","importance":0.8,"reason":"批次1"}]`, nil
+			}
+			return "", errors.New("upstream 502")
+		},
+		feedFn,
+	)
+
+	r2, err := mgr.RunDream(ctx, "manual", true)
+	if err == nil || r2 == nil || r2.Status != "failed" {
+		t.Fatalf("expected partial batch failure to return failed run, got run=%+v err=%v", r2, err)
+	}
+	if r2.ProposalsCount != 1 {
+		t.Fatalf("expected batch 1 proposal persisted, got %d", r2.ProposalsCount)
+	}
+	wantPartialCursor := allSessions[3].UpdatedAt.UnixMilli()
+	if r2.CursorAt != wantPartialCursor {
+		t.Fatalf("expected cursor advanced only to batch 1 end (%d), got %d", wantPartialCursor, r2.CursorAt)
+	}
+
+	// 4. Next retry scans ONLY the remaining 2 sessions (5..6) and succeeds.
+	var scannedIDs []string
+	mgr.SetDreamProviders(
+		func(_ context.Context, _, userPrompt string) (string, error) {
+			for _, tr := range allSessions {
+				if strings.Contains(userPrompt, tr.SessionID) {
+					scannedIDs = append(scannedIDs, tr.SessionID)
+				}
+			}
+			return `[{"action":"create","scope":"global","kind":"workflow","title":"第二批流程","content":"剩余两个会话补抽完成。","importance":0.8,"reason":"批次2"}]`, nil
+		},
+		feedFn,
+	)
+
+	now = baseNow.Add(10 * time.Minute)
+	r3, err := mgr.RunDream(ctx, "manual", true)
+	if err != nil || r3 == nil || r3.Status != "succeeded" {
+		t.Fatalf("expected final retry to succeed, got run=%+v err=%v", r3, err)
+	}
+	if r3.SessionsScanned != 2 || len(scannedIDs) != 2 || scannedIDs[0] != "ses_5" || scannedIDs[1] != "ses_6" {
+		t.Fatalf("expected only remaining sessions [ses_5 ses_6] scanned, got count=%d ids=%v", r3.SessionsScanned, scannedIDs)
+	}
+	if r3.ProposalsCount != 1 {
+		t.Fatalf("expected batch 2 proposal persisted, got %d", r3.ProposalsCount)
+	}
+	statsAfter, _ := mgr.Stats(ctx, "")
+	if statsAfter.SessionsSinceDream != 0 {
+		t.Fatalf("expected 0 pending sessions after catch-up, got %d", statsAfter.SessionsSinceDream)
+	}
+}
+
+func TestDreamCanceledContextFinalizesAuditRowAndBacklogDrains(t *testing.T) {
+	t.Parallel()
+
+	baseNow := time.Date(2026, 12, 14, 22, 0, 0, 0, time.UTC)
+	store := newMemTestStore()
+	mgr := NewManager(store, DefaultConfig)
+	mgr.nowFn = func() time.Time { return baseNow }
+
+	// 1. Canceled request ctx must still persist `failed` (never leave `running` zombie row).
+	reqCtx, cancel := context.WithCancel(context.Background())
+	mgr.SetDreamProviders(
+		func(ctx context.Context, _, _ string) (string, error) {
+			cancel()
+			return "", ctx.Err()
+		},
+		func(_ context.Context, _ time.Time, _ int) ([]SessionTranscript, error) {
+			return []SessionTranscript{{
+				SessionID: "ses_cancel",
+				Title:     "中断测试",
+				UpdatedAt: baseNow.Add(-10 * time.Minute),
+				Text:      "User: 测试取消",
+			}}, nil
+		},
+	)
+
+	canceledRun, err := mgr.RunDream(reqCtx, "manual", true)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context.Canceled, got %v", err)
+	}
+	if canceledRun == nil || canceledRun.Status != "failed" || canceledRun.CursorAt != 0 {
+		t.Fatalf("expected failed run with cursor=0 on cancel, got %+v", canceledRun)
+	}
+	storedRuns, _ := store.ListRuns(context.Background(), 10)
+	if len(storedRuns) != 1 || storedRuns[0].Status != "failed" {
+		t.Fatalf("expected persisted run to be finalized as failed (not running), got %+v", storedRuns)
+	}
+
+	// 2. Backlog of 14 sessions (> dreamMaxSessionsPerRun=12) drains across 2 runs cleanly.
+	all14 := make([]SessionTranscript, 14)
+	for i := range all14 {
+		all14[i] = SessionTranscript{
+			SessionID: fmt.Sprintf("ses_bg_%02d", i+1),
+			Title:     fmt.Sprintf("积压会话 %d", i+1),
+			UpdatedAt: baseNow.Add(-time.Duration(100-i*3) * time.Minute),
+			Text:      "User: 测试积压",
+		}
+	}
+	batchesSeen := 0
+	mgr.SetDreamProviders(
+		func(_ context.Context, _, _ string) (string, error) {
+			batchesSeen++
+			return `[]`, nil
+		},
+		func(_ context.Context, since time.Time, limit int) ([]SessionTranscript, error) {
+			var out []SessionTranscript
+			for _, tr := range all14 {
+				if !since.IsZero() && !tr.UpdatedAt.After(since) {
+					continue
+				}
+				out = append(out, tr)
+				if len(out) >= limit {
+					break
+				}
+			}
+			return out, nil
+		},
+	)
+
+	first, err := mgr.RunDream(context.Background(), "manual", true)
+	if err != nil || first.Status != "succeeded" || first.SessionsScanned != 12 {
+		t.Fatalf("first backlog run: err=%v run=%+v", err, first)
+	}
+	if batchesSeen != 3 {
+		t.Fatalf("expected 12 sessions split into 3 batches of 4, got %d LLM calls", batchesSeen)
+	}
+	if first.CursorAt != all14[11].UpdatedAt.UnixMilli() {
+		t.Fatalf("expected backlog cursor at 12th session (%d), got %d", all14[11].UpdatedAt.UnixMilli(), first.CursorAt)
+	}
+
+	second, err := mgr.RunDream(context.Background(), "manual", true)
+	if err != nil || second.Status != "succeeded" || second.SessionsScanned != 2 {
+		t.Fatalf("second backlog run should drain remaining 2 sessions: err=%v run=%+v", err, second)
+	}
+	if batchesSeen != 4 {
+		t.Fatalf("expected 1 extra LLM call for remaining 2 sessions, got total %d", batchesSeen)
 	}
 }

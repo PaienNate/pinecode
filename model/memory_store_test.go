@@ -72,3 +72,77 @@ func TestMemoryStorePreservesMillisTimestampsAcrossUpsertsAndDream(t *testing.T)
 		t.Fatalf("unexpected strength/timestamp after dream: strength=%.3f updatedAt=%d", after.Strength, after.UpdatedAt)
 	}
 }
+
+func TestMemoryStoreCursorAndRecoverInterruptedRuns(t *testing.T) {
+	t.Parallel()
+
+	dbPath := filepath.Join(t.TempDir(), "memory_runs.db")
+	db, err := gorm.Open(gormlite.Open(dbPath), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	if err := db.AutoMigrate(&MemoryItemModel{}, &MemoryProposalModel{}, &MemoryRunModel{}); err != nil {
+		t.Fatalf("automigrate: %v", err)
+	}
+
+	store := NewMemoryStoreWithDB(db)
+	ctx := context.Background()
+
+	t0 := time.Date(2026, 12, 14, 21, 23, 0, 0, time.UTC).UnixMilli()
+	t1 := t0 + 60_000
+	t2 := t0 + 120_000
+
+	if err := store.UpsertRun(ctx, memory.Run{
+		ID:        "drm_zombie",
+		Trigger:   "manual",
+		Status:    "running",
+		Phase:     "extract",
+		StartedAt: t0,
+	}); err != nil {
+		t.Fatalf("seed zombie run: %v", err)
+	}
+	if err := store.UpsertRun(ctx, memory.Run{
+		ID:         "drm_partial",
+		Trigger:    "auto",
+		Status:     "failed",
+		Phase:      "extract",
+		StartedAt:  t1,
+		FinishedAt: t1 + 5000,
+		CursorAt:   t1 - 10_000,
+	}); err != nil {
+		t.Fatalf("seed partial run: %v", err)
+	}
+
+	recovered, err := store.RecoverInterruptedRuns(ctx, "服务重启回收", t2)
+	if err != nil {
+		t.Fatalf("recover interrupted runs: %v", err)
+	}
+	if recovered != 1 {
+		t.Fatalf("expected 1 recovered running row, got %d", recovered)
+	}
+
+	cursor, err := store.LastCursorAt(ctx)
+	if err != nil {
+		t.Fatalf("last cursor: %v", err)
+	}
+	if cursor != t1-10_000 {
+		t.Fatalf("expected cursor %d, got %d", t1-10_000, cursor)
+	}
+
+	runs, err := store.ListRuns(ctx, 10)
+	if err != nil {
+		t.Fatalf("list runs: %v", err)
+	}
+	var foundZombie bool
+	for _, r := range runs {
+		if r.ID == "drm_zombie" {
+			foundZombie = true
+			if r.Status != "failed" || r.Phase != "interrupted" || r.DurationMs != t2-t0 || r.Error != "服务重启回收" {
+				t.Fatalf("unexpected recovered zombie row: %+v", r)
+			}
+		}
+	}
+	if !foundZombie {
+		t.Fatalf("zombie run missing from list: %+v", runs)
+	}
+}

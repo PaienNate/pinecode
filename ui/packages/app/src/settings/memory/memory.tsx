@@ -142,6 +142,14 @@ export const SettingsMemory: Component<{
     },
     onSuccess: async (run) => {
       await invalidateAll()
+      if (run?.status === "failed") {
+        showToast({
+          variant: "error",
+          title: language.t("settings.memory.dream.failed"),
+          description: run.error || run.summary || undefined,
+        })
+        return
+      }
       showToast({
         variant: "success",
         title: language.t("settings.memory.dream.completed"),
@@ -149,6 +157,7 @@ export const SettingsMemory: Component<{
       })
     },
     onError: (err) => {
+      void invalidateAll()
       showToast({
         variant: "error",
         title: language.t("common.requestFailed"),

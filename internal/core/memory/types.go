@@ -155,6 +155,7 @@ type Run struct {
 	StartedAt       int64  `json:"startedAt"`
 	FinishedAt      int64  `json:"finishedAt,omitempty"`
 	DurationMs      int64  `json:"durationMs"`
+	CursorAt        int64  `json:"-"`
 }
 
 // Stats powers the Memory & Dream dashboard header and health bar.
@@ -275,4 +276,6 @@ type Store interface {
 	ListRuns(ctx context.Context, limit int) ([]Run, error)
 	UpsertRun(ctx context.Context, run Run) error
 	LastSuccessfulRun(ctx context.Context) (*Run, error)
+	LastCursorAt(ctx context.Context) (int64, error)
+	RecoverInterruptedRuns(ctx context.Context, reason string, finishedAt int64) (int64, error)
 }

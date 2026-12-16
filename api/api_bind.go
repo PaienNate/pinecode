@@ -433,6 +433,11 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 	}))
 	if deps.Memory != nil {
 		memMgr := deps.Memory
+		if recovered, err := memMgr.RecoverInterruptedRuns(ctx); err != nil {
+			slog.Default().WarnContext(ctx, "清理中断的 Dream 整理记录失败", "error", err)
+		} else if recovered > 0 {
+			slog.Default().InfoContext(ctx, "已回收上次未完成的 Dream 整理记录", "count", recovered)
+		}
 		sup.Add(periodicService("memory-dream", 5*time.Minute, func(c context.Context) error {
 			if _, err := memMgr.RunDream(c, "auto", false); err != nil {
 				slog.Default().WarnContext(c, "后台 Dream 记忆巩固失败", "error", err)

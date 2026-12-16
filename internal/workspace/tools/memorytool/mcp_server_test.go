@@ -85,6 +85,10 @@ func (s *stubMemoryStore) UpsertProposal(_ context.Context, _ memory.Proposal) e
 func (s *stubMemoryStore) ListRuns(_ context.Context, _ int) ([]memory.Run, error)   { return nil, nil }
 func (s *stubMemoryStore) UpsertRun(_ context.Context, _ memory.Run) error           { return nil }
 func (s *stubMemoryStore) LastSuccessfulRun(_ context.Context) (*memory.Run, error)  { return nil, nil }
+func (s *stubMemoryStore) LastCursorAt(_ context.Context) (int64, error)             { return 0, nil }
+func (s *stubMemoryStore) RecoverInterruptedRuns(_ context.Context, _ string, _ int64) (int64, error) {
+	return 0, nil
+}
 
 func TestMCPServerLoopbackLifecycleAndChineseTools(t *testing.T) {
 	t.Parallel()

@@ -153,7 +153,13 @@ func (m *Manager) embedClient(c Config) *EmbedClient {
 	}
 }
 
-const dreamIdleOverlap = 5 * time.Minute
+const (
+	dreamIdleOverlap          = 5 * time.Minute
+	dreamMaxSessionsPerRun    = 12
+	dreamExtractBatchSize     = 4
+	dreamAutoRetryBaseBackoff = 15 * time.Minute
+	dreamAutoRetryMaxBackoff  = 2 * time.Hour
+)
 
 // List returns enriched, filtered, and sorted memories. When `filter.Query` is
 // non-empty and an Embedding endpoint is configured, List performs the same
@@ -764,10 +770,7 @@ func (m *Manager) Stats(ctx context.Context, projectID string) (Stats, error) {
 	}
 
 	if sessionsFn != nil {
-		scanSince := time.Time{}
-		if stats.LastDreamAt > 0 {
-			scanSince = time.UnixMilli(stats.LastDreamAt).Add(-dreamIdleOverlap)
-		}
+		scanSince := m.resolveScanSince(ctx, lastRun)
 		if recent, sErr := sessionsFn(ctx, scanSince, 50); sErr == nil {
 			stats.SessionsSinceDream = len(recent)
 		}
@@ -894,6 +897,67 @@ func (m *Manager) ListRuns(ctx context.Context, limit int) ([]Run, error) {
 	return m.store.ListRuns(ctx, limit)
 }
 
+// RecoverInterruptedRuns marks any stale `running` Dream audit logs left behind
+// by a previous process exit or abrupt cancellation as `failed`.
+func (m *Manager) RecoverInterruptedRuns(ctx context.Context) (int64, error) {
+	return m.store.RecoverInterruptedRuns(ctx, "上次 Dream 整理因服务重启或请求中断未完成", m.now().UnixMilli())
+}
+
+func (m *Manager) resolveScanSince(ctx context.Context, lastSuccess *Run) time.Time {
+	var cursorMs int64
+	if c, err := m.store.LastCursorAt(ctx); err == nil && c > 0 {
+		cursorMs = c
+	}
+	// Legacy fallback for succeeded runs recorded before CursorAt existed:
+	// rewind FinishedAt by the 5m idle guard window so sessions ending just
+	// before that run are never permanently skipped.
+	if lastSuccess != nil && lastSuccess.CursorAt == 0 && lastSuccess.FinishedAt > 0 {
+		legacy := time.UnixMilli(lastSuccess.FinishedAt).Add(-dreamIdleOverlap).UnixMilli()
+		if legacy > cursorMs {
+			cursorMs = legacy
+		}
+	}
+	if cursorMs <= 0 {
+		return time.Time{}
+	}
+	return time.UnixMilli(cursorMs)
+}
+
+func (m *Manager) autoFailureBackoffActive(ctx context.Context, now time.Time) bool {
+	recent, err := m.store.ListRuns(ctx, 5)
+	if err != nil || len(recent) == 0 || recent[0].Status != "failed" {
+		return false
+	}
+	failures := 0
+	for _, r := range recent {
+		if r.Status != "failed" {
+			break
+		}
+		failures++
+	}
+	lastFailedAt := recent[0].FinishedAt
+	if lastFailedAt <= 0 {
+		lastFailedAt = recent[0].StartedAt
+	}
+	if lastFailedAt <= 0 {
+		return false
+	}
+	cooldown := dreamAutoRetryBaseBackoff
+	for i := 1; i < failures && cooldown < dreamAutoRetryMaxBackoff; i++ {
+		cooldown *= 2
+	}
+	if cooldown > dreamAutoRetryMaxBackoff {
+		cooldown = dreamAutoRetryMaxBackoff
+	}
+	return now.Sub(time.UnixMilli(lastFailedAt)) < cooldown
+}
+
+func (m *Manager) persistRun(ctx context.Context, run Run) {
+	persistCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	_ = m.store.UpsertRun(persistCtx, run)
+}
+
 // ApproveProposal applies a pending Dream proposal to the memory store.
 func (m *Manager) ApproveProposal(ctx context.Context, proposalID string) (*Proposal, *Item, error) {
 	prop, err := m.store.GetProposal(ctx, strings.TrimSpace(proposalID))
@@ -1014,29 +1078,30 @@ func (m *Manager) RunDream(ctx context.Context, trigger string, force bool) (*Ru
 	now := m.now()
 	lastSuccess, _ := m.store.LastSuccessfulRun(ctx)
 	var since time.Time
-	var scanSince time.Time
 	if lastSuccess != nil && lastSuccess.FinishedAt > 0 {
 		since = time.UnixMilli(lastSuccess.FinishedAt)
-		// Rewind the scan cursor by the session idle guard window (5m) so a
-		// session that ended 1–4 minutes before the previous Dream run is not
-		// permanently lost between idleCutoff and lastSuccess.FinishedAt.
-		scanSince = since.Add(-dreamIdleOverlap)
 	}
+	scanSince := m.resolveScanSince(ctx, lastSuccess)
 
-	// Dual gate for automatic runs: interval hours + minimum new sessions.
-	var transcripts []SessionTranscript
-	if sessionsFn != nil {
-		if list, err := sessionsFn(ctx, scanSince, 12); err == nil {
-			transcripts = list
-		}
-	}
+	// Dual gate for automatic runs: interval hours + minimum new sessions,
+	// plus exponential retry cooldown after consecutive failures.
 	if !force {
 		if !since.IsZero() && now.Sub(since) < time.Duration(cfg.DreamIntervalHours)*time.Hour {
 			return nil, nil
 		}
-		if len(transcripts) < cfg.DreamMinSessions {
+		if m.autoFailureBackoffActive(ctx, now) {
 			return nil, nil
 		}
+	}
+
+	var transcripts []SessionTranscript
+	if sessionsFn != nil {
+		if list, err := sessionsFn(ctx, scanSince, dreamMaxSessionsPerRun); err == nil {
+			transcripts = list
+		}
+	}
+	if !force && len(transcripts) < cfg.DreamMinSessions {
+		return nil, nil
 	}
 
 	run := Run{
@@ -1047,41 +1112,78 @@ func (m *Manager) RunDream(ctx context.Context, trigger string, force bool) (*Ru
 		SessionsScanned: len(transcripts),
 		StartedAt:       now.UnixMilli(),
 	}
-	_ = m.store.UpsertRun(ctx, run)
+	m.persistRun(ctx, run)
 
 	existing, err := m.store.ListItems(ctx, ListFilter{})
 	if err != nil {
 		run.Status = "failed"
 		run.Error = err.Error()
 		run.FinishedAt = m.now().UnixMilli()
-		run.DurationMs = run.FinishedAt - run.StartedAt
-		_ = m.store.UpsertRun(ctx, run)
+		run.DurationMs = max(0, run.FinishedAt-run.StartedAt)
+		m.persistRun(ctx, run)
 		return &run, err
 	}
 
-	// Phase 2 & 3: Extract & Consolidate from recent sessions via fast LLM.
+	// Phase 2 & 3: Extract & Consolidate from recent sessions via fast LLM in small batches.
+	var extractErr error
+	extractedSessions := 0
+	var maxExtractedAt time.Time
 	if completeFn != nil && len(transcripts) > 0 {
-		setPhase("extract")
-		run.Phase = "extract"
-		_ = m.store.UpsertRun(ctx, run)
+		for start := 0; start < len(transcripts); start += dreamExtractBatchSize {
+			if err := ctx.Err(); err != nil {
+				extractErr = err
+				break
+			}
+			end := min(start+dreamExtractBatchSize, len(transcripts))
+			batch := transcripts[start:end]
 
-		candidates, extractErr := extractDreamCandidates(ctx, completeFn, transcripts, existing, now)
-		if extractErr != nil {
-			// Record soft warning in summary, still continue deterministic sleep/decay phases.
-			run.Summary = "会话抽取跳过：" + extractErr.Error()
-		} else {
+			setPhase("extract")
+			run.Phase = "extract"
+			m.persistRun(ctx, run)
+
+			candidates, err := extractDreamCandidates(ctx, completeFn, batch, existing, now)
+			if err != nil {
+				extractErr = err
+				break
+			}
+
 			setPhase("consolidate")
 			run.Phase = "consolidate"
-			_ = m.store.UpsertRun(ctx, run)
+			m.persistRun(ctx, run)
 
-			m.applyDreamCandidates(ctx, &run, candidates, existing, cfg.DreamMergeMode)
+			existing = m.applyDreamCandidates(ctx, &run, candidates, existing, cfg.DreamMergeMode)
+			extractedSessions += len(batch)
+			for _, tr := range batch {
+				if tr.UpdatedAt.After(maxExtractedAt) {
+					maxExtractedAt = tr.UpdatedAt
+				}
+			}
 		}
+	}
+
+	// If caller context was canceled (e.g. browser disconnected or shutdown),
+	// finalize immediately with a detached write context so the audit row never
+	// stays stuck in `running`.
+	if ctx.Err() != nil {
+		if extractErr == nil {
+			extractErr = ctx.Err()
+		}
+		if extractedSessions > 0 && !maxExtractedAt.IsZero() {
+			run.CursorAt = maxExtractedAt.UnixMilli()
+		}
+		run.Status = "failed"
+		run.Error = extractErr.Error()
+		run.FinishedAt = m.now().UnixMilli()
+		run.DurationMs = max(0, run.FinishedAt-run.StartedAt)
+		run.Summary = formatDreamSummary(run, extractedSessions, "整理已中断："+extractErr.Error())
+		m.persistRun(ctx, run)
+		return &run, extractErr
 	}
 
 	// Phase 4: Mnemopi-style working → episodic (Tier 1) sleep promotion past TTL/2.
 	setPhase("sleep_promote")
 	run.Phase = "sleep_promote"
-	_ = m.store.UpsertRun(ctx, run)
+	m.persistRun(ctx, run)
 
 	promoteCutoff := now.Add(-time.Duration(WorkingMemoryTTLHours/2) * time.Hour).UnixMilli()
 	// Refresh list so newly created items are seen.
@@ -1106,7 +1208,7 @@ func (m *Manager) RunDream(ctx context.Context, trigger string, force bool) (*Ru
 	// Phase 5: Tier 1→2→3 degradation + Weibull strength decay → shadow.
 	setPhase("decay_degrade")
 	run.Phase = "decay_degrade"
-	_ = m.store.UpsertRun(ctx, run)
+	m.persistRun(ctx, run)
 
 	tier2Cutoff := now.Add(-Tier2DegradeDays * 24 * time.Hour).UnixMilli()
 	tier3Cutoff := now.Add(-Tier3DegradeDays * 24 * time.Hour).UnixMilli()
@@ -1156,25 +1258,77 @@ func (m *Manager) RunDream(ctx context.Context, trigger string, force bool) (*Ru
 		}
 	}
 
+	run.FinishedAt = m.now().UnixMilli()
+	run.DurationMs = max(0, run.FinishedAt-run.StartedAt)
+
+	if extractErr != nil {
+		// Never mark an extraction failure as `succeeded`, and only advance the
+		// scan cursor up to batches that actually succeeded so failed sessions
+		// are retried on the next run instead of being permanently skipped.
+		if extractedSessions > 0 && !maxExtractedAt.IsZero() {
+			run.CursorAt = maxExtractedAt.UnixMilli()
+		}
+		run.Status = "failed"
+		run.Phase = "extract"
+		run.Error = extractErr.Error()
+		note := "会话抽取失败：" + extractErr.Error()
+		if extractedSessions > 0 {
+			note = "部分会话抽取失败：" + extractErr.Error()
+		}
+		run.Summary = formatDreamSummary(run, extractedSessions, note)
+		m.persistRun(ctx, run)
+		return &run, extractErr
+	}
+
+	// Advance the session scan cursor cleanly:
+	//  - Full batch (possible backlog remaining): advance only to the newest
+	//    extracted session so older backlog is drained on subsequent runs.
+	//  - Caught up (< limit): advance to `now - 5m` (the idle guard boundary),
+	//    keeping active sessions eligible next time.
+	//  - If sessions existed but no completeFn was wired, do not skip them.
+	if len(transcripts) == 0 || completeFn != nil {
+		idleWatermark := now.Add(-dreamIdleOverlap).UnixMilli()
+		prevCursor := int64(0)
+		if !scanSince.IsZero() {
+			prevCursor = scanSince.UnixMilli()
+		}
+		switch {
+		case len(transcripts) >= dreamMaxSessionsPerRun && !maxExtractedAt.IsZero():
+			run.CursorAt = max(prevCursor, maxExtractedAt.UnixMilli())
+		default:
+			nextCursor := max(prevCursor, idleWatermark)
+			if !maxExtractedAt.IsZero() && maxExtractedAt.UnixMilli() > nextCursor {
+				nextCursor = maxExtractedAt.UnixMilli()
+			}
+			run.CursorAt = nextCursor
+		}
+	}
+
 	run.Status = "succeeded"
 	run.Phase = "done"
-	run.FinishedAt = m.now().UnixMilli()
-	run.DurationMs = run.FinishedAt - run.StartedAt
+	run.Summary = formatDreamSummary(run, extractedSessions, "")
+	m.persistRun(ctx, run)
+	return &run, nil
+}
+
+func formatDreamSummary(run Run, extractedSessions int, note string) string {
+	scannedPart := fmt.Sprintf("扫描 %d 个会话", run.SessionsScanned)
+	if run.SessionsScanned > 0 && extractedSessions < run.SessionsScanned && note != "" {
+		scannedPart = fmt.Sprintf("扫描 %d 个会话（已抽取 %d/%d）", run.SessionsScanned, extractedSessions, run.SessionsScanned)
+	}
 	summaryParts := []string{
-		fmt.Sprintf("扫描 %d 个会话", run.SessionsScanned),
+		scannedPart,
 		fmt.Sprintf("新增 %d", run.CreatedCount),
 		fmt.Sprintf("晋升 %d", run.PromotedCount),
 		fmt.Sprintf("退化 %d", run.DegradedCount),
 		fmt.Sprintf("沉入阴影 %d", run.ShadowedCount),
 		fmt.Sprintf("待审提案 %d", run.ProposalsCount),
 	}
-	if run.Summary != "" {
-		run.Summary = strings.Join(summaryParts, " · ") + "（" + run.Summary + "）"
-	} else {
-		run.Summary = strings.Join(summaryParts, " · ")
+	base := strings.Join(summaryParts, " · ")
+	if strings.TrimSpace(note) != "" {
+		return base + "（" + strings.TrimSpace(note) + "）"
 	}
-	_ = m.store.UpsertRun(ctx, run)
-	return &run, nil
+	return base
 }
 
 type dreamCandidate struct {
@@ -1271,7 +1425,7 @@ func (m *Manager) applyDreamCandidates(
 	candidates []dreamCandidate,
 	existing []Item,
 	mergeMode string,
-) {
+) []Item {
 	r := redact.Default()
 	nowMs := m.now().UnixMilli()
 	pendingProps, _ := m.store.ListProposals(ctx, "pending", 200)
@@ -1390,6 +1544,7 @@ func (m *Manager) applyDreamCandidates(
 			existing = append(existing, *created)
 		}
 	}
+	return existing
 }
 
 func extractJSONArray(raw string) string {
