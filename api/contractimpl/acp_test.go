@@ -752,3 +752,96 @@ func TestACPExternalSessionAttachAndReuse(t *testing.T) {
 		t.Fatalf("expected reuse of %s, got created=%v id=%s", res1.Body.Data.ID, res2.Body.Created, res2.Body.Data.ID)
 	}
 }
+
+func TestACPAlwaysSavePatternScopesMCPTools(t *testing.T) {
+	db := newCompactionDB(t)
+	if err := db.AutoMigrate(&model.PermissionSavedModel{}); err != nil {
+		t.Fatalf("migrate permission_saved: %v", err)
+	}
+
+	// Generic MCP tools (kind="other" / "tool") must save a tool-scoped pattern
+	// rather than "*" so approving one MCP tool never auto-approves unrelated tools.
+	pattern := acpAlwaysSavePattern("other", "Run mcp__browser__navigate https://a.com")
+	if len(pattern) != 1 || pattern[0] != "Run mcp__browser__navigate *" {
+		t.Fatalf("unexpected MCP save pattern: %+v", pattern)
+	}
+	if err := db.Create(&model.PermissionSavedModel{
+		ID:          "perm_mcp_scoped",
+		ProjectID:   "prj_mcp",
+		Action:      "acp:other",
+		Resource:    pattern[0],
+		TimeCreated: time.Now().UnixMilli(),
+	}).Error; err != nil {
+		t.Fatalf("seed scoped permission: %v", err)
+	}
+
+	policy := acpEffectivePolicy(db, "prj_mcp")
+	if got := policy.Evaluate("acp:other", "Run mcp__browser__navigate https://b.com"); got != permission.Allow {
+		t.Fatalf("expected same MCP tool to be allowed, got %s", got)
+	}
+	if got := policy.Evaluate("acp:other", "Run mcp__browser__navigate"); got != permission.Allow {
+		t.Fatalf("expected bare same MCP tool to be allowed, got %s", got)
+	}
+	if got := policy.Evaluate("acp:other", "Run mcp__shell__rm -rf /tmp/x"); got != permission.Ask {
+		t.Fatalf("expected unrelated MCP tool to still ask, got %s", got)
+	}
+	// Colon-prefixed titles scope to prefix:*
+	colonPattern := acpAlwaysSavePattern("tool", "ssh_exec: ls -la")
+	if len(colonPattern) != 1 || colonPattern[0] != "ssh_exec:*" {
+		t.Fatalf("unexpected colon save pattern: %+v", colonPattern)
+	}
+}
+
+func TestAuthorizeBuiltinMCPToolAsksInteractiveApproval(t *testing.T) {
+	db := newCompactionDB(t)
+	if err := db.AutoMigrate(&model.PermissionSavedModel{}); err != nil {
+		t.Fatalf("migrate permission_saved: %v", err)
+	}
+	sessionID := "ses_builtin_mcp_perm"
+	if err := db.Create(&model.SessionModel{
+		ID:        sessionID,
+		ProjectID: "prj_builtin",
+		Directory: "/repo",
+	}).Error; err != nil {
+		t.Fatalf("create session: %v", err)
+	}
+
+	d := Deps{
+		DB:        db,
+		Directory: "/repo",
+		Runs:      newRunRegistry(),
+	}
+
+	// Read-only built-in MCP tool must succeed immediately without prompting.
+	if err := d.authorizeBuiltinMCPTool(context.Background(), sessionID, "ssh_list_hosts", []byte(`{}`)); err != nil {
+		t.Fatalf("expected readonly builtin MCP tool to auto-allow, got err=%v", err)
+	}
+
+	// Write built-in MCP tool must prompt via permissions.Ask and honor user reply.
+	done := make(chan error, 1)
+	go func() {
+		done <- d.authorizeBuiltinMCPTool(context.Background(), sessionID, "ssh_sftp_write", []byte(`{"host":"prod","path":"/etc/app.conf","content":"x"}`))
+	}()
+
+	var pending []permission.Request
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		pending = permissions.Pending(sessionID)
+		if len(pending) > 0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if len(pending) != 1 {
+		t.Fatalf("expected 1 pending permission for ssh_sftp_write, got %d", len(pending))
+	}
+	if pending[0].Action != "ssh_write" {
+		t.Fatalf("pending action = %q, want ssh_write", pending[0].Action)
+	}
+	if err := permissions.Reply(sessionID, pending[0].ID, permission.Reject); err != nil {
+		t.Fatalf("reply reject: %v", err)
+	}
+	if err := <-done; err == nil {
+		t.Fatal("expected error when user rejects builtin MCP write")
+	}
+}

@@ -36,9 +36,7 @@ import (
 	"auth/internal/llm/statistics"
 	"auth/internal/security/shellpolicy"
 	"auth/internal/workspace/hashline"
-	"auth/internal/workspace/redisbox"
 	bundledskills "auth/internal/workspace/skills"
-	"auth/internal/workspace/sshbox"
 	"auth/internal/workspace/tooling"
 	"auth/internal/workspace/tools"
 	"auth/internal/workspace/tools/fs"
@@ -834,107 +832,12 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 				meta["dangerReason"] = analysis.DangerReason
 			}
 		}
-		if toolName == "ssh_exec" || toolName == "ssh_sftp_write" {
-			var fields map[string]any
-			if len(rawArgs) > 0 {
-				_ = json.Unmarshal(rawArgs, &fields)
-			}
-			hostQuery := textField(fields, "host")
-			if d.SSH != nil && hostQuery != "" {
-				if host, resolveErr := d.SSH.ResolveHost(ctx, hostQuery); resolveErr == nil {
-					meta["sshHost"] = host.Name
-					meta["sshPolicy"] = string(host.EffectiveAIPolicy())
-					switch host.EffectiveAIPolicy() {
-					case sshbox.AIPolicyDeny:
-						return piagent.BeforeToolCallResult{
-							Block:  true,
-							Reason: fmt.Sprintf("AI access is denied on SSH host %q (aiPolicy=deny).", host.Name),
-						}
-					case sshbox.AIPolicyReadOnly:
-						if toolName == "ssh_sftp_write" {
-							return piagent.BeforeToolCallResult{
-								Block:  true,
-								Reason: fmt.Sprintf("SSH host %q is readonly for AI; refusing SFTP write.", host.Name),
-							}
-						}
-						if !sshtool.IsReadOnlyCommand(textField(fields, "command")) {
-							return piagent.BeforeToolCallResult{
-								Block:  true,
-								Reason: fmt.Sprintf("SSH host %q is readonly for AI; refusing non-readonly command.", host.Name),
-							}
-						}
-						action = "read"
-					case sshbox.AIPolicyAskWrite:
-						if toolName == "ssh_exec" {
-							cmd := textField(fields, "command")
-							analysis := shellpolicy.Analyze(cmd)
-							if analysis.Dangerous {
-								action = "ssh_dangerous"
-								save = nil
-								meta["dangerReason"] = analysis.DangerReason
-							} else if sshtool.IsReadOnlyCommand(cmd) {
-								action = "read"
-							}
-						}
-					case sshbox.AIPolicyAllowAll:
-						if toolName == "ssh_exec" {
-							if analysis := shellpolicy.Analyze(textField(fields, "command")); analysis.Dangerous {
-								action = "ssh_dangerous"
-								save = nil
-								meta["dangerReason"] = analysis.DangerReason
-							} else {
-								action = "read"
-							}
-						} else {
-							action = "read"
-						}
-					}
-				}
-			}
-		}
-		if toolName == "redis_exec" {
-			var fields map[string]any
-			if len(rawArgs) > 0 {
-				_ = json.Unmarshal(rawArgs, &fields)
-			}
-			connQuery := textField(fields, "connection")
-			verb := textField(fields, "command")
-			if d.Redis != nil && connQuery != "" {
-				if conn, resolveErr := d.Redis.Resolve(ctx, connQuery); resolveErr == nil {
-					meta["redisConnection"] = conn.Name
-					meta["redisPolicy"] = string(conn.EffectiveAIPolicy())
-					switch conn.EffectiveAIPolicy() {
-					case redisbox.AIPolicyDeny:
-						return piagent.BeforeToolCallResult{
-							Block:  true,
-							Reason: fmt.Sprintf("AI access is denied on Redis connection %q (aiPolicy=deny).", conn.Name),
-						}
-					case redisbox.AIPolicyReadOnly:
-						if !redistool.IsReadOnlyCommand(verb) {
-							return piagent.BeforeToolCallResult{
-								Block:  true,
-								Reason: fmt.Sprintf("Redis connection %q is readonly for AI; refusing %s.", conn.Name, strings.ToUpper(verb)),
-							}
-						}
-						action = "read"
-					case redisbox.AIPolicyAskWrite:
-						if dangerous, reason := redistool.IsDangerousCommand(verb); dangerous {
-							action = "redis_dangerous"
-							save = nil
-							meta["dangerReason"] = reason
-						} else if redistool.IsReadOnlyCommand(verb) {
-							action = "read"
-						}
-					case redisbox.AIPolicyAllowAll:
-						if dangerous, reason := redistool.IsDangerousCommand(verb); dangerous {
-							action = "redis_dangerous"
-							save = nil
-							meta["dangerReason"] = reason
-						} else {
-							action = "read"
-						}
-					}
-				}
+		var blockReason string
+		action, save, blockReason = evaluateToolboxToolPolicy(ctx, d.SSH, d.Redis, toolName, rawArgs, action, save, meta)
+		if blockReason != "" {
+			return piagent.BeforeToolCallResult{
+				Block:  true,
+				Reason: blockReason,
 			}
 		}
 		decision := permissions.Ask(ctx, permission.Request{
@@ -1332,8 +1235,8 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 				ResumeExternal:        resumeExternal,
 				ForkFromSessionID:     forkID,
 				ForkAfterDigest:       forkDigest,
-				MCPServers:            acpMCPServersWithBuiltins(d.mcpPool(), row.Directory, d.MemoryMCP, d.SSHMCP, d.RedisMCP, d.MQTTMCP, row.ProjectID),
-				MCPBridge:             acpMCPBridge(d.mcpPool(), row.Directory),
+				MCPServers:            acpMCPServersWithBuiltins(d.mcpPool(), row.Directory, d.MemoryMCP, d.SSHMCP, d.RedisMCP, d.MQTTMCP, row.ProjectID, sessionID),
+				MCPBridge:             d.acpMCPBridgeForSession(row.Directory, sessionID, row.ProjectID, row.Permissions, turn.messageID),
 				AdditionalDirectories: acpAdditionalDirectories(db, row, d.Directory),
 				SystemPromptAppend:    acpSystemPromptAppend(ctx, db, sessionID, d.Memory, d.SSH, d.Redis, d.MQTT, row.ProjectID),
 				SteerWake:             run.steerCh,

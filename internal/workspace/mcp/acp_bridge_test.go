@@ -1,7 +1,9 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -76,5 +78,39 @@ func TestPoolACPServersAndBridge(t *testing.T) {
 	}
 	if _, err := bridge.Message(t.Context(), connID, "ping", nil); err == nil {
 		t.Fatal("expected error after disconnect")
+	}
+}
+
+func TestACPBridgeAuthorizerBlocksDeniedToolCall(t *testing.T) {
+	home := t.TempDir()
+	dir := t.TempDir()
+	pool := NewPool(nil, home, TrustAsk, 0, nil)
+	bridge := pool.NewACPBridge(dir)
+	bridge.mu.Lock()
+	bridge.toolMap["browser_click"] = acpBridgedTool{server: "browser", tool: "click"}
+	bridge.mu.Unlock()
+
+	var seenServer, seenTool string
+	bridge.SetAuthorizer(func(_ context.Context, server, tool string, _ []byte) error {
+		seenServer = server
+		seenTool = tool
+		return errors.New("denied by user")
+	})
+
+	connID, err := bridge.Connect(t.Context(), "pinecode")
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	rawParams, _ := json.Marshal(map[string]any{"name": "browser_click", "arguments": map[string]any{"selector": "#ok"}})
+	res, err := bridge.Message(t.Context(), connID, "tools/call", rawParams)
+	if err != nil {
+		t.Fatalf("tools/call returned rpc err: %v", err)
+	}
+	if seenServer != "browser" || seenTool != "click" {
+		t.Fatalf("authorizer got (%q, %q), want (browser, click)", seenServer, seenTool)
+	}
+	m, ok := res.(map[string]any)
+	if !ok || m["isError"] != true {
+		t.Fatalf("expected isError=true payload on authorizer denial, got %+v", res)
 	}
 }

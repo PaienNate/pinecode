@@ -2101,6 +2101,48 @@ func (p *acpProvider) applySelection(ctx context.Context, proc *acpProcess, sess
 	return nil
 }
 
+func isACPReadOnlyKind(kind string) bool {
+	switch strings.ToLower(strings.TrimSpace(kind)) {
+	case "read", "search", "fetch", "think":
+		return true
+	default:
+		return false
+	}
+}
+
+// acpClassifyPermissionOption normalizes an ACP permission option's kind into
+// one of the four canonical ACP kinds ("allow_once", "allow_always",
+// "reject_once", "reject_always"). When an agent omits kind or uses non-standard
+// labels (common in third-party MCP/ACP adapters), it falls back to matching
+// optionId and name so approvals never silently degrade into rejections.
+func acpClassifyPermissionOption(o acpPermissionOption) string {
+	switch strings.ToLower(strings.TrimSpace(o.Kind)) {
+	case "allow_once", "allow_always", "reject_once", "reject_always":
+		return strings.ToLower(strings.TrimSpace(o.Kind))
+	}
+	hay := strings.ToLower(strings.TrimSpace(o.Kind + " " + o.OptionID + " " + o.Name))
+	if hay == "" {
+		return ""
+	}
+	isAlways := strings.Contains(hay, "always") || strings.Contains(hay, "forever") || strings.Contains(hay, "permanent") || strings.Contains(hay, "remember")
+	isReject := strings.Contains(hay, "reject") || strings.Contains(hay, "deny") || strings.Contains(hay, "decline") || strings.Contains(hay, "refuse") || strings.Contains(hay, "cancel") || strings.Contains(hay, "block") || strings.Contains(hay, "abort")
+	isAllow := strings.Contains(hay, "allow") || strings.Contains(hay, "approve") || strings.Contains(hay, "accept") || strings.Contains(hay, "permit") || strings.Contains(hay, "confirm") || strings.Contains(hay, "proceed") || strings.Contains(hay, "grant") || hay == "yes" || strings.HasPrefix(hay, "yes ") || strings.HasSuffix(hay, " yes")
+	switch {
+	case isReject && !isAllow:
+		if isAlways {
+			return "reject_always"
+		}
+		return "reject_once"
+	case isAllow:
+		if isAlways {
+			return "allow_always"
+		}
+		return "allow_once"
+	default:
+		return ""
+	}
+}
+
 // decidePermission answers the agent's request to run one of its tools.
 func (p *acpProvider) decidePermission(ctx context.Context, proc *acpProcess, conv *Conversation, req acpPermissionRequest) acpPermissionOutcome {
 	// Check extension flavors first: e.g. agy's interaction_* requests share
@@ -2118,15 +2160,38 @@ func (p *acpProvider) decidePermission(ctx context.Context, proc *acpProcess, co
 		}
 		req.Options = proc.filterPermissionOptions(req)
 	}
-	if conv.Mode == "plan" || conv.Mode == "ask" {
-		// Those modes promise no writes; the agent asking is a write. The
-		// mode mapped in acp.modes is the guarantee, this the second layer.
+	toolLabel := strings.TrimSpace(req.ToolCall.Title)
+	if toolLabel == "" {
+		toolLabel = strings.TrimSpace(req.ToolCall.Kind)
+	}
+	if toolLabel == "" {
+		toolLabel = "ACP tool"
+	}
+	if (conv.Mode == "plan" || conv.Mode == "ask") && !isACPReadOnlyKind(req.ToolCall.Kind) {
+		// Plan/Ask modes disallow writes; allow read-only ACP/MCP tools to proceed
+		// to normal permission evaluation while explicitly notifying on write blocks.
+		if conv.OnNotice != nil {
+			conv.OnNotice(ACPNotice{
+				Severity:    "warning",
+				Title:       "Permission blocked in " + conv.Mode + " mode",
+				Description: toolLabel,
+				Kind:        "notice",
+			})
+		}
 		return acpAnswer(req.Options, "reject_once", "reject_always")
 	}
 	switch p.in.ACP.EffectivePermissions() {
 	case config.ACPPermissionsAllow:
 		return acpAnswer(req.Options, "allow_once", "allow_always")
 	case config.ACPPermissionsDeny:
+		if conv.OnNotice != nil {
+			conv.OnNotice(ACPNotice{
+				Severity:    "warning",
+				Title:       "Permission denied by ACP provider policy",
+				Description: toolLabel,
+				Kind:        "notice",
+			})
+		}
 		return acpAnswer(req.Options, "reject_once", "reject_always")
 	}
 	switch {
@@ -2136,6 +2201,14 @@ func (p *acpProvider) decidePermission(ctx context.Context, proc *acpProcess, co
 		return acpAnswer(req.Options, "allow_once", "allow_always")
 	}
 	if conv.AskPermission == nil {
+		if conv.OnNotice != nil {
+			conv.OnNotice(ACPNotice{
+				Severity:    "warning",
+				Title:       "Permission request declined (no interactive handler)",
+				Description: toolLabel,
+				Kind:        "notice",
+			})
+		}
 		return acpAnswer(req.Options, "reject_once", "reject_always")
 	}
 	options, back := acpPromptOptionsWithProc(proc, req.Options)
@@ -2154,6 +2227,11 @@ func (p *acpProvider) decidePermission(ctx context.Context, proc *acpProcess, co
 		if id, ok := back[answer.OptionID]; ok {
 			return acpPermissionOutcome{Outcome: "selected", OptionID: id}
 		}
+		if answer.OptionID == coddyOptionAllowAlways {
+			if id, ok := back[coddyOptionAllow]; ok {
+				return acpPermissionOutcome{Outcome: "selected", OptionID: id}
+			}
+		}
 	}
 	// A refusal, a dismissed prompt or nobody to answer: the agent is told
 	// no, not that the turn ended.
@@ -2165,7 +2243,7 @@ func (p *acpProvider) decidePermission(ctx context.Context, proc *acpProcess, co
 func acpAnswer(options []acpPermissionOption, kinds ...string) acpPermissionOutcome {
 	for _, k := range kinds {
 		for _, o := range options {
-			if o.Kind == k {
+			if acpClassifyPermissionOption(o) == k {
 				return acpPermissionOutcome{Outcome: "selected", OptionID: o.OptionID}
 			}
 		}
@@ -2186,15 +2264,15 @@ const (
 // prompt - allow, allow always when the agent offers it, reject - and the
 // map back to the agent's option ids.
 func acpPromptOptionsWithProc(proc *acpProcess, agent []acpPermissionOption) ([]PermissionOption, map[string]string) {
-	first := func(kinds ...string) (acpPermissionOption, bool) {
+	first := func(kinds ...string) (acpPermissionOption, string, bool) {
 		for _, k := range kinds {
 			for _, o := range agent {
-				if o.Kind == k {
-					return o, true
+				if classified := acpClassifyPermissionOption(o); classified == k {
+					return o, classified, true
 				}
 			}
 		}
-		return acpPermissionOption{}, false
+		return acpPermissionOption{}, "", false
 	}
 	var out []PermissionOption
 	back := map[string]string{}
@@ -2210,16 +2288,16 @@ func acpPromptOptionsWithProc(proc *acpProcess, agent []acpPermissionOption) ([]
 		out = append(out, PermissionOption{ID: id, Name: label, Kind: kind, Warning: warning})
 		back[id] = o.OptionID
 	}
-	if o, ok := first("allow_once", "allow_always"); ok {
+	if o, kind, ok := first("allow_once", "allow_always"); ok {
 		// The kind the agent gave it: an agent offering only "always" makes
 		// this allow a permanent one, and a surface drawing by kind says so.
-		add(coddyOptionAllow, "Allow", o.Kind, o)
+		add(coddyOptionAllow, "Allow", kind, o)
 	}
-	if o, ok := first("allow_always"); ok && back[coddyOptionAllow] != o.OptionID {
+	if o, _, ok := first("allow_always"); ok && back[coddyOptionAllow] != o.OptionID {
 		add(coddyOptionAllowAlways, "Allow always", "allow_always", o)
 	}
-	if o, ok := first("reject_once", "reject_always"); ok {
-		add(coddyOptionReject, "Reject", o.Kind, o)
+	if o, kind, ok := first("reject_once", "reject_always"); ok {
+		add(coddyOptionReject, "Reject", kind, o)
 	} else {
 		// The person can always say no; the agent then hears cancelled.
 		out = append(out, PermissionOption{ID: coddyOptionReject, Name: "Reject", Kind: "reject_once"})

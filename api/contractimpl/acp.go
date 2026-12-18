@@ -4,14 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
-	piagent "github.com/PaienNate/pineagent"
 	"gorm.io/gorm"
+
+	piagent "github.com/PaienNate/pineagent"
 
 	"auth/api/contract"
 	"auth/internal/core/goal"
@@ -20,6 +22,7 @@ import (
 	"auth/internal/host/agentconfig"
 	"auth/internal/host/config"
 	"auth/internal/llm"
+	"auth/internal/security/shellpolicy"
 	"auth/internal/workspace/mcp"
 	"auth/internal/workspace/mqttbox"
 	"auth/internal/workspace/redisbox"
@@ -235,6 +238,45 @@ func acpEffectivePolicy(db *gorm.DB, projectID string, sessionPermissions ...str
 	return permission.NewPolicy(set, saved)
 }
 
+// acpAlwaysSavePattern returns the saved resource pattern(s) persisted when
+// the user picks "Allow Always" on an ACP permission prompt.
+//
+// Broad native tool categories (edit/execute/read/search/fetch/think/delete/move)
+// keep category-wide "*" matching; generic/MCP tools (kind="tool"/"other"/etc.)
+// are scoped to the specific tool prefix extracted from title so approving one
+// MCP tool never silently auto-approves unrelated MCP tools in the same project.
+func acpAlwaysSavePattern(kind, title string) []string {
+	switch strings.ToLower(strings.TrimSpace(kind)) {
+	case "edit", "delete", "move", "execute", "read", "search", "fetch", "think":
+		return []string{"*"}
+	}
+	trimmed := strings.TrimSpace(title)
+	if trimmed == "" || trimmed == "ACP tool" {
+		return nil
+	}
+	// Pattern like "ssh_exec: ls -la" or "github: list_issues" -> "ssh_exec:*"
+	if colon := strings.IndexByte(trimmed, ':'); colon > 0 {
+		prefix := strings.TrimSpace(trimmed[:colon])
+		if prefix != "" && !strings.ContainsAny(prefix, " \t\n") {
+			return []string{prefix + ":*"}
+		}
+	}
+	fields := strings.Fields(trimmed)
+	if len(fields) == 0 {
+		return nil
+	}
+	firstLower := strings.ToLower(fields[0])
+	switch firstLower {
+	case "run", "call", "use", "invoke", "execute", "tool":
+		if len(fields) >= 2 {
+			// Trailing " *" in permission.wildcard matches both the exact
+			// prefix and any trailing arguments after whitespace.
+			return []string{fields[0] + " " + fields[1] + " *"}
+		}
+	}
+	return []string{fields[0] + " *"}
+}
+
 // askACPPermission bridges an ACP agent's session/request_permission into
 // PineCode's native permission policy & dock (permission.asked / session.permission.reply).
 func askACPPermission(
@@ -298,7 +340,7 @@ func askACPPermission(
 	if hasAlways {
 		// Presence of Save tells SessionPermissionDock to render the "Allow Always" button
 		// and persists an `acp:<kind>` approval on the project when the user chooses it.
-		save = []string{"*"}
+		save = acpAlwaysSavePattern(kind, title)
 	}
 
 	meta := map[string]any{
@@ -1139,7 +1181,7 @@ func acpMCPServers(pool *mcp.Pool, dir string) []llm.ACPMCPServer {
 	return out
 }
 
-func acpMCPServersWithBuiltins(pool *mcp.Pool, dir string, memMCP *memorytool.MCPServer, sshMCP *sshtool.MCPServer, redisMCP *redistool.MCPServer, mqttMCP *mqtttool.MCPServer, projectID string) []llm.ACPMCPServer {
+func acpMCPServersWithBuiltins(pool *mcp.Pool, dir string, memMCP *memorytool.MCPServer, sshMCP *sshtool.MCPServer, redisMCP *redistool.MCPServer, mqttMCP *mqtttool.MCPServer, projectID, sessionID string) []llm.ACPMCPServer {
 	out := acpMCPServers(pool, dir)
 	if memMCP != nil {
 		if u, hdrs, ok := memMCP.Endpoint(projectID); ok {
@@ -1153,7 +1195,7 @@ func acpMCPServersWithBuiltins(pool *mcp.Pool, dir string, memMCP *memorytool.MC
 	}
 	tb := utils.Current().Agent.Toolbox
 	if tb.SSHEnabled() && sshMCP != nil && sshMCP.Active() {
-		if u, hdrs, ok := sshMCP.Endpoint(); ok {
+		if u, hdrs, ok := sshMCP.Endpoint(sessionID); ok {
 			out = append(out, llm.ACPMCPServer{
 				Name:      sshtool.MCPServerName,
 				Transport: "http",
@@ -1163,7 +1205,7 @@ func acpMCPServersWithBuiltins(pool *mcp.Pool, dir string, memMCP *memorytool.MC
 		}
 	}
 	if tb.RedisEnabled() && redisMCP != nil && redisMCP.Active() {
-		if u, hdrs, ok := redisMCP.Endpoint(); ok {
+		if u, hdrs, ok := redisMCP.Endpoint(sessionID); ok {
 			out = append(out, llm.ACPMCPServer{
 				Name:      redistool.MCPServerName,
 				Transport: "http",
@@ -1173,7 +1215,7 @@ func acpMCPServersWithBuiltins(pool *mcp.Pool, dir string, memMCP *memorytool.MC
 		}
 	}
 	if tb.MQTTEnabled() && mqttMCP != nil && mqttMCP.Active() {
-		if u, hdrs, ok := mqttMCP.Endpoint(); ok {
+		if u, hdrs, ok := mqttMCP.Endpoint(sessionID); ok {
 			out = append(out, llm.ACPMCPServer{
 				Name:      mqtttool.MCPServerName,
 				Transport: "http",
@@ -1185,6 +1227,156 @@ func acpMCPServersWithBuiltins(pool *mcp.Pool, dir string, memMCP *memorytool.MC
 	return out
 }
 
+// evaluateToolboxToolPolicy applies host/connection aiPolicy rules for built-in
+// SSH and Redis tools, returning a hard block reason (when denied/readonly) or
+// adjusting action/save/meta for interactive permission approval.
+func evaluateToolboxToolPolicy(
+	ctx context.Context,
+	sshMgr *sshbox.Manager,
+	redisMgr *redisbox.Manager,
+	toolName string,
+	rawArgs json.RawMessage,
+	action string,
+	save []string,
+	meta map[string]any,
+) (string, []string, string) {
+	if toolName == "ssh_exec" || toolName == "ssh_sftp_write" {
+		var fields map[string]any
+		if len(rawArgs) > 0 {
+			_ = json.Unmarshal(rawArgs, &fields)
+		}
+		hostQuery := textField(fields, "host")
+		if sshMgr != nil && hostQuery != "" {
+			if host, resolveErr := sshMgr.ResolveHost(ctx, hostQuery); resolveErr == nil {
+				meta["sshHost"] = host.Name
+				meta["sshPolicy"] = string(host.EffectiveAIPolicy())
+				switch host.EffectiveAIPolicy() {
+				case sshbox.AIPolicyDeny:
+					return action, save, fmt.Sprintf("AI access is denied on SSH host %q (aiPolicy=deny).", host.Name)
+				case sshbox.AIPolicyReadOnly:
+					if toolName == "ssh_sftp_write" {
+						return action, save, fmt.Sprintf("SSH host %q is readonly for AI; refusing SFTP write.", host.Name)
+					}
+					if !sshtool.IsReadOnlyCommand(textField(fields, "command")) {
+						return action, save, fmt.Sprintf("SSH host %q is readonly for AI; refusing non-readonly command.", host.Name)
+					}
+					action = "read"
+				case sshbox.AIPolicyAskWrite:
+					if toolName == "ssh_exec" {
+						cmd := textField(fields, "command")
+						analysis := shellpolicy.Analyze(cmd)
+						if analysis.Dangerous {
+							action = "ssh_dangerous"
+							save = nil
+							meta["dangerReason"] = analysis.DangerReason
+						} else if sshtool.IsReadOnlyCommand(cmd) {
+							action = "read"
+						}
+					}
+				case sshbox.AIPolicyAllowAll:
+					if toolName == "ssh_exec" {
+						if analysis := shellpolicy.Analyze(textField(fields, "command")); analysis.Dangerous {
+							action = "ssh_dangerous"
+							save = nil
+							meta["dangerReason"] = analysis.DangerReason
+						} else {
+							action = "read"
+						}
+					} else {
+						action = "read"
+					}
+				}
+			}
+		}
+	}
+	if toolName == "redis_exec" {
+		var fields map[string]any
+		if len(rawArgs) > 0 {
+			_ = json.Unmarshal(rawArgs, &fields)
+		}
+		connQuery := textField(fields, "connection")
+		verb := textField(fields, "command")
+		if redisMgr != nil && connQuery != "" {
+			if conn, resolveErr := redisMgr.Resolve(ctx, connQuery); resolveErr == nil {
+				meta["redisConnection"] = conn.Name
+				meta["redisPolicy"] = string(conn.EffectiveAIPolicy())
+				switch conn.EffectiveAIPolicy() {
+				case redisbox.AIPolicyDeny:
+					return action, save, fmt.Sprintf("AI access is denied on Redis connection %q (aiPolicy=deny).", conn.Name)
+				case redisbox.AIPolicyReadOnly:
+					if !redistool.IsReadOnlyCommand(verb) {
+						return action, save, fmt.Sprintf("Redis connection %q is readonly for AI; refusing %s.", conn.Name, strings.ToUpper(verb))
+					}
+					action = "read"
+				case redisbox.AIPolicyAskWrite:
+					if dangerous, reason := redistool.IsDangerousCommand(verb); dangerous {
+						action = "redis_dangerous"
+						save = nil
+						meta["dangerReason"] = reason
+					} else if redistool.IsReadOnlyCommand(verb) {
+						action = "read"
+					}
+				case redisbox.AIPolicyAllowAll:
+					if dangerous, reason := redistool.IsDangerousCommand(verb); dangerous {
+						action = "redis_dangerous"
+						save = nil
+						meta["dangerReason"] = reason
+					} else {
+						action = "read"
+					}
+				}
+			}
+		}
+	}
+	return action, save, ""
+}
+
+// authorizeBuiltinMCPTool bridges built-in loopback MCP calls (pinecode-ssh,
+// pinecode-redis, pinecode-mqtt) from ACP agents into PineCode's native
+// permission policy & interactive approval dock for sessionID.
+func (d Deps) authorizeBuiltinMCPTool(ctx context.Context, sessionID, toolName string, rawArgs []byte) error {
+	sessionID = strings.TrimSpace(sessionID)
+	if sessionID == "" {
+		return nil
+	}
+	var projectID, dir, sessionPerms string
+	if db, err := d.db(); err == nil && db != nil {
+		var row model.SessionModel
+		if err := db.Select("project_id", "directory", "permissions").Where("id = ?", sessionID).First(&row).Error; err == nil {
+			projectID = row.ProjectID
+			dir = row.Directory
+			sessionPerms = row.Permissions
+		}
+	}
+	var db *gorm.DB
+	if resolved, err := d.db(); err == nil {
+		db = resolved
+	}
+	policy := permissionSet(db, projectID, sessionPerms)
+	action, resources, save := permissionForTool(toolName, json.RawMessage(rawArgs), dir)
+	meta := map[string]any{
+		"mcp":   true,
+		"tool":  toolName,
+		"input": objectOf(json.RawMessage(rawArgs)),
+	}
+	var blockReason string
+	action, save, blockReason = evaluateToolboxToolPolicy(ctx, d.SSH, d.Redis, toolName, json.RawMessage(rawArgs), action, save, meta)
+	if blockReason != "" {
+		return errors.New(blockReason)
+	}
+	decision := permissions.Ask(ctx, permission.Request{
+		SessionID: sessionID,
+		Action:    action,
+		Resources: resources,
+		Save:      save,
+		Metadata:  meta,
+	}, policy, unattendedTurn())
+	if decision == permission.Reject {
+		return errors.New("user declined this tool call; do not repeat it, ask what to do instead")
+	}
+	return nil
+}
+
 func acpMCPBridge(pool *mcp.Pool, dir string) llm.ACPMCPBridge {
 	if pool == nil || strings.TrimSpace(dir) == "" {
 		return nil
@@ -1193,6 +1385,57 @@ func acpMCPBridge(pool *mcp.Pool, dir string) llm.ACPMCPBridge {
 		return nil
 	}
 	return pool.NewACPBridge(dir)
+}
+
+func (d Deps) acpMCPBridgeForSession(dir, sessionID, projectID, sessionPerms string, turnIDFn func() string) llm.ACPMCPBridge {
+	pool := d.mcpPool()
+	if pool == nil || strings.TrimSpace(dir) == "" {
+		return nil
+	}
+	if len(pool.ACPServers(dir)) == 0 && len(pool.Tools(dir)) == 0 {
+		return nil
+	}
+	bridge := pool.NewACPBridge(dir)
+	if strings.TrimSpace(sessionID) != "" {
+		bridge.SetAuthorizer(func(ctx context.Context, server, tool string, rawArgs []byte) error {
+			var db *gorm.DB
+			if resolved, err := d.db(); err == nil {
+				db = resolved
+			}
+			policy := permissionSet(db, projectID, sessionPerms)
+			action := server + "_" + tool
+			res := server + ":" + tool
+			meta := map[string]any{
+				"mcp":    true,
+				"server": server,
+				"tool":   tool,
+				"input":  objectOf(json.RawMessage(rawArgs)),
+			}
+			var source *permission.Source
+			if turnIDFn != nil {
+				if msgID := turnIDFn(); msgID != "" {
+					source = &permission.Source{
+						Type:      "tool",
+						MessageID: msgID,
+						ID:        "mcp:" + res,
+					}
+				}
+			}
+			decision := permissions.Ask(ctx, permission.Request{
+				SessionID: sessionID,
+				Action:    action,
+				Resources: []string{res},
+				Save:      []string{"*"},
+				Metadata:  meta,
+				Source:    source,
+			}, policy, unattendedTurn())
+			if decision == permission.Reject {
+				return errors.New("user declined this tool call; do not repeat it, ask what to do instead")
+			}
+			return nil
+		})
+	}
+	return bridge
 }
 
 func publishACPSubagent(sessionID string, ev llm.ACPSubagentUpdate) {

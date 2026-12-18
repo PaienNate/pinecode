@@ -522,6 +522,21 @@ func (p *acpProcess) routePermission(params json.RawMessage) {
 	p.mu.Lock()
 	sink := p.sinks[req.SessionID]
 	detached := p.detached[req.SessionID]
+	// Subagents or nested tool calls may report a child sessionId that isn't
+	// directly keyed in p.sinks/p.detached. Mirror routeElicitation: when there
+	// is a single active sink or detached handler on this process, forward the
+	// permission prompt there instead of silently cancelling it.
+	if sink == nil && detached == nil {
+		if len(p.sinks) == 1 {
+			for _, only := range p.sinks {
+				sink = only
+			}
+		} else if len(p.detached) == 1 {
+			for _, only := range p.detached {
+				detached = only
+			}
+		}
+	}
 	routed := sink != nil || detached != nil
 	if sink != nil {
 		sink.push(acpEvent{permission: &req, reply: reply})
@@ -530,6 +545,14 @@ func (p *acpProcess) routePermission(params json.RawMessage) {
 	}
 	p.permReplies[key] = append(p.permReplies[key], acpPermissionRoute{reply: reply, routed: routed})
 	p.mu.Unlock()
+	if !routed && p.log != nil {
+		p.log.Warn("acp permission request dropped: no matching active session",
+			"agent", p.spec.label(),
+			"session", req.SessionID,
+			"tool", req.ToolCall.Title,
+			"kind", req.ToolCall.Kind,
+		)
+	}
 }
 
 // acpElicitationRoute is an elicitation/create request as the router bound it.

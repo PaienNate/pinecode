@@ -557,7 +557,7 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 				CWD:            in.directory,
 				Mode:           "agent",
 				PermissionMode: readPermissionMode(),
-				MCPServers:     acpMCPServersWithBuiltins(in.mcpPool, in.directory, in.memoryMCP, in.sshMCP, in.redisMCP, in.mqttMCP, in.projectID),
+				MCPServers:     acpMCPServersWithBuiltins(in.mcpPool, in.directory, in.memoryMCP, in.sshMCP, in.redisMCP, in.mqttMCP, in.projectID, ""),
 				MCPBridge:      acpMCPBridge(in.mcpPool, in.directory),
 				OnNotice: func(notice llm.ACPNotice) {
 					publishACPNotice(in.child.ID, notice)

@@ -98,10 +98,22 @@ type ACPBridge struct {
 	dir      string
 	serverID string
 
-	mu      sync.RWMutex
-	conns   map[string]bool
-	toolMap map[string]acpBridgedTool // exposedName -> (server, tool)
-	seq     atomic.Uint64
+	mu         sync.RWMutex
+	conns      map[string]bool
+	toolMap    map[string]acpBridgedTool // exposedName -> (server, tool)
+	authorizer func(ctx context.Context, server, tool string, rawArgs []byte) error
+	seq        atomic.Uint64
+}
+
+// SetAuthorizer installs an optional permission gate invoked before forwarding
+// an MCP-over-ACP tools/call invocation to the underlying MCP pool.
+func (b *ACPBridge) SetAuthorizer(fn func(ctx context.Context, server, tool string, rawArgs []byte) error) {
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	b.authorizer = fn
+	b.mu.Unlock()
 }
 
 type acpBridgedTool struct {
@@ -257,6 +269,17 @@ func (b *ACPBridge) callTool(ctx context.Context, params []byte) (map[string]any
 	args := req.Arguments
 	if len(args) == 0 || string(args) == "null" {
 		args = json.RawMessage(`{}`)
+	}
+	b.mu.RLock()
+	authorizer := b.authorizer
+	b.mu.RUnlock()
+	if authorizer != nil {
+		if authErr := authorizer(ctx, target.server, target.tool, args); authErr != nil {
+			return map[string]any{ //nolint:nilerr // MCP tools/call surfaces authorization denials in the payload with isError=true
+				"content": []map[string]any{{"type": "text", "text": authErr.Error()}},
+				"isError": true,
+			}, nil
+		}
 	}
 	rep, err := b.pool.Call(ctx, b.dir, target.server, target.tool, args)
 	if err != nil {

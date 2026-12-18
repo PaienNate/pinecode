@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -36,12 +37,24 @@ type MCPServer struct {
 	tools []*tooling.Tool
 	byKey map[string]*tooling.Tool
 
-	mu       sync.RWMutex
-	token    string
-	addr     string
-	listener net.Listener
-	httpSrv  *http.Server
-	started  bool
+	mu         sync.RWMutex
+	token      string
+	addr       string
+	listener   net.Listener
+	httpSrv    *http.Server
+	started    bool
+	authorizer func(ctx context.Context, sessionID, toolName string, rawArgs []byte) error
+}
+
+// SetAuthorizer installs an optional interactive permission gate invoked before
+// executing MCP tool calls that carry a PineCode session ID.
+func (s *MCPServer) SetAuthorizer(fn func(ctx context.Context, sessionID, toolName string, rawArgs []byte) error) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.authorizer = fn
+	s.mu.Unlock()
 }
 
 // NewMCPServer constructs a loopback Streamable HTTP MCP server backed by mgr.
@@ -161,7 +174,9 @@ func (s *MCPServer) Active() bool {
 }
 
 // Endpoint returns the loopback Streamable HTTP URL and auth headers for ACP.
-func (s *MCPServer) Endpoint() (endpointURL string, headers map[string]string, ok bool) {
+// An optional sessionID binds MCP tool calls back to that PineCode session's
+// interactive permission dock.
+func (s *MCPServer) Endpoint(sessionID ...string) (endpointURL string, headers map[string]string, ok bool) {
 	if s == nil || s.mgr == nil {
 		return "", nil, false
 	}
@@ -173,9 +188,17 @@ func (s *MCPServer) Endpoint() (endpointURL string, headers map[string]string, o
 	if !started || addr == "" || token == "" {
 		return "", nil, false
 	}
-	return "http://" + addr + "/mcp", map[string]string{
+	u := "http://" + addr + "/mcp"
+	headers = map[string]string{
 		"Authorization": "Bearer " + token,
-	}, true
+	}
+	if len(sessionID) > 0 {
+		if sid := strings.TrimSpace(sessionID[0]); sid != "" {
+			u += "?session_id=" + url.QueryEscape(sid)
+			headers["X-Pinecode-Session-Id"] = sid
+		}
+	}
+	return u, headers, true
 }
 
 func (s *MCPServer) authorize(r *http.Request) bool {
@@ -247,6 +270,11 @@ func (s *MCPServer) handleMCP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	sessionID := strings.TrimSpace(r.URL.Query().Get("session_id"))
+	if sessionID == "" {
+		sessionID = strings.TrimSpace(r.Header.Get("X-Pinecode-Session-Id"))
+	}
+
 	if strings.HasPrefix(trimmed, "[") {
 		var batch []mcpRPCRequest
 		if err := json.Unmarshal([]byte(trimmed), &batch); err != nil {
@@ -259,7 +287,7 @@ func (s *MCPServer) handleMCP(w http.ResponseWriter, r *http.Request) {
 		}
 		responses := make([]mcpRPCResponse, 0, len(batch))
 		for _, req := range batch {
-			if resp, emit := s.dispatchRPC(r.Context(), w, req); emit {
+			if resp, emit := s.dispatchRPC(r.Context(), w, sessionID, req); emit {
 				responses = append(responses, resp)
 			}
 		}
@@ -280,7 +308,7 @@ func (s *MCPServer) handleMCP(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	resp, emit := s.dispatchRPC(r.Context(), w, req)
+	resp, emit := s.dispatchRPC(r.Context(), w, sessionID, req)
 	if !emit {
 		w.WriteHeader(http.StatusAccepted)
 		return
@@ -288,7 +316,7 @@ func (s *MCPServer) handleMCP(w http.ResponseWriter, r *http.Request) {
 	writeJSONRPC(w, http.StatusOK, resp)
 }
 
-func (s *MCPServer) dispatchRPC(ctx context.Context, w http.ResponseWriter, req mcpRPCRequest) (mcpRPCResponse, bool) {
+func (s *MCPServer) dispatchRPC(ctx context.Context, w http.ResponseWriter, sessionID string, req mcpRPCRequest) (mcpRPCResponse, bool) {
 	isNotification := len(req.ID) == 0 || string(req.ID) == "null" || strings.HasPrefix(req.Method, "notifications/")
 	if isNotification {
 		return mcpRPCResponse{}, false
@@ -364,6 +392,21 @@ func (s *MCPServer) dispatchRPC(ctx context.Context, w http.ResponseWriter, req 
 		rawArgs := strings.TrimSpace(string(callParams.Arguments))
 		if rawArgs == "" || rawArgs == "null" {
 			rawArgs = "{}"
+		}
+		s.mu.RLock()
+		authorizer := s.authorizer
+		s.mu.RUnlock()
+		if authorizer != nil && sessionID != "" {
+			if authErr := authorizer(ctx, sessionID, toolName, []byte(rawArgs)); authErr != nil {
+				return mcpRPCResponse{
+					JSONRPC: "2.0",
+					ID:      req.ID,
+					Result: map[string]any{
+						"content": []map[string]any{{"type": "text", "text": authErr.Error()}},
+						"isError": true,
+					},
+				}, true
+			}
 		}
 		text, err := tool.Execute(ctx, rawArgs, &tooling.Env{MQTT: s.mgr})
 		if err != nil {

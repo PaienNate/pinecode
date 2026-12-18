@@ -179,6 +179,9 @@ func PrepareDeps(d Deps) Deps {
 	if d.SSHMCP == nil && d.SSH != nil {
 		d.SSHMCP = sshtool.NewMCPServer(d.SSH)
 	}
+	if d.SSHMCP != nil {
+		d.SSHMCP.SetAuthorizer(d.authorizeBuiltinMCPTool)
+	}
 	if d.SSHMetricsCache == nil {
 		d.SSHMetricsCache = newSSHMetricsSampleCache()
 	}
@@ -188,11 +191,17 @@ func PrepareDeps(d Deps) Deps {
 	if d.RedisMCP == nil && d.Redis != nil {
 		d.RedisMCP = redistool.NewMCPServer(d.Redis)
 	}
+	if d.RedisMCP != nil {
+		d.RedisMCP.SetAuthorizer(d.authorizeBuiltinMCPTool)
+	}
 	if d.MQTT == nil {
 		d.MQTT = newMQTTManager()
 	}
 	if d.MQTTMCP == nil && d.MQTT != nil {
 		d.MQTTMCP = mqtttool.NewMCPServer(d.MQTT)
+	}
+	if d.MQTTMCP != nil {
+		d.MQTTMCP.SetAuthorizer(d.authorizeBuiltinMCPTool)
 	}
 	if d.Plugins == nil {
 		d.Plugins = plugins.NewManager(agentconfig.Home())
