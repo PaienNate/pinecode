@@ -132,3 +132,52 @@ func TestWatchedDirectoryCreateAndRemove(t *testing.T) {
 	case <-time.After(350 * time.Millisecond):
 	}
 }
+
+func TestWatchedMultipleFilesGroupedAndResumesOnSubscriber(t *testing.T) {
+	app, dir := newApp(t)
+	fileA := filepath.Join(dir, "a.txt")
+	fileB := filepath.Join(dir, "b.txt")
+	if err := os.WriteFile(fileA, []byte("a1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(fileB, []byte("b1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	watchURL := "/api/experimental/fs/watch"
+	if code, body := post(t, app, watchURL, map[string]string{"path": "a.txt"}); code != 204 {
+		t.Fatalf("watch a: %d %s", code, body)
+	}
+	if code, body := post(t, app, watchURL, map[string]string{"path": "b.txt"}); code != 204 {
+		t.Fatalf("watch b: %d %s", code, body)
+	}
+
+	// Modify both files while no SSE subscriber is connected, then subscribe
+	// and verify both changes are detected on the resumed tick.
+	if err := os.WriteFile(fileA, []byte("a2-updated"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(fileB, []byte("b2-updated"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	events, cancel := contract.SubscribeEvents()
+	defer cancel()
+
+	seen := map[string]bool{}
+	deadline := time.After(3 * time.Second)
+	for len(seen) < 2 {
+		select {
+		case event := <-events:
+			if event["type"] != "filesystem.changed" {
+				continue
+			}
+			data, _ := event["data"].(map[string]any)
+			if f, ok := data["file"].(string); ok && (f == fileA || f == fileB) {
+				seen[f] = true
+			}
+		case <-deadline:
+			t.Fatalf("timed out waiting for both file events, seen=%v", seen)
+		}
+	}
+}

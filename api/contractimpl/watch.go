@@ -349,35 +349,52 @@ func (d Deps) pollWatches() {
 		}
 		w.mu.Unlock()
 
-		updates := make([]watchUpdate, 0, len(checks))
+		// Skip disk polling when no SSE client is connected to receive events;
+		// once a client subscribes, the next tick detects any accumulated changes.
+		if contract.SubscriberCount() == 0 {
+			continue
+		}
+
+		// Group watched files by workspace directory so each tick validates and
+		// opens at most one os.Root per directory instead of one per file.
+		checksByDir := make(map[string][]watchCheck)
 		for _, item := range checks {
-			root, err := d.fileRoot(item.key.directory)
+			checksByDir[item.key.directory] = append(checksByDir[item.key.directory], item)
+		}
+
+		updates := make([]watchUpdate, 0, len(checks))
+		for dir, items := range checksByDir {
+			root, err := d.fileRoot(dir)
 			if err != nil {
-				updates = append(updates, watchUpdate{key: item.key, remove: true})
+				for _, item := range items {
+					updates = append(updates, watchUpdate{key: item.key, remove: true})
+				}
 				continue
 			}
-			info, err := root.Stat(item.key.path)
-			_ = root.Close()
-			action := "change"
-			if err != nil {
-				if !errors.Is(err, os.ErrNotExist) {
+			for _, item := range items {
+				info, statErr := root.Stat(item.key.path)
+				action := "change"
+				if statErr != nil {
+					if !errors.Is(statErr, os.ErrNotExist) {
+						updates = append(updates, watchUpdate{key: item.key, remove: true})
+						continue
+					}
+					if item.lease.info == nil {
+						continue
+					}
+					info = nil
+					action = "unlink"
+				} else if !info.Mode().IsRegular() {
 					updates = append(updates, watchUpdate{key: item.key, remove: true})
 					continue
-				}
-				if item.lease.info == nil {
+				} else if item.lease.info == nil {
+					action = "add"
+				} else if os.SameFile(item.lease.info, info) && item.lease.info.ModTime().Equal(info.ModTime()) && item.lease.info.Size() == info.Size() {
 					continue
 				}
-				info = nil
-				action = "unlink"
-			} else if !info.Mode().IsRegular() {
-				updates = append(updates, watchUpdate{key: item.key, remove: true})
-				continue
-			} else if item.lease.info == nil {
-				action = "add"
-			} else if os.SameFile(item.lease.info, info) && item.lease.info.ModTime().Equal(info.ModTime()) && item.lease.info.Size() == info.Size() {
-				continue
+				updates = append(updates, watchUpdate{key: item.key, changed: true, info: info, action: action})
 			}
-			updates = append(updates, watchUpdate{key: item.key, changed: true, info: info, action: action})
+			_ = root.Close()
 		}
 
 		var events []pendingEvent

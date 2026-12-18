@@ -25,23 +25,39 @@ import (
 // is always blocked.
 func (d Deps) fileRoot(directory string) (*os.Root, error) {
 	cleanDir := filepath.Clean(directory)
-	resolvedDir := cleanDir
-	if eval, err := filepath.EvalSymlinks(cleanDir); err == nil {
-		resolvedDir = eval
-	}
+	resolvedDir := canonicalPath(cleanDir)
 	if root := strings.TrimSpace(os.Getenv("PINECODE_FILE_ROOT")); root != "" {
-		if !pathWithinRoot(resolvedDir, root) {
+		if !pathWithinCanonical(resolvedDir, canonicalPath(root)) {
 			return nil, humaBadRequest("path is outside configured PINECODE_FILE_ROOT")
 		}
 	}
 	if dataDir, err := filepath.Abs("./data"); err == nil {
 		if info, statErr := os.Stat(dataDir); statErr == nil && info.IsDir() {
-			if pathWithinRoot(resolvedDir, dataDir) {
+			if pathWithinCanonical(resolvedDir, canonicalPath(dataDir)) {
 				return nil, humaBadRequest("path overlaps server data directory")
 			}
 		}
 	}
 	return os.OpenRoot(cleanDir)
+}
+
+func canonicalPath(p string) string {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		abs = filepath.Clean(p)
+	}
+	if eval, err := filepath.EvalSymlinks(abs); err == nil {
+		return eval
+	}
+	return abs
+}
+
+func pathWithinCanonical(resolvedTarget, resolvedRoot string) bool {
+	rel, err := filepath.Rel(resolvedRoot, resolvedTarget)
+	if err != nil {
+		return false
+	}
+	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
 }
 
 func pathWithinRoot(target, root string) bool {
@@ -59,11 +75,7 @@ func pathWithinRoot(target, root string) bool {
 	if eval, err := filepath.EvalSymlinks(absTarget); err == nil {
 		absTarget = eval
 	}
-	rel, err := filepath.Rel(absRoot, absTarget)
-	if err != nil {
-		return false
-	}
-	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
+	return pathWithinCanonical(absTarget, absRoot)
 }
 
 func fsError(path string, err error) error {
