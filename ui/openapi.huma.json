@@ -11016,6 +11016,49 @@
         ],
         "type": "object"
       },
+      "SessionACPSubagentOpenRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "acpConversationID": {
+            "type": "string"
+          },
+          "logPath": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "toolCallID": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "acpConversationID"
+        ],
+        "type": "object"
+      },
+      "SessionACPSubagentOpenResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/SessionInfo"
+          }
+        },
+        "required": [
+          "data",
+          "created"
+        ],
+        "type": "object"
+      },
       "SessionActiveResponseBody": {
         "additionalProperties": false,
         "properties": {
@@ -22685,6 +22728,57 @@
           }
         },
         "summary": "Set session ACP mode",
+        "tags": [
+          "session"
+        ]
+      }
+    },
+    "/api/session/{sessionID}/acp-subagent/open": {
+      "post": {
+        "operationId": "session.acpSubagent.open",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sessionID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionACPSubagentOpenRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionACPSubagentOpenResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Open an external ACP subagent transcript as a child session",
         "tags": [
           "session"
         ]

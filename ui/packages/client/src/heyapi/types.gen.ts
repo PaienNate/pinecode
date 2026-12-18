@@ -2992,6 +2992,20 @@ export type SessionAcpModeSetResponseBody = {
     mode: string;
 };
 
+export type SessionAcpSubagentOpenRequestBody = {
+    acpConversationID: string;
+    logPath?: string;
+    prompt?: string;
+    role?: string;
+    title?: string;
+    toolCallID?: string;
+};
+
+export type SessionAcpSubagentOpenResponseBody = {
+    created: boolean;
+    data: SessionInfo;
+};
+
 export type SessionActiveResponseBody = {
     data: {
         [key: string]: null | string | number | boolean | Array<unknown> | {};
@@ -8358,6 +8372,33 @@ export type SessionAcpModeSetResponses = {
 };
 
 export type SessionAcpModeSetResponse = SessionAcpModeSetResponses[keyof SessionAcpModeSetResponses];
+
+export type SessionAcpSubagentOpenData = {
+    body: SessionAcpSubagentOpenRequestBody;
+    path: {
+        sessionID: string;
+    };
+    query?: never;
+    url: '/api/session/{sessionID}/acp-subagent/open';
+};
+
+export type SessionAcpSubagentOpenErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type SessionAcpSubagentOpenError = SessionAcpSubagentOpenErrors[keyof SessionAcpSubagentOpenErrors];
+
+export type SessionAcpSubagentOpenResponses = {
+    /**
+     * OK
+     */
+    200: SessionAcpSubagentOpenResponseBody;
+};
+
+export type SessionAcpSubagentOpenResponse = SessionAcpSubagentOpenResponses[keyof SessionAcpSubagentOpenResponses];
 
 export type SessionSwitchAgentData = {
     body: SessionSwitchAgentRequestBody;

@@ -162,6 +162,7 @@ export type RouteKey =
 	| "server.version.get"
 	| "session.acp.config.set"
 	| "session.acp.mode.set"
+	| "session.acp.subagent.open"
 	| "session.active"
 	| "session.background"
 	| "session.canvas.frame"
@@ -427,6 +428,7 @@ export const routes: Record<RouteKey, Route> = {
 	"server.version.get": { op: "serverVersionGet", path: [], query: [], body: false, unwrap: false },
 	"session.acp.config.set": { op: "sessionAcpConfigSet", path: ["sessionID"], query: [], body: true, unwrap: false },
 	"session.acp.mode.set": { op: "sessionAcpModeSet", path: ["sessionID"], query: [], body: true, unwrap: false },
+	"session.acp.subagent.open": { op: "sessionAcpSubagentOpen", path: ["sessionID"], query: [], body: true, unwrap: false },
 	"session.active": { op: "sessionActive", path: [], query: [], body: false, unwrap: true },
 	"session.background": { op: "sessionBackground", path: ["sessionID"], query: [], body: false, unwrap: false },
 	"session.canvas.frame": { op: "sessionCanvasFrame", path: ["sessionID"], query: [], body: true, unwrap: false },
@@ -828,6 +830,9 @@ export type ContractApi = {
 			};
 			mode: {
 				set: Operation<HeyApi.SessionAcpModeSetData, HeyApi.SessionAcpModeSetResponse>;
+			};
+			subagent: {
+				open: Operation<HeyApi.SessionAcpSubagentOpenData, HeyApi.SessionAcpSubagentOpenResponse>;
 			};
 		};
 		active: Operation<HeyApi.SessionActiveData, HeyApi.SessionActiveResponseBody["data"]>;
