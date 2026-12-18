@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"auth/internal/core/piagent"
+	piagent "github.com/PaienNate/pineagent"
 )
 
 func TestStreamPreservesCancellationCause(t *testing.T) {

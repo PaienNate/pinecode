@@ -6,8 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	piagent "github.com/PaienNate/pineagent"
+
 	"auth/internal/core/agent"
-	"auth/internal/core/piagent"
 	"auth/internal/workspace/tooling"
 	"auth/internal/workspace/tools"
 	"auth/model"

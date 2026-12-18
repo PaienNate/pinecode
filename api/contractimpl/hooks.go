@@ -6,8 +6,9 @@ import (
 	"log"
 	"strings"
 
+	piagent "github.com/PaienNate/pineagent"
+
 	"auth/internal/core/hooks"
-	"auth/internal/core/piagent"
 	"auth/internal/workspace/tooling"
 )
 

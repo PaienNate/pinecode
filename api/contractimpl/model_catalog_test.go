@@ -12,9 +12,10 @@ import (
 	"github.com/ncruces/go-sqlite3/gormlite"
 	"gorm.io/gorm"
 
+	piagent "github.com/PaienNate/pineagent"
+
 	"auth/api/contract"
 	"auth/internal/core/agent"
-	"auth/internal/core/piagent"
 	"auth/internal/core/prompts"
 	"auth/internal/host/agentconfig"
 	"auth/internal/llm/models"

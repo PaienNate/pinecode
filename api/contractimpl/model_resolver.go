@@ -5,7 +5,8 @@ import (
 	"strings"
 	"sync"
 
-	"auth/internal/core/piagent"
+	piagent "github.com/PaienNate/pineagent"
+
 	"auth/internal/host/agentconfig"
 	"auth/internal/llm"
 	"auth/internal/llm/models"

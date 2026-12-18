@@ -10,7 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"auth/internal/core/piagent"
+	piagent "github.com/PaienNate/pineagent"
+
 	"auth/internal/llm"
 )
 

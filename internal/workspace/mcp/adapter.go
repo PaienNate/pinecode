@@ -5,7 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"auth/internal/core/piagent"
+	piagent "github.com/PaienNate/pineagent"
+
 	"auth/internal/workspace/tooling"
 )
 

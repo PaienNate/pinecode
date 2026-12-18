@@ -11,9 +11,10 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/PaienNate/pineagent/skills"
+
 	"auth/api/contract"
 	"auth/internal/llm"
-	"auth/internal/workspace/skills"
 	"auth/model"
 	"auth/service/provider"
 	"auth/service/session"

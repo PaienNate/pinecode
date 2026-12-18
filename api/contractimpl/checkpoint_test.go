@@ -18,8 +18,9 @@ import (
 
 	"gorm.io/gorm"
 
+	piagent "github.com/PaienNate/pineagent"
+
 	"auth/internal/core/agent"
-	"auth/internal/core/piagent"
 	"auth/service/session"
 )
 

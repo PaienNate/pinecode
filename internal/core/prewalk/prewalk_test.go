@@ -3,7 +3,7 @@ package prewalk
 import (
 	"testing"
 
-	"auth/internal/core/piagent"
+	piagent "github.com/PaienNate/pineagent"
 )
 
 func result(tool string, failed bool) piagent.AgentMessage {

@@ -3,7 +3,8 @@ package contractimpl
 import (
 	"testing"
 
-	"auth/internal/core/piagent"
+	piagent "github.com/PaienNate/pineagent"
+
 	"auth/service/session"
 )
 

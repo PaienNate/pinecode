@@ -10,8 +10,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/PaienNate/pineagent/redact"
+
 	"auth/internal/host/idgen"
-	"auth/internal/security/redact"
 )
 
 // CreateInput holds parameters for creating a new memory item.

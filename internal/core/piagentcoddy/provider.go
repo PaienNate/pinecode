@@ -28,9 +28,10 @@ import (
 	"strings"
 	"sync"
 
-	"auth/internal/core/piagent"
+	piagent "github.com/PaienNate/pineagent"
+	"github.com/PaienNate/pineagent/redact"
+
 	"auth/internal/llm"
-	"auth/internal/security/redact"
 )
 
 // Resolver returns the provider a model belongs to.

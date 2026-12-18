@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"auth/internal/security/redact"
+	"github.com/PaienNate/pineagent/redact"
 )
 
 const (

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"auth/internal/core/piagent"
+	piagent "github.com/PaienNate/pineagent"
 )
 
 func user(text string) piagent.AgentMessage {

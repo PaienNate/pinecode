@@ -10,10 +10,11 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/PaienNate/pineagent/redact"
+
 	"auth/api/contract"
 	"auth/internal/core/permission"
 	"auth/internal/security/egress"
-	"auth/internal/security/redact"
 	"auth/model"
 	"auth/utils"
 )

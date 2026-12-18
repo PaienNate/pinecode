@@ -8,8 +8,9 @@ import (
 
 	"gorm.io/gorm"
 
+	piagent "github.com/PaienNate/pineagent"
+
 	agentpkg "auth/internal/core/agent"
-	"auth/internal/core/piagent"
 	"auth/internal/host/agentconfig"
 	"auth/internal/workspace/tooling"
 	"auth/internal/workspace/tools"

@@ -12,8 +12,8 @@ import (
 
 	quickjs "github.com/go-quickjs/go-quickjs"
 
-	"auth/internal/core/piagent"
-	"auth/internal/security/redact"
+	piagent "github.com/PaienNate/pineagent"
+	"github.com/PaienNate/pineagent/redact"
 )
 
 const (

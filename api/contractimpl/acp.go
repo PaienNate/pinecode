@@ -10,13 +10,13 @@ import (
 	"sync"
 	"time"
 
+	piagent "github.com/PaienNate/pineagent"
 	"gorm.io/gorm"
 
 	"auth/api/contract"
 	"auth/internal/core/goal"
 	"auth/internal/core/memory"
 	"auth/internal/core/permission"
-	"auth/internal/core/piagent"
 	"auth/internal/host/agentconfig"
 	"auth/internal/host/config"
 	"auth/internal/llm"

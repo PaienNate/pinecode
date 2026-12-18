@@ -8,8 +8,9 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/PaienNate/pineagent/redact"
+
 	"auth/api/contract"
-	"auth/internal/security/redact"
 	"auth/internal/workspace/sshbox"
 	"auth/model"
 )

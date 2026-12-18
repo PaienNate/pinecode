@@ -11,9 +11,10 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/PaienNate/pineagent/skills"
+
 	"auth/internal/core/hooks"
 	"auth/internal/workspace/mcp"
-	"auth/internal/workspace/skills"
 )
 
 const (

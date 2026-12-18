@@ -12,9 +12,10 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/PaienNate/pineagent/skills"
+
 	"auth/internal/core/hooks"
 	"auth/internal/core/permission"
-	"auth/internal/workspace/skills"
 )
 
 // Config is the `agent:` section.

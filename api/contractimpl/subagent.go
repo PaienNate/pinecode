@@ -12,10 +12,12 @@ import (
 
 	"gorm.io/gorm"
 
+	piagent "github.com/PaienNate/pineagent"
+	"github.com/PaienNate/pineagent/skills"
+
 	"auth/api/contract"
 	"auth/internal/core/agent"
 	"auth/internal/core/permission"
-	"auth/internal/core/piagent"
 	"auth/internal/core/piagentcoddy"
 	"auth/internal/core/prompts"
 	"auth/internal/host/agentconfig"
@@ -25,7 +27,7 @@ import (
 	"auth/internal/workspace/hashline"
 	"auth/internal/workspace/jobs"
 	"auth/internal/workspace/mcp"
-	"auth/internal/workspace/skills"
+	bundledskills "auth/internal/workspace/skills"
 	"auth/internal/workspace/tooling"
 	"auth/internal/workspace/tools"
 	"auth/internal/workspace/tools/memorytool"
@@ -806,7 +808,7 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 // agentconfigScopeSkills is a group's skill clearance applied to what the
 // workspace offers.
 func agentconfigScopeSkills(directory string, clearance []string) []skills.Skill {
-	all := skills.Merge(skills.Bundled(), skills.LoadScoped(skillRoots(directory)))
+	all := skills.Merge(bundledskills.Bundled(), skills.LoadScoped(skillRoots(directory)))
 	disabled := skills.ReadDisabled(utils.Current().Agent.DisabledSkillsFile())
 	return skills.Only(skills.Filter(all, disabled), clearance)
 }

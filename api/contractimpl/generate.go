@@ -8,8 +8,9 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"gorm.io/gorm"
 
+	piagent "github.com/PaienNate/pineagent"
+
 	"auth/api/contract"
-	"auth/internal/core/piagent"
 	"auth/internal/core/piagentcoddy"
 	"auth/internal/core/prompts"
 	"auth/internal/llm"

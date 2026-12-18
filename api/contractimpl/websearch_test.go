@@ -13,9 +13,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	piagent "github.com/PaienNate/pineagent"
+
 	"auth/api/contract"
 	"auth/api/h"
-	"auth/internal/core/piagent"
 	"auth/internal/workspace/tools"
 	"auth/internal/workspace/tools/web"
 	"auth/utils"

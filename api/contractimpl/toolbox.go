@@ -6,10 +6,11 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/PaienNate/pineagent/redact"
+
 	"auth/api/contract"
 	"auth/internal/host/servetray"
 	"auth/internal/host/version"
-	"auth/internal/security/redact"
 	"auth/internal/workspace/mqttbox"
 	"auth/internal/workspace/redisbox"
 	"auth/model"

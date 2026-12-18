@@ -20,11 +20,12 @@ import (
 	"time"
 	"unicode/utf8"
 
+	piagent "github.com/PaienNate/pineagent"
+	"github.com/PaienNate/pineagent/skills"
+
 	"auth/api/contract"
 	"auth/internal/core/goal"
 	hookspkg "auth/internal/core/hooks"
-	"auth/internal/core/piagent"
-	"auth/internal/workspace/skills"
 	fsTools "auth/internal/workspace/tools/fs"
 	"auth/model"
 	"auth/service/session"

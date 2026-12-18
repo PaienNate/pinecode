@@ -9,8 +9,9 @@ import (
 	"testing"
 	"time"
 
+	piagent "github.com/PaienNate/pineagent"
+
 	"auth/api/contract"
-	"auth/internal/core/piagent"
 	"auth/model"
 )
 

@@ -8,7 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"auth/internal/core/piagent"
+	piagent "github.com/PaienNate/pineagent"
+
 	"auth/internal/workspace/tools/fs"
 )
 

@@ -18,12 +18,15 @@ import (
 
 	"gorm.io/gorm"
 
+	piagent "github.com/PaienNate/pineagent"
+	"github.com/PaienNate/pineagent/redact"
+	"github.com/PaienNate/pineagent/skills"
+
 	"auth/api/contract"
 	"auth/internal/core/agent"
 	hookspkg "auth/internal/core/hooks"
 	"auth/internal/core/instructions"
 	"auth/internal/core/permission"
-	"auth/internal/core/piagent"
 	"auth/internal/core/piagentcoddy"
 	"auth/internal/core/planmode"
 	"auth/internal/core/prewalk"
@@ -31,11 +34,10 @@ import (
 	"auth/internal/llm"
 	"auth/internal/llm/models"
 	"auth/internal/llm/statistics"
-	"auth/internal/security/redact"
 	"auth/internal/security/shellpolicy"
 	"auth/internal/workspace/hashline"
 	"auth/internal/workspace/redisbox"
-	"auth/internal/workspace/skills"
+	bundledskills "auth/internal/workspace/skills"
 	"auth/internal/workspace/sshbox"
 	"auth/internal/workspace/tooling"
 	"auth/internal/workspace/tools"
@@ -228,7 +230,7 @@ func skillRoots(cwd string) []skills.Root {
 // It is the same list the settings page shows, built the same way, so a skill the
 // page reports as on is one the model can actually load.
 func availableSkills(cwd string) []skills.Skill {
-	loaded := skills.Merge(skills.Bundled(), skills.LoadScoped(skillRoots(cwd)))
+	loaded := skills.Merge(bundledskills.Bundled(), skills.LoadScoped(skillRoots(cwd)))
 	disabled := skills.ReadDisabled(utils.Current().Agent.DisabledSkillsFile())
 
 	return skills.Filter(loaded, disabled)

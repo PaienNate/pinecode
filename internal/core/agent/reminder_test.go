@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"auth/internal/core/piagent"
+	piagent "github.com/PaienNate/pineagent"
 )
 
 // todoCall is an assistant message asking to replace the plan.

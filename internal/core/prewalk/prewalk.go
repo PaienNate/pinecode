@@ -15,7 +15,7 @@ import (
 	"strings"
 	"sync"
 
-	"auth/internal/core/piagent"
+	piagent "github.com/PaienNate/pineagent"
 )
 
 // gateTool is the tool whose successful call opens the hand-off gate.

@@ -17,7 +17,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	"auth/internal/core/piagent"
+	piagent "github.com/PaienNate/pineagent"
 )
 
 const (

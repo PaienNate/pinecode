@@ -4,7 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 
-	"auth/internal/core/piagent"
+	piagent "github.com/PaienNate/pineagent"
+
 	"auth/internal/workspace/hashline"
 )
 

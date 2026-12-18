@@ -6,7 +6,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"auth/internal/core/piagent"
+	piagent "github.com/PaienNate/pineagent"
+	"github.com/PaienNate/pineagent/ctxutil"
 )
 
 func TestTranscriptTruncatesUTF8SafelyAndCapsTotalSize(t *testing.T) {
@@ -47,7 +48,7 @@ func TestTranscriptTruncatesUTF8SafelyAndCapsTotalSize(t *testing.T) {
 	if !strings.Contains(got, "...truncated for the summary...") {
 		t.Fatalf("expected truncation marker in transcript")
 	}
-	if len(got) > maxTranscriptUserBytes+maxTranscriptAssistantBytes+maxTranscriptToolArgBytes+maxTranscriptToolResultBytes+1024 {
+	if len(got) > 16*1024+16*1024+4000+4000+1024 {
 		t.Fatalf("transcript unexpectedly large: %d bytes", len(got))
 	}
 
@@ -64,7 +65,7 @@ func TestTranscriptTruncatesUTF8SafelyAndCapsTotalSize(t *testing.T) {
 	if !utf8.ValidString(capped) {
 		t.Fatalf("capped Transcript produced invalid UTF-8")
 	}
-	if len(capped) > maxTranscriptTotalBytes+256 {
+	if len(capped) > ctxutil.DefaultMaxTranscriptTotalBytes+256 {
 		t.Fatalf("capped Transcript exceeded ceiling: %d bytes", len(capped))
 	}
 	if !strings.Contains(capped, "bytes omitted for the summary") {
@@ -193,7 +194,7 @@ func TestEvictSupersededReadsAndProgressiveShake(t *testing.T) {
 
 	// Verify SummaryMessageWithBackground embeds <background-work>.
 	sumMsg := SummaryMessageWithBackground("done", FileOperations{}, "- job_id=j1 status=running cmd=\"npm run dev\"").(piagent.UserMessage)
-	gotSum := estimateUserText(sumMsg.Content)
+	gotSum := string(sumMsg.Content.(piagent.UserText))
 	if !strings.Contains(gotSum, "<background-work>") || !strings.Contains(gotSum, "job_id=j1") {
 		t.Fatalf("expected <background-work> in summary message, got: %s", gotSum)
 	}

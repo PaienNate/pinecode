@@ -10,8 +10,10 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/PaienNate/pineagent/skills"
+
 	"auth/api/contract"
-	"auth/internal/workspace/skills"
+	bundledskills "auth/internal/workspace/skills"
 	"auth/utils"
 )
 
@@ -22,7 +24,7 @@ import (
 // the enabled flag rather than the absence of a row.
 func (d Deps) skillCatalogItems(dir string) ([]skills.Skill, map[string]struct{}) {
 	agent := utils.Current().Agent
-	all := skills.Merge(skills.Bundled(), skills.LoadScoped(skillRoots(dir)))
+	all := skills.Merge(bundledskills.Bundled(), skills.LoadScoped(skillRoots(dir)))
 
 	return all, skills.ReadDisabled(agent.DisabledSkillsFile())
 }
@@ -199,7 +201,7 @@ func (d Deps) skillFile(req *contract.ExperimentalSkillFileRequest) (any, error)
 	}
 
 	if found.Scope == "bundled" || !filepath.IsAbs(found.Path) {
-		data, err := skills.ReadBundledFile(found.Path, cleanRel)
+		data, err := bundledskills.ReadBundledFile(found.Path, cleanRel)
 		if err != nil {
 			if cleanRel == "SKILL.md" || cleanRel == filepath.Base(found.Path) {
 				data = []byte(found.Content)

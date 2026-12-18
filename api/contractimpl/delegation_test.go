@@ -5,8 +5,9 @@ import (
 	"encoding/json"
 	"testing"
 
+	piagent "github.com/PaienNate/pineagent"
+
 	"auth/api/contract"
-	"auth/internal/core/piagent"
 	"auth/internal/workspace/tools/subagent"
 )
 

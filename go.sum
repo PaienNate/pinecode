@@ -4,6 +4,8 @@ github.com/PaienNate/embed-mqtt-manager v1.2.0 h1:YiojSQoB9Ike6VbXZBLd3n+LqjtK/V
 github.com/PaienNate/embed-mqtt-manager v1.2.0/go.mod h1:D8MbES5jjp9uDzK0yidpA56QXPqBtx5dkhOh7FMzWY0=
 github.com/PaienNate/embed-redis-manager v1.1.0 h1:HOSKsF6Jg7M7hiSkjTNMiPvYiiIpBtm2q6Hh16jQuIw=
 github.com/PaienNate/embed-redis-manager v1.1.0/go.mod h1:uw1EOt5ac5yIQSkWowcFTpYL383XdDeGrJzd+diVlk0=
+github.com/PaienNate/pineagent v0.1.0 h1:sEfU4xnVzF2zp6RoUCZQ8IvO7jwHi7H1rHSvUF4g4VU=
+github.com/PaienNate/pineagent v0.1.0/go.mod h1:rF9AiEzHZkty6iPbPLFgI4TkDTtr+lct3QbFwn6cI9U=
 github.com/PaienNate/pineutil v1.1.1 h1:Qt1OWuU2eXgRR/TryI9im9a2/Bl8kLzCdURn+Z6USvQ=
 github.com/PaienNate/pineutil v1.1.1/go.mod h1:8SL3Atzmso0aDXyCX1w7HDyEXT5LIG1MIPhHabtEWFE=
 github.com/RoaringBitmap/roaring/v2 v2.14.5 h1:ckd0o545JqDPeVJDgeFoaM21eBixUnlWfYgjE5VnyWw=

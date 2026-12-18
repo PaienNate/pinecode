@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"auth/internal/core/piagent"
+	piagent "github.com/PaienNate/pineagent"
 )
 
 // toolCallMessage is an assistant message that asked for one tool call.

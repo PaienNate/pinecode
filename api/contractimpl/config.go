@@ -16,12 +16,13 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/PaienNate/pineagent/redact"
+
 	"auth/api/contract"
 	"auth/internal/host/agentconfig"
 	"auth/internal/host/desktop"
 	"auth/internal/host/platform"
 	"auth/internal/host/servetray"
-	"auth/internal/security/redact"
 	"auth/utils"
 )
 

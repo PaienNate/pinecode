@@ -6,7 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"auth/internal/core/piagent"
+	piagent "github.com/PaienNate/pineagent"
+
 	"auth/internal/workspace/codemode"
 	"auth/internal/workspace/tooling"
 	"auth/internal/workspace/tools/canvastool"

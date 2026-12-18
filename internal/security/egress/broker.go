@@ -6,7 +6,7 @@ import (
 	"path"
 	"strings"
 
-	"auth/internal/security/redact"
+	"github.com/PaienNate/pineagent/redact"
 )
 
 type activeCredential struct {

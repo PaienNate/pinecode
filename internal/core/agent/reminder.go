@@ -3,7 +3,7 @@ package agent
 import (
 	"strings"
 
-	"auth/internal/core/piagent"
+	piagent "github.com/PaienNate/pineagent"
 )
 
 // systemReminderPreamble marks an injected body as harness state rather than a

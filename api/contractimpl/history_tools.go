@@ -10,9 +10,10 @@ import (
 
 	"gorm.io/gorm"
 
-	"auth/internal/core/piagent"
+	piagent "github.com/PaienNate/pineagent"
+	"github.com/PaienNate/pineagent/redact"
+
 	"auth/internal/host/search"
-	"auth/internal/security/redact"
 	"auth/internal/workspace/tooling"
 	"auth/model"
 	"auth/service/session"

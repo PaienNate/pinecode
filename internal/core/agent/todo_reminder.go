@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"auth/internal/core/piagent"
+	piagent "github.com/PaienNate/pineagent"
 )
 
 // todoReminderMaxChars bounds the injected plan so a long list cannot crowd out

@@ -17,10 +17,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/PaienNate/pineagent/skills"
+
 	"auth/internal/core/hooks"
 	"auth/internal/host/agentconfig"
 	"auth/internal/workspace/mcp"
-	"auth/internal/workspace/skills"
 )
 
 const (

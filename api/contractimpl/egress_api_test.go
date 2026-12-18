@@ -16,9 +16,10 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humagin"
 	"github.com/gin-gonic/gin"
 
+	"github.com/PaienNate/pineagent/redact"
+
 	"auth/api/contract"
 	"auth/api/contractimpl"
-	"auth/internal/security/redact"
 	"auth/internal/workspace/snapshot"
 	"auth/utils"
 )

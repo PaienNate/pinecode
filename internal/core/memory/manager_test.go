@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"auth/internal/security/redact"
+	"github.com/PaienNate/pineagent/redact"
 )
 
 type memTestStore struct {

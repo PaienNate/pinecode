@@ -12,8 +12,9 @@ import (
 	"path/filepath"
 	"strings"
 
+	piagent "github.com/PaienNate/pineagent"
+
 	"auth/api/contract"
-	"auth/internal/core/piagent"
 	"auth/model"
 	"auth/service/project"
 	"auth/service/session"

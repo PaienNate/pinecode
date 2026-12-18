@@ -13,10 +13,11 @@ import (
 
 	"gorm.io/gorm"
 
+	piagent "github.com/PaienNate/pineagent"
+
 	"auth/api/contract"
 	"auth/internal/core/agent"
 	"auth/internal/core/judge"
-	"auth/internal/core/piagent"
 	"auth/internal/core/prewalk"
 	"auth/internal/host/agentconfig"
 	"auth/internal/llm"

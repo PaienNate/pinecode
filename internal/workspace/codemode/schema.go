@@ -16,7 +16,7 @@ import (
 	"strings"
 	"unicode"
 
-	"auth/internal/core/piagent"
+	piagent "github.com/PaienNate/pineagent"
 )
 
 // NamespacedTool may be implemented by an AgentTool (such as an MCP adapter)

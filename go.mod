@@ -33,6 +33,7 @@ require (
 	github.com/Masterminds/semver/v3 v3.5.0
 	github.com/PaienNate/embed-mqtt-manager v1.2.0
 	github.com/PaienNate/embed-redis-manager v1.1.0
+	github.com/PaienNate/pineagent v0.1.0
 	github.com/PaienNate/pineutil v1.1.1
 	github.com/andybalholm/brotli v1.1.1
 	github.com/aurowora/compress v0.0.0-20230724224640-6512772d482f

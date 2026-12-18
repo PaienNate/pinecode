@@ -9,7 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"auth/internal/core/piagent"
+	piagent "github.com/PaienNate/pineagent"
+
 	"auth/model"
 	"auth/service/session"
 	"auth/utils"

@@ -11,8 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"auth/internal/core/piagent"
-	"auth/internal/security/redact"
+	piagent "github.com/PaienNate/pineagent"
+	"github.com/PaienNate/pineagent/redact"
+
 	"auth/internal/workspace/tooling"
 )
 
