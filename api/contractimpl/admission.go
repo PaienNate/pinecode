@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -48,6 +49,48 @@ func openScoped(root *os.Root, directory, path string) (*os.File, error) {
 	}
 	return root.Open(path)
 }
+
+func isASCIILetter(c byte) bool {
+	return ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z')
+}
+
+func isWindowsDrive(s string) bool {
+	return len(s) == 2 && isASCIILetter(s[0]) && s[1] == ':'
+}
+
+func localFileURIPath(u *url.URL) (string, error) {
+	return localFileURIPathForOS(u, runtime.GOOS)
+}
+
+func localFileURIPathForOS(u *url.URL, goos string) (string, error) {
+	if u == nil {
+		return "", errors.New("invalid local file URI")
+	}
+	host := u.Host
+	p := u.Path
+	if goos == "windows" {
+		switch {
+		case host == "" || strings.EqualFold(host, "localhost"):
+			// RFC 8089: file:///C:/foo or file://localhost/C:/foo parses u.Path as "/C:/foo".
+			if len(p) >= 3 && p[0] == '/' && isWindowsDrive(p[1:3]) && (len(p) == 3 || p[3] == '/' || p[3] == '\\') {
+				p = p[1:]
+			}
+		case isWindowsDrive(host):
+			// Tolerate non-standard file://C:/foo where u.Host is "C:" and u.Path is "/foo".
+			if p != "" && p[0] != '/' && p[0] != '\\' {
+				return "", errors.New("invalid local file URI")
+			}
+			p = host + p
+		default:
+			return "", errors.New("invalid local file URI")
+		}
+		return strings.ReplaceAll(p, "/", `\`), nil
+	}
+	if host != "" && !strings.EqualFold(host, "localhost") {
+		return "", errors.New("invalid local file URI")
+	}
+	return p, nil
+}
 func (d Deps) prepareFile(dir string, f contract.PromptInputFileAttachment) (contract.PromptFileAttachment, error) {
 	out := contract.PromptFileAttachment{Name: f.Name, Mention: f.Mention, Description: f.Description}
 	var data []byte
@@ -77,10 +120,14 @@ func (d Deps) prepareFile(dir string, f contract.PromptInputFileAttachment) (con
 		out.Source = map[string]string{"type": "inline"}
 	case strings.HasPrefix(f.URI, "file:"):
 		u, e := url.Parse(f.URI)
-		if e != nil || u.Host != "" && u.Host != "localhost" {
+		if e != nil {
 			return out, errors.New("invalid local file URI")
 		}
-		base, path := dir, u.Path
+		localPath, e := localFileURIPath(u)
+		if e != nil {
+			return out, e
+		}
+		base, path := dir, localPath
 		var root *os.Root
 		rel, upload := uploadRelative(path)
 		if upload {
@@ -116,7 +163,7 @@ func (d Deps) prepareFile(dir string, f contract.PromptInputFileAttachment) (con
 		if err != nil {
 			return out, err
 		}
-		name := filepath.Base(u.Path)
+		name := filepath.Base(localPath)
 		if out.Name == nil {
 			out.Name = &name
 		}

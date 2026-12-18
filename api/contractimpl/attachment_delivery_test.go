@@ -11,7 +11,6 @@ import (
 	"math/rand"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -43,7 +42,7 @@ func TestAttachmentFileSelection(t *testing.T) {
 	if err := os.WriteFile(path, []byte("before\r\n中间\r\nafter\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	base := (&url.URL{Scheme: "file", Path: path}).String()
+	base := fileURIForPath(path)
 	d := Deps{Directory: dir}
 	for _, tc := range []struct{ query, want string }{
 		{"start=1&end=1", "before"},
@@ -77,7 +76,7 @@ func TestAttachmentRejectsBinaryDisguisedAsText(t *testing.T) {
 		"data:text/plain,%25PDF-1.4%0A%25%25EOF",
 		"data:application/pdf,ASCII",
 		"data:text/plain,text%00binary",
-		(&url.URL{Scheme: "file", Path: path, RawQuery: "start=2&end=2"}).String(),
+		fileURIForPath(path) + "?start=2&end=2",
 	} {
 		if _, err := d.prepareFile(dir, contract.PromptInputFileAttachment{URI: uri}); err == nil {
 			t.Errorf("accepted non-text attachment %q", uri)
@@ -116,7 +115,7 @@ func TestCommandAttachmentKeepsTemplateArgumentsSeparate(t *testing.T) {
 			Text:                 "argument",
 			AttachmentReferences: []string{"Attached file: `example.txt`"},
 			Files: []contract.PromptInputFileAttachment{{
-				URI: (&url.URL{Scheme: "file", Path: path, RawQuery: "start=2&end=2"}).String(),
+				URI: fileURIForPath(path) + "?start=2&end=2",
 			}},
 		},
 	})
@@ -195,7 +194,7 @@ func TestAttachmentBytesReachProviderOnlyOnTheirBranch(t *testing.T) {
 	resume := false
 	imageID := contract.SessionMessageID("msg_image")
 	ctx := context.Background()
-	_, err = call(ctx, "session.prompt", &contract.SessionPromptRequest{SessionID: "ses_test", Body: contract.SessionPromptRequestBody{ID: &imageID, Resume: &resume, Text: "describe", Files: []contract.PromptInputFileAttachment{{URI: (&url.URL{Scheme: "file", Path: path}).String()}}}})
+	_, err = call(ctx, "session.prompt", &contract.SessionPromptRequest{SessionID: "ses_test", Body: contract.SessionPromptRequestBody{ID: &imageID, Resume: &resume, Text: "describe", Files: []contract.PromptInputFileAttachment{{URI: fileURIForPath(path)}}}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -231,6 +231,140 @@ func TestRemoveSessionPersistsAndPublishes(t *testing.T) {
 	}
 }
 
+func fileURIForPath(path string) string {
+	slashed := filepath.ToSlash(path)
+	if len(slashed) >= 2 && isWindowsDrive(slashed[:2]) {
+		slashed = "/" + slashed
+	}
+	return "file://" + (&url.URL{Path: slashed}).EscapedPath()
+}
+
+func TestLocalFileURIPathForOS(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		rawURI  string
+		goos    string
+		want    string
+		wantErr bool
+	}{
+		{
+			name:   "windows rfc8089 uploaded image",
+			rawURI: "file:///C:/Users/alice/AppData/Local/Temp/pinecode-uploads-123/uploads/id-1/pic.png",
+			goos:   "windows",
+			want:   `C:\Users\alice\AppData\Local\Temp\pinecode-uploads-123\uploads\id-1\pic.png`,
+		},
+		{
+			name:   "windows lowercase drive with query",
+			rawURI: "file:///d:/repo/src/app.ts?start=1&end=5",
+			goos:   "windows",
+			want:   `d:\repo\src\app.ts`,
+		},
+		{
+			name:   "windows unicode and encoded special chars",
+			rawURI: "file:///C:/Users/alice/My%20Pictures/%E6%B5%8B%E8%AF%95%20%231%25.png",
+			goos:   "windows",
+			want:   `C:\Users\alice\My Pictures\测试 #1%.png`,
+		},
+		{
+			name:   "windows localhost authority",
+			rawURI: "file://localhost/C:/repo/img.png",
+			goos:   "windows",
+			want:   `C:\repo\img.png`,
+		},
+		{
+			name:   "windows uppercase localhost authority",
+			rawURI: "file://LOCALHOST/C:/repo/img.png",
+			goos:   "windows",
+			want:   `C:\repo\img.png`,
+		},
+		{
+			name:   "windows percent encoded drive colon",
+			rawURI: "file:///C%3A/repo/img.png",
+			goos:   "windows",
+			want:   `C:\repo\img.png`,
+		},
+		{
+			name:   "windows two-slash drive uri",
+			rawURI: "file://C:/repo/img.png",
+			goos:   "windows",
+			want:   `C:\repo\img.png`,
+		},
+		{
+			name:   "windows drive-relative path stays unstripped",
+			rawURI: "file:///C:relative.png",
+			goos:   "windows",
+			want:   `\C:relative.png`,
+		},
+		{
+			name:    "windows rejects remote host",
+			rawURI:  "file://evil.example/C:/repo/img.png",
+			goos:    "windows",
+			wantErr: true,
+		},
+		{
+			name:    "windows rejects unc share host",
+			rawURI:  "file://fileserver/share/img.png",
+			goos:    "windows",
+			wantErr: true,
+		},
+		{
+			name:   "unix uploaded image",
+			rawURI: "file:///tmp/pinecode-uploads-123/uploads/id-1/pic.png",
+			goos:   "linux",
+			want:   "/tmp/pinecode-uploads-123/uploads/id-1/pic.png",
+		},
+		{
+			name:   "unix localhost authority",
+			rawURI: "file://localhost/tmp/pic.png",
+			goos:   "linux",
+			want:   "/tmp/pic.png",
+		},
+		{
+			name:   "unix preserves literal drive-like segment",
+			rawURI: "file:///C:/repo/img.png",
+			goos:   "linux",
+			want:   "/C:/repo/img.png",
+		},
+		{
+			name:    "unix rejects drive host",
+			rawURI:  "file://C:/repo/img.png",
+			goos:    "linux",
+			wantErr: true,
+		},
+		{
+			name:    "unix rejects remote host",
+			rawURI:  "file://evil.example/etc/passwd",
+			goos:    "linux",
+			wantErr: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			u, err := url.Parse(tc.rawURI)
+			if err != nil {
+				t.Fatalf("url.Parse(%q): %v", tc.rawURI, err)
+			}
+			got, err := localFileURIPathForOS(u, tc.goos)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("localFileURIPathForOS(%q, %q) = %q, want error", tc.rawURI, tc.goos, got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("localFileURIPathForOS(%q, %q) unexpected error: %v", tc.rawURI, tc.goos, err)
+			}
+			if got != tc.want {
+				t.Fatalf("localFileURIPathForOS(%q, %q) = %q, want %q", tc.rawURI, tc.goos, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestChatAttachmentUploadRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	deps := Deps{Directory: dir}
@@ -249,7 +383,7 @@ func TestChatAttachmentUploadRoundTrip(t *testing.T) {
 	if _, err := call(ctx, "experimental.fs.write", &contract.ExperimentalFsWriteRequest{LocationDirectory: dir, Path: path, RawBody: []byte("attachment bytes")}); err != nil {
 		t.Fatal(err)
 	}
-	uri := (&url.URL{Scheme: "file", Path: path}).String()
+	uri := fileURIForPath(path)
 	attachment, err := deps.prepareFile(dir, contract.PromptInputFileAttachment{URI: uri})
 	if err != nil {
 		t.Fatal(err)
