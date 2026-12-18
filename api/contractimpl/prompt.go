@@ -714,10 +714,16 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	if turnAgent == "" {
 		turnAgent = defaultAgent().ID
 	}
+	_, initialACPConvIDs := extractParentAgyConvIDs(parseMetadataMap(row.Metadata))
+	initialACPSessionID := ""
+	if len(initialACPConvIDs) > 0 {
+		initialACPSessionID = initialACPConvIDs[0]
+	}
 	turn := &streamTurn{
-		sessionID: sessionID,
-		cwd:       row.Directory,
-		agent:     turnAgent,
+		sessionID:    sessionID,
+		cwd:          row.Directory,
+		agent:        turnAgent,
+		acpSessionID: initialACPSessionID,
 		model: contract.ModelRef{
 			ID:         catalogModelID(providerRow.ID, modelID),
 			ProviderID: contract.ProviderID(providerRow.ID),
@@ -1262,6 +1268,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 					return askACPElicitation(ectx, sessionID, unattendedTurn(), req)
 				},
 				OnSessionBound: func(acpSessionID, lastDigest string) {
+					turn.setACPSessionID(acpSessionID)
 					saveACPSessionBinding(db, sessionID, providerRow.ID, row.Directory, acpSessionID, lastDigest)
 				},
 				OnModeChanged: func(modeID string) {

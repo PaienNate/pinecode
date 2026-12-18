@@ -21,6 +21,7 @@ func RegisterSession(api huma.API, h Handler) {
 	huma.Register(api, SessionActiveOp, wrap[SessionActiveRequest, SessionActiveResponse]("session.active", h))
 	huma.Register(api, SessionACPModeSetOp, wrap[SessionACPModeSetRequest, SessionACPModeSetResponse]("session.acpMode.set", h))
 	huma.Register(api, SessionACPConfigSetOp, wrap[SessionACPConfigSetRequest, SessionACPConfigSetResponse]("session.acpConfig.set", h))
+	huma.Register(api, SessionACPSubagentOpenOp, wrap[SessionACPSubagentOpenRequest, SessionACPSubagentOpenResponse]("session.acpSubagent.open", h))
 	huma.Register(api, SessionBackgroundOp, wrap[SessionBackgroundRequest, SessionBackgroundResponse]("session.background", h))
 	huma.Register(api, SessionCommandOp, wrap[SessionCommandRequest, SessionCommandResponse]("session.command", h))
 	huma.Register(api, SessionCompactOp, wrap[SessionCompactRequest, SessionCompactResponse]("session.compact", h))
@@ -156,6 +157,39 @@ var SessionACPConfigSetOp = huma.Operation{
 	Path:        "/api/session/{sessionID}/acp-config",
 	OperationID: "session.acpConfig.set",
 	Summary:     "Set session ACP dynamic config option",
+	Tags:        []string{"session"},
+}
+
+// SessionACPSubagentOpenRequestBody identifies an external ACP (e.g. agy) subagent
+// transcript to open as a read-only PineCode child session.
+type SessionACPSubagentOpenRequestBody struct {
+	ACPConversationID string `json:"acpConversationID" required:"true"`
+	LogPath           string `json:"logPath,omitempty"`
+	ToolCallID        string `json:"toolCallID,omitempty"`
+	Role              string `json:"role,omitempty"`
+	Title             string `json:"title,omitempty"`
+	Prompt            string `json:"prompt,omitempty"`
+}
+
+// SessionACPSubagentOpenRequest is the request for POST /api/session/{sessionID}/acp-subagent/open.
+type SessionACPSubagentOpenRequest struct {
+	SessionID SessionID `path:"sessionID" required:"true"`
+	Body      SessionACPSubagentOpenRequestBody
+}
+
+// SessionACPSubagentOpenResponse returns the linked child session for the ACP subagent.
+type SessionACPSubagentOpenResponse struct {
+	Body struct {
+		Data    SessionInfo `json:"data"`
+		Created bool        `json:"created"`
+	}
+}
+
+var SessionACPSubagentOpenOp = huma.Operation{
+	Method:      http.MethodPost,
+	Path:        "/api/session/{sessionID}/acp-subagent/open",
+	OperationID: "session.acpSubagent.open",
+	Summary:     "Open an external ACP subagent transcript as a child session",
 	Tags:        []string{"session"},
 }
 

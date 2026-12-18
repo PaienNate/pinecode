@@ -36,20 +36,22 @@ const (
 )
 
 type storedAgentTool struct {
-	ID        string                  `json:"id"`
-	Name      string                  `json:"name"`
-	RawName   string                  `json:"rawName,omitempty"`
-	Title     string                  `json:"title,omitempty"`
-	Kind      string                  `json:"kind,omitempty"`
-	Status    string                  `json:"status"`
-	Input     map[string]any          `json:"input,omitempty"`
-	Locations []string                `json:"locations,omitempty"`
-	Diffs     []piagent.AgentToolDiff `json:"diffs,omitempty"`
-	Files     []map[string]any        `json:"files,omitempty"`
-	Output    string                  `json:"output,omitempty"`
-	Created   int64                   `json:"created,omitempty"`
-	Completed int64                   `json:"completed,omitempty"`
-	ended     bool
+	ID                string                  `json:"id"`
+	Name              string                  `json:"name"`
+	RawName           string                  `json:"rawName,omitempty"`
+	Title             string                  `json:"title,omitempty"`
+	Kind              string                  `json:"kind,omitempty"`
+	Status            string                  `json:"status"`
+	Input             map[string]any          `json:"input,omitempty"`
+	Locations         []string                `json:"locations,omitempty"`
+	Diffs             []piagent.AgentToolDiff `json:"diffs,omitempty"`
+	Files             []map[string]any        `json:"files,omitempty"`
+	Output            string                  `json:"output,omitempty"`
+	ACPConversationID string                  `json:"acpConversationID,omitempty"`
+	ACPLogPath        string                  `json:"acpLogPath,omitempty"`
+	Created           int64                   `json:"created,omitempty"`
+	Completed         int64                   `json:"completed,omitempty"`
+	ended             bool
 }
 
 func capToolOutputUTF8(text string, limit int) string {
@@ -107,13 +109,15 @@ type streamTurn struct {
 	// firstToken is when the provider produced its first output token, which is
 	// what the client counts a step's token rate from. streamed is the response
 	// body boundary, independent of how long the tools it asked for then run.
-	firstToken     int64
-	firstTokenSet  bool
-	toolInputs     map[string]bool
-	streamed       int64
-	reasoningTimes map[int][2]int64
-	agentTools     []*storedAgentTool
-	agentToolByID  map[string]*storedAgentTool
+	firstToken           int64
+	firstTokenSet        bool
+	toolInputs           map[string]bool
+	streamed             int64
+	reasoningTimes       map[int][2]int64
+	agentTools           []*storedAgentTool
+	agentToolByID        map[string]*storedAgentTool
+	acpSessionID         string
+	assignedAgySubagents map[string]bool
 	// liveParts mirrors the active step's in-flight content blocks in order so
 	// a client that reloads mid-turn receives the partial assistant message
 	// from sessionMessageList and continues applying live SSE deltas.
@@ -138,6 +142,16 @@ func (t *streamTurn) setModel(m contract.ModelRef) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.model = m
+}
+
+func (t *streamTurn) setACPSessionID(id string) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.acpSessionID = id
 }
 
 func (t *streamTurn) markAppended() {
@@ -551,6 +565,46 @@ func (t *streamTurn) streamAgentTool(ev piagent.AgentToolEvent) {
 	}
 	for k, v := range projected.Metadata {
 		meta[k] = v
+	}
+
+	if row.Name == "subagent" && row.ACPConversationID == "" {
+		convID, logPath := extractAgySubagentRefFromOutput(row.Output)
+		if convID == "" && t.acpSessionID != "" && strings.EqualFold(strings.TrimSpace(ev.Status), "completed") {
+			invocations := resolveAgySubagentsFromParent([]string{t.acpSessionID})
+			if len(invocations) > 0 {
+				used := map[int]bool{}
+				for idx, inv := range invocations {
+					if t.assignedAgySubagents[inv.ConversationID] {
+						used[idx] = true
+					}
+				}
+				role := firstNonEmptyString(row.Input, "Role", "agent", "TypeName")
+				typeName := firstNonEmptyString(row.Input, "TypeName")
+				prompt := firstNonEmptyString(row.Input, "Prompt", "prompt")
+				desc := firstNonEmptyString(row.Input, "description")
+				if inv, ok := matchAgySubagentInvocation(role, typeName, prompt, desc, invocations, used); ok {
+					convID = inv.ConversationID
+					logPath = inv.LogPath
+				}
+			}
+		}
+		if convID != "" {
+			row.ACPConversationID = convID
+			if abs := agyTranscriptAbsPath(convID, logPath); abs != "" {
+				row.ACPLogPath = abs
+			}
+			if t.assignedAgySubagents == nil {
+				t.assignedAgySubagents = map[string]bool{}
+			}
+			t.assignedAgySubagents[convID] = true
+		}
+	}
+	if row.ACPConversationID != "" {
+		meta["acpConversationID"] = row.ACPConversationID
+		if row.ACPLogPath != "" {
+			meta["acpLogPath"] = row.ACPLogPath
+		}
+		meta["acpSubagentStatus"] = "running"
 	}
 
 	switch strings.ToLower(strings.TrimSpace(ev.Status)) {

@@ -76,7 +76,9 @@ func (d Deps) sessionList(in any) (any, error) {
 		Cursor: cursor,
 	}
 	for _, row := range rows {
-		out.Body.Data = append(out.Body.Data, sessionDTO(row))
+		dto := sessionDTO(row)
+		overlayAgySubagentSessionInfo(row, &dto)
+		out.Body.Data = append(out.Body.Data, dto)
 	}
 	return out, nil
 }
@@ -176,8 +178,10 @@ func (d Deps) sessionGet(in any) (any, error) {
 		return nil, err
 	}
 
+	dto := sessionDTO(*row)
+	overlayAgySubagentSessionInfo(*row, &dto)
 	out := &contract.SessionGetResponse{}
-	out.Body = contract.SessionGetResponseBody{Data: sessionDTO(*row)}
+	out.Body = contract.SessionGetResponseBody{Data: dto}
 	return out, nil
 }
 

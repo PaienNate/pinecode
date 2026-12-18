@@ -1864,14 +1864,20 @@ func (d Deps) handleACPDetachedEvent(
 	acpDetached.mu.Lock()
 	dt := acpDetached.active[sessionID]
 	if dt == nil {
+		_, detachedConvIDs := extractParentAgyConvIDs(readSessionMetadataMap(db, sessionID))
+		detachedACPSID := ""
+		if len(detachedConvIDs) > 0 {
+			detachedACPSID = detachedConvIDs[0]
+		}
 		dt = &acpDetachedTurn{
 			db:        db,
 			sessionID: sessionID,
 			turn: &streamTurn{
-				sessionID: sessionID,
-				cwd:       cwd,
-				agent:     agentID,
-				model:     modelRef,
+				sessionID:    sessionID,
+				cwd:          cwd,
+				agent:        agentID,
+				model:        modelRef,
+				acpSessionID: detachedACPSID,
 			},
 		}
 		acpDetached.active[sessionID] = dt

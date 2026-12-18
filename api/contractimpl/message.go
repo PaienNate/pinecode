@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -68,6 +69,28 @@ func (d Deps) sessionMessageList(in any) (any, error) {
 		limit = parsed
 	}
 
+	// Virtual projection for agy ACP subagent child sessions: read live steps
+	// directly from the subagent's local transcript.jsonl without duplicating
+	// entries into SQLite.
+	if b, ok := parseAgySubagentBinding(parseMetadataMap(sessionRow.Metadata)); ok && b.Kind == acpSubagentKindAgy {
+		projected, _, projErr := projectAgySubagentTranscript(
+			b.ConversationID,
+			b.LogPath,
+			sessionRow.Directory,
+			b.ProviderID,
+			sessionRow.AgentID,
+		)
+		if projErr != nil && !errors.Is(projErr, os.ErrNotExist) {
+			return nil, projErr
+		}
+		enrichACPSubagentTools(rdb, sessionRow, projected)
+		page, pageErr := messagePage(projected, req, limit)
+		if pageErr != nil {
+			return nil, pageErr
+		}
+		return &contract.SessionMessageListResponse{Body: page}, nil
+	}
+
 	liveSnap := d.liveAssistantSnapshot(sessionID)
 	order := req.Order
 	if order == "" {
@@ -88,8 +111,8 @@ func (d Deps) sessionMessageList(in any) (any, error) {
 		}
 	}
 
-	cacheAndReturn := func(page contract.SessionMessagesResponse) (*contract.SessionMessageListResponse, error) {
-		if canCache {
+	cacheAndReturn := func(page contract.SessionMessagesResponse, skipCache bool) (*contract.SessionMessageListResponse, error) {
+		if canCache && !skipCache {
 			d.MsgCache.put(cacheKey, page)
 		}
 		return &contract.SessionMessageListResponse{Body: page}, nil
@@ -109,11 +132,12 @@ func (d Deps) sessionMessageList(in any) (any, error) {
 			}
 			if !hasOlder {
 				projected := d.appendLiveAssistant(sessionID, projectEntriesInDir(tailRows, sessionRow.Directory))
+				enrichACPSubagentTools(rdb, sessionRow, projected)
 				page, err := messagePage(projected, req, limit)
 				if err != nil {
 					return nil, err
 				}
-				return cacheAndReturn(page)
+				return cacheAndReturn(page, hasRunningACPSubagent(projected))
 			}
 			// Align the slice start to a non-toolResult row so no leading toolResult
 			// is orphaned from its calling assistant message.
@@ -125,11 +149,12 @@ func (d Deps) sessionMessageList(in any) (any, error) {
 				}
 				projected := d.appendLiveAssistant(sessionID, projectEntriesInDirWithIdle(tailRows[start:], sessionRow.Directory, hasRealIdle))
 				if len(projected) >= limit+2 {
+					enrichACPSubagentTools(rdb, sessionRow, projected)
 					page, err := messagePage(projected, req, limit)
 					if err != nil {
 						return nil, err
 					}
-					return cacheAndReturn(page)
+					return cacheAndReturn(page, hasRunningACPSubagent(projected))
 				}
 			}
 		}
@@ -143,11 +168,12 @@ func (d Deps) sessionMessageList(in any) (any, error) {
 	if req.Cursor == "" {
 		projected = d.appendLiveAssistant(sessionID, projected)
 	}
+	enrichACPSubagentTools(rdb, sessionRow, projected)
 	page, err := messagePage(projected, req, limit)
 	if err != nil {
 		return nil, err
 	}
-	return cacheAndReturn(page)
+	return cacheAndReturn(page, hasRunningACPSubagent(projected))
 }
 
 func progressiveTailWindows(limit int) []int {
@@ -777,6 +803,12 @@ func projectAgentTools(message *contract.SessionMessageAssistant, raw any, cwd s
 		}
 		for k, v := range projected.Metadata {
 			metadata[k] = contract.JSONValue{Value: v}
+		}
+		if convID := strings.TrimSpace(stringOf(item["acpConversationID"])); convID != "" {
+			metadata["acpConversationID"] = contract.JSONValue{Value: convID}
+		}
+		if logPath := strings.TrimSpace(stringOf(item["acpLogPath"])); logPath != "" {
+			metadata["acpLogPath"] = contract.JSONValue{Value: logPath}
 		}
 		if hasPrecomputedFiles && len(precomputedFiles) > 0 {
 			metadata["files"] = contract.JSONValue{Value: precomputedFiles}

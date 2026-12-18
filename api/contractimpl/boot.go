@@ -580,6 +580,8 @@ func New(d Deps) contract.Handler {
 			return d.sessionSetACPMode(in)
 		case "session.acpConfig.set":
 			return d.sessionSetACPConfig(ctx, in)
+		case "session.acpSubagent.open":
+			return d.sessionACPSubagentOpen(in)
 		case "session.switchModel":
 			return d.sessionSwitchModel(in)
 		case "session.switchAgent":
