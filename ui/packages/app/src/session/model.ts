@@ -55,11 +55,20 @@ export function useSessionModel() {
     return id ? data.session.get(id) : undefined
   })
 
-  const status = createMemo(() => {
+  const isRunningACPSubagent = createMemo(() => {
+    const current = info()
+    if (!current || current.outcome) return false
+    const meta = current.metadata as Record<string, unknown> | undefined
+    return Boolean(meta && typeof meta.acpSubagent === "object" && meta.acpSubagent !== null)
+  })
+
+  const working = createMemo(() => {
     const id = sessionID()
 
-    return id && data.session.status(id) === "running" ? { type: "busy" as const } : idle
+    return (id ? data.session.status(id) === "running" : false) || isRunningACPSubagent()
   })
+
+  const status = createMemo(() => (working() ? { type: "busy" as const } : idle))
 
   const messages = createMemo(() => {
     const id = sessionID()
@@ -98,11 +107,7 @@ export function useSessionModel() {
       parentID,
       isChild: createMemo(() => !!parentID()),
       status,
-      working: createMemo(() => {
-        const id = sessionID()
-
-        return id ? data.session.status(id) === "running" : false
-      }),
+      working,
       revertMessageID,
     },
     history: {

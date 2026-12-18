@@ -1,5 +1,6 @@
 import type { SessionMessageAssistantTool, SessionMessageInfo } from "@opencode/client/promise"
 import { Option, Schema } from "effect"
+import type { OpenACPSubagentInput } from "../context/data"
 import { currentToolInput, currentToolMetadata } from "../message/current-tool-state"
 import { repeatCountOf } from "./codemode"
 import { toolRule } from "./rules"
@@ -16,6 +17,7 @@ export type TimelineEvent = {
   title?: string
   agent?: string
   sessionID?: string
+  acpSubagent?: OpenACPSubagentInput
   shellID?: string
   count?: number
 }
@@ -54,16 +56,39 @@ export function toolEvent(tool: SessionMessageAssistantTool): TimelineEvent | un
 
   const count = repeatCountOf(metadata)
 
+  const title = Option.getOrUndefined(decodeText(kind === "shell" ? input.command : input.description))
+  const agent =
+    kind === "subagent" ? Option.getOrUndefined(decodeText(input.agent ?? input.Role ?? input.subagent_type)) : undefined
+  const sessionID = kind === "subagent" ? (Option.getOrUndefined(decodeText(metadata.sessionID)) ?? followUp) : undefined
+  const acpConversationID =
+    kind === "subagent" && !sessionID ? Option.getOrUndefined(decodeText(metadata.acpConversationID)) : undefined
+  const acpSubagent: OpenACPSubagentInput | undefined = acpConversationID
+    ? {
+        acpConversationID,
+        logPath: Option.getOrUndefined(decodeText(metadata.acpLogPath)),
+        toolCallID: tool.id,
+        role: agent,
+        title: agent ?? title,
+        prompt: Option.getOrUndefined(decodeText(input.Prompt ?? input.prompt)),
+      }
+    : undefined
+
   const item = {
     kind,
-    title: Option.getOrUndefined(decodeText(kind === "shell" ? input.command : input.description)),
-    agent: kind === "subagent" ? Option.getOrUndefined(decodeText(input.agent ?? input.subagent_type)) : undefined,
-    sessionID: kind === "subagent" ? (Option.getOrUndefined(decodeText(metadata.sessionID)) ?? followUp) : undefined,
+    title,
+    agent,
+    sessionID,
+    acpSubagent,
     shellID: kind === "shell" ? Option.getOrUndefined(decodeText(metadata.shellID)) : undefined,
     count,
   } as const
 
   if (state.status === "running") return { ...item, verb: followUp ? "updated" : "started", failed: false }
+
+  const acpSubagentStatus = typeof metadata.acpSubagentStatus === "string" ? metadata.acpSubagentStatus : undefined
+  if (acpSubagentStatus === "running") return { ...item, verb: "started", failed: false }
+  if (acpSubagentStatus === "failed") return { ...item, verb: "finished", failed: true }
+  if (acpSubagentStatus === "succeeded") return { ...item, verb: "finished", failed: false }
 
   const metaStatus = typeof metadata.status === "string" ? metadata.status : undefined
   if (metaStatus === "cancelled") return { ...item, verb: "stopped", failed: false }
@@ -108,7 +133,7 @@ export function noticeEvent(message: SessionMessageInfo): TimelineEvent | undefi
 
 /** Which subagent or shell an event is about, where it says. */
 export function workKey(event: TimelineEvent) {
-  const id = event.kind === "shell" ? event.shellID : event.sessionID
+  const id = event.kind === "shell" ? event.shellID : (event.sessionID ?? event.acpSubagent?.acpConversationID)
 
   return id ? `${event.kind}:${id}` : undefined
 }

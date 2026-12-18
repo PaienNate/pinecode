@@ -54,6 +54,17 @@ export type TurnDiffSource = {
 
 export type NavigateToSessionFn = (sessionID: string) => void
 
+export type OpenACPSubagentInput = {
+  acpConversationID: string
+  logPath?: string
+  toolCallID?: string
+  role?: string
+  title?: string
+  prompt?: string
+}
+
+export type OpenACPSubagentFn = (input: OpenACPSubagentInput) => Promise<string | undefined>
+
 export type SessionHrefFn = (sessionID: string) => string
 
 export type ReadMediaUrlFn = (uri: string, mime: string, signal?: AbortSignal) => Promise<string | undefined>
@@ -88,6 +99,7 @@ export const {
     peekMedia?: PeekMediaUrlFn
     toolFile?: ToolFileSource
     onNavigateToSession?: NavigateToSessionFn
+    onOpenACPSubagent?: OpenACPSubagentFn
     onSessionHref?: SessionHrefFn
     /** Resolved feature flags of the session's location, from the server's experimental flag endpoint. */
     flags?: Readonly<Record<string, boolean>>
@@ -114,6 +126,9 @@ export const {
       },
       get navigateToSession() {
         return props.onNavigateToSession
+      },
+      get openACPSubagent() {
+        return props.onOpenACPSubagent
       },
       get sessionHref() {
         return props.onSessionHref

@@ -126,6 +126,7 @@ export function createTimelineCache(
                 },
                 flag: (key) => flags()?.[key] === true,
                 navigateToSession: data.navigateToSession,
+                openACPSubagent: data.openACPSubagent,
                 sessionHref: data.sessionHref,
                 readMedia: data.readMedia,
                 peekMedia: data.peekMedia,

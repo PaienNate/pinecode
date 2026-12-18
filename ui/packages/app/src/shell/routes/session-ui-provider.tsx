@@ -1,4 +1,4 @@
-import { DataProvider, type ToolFileSource, type TurnDiffInput } from "@opencode/session-ui/context"
+import { DataProvider, type OpenACPSubagentInput, type ToolFileSource, type TurnDiffInput } from "@opencode/session-ui/context"
 import { MarkdownProvider, type ReadMarkdownImage } from "@opencode/session-ui/context/markdown"
 import { useNavigate, useParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, on, onCleanup, untrack, type ParentProps } from "solid-js"
@@ -159,6 +159,33 @@ export function SessionUIProvider(
   const navigateToSession = (sessionID: string) =>
     dispatchNavigation({ type: "child.requested", origin: untrack(origin), targetSessionID: sessionID })
 
+  const openACPSubagent = async (input: OpenACPSubagentInput): Promise<string | undefined> => {
+    const parentID = untrack(() => params.id)
+    if (!parentID) return undefined
+    try {
+      const response = await serverSDK.api.session.acp.subagent.open({
+        sessionID: parentID,
+        acpConversationID: input.acpConversationID,
+        logPath: input.logPath,
+        toolCallID: input.toolCallID,
+        role: input.role,
+        title: input.title,
+        prompt: input.prompt,
+      })
+      const child = response?.data
+      if (!child?.id) return undefined
+      data.session.remember(child)
+      navigateToSession(child.id)
+      return child.id
+    } catch (cause) {
+      showToast({
+        variant: "error",
+        title: formatServerError(cause, language.t, language.t("common.requestFailed")),
+      })
+      return undefined
+    }
+  }
+
   const openReferencedSession = (sessionID: string) =>
     dispatchNavigation({ type: "referenced.requested", origin: untrack(origin), targetSessionID: sessionID })
 
@@ -281,6 +308,7 @@ export function SessionUIProvider(
         toolFile={toolFile}
         turnDiff={turnDiff()}
         onNavigateToSession={navigateToSession}
+        onOpenACPSubagent={openACPSubagent}
         onSessionHref={href}
       >
         <MarkdownProvider

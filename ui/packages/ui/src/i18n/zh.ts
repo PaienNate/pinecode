@@ -223,6 +223,8 @@ export const dict = {
   "ui.tool.loadedSkill": "已加载技能 {{name}}",
   "ui.tool.shell.writingCommand": "正在编写命令...",
   "ui.tool.agent.delegating": "正在委派智能体...",
+  "ui.tool.agent.prompt": "任务提示",
+  "ui.tool.agent.output": "返回结果",
   "ui.common.moreCount.one": "+{{count}} 个",
   "ui.common.moreCount.other": "+{{count}} 个",
   "ui.sessionTimeline.notice.model": "模型",

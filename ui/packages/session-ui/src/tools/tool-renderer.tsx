@@ -154,6 +154,11 @@ export const toolInput = Schema.decodeUnknownSync(
     query: optional(Schema.String),
     agent: optional(Schema.String),
     description: optional(Schema.String),
+    prompt: optional(Schema.String),
+    Prompt: optional(Schema.String),
+    Role: optional(Schema.String),
+    TypeName: optional(Schema.String),
+    model: optional(Schema.String),
     command: optional(Schema.String),
     code: optional(Schema.String),
     oldString: optional(Schema.String),
@@ -175,6 +180,11 @@ export const toolMetadata = Schema.decodeUnknownSync(
     name: optional(Schema.String),
     provider: optional(Schema.String),
     sessionID: optional(Schema.String),
+    acp: optional(Schema.Boolean),
+    acpConversationID: optional(Schema.String),
+    acpLogPath: optional(Schema.String),
+    acpSubagentStatus: optional(Schema.String),
+    childSessionId: optional(Schema.String),
     command: optional(Schema.String),
     shellID: optional(Schema.String),
     status: optional(Schema.String),
@@ -2113,6 +2123,7 @@ ToolRegistry.register({
   render(props) {
     const data = useData()
     const i18n = useI18n()
+    const [openingACP, setOpeningACP] = createSignal(false)
 
     const input = createMemo(() => toolInput(props.input))
     const metadata = createMemo(() => toolMetadata(props.metadata))
@@ -2121,35 +2132,76 @@ ToolRegistry.register({
       () => metadata().sessionID || taskSession(input().description, data.sessionID, data.store.session),
     )
 
-    const title = createMemo(() => taskAgentName(input().agent, data.store.agent) ?? i18n.t("ui.tool.agent.default"))
+    const acpConversationId = createMemo(() => metadata().acpConversationID || undefined)
+
+    const title = createMemo(
+      () => taskAgentName(input().agent ?? input().Role ?? input().TypeName, data.store.agent) ?? i18n.t("ui.tool.agent.default"),
+    )
 
     const run = createMemo((state: SubagentRunState) => {
       const id = childSessionId()
-      const childBusy = !!id && (data.store.session_status[id]?.type ?? "idle") !== "idle"
+      const acpStatus = metadata().acpSubagentStatus
+      const childBusy =
+        (!!id && (data.store.session_status[id]?.type ?? "idle") !== "idle") || acpStatus === "running"
+      const effectiveMetaStatus =
+        acpStatus === "failed" ? "failed" : acpStatus === "succeeded" ? "completed" : metadata().status
 
       return transitionSubagentRun(state, {
         type: "sync",
-        props: subagentRunProps({ status: props.status, metadata: metadata() }, childBusy),
+        props: subagentRunProps({ status: props.status, metadata: { status: effectiveMetaStatus } }, childBusy),
       })
     }, INITIAL_SUBAGENT_RUN_STATE)
 
     const view = createMemo(() => viewSubagentRun(run()))
 
-    const subtitle = createMemo(() => input().description || childSessionId())
+    const subtitle = createMemo(() => input().description || childSessionId() || metadata().childSessionId)
 
     const href = createMemo(() => sessionLink(childSessionId(), data.sessionHref))
-    const clickable = createMemo(() => !!(childSessionId() && (data.navigateToSession || href())))
+    const canOpenACP = createMemo(() => !!(!childSessionId() && acpConversationId() && data.openACPSubagent))
+    const clickable = createMemo(() => !!(childSessionId() && (data.navigateToSession || href())) || canOpenACP())
+
+    const promptText = createMemo(() => {
+      const raw = (input().Prompt ?? input().prompt ?? "").trim()
+      return raw || undefined
+    })
+
+    const outputText = createMemo(() => {
+      const raw = (props.output ?? "").trim()
+      if (!raw || raw === "(no output)") return undefined
+      return raw
+    })
+
+    const expandable = createMemo(() => !clickable() && !!(promptText() || outputText()))
 
     const open = () => {
       const id = childSessionId()
-
-      if (!id) return
-      data.navigateToSession?.(id)
+      if (id) {
+        data.navigateToSession?.(id)
+        return
+      }
+      const convID = acpConversationId()
+      const openACP = data.openACPSubagent
+      if (!convID || !openACP || openingACP()) return
+      const payload = {
+        acpConversationID: convID,
+        logPath: metadata().acpLogPath,
+        role: input().Role ?? input().agent ?? input().TypeName,
+        title: input().Role ?? input().agent ?? input().description,
+        prompt: promptText(),
+      }
+      setOpeningACP(true)
+      void Promise.try(() => openACP(payload)).finally(() => setOpeningACP(false))
     }
 
     const navigate = (event: MouseEvent) => {
-      if (!data.navigateToSession) return
-
+      if (childSessionId()) {
+        if (!data.navigateToSession) return
+        if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+        event.preventDefault()
+        open()
+        return
+      }
+      if (!canOpenACP()) return
       if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
       event.preventDefault()
       open()
@@ -2168,7 +2220,7 @@ ToolRegistry.register({
         <div data-component="task-tool-surface">
           <div data-slot="basic-tool-tool-info-structured">
             <div data-slot="basic-tool-tool-info-main">
-              <Show when={view().running}>
+              <Show when={view().running || openingACP()}>
                 <SessionProgressIndicatorV2 />
               </Show>
               <span data-component="task-tool-title">{title()}</span>
@@ -2190,17 +2242,59 @@ ToolRegistry.register({
       <Show
         when={view().delegating}
         fallback={
-          <BasicTool
-            icon="task"
-            status={view().basicStatus}
-            trigger={trigger()}
-            hideDetails
-            triggerAsLink
-            triggerHref={href()}
-            clickable={clickable()}
-            onTriggerClick={navigate}
-            onTriggerKeyDown={navigateKey}
-          />
+          <Show
+            when={expandable()}
+            fallback={
+              <BasicTool
+                icon="task"
+                status={view().basicStatus}
+                trigger={trigger()}
+                hideDetails
+                triggerAsLink
+                triggerHref={href()}
+                clickable={clickable()}
+                onTriggerClick={navigate}
+                onTriggerKeyDown={navigateKey}
+              />
+            }
+          >
+            <BasicTool
+              icon="task"
+              status={view().basicStatus}
+              trigger={trigger()}
+              hasContent
+              open={props.open}
+              defaultOpen={props.defaultOpen}
+              onOpenChange={props.onOpenChange}
+            >
+              <div class="flex flex-col gap-2 py-1 text-12-regular text-v2-text-text-base">
+                <Show when={promptText()}>
+                  {(prompt) => (
+                    <div class="flex flex-col gap-1">
+                      <span class="text-11-medium text-v2-text-text-muted">{i18n.t("ui.tool.agent.prompt")}</span>
+                      <div data-component="tool-output" data-scrollable tabIndex={-1} role="region">
+                        <pre style={{ margin: "0", "white-space": "pre-wrap", "word-break": "break-word" }}>
+                          {prompt()}
+                        </pre>
+                      </div>
+                    </div>
+                  )}
+                </Show>
+                <Show when={outputText()}>
+                  {(output) => (
+                    <div class="flex flex-col gap-1">
+                      <span class="text-11-medium text-v2-text-text-muted">{i18n.t("ui.tool.agent.output")}</span>
+                      <div data-component="tool-output" data-scrollable tabIndex={-1} role="region">
+                        <pre style={{ margin: "0", "white-space": "pre-wrap", "word-break": "break-word" }}>
+                          {output()}
+                        </pre>
+                      </div>
+                    </div>
+                  )}
+                </Show>
+              </div>
+            </BasicTool>
+          </Show>
         }
       >
         <div

@@ -425,6 +425,29 @@ export function createTimelineController(input: {
     ),
   )
 
+  // Live-refresh an in-progress external ACP (e.g. agy) subagent child session
+  // while its transcript is still being written; stops as soon as outcome settles.
+  createEffect(() => {
+    if (!input.active()) return
+    const id = input.session.identity.sessionID()
+    const current = input.session.data.info()
+    if (!id || !current || current.outcome) return
+    const meta = current.metadata as Record<string, unknown> | undefined
+    if (!meta || typeof meta.acpSubagent !== "object" || meta.acpSubagent === null) return
+
+    let inflight = false
+    const timer = setInterval(() => {
+      if (inflight) return
+      inflight = true
+      void Promise.all([data.session.sync(id), data.session.message.sync(id)])
+        .catch(() => undefined)
+        .finally(() => {
+          inflight = false
+        })
+    }, 2500)
+    onCleanup(() => clearInterval(timer))
+  })
+
   return {
     data: {
       sessionKey: input.session.identity.sessionKey,

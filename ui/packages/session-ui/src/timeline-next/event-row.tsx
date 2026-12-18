@@ -115,10 +115,20 @@ export function TimelineEventItem(props: { event: TimelineEvent; onRevealShell?:
 
     if (session && data.navigateToSession) return data.navigateToSession(session)
 
+    if (props.event.acpSubagent && data.openACPSubagent) {
+      void data.openACPSubagent(props.event.acpSubagent)
+      return
+    }
+
     if (props.event.shellID) props.onRevealShell?.(props.event.shellID)
   }
 
-  const clickable = () => !!((props.event.sessionID && (data.navigateToSession || href())) || props.event.shellID)
+  const clickable = () =>
+    !!(
+      (props.event.sessionID && (data.navigateToSession || href())) ||
+      (props.event.acpSubagent && data.openACPSubagent) ||
+      props.event.shellID
+    )
 
   const state = (): SubagentState => {
     if (props.event.failed) return "failed"

@@ -325,6 +325,8 @@ const source = {
   "ui.tool.agent": "{{type}} Agent",
   "ui.tool.agent.default": "Agent",
   "ui.tool.agent.delegating": "Delegating agent…",
+  "ui.tool.agent.prompt": "Task",
+  "ui.tool.agent.output": "Result",
   "ui.tool.skill": "Skill",
   "ui.tool.acpTask": "Background task",
   "ui.tool.acpSchedule": "Schedule",
