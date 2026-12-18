@@ -3,14 +3,19 @@ package snapshot
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/klauspost/compress/zstd"
 )
 
 func openTestRoot(t *testing.T, dir string) *os.Root {
@@ -244,5 +249,76 @@ func TestRestoreFailFastOnMissingBlobAndSweep(t *testing.T) {
 	removed, err = store.Sweep(map[string]struct{}{}, time.Hour)
 	if err != nil || removed != 0 || !store.HasBlob(hFresh) {
 		t.Fatalf("grace period failed: removed=%d err=%v has=%v", removed, err, store.HasBlob(hFresh))
+	}
+}
+
+func TestReadBlobLegacyLargeWindowAndConcurrentPut(t *testing.T) {
+	t.Parallel()
+
+	baseDir := t.TempDir()
+	store, err := NewStore(baseDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	// Compress a >2 MiB payload with the legacy default 8 MiB zstd window and
+	// verify the low-memory decoder still reads and validates it cleanly.
+	legacyEnc, err := zstd.NewWriter(nil, zstd.WithEncoderLevel(zstd.SpeedDefault))
+	if err != nil {
+		t.Fatalf("new legacy zstd writer: %v", err)
+	}
+	defer func() { _ = legacyEnc.Close() }()
+
+	payload := bytes.Repeat([]byte("pinecode-legacy-snapshot-payload-0123456789\n"), 60_000)
+	sum := sha256.Sum256(payload)
+	hash := hex.EncodeToString(sum[:])
+	target, err := store.blobPath(hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	compressed := legacyEnc.EncodeAll(payload, nil)
+	if err := os.WriteFile(target, compressed, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := store.ReadBlob(hash)
+	if err != nil {
+		t.Fatalf("ReadBlob legacy 8 MiB blob: %v", err)
+	}
+	if !bytes.Equal(got, payload) {
+		t.Fatalf("legacy blob mismatch: got %d bytes, want %d", len(got), len(payload))
+	}
+
+	// Verify concurrent PutBlob/ReadBlob works safely under concurrency=2.
+	var wg sync.WaitGroup
+	errs := make(chan error, 8)
+	for i := range 8 {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			data := bytes.Repeat([]byte{byte('a' + idx), '\n'}, 128*1024)
+			h, putErr := store.PutBlob(data)
+			if putErr != nil {
+				errs <- putErr
+				return
+			}
+			out, readErr := store.ReadBlob(h)
+			if readErr != nil {
+				errs <- readErr
+				return
+			}
+			if !bytes.Equal(out, data) {
+				errs <- errors.New("concurrent roundtrip mismatch")
+			}
+		}(i)
+	}
+	wg.Wait()
+	close(errs)
+	for e := range errs {
+		t.Fatalf("concurrent snapshot error: %v", e)
 	}
 }

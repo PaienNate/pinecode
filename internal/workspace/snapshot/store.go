@@ -13,6 +13,13 @@ import (
 	"github.com/klauspost/compress/zstd"
 )
 
+const (
+	// Cap zstd encoder concurrency and window size so the long-lived snapshot
+	// store does not pin >100 MiB of per-core history buffers on the Go heap.
+	snapshotZstdConcurrency = 2
+	snapshotZstdWindowSize  = 1 << 20 // 1 MiB
+)
+
 // ErrBlobNotFound is returned when a manifest references a blob that is missing from disk.
 var ErrBlobNotFound = errors.New("snapshot blob not found")
 
@@ -33,11 +40,22 @@ func NewStore(baseDir string) (*Store, error) {
 	if err := os.MkdirAll(blobDir, 0o750); err != nil {
 		return nil, fmt.Errorf("create snapshot blob dir: %w", err)
 	}
-	enc, err := zstd.NewWriter(nil, zstd.WithEncoderLevel(zstd.SpeedDefault))
+	enc, err := zstd.NewWriter(
+		nil,
+		zstd.WithEncoderLevel(zstd.SpeedDefault),
+		zstd.WithEncoderConcurrency(snapshotZstdConcurrency),
+		zstd.WithWindowSize(snapshotZstdWindowSize),
+		zstd.WithLowerEncoderMem(true),
+	)
 	if err != nil {
 		return nil, fmt.Errorf("init zstd encoder: %w", err)
 	}
-	dec, err := zstd.NewReader(nil)
+	// Keep default decoder max window so legacy 8 MiB-window blobs remain readable.
+	dec, err := zstd.NewReader(
+		nil,
+		zstd.WithDecoderConcurrency(snapshotZstdConcurrency),
+		zstd.WithDecoderLowmem(true),
+	)
 	if err != nil {
 		_ = enc.Close()
 		return nil, fmt.Errorf("init zstd decoder: %w", err)
