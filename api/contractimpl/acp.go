@@ -1158,6 +1158,30 @@ func recordACPContextUsage(db *gorm.DB, sessionID, providerID, modelID string, u
 	}
 }
 
+// clearACPContextUsage drops the live ACP context indicator metadata when the
+// session moves to another model, so the composer does not keep showing the
+// previous ACP agent's internal context usage after switching providers.
+func clearACPContextUsage(db *gorm.DB, sessionID string) {
+	if db == nil || sessionID == "" {
+		return
+	}
+	meta := readSessionMetadataMap(db, sessionID)
+	if _, ok := meta["acpUsage"]; !ok {
+		return
+	}
+	delete(meta, "acpUsage")
+	encoded, err := json.Marshal(meta)
+	if err != nil {
+		return
+	}
+	if err := db.Model(&model.SessionModel{}).Where("id = ?", sessionID).UpdateColumn("metadata", string(encoded)).Error; err == nil {
+		contract.PublishTypedEvent("session.metadata.updated", map[string]any{
+			"sessionID": sessionID,
+			"metadata":  meta,
+		})
+	}
+}
+
 func acpMCPServers(pool *mcp.Pool, dir string) []llm.ACPMCPServer {
 	if pool == nil || strings.TrimSpace(dir) == "" {
 		return nil

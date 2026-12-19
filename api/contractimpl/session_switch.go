@@ -48,6 +48,7 @@ func (d Deps) sessionSwitchModel(in any) (any, error) {
 	if err := d.Runs.selectModel(sessionID, persist); err != nil {
 		return nil, fmt.Errorf("store model: %w", err)
 	}
+	clearACPContextUsage(db, sessionID)
 
 	contract.PublishTypedEvent("session.model.selected", map[string]any{
 		"sessionID": sessionID,

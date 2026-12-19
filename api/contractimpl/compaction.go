@@ -151,11 +151,13 @@ func replayItemsExcluding(db *gorm.DB, sessionID string, excludeIDs map[string]b
 			continue
 		}
 		// Assistant messages kept verbatim from before the latest compaction entry
-		// still hold their pre-compaction Usage.Input. Clear it on the in-memory
-		// replay copy so agent.ContextTokens estimates the compacted context
-		// accurately instead of immediately re-triggering compaction.
-		if fold.EntryIndex >= 0 && fold.Start+offset < fold.EntryIndex {
-			if asst, ok := message.(piagent.AssistantMessage); ok {
+		// still hold their pre-compaction Usage.Input, and ACP assistants report
+		// the ACP agent's own internal context size rather than this transcript's.
+		// Clear both on the in-memory replay copy so agent.ContextTokens estimates
+		// the messages actually replayed instead of immediately re-triggering
+		// compaction (especially after switching from ACP back to a regular model).
+		if asst, ok := message.(piagent.AssistantMessage); ok {
+			if (fold.EntryIndex >= 0 && fold.Start+offset < fold.EntryIndex) || asst.API == "acp" {
 				asst.Usage = piagent.Usage{}
 				message = asst
 			}

@@ -143,6 +143,37 @@ func TestRecordACPContextUsageLearnsWindow(t *testing.T) {
 	}
 }
 
+func TestSessionSwitchModelClearsStaleACPContextUsage(t *testing.T) {
+	db := openCatalogTestDB(t)
+	sess := model.SessionModel{ID: "ses_acp_switch", Directory: "/tmp", Title: "Test"}
+	if err := db.Create(&sess).Error; err != nil {
+		t.Fatalf("create session: %v", err)
+	}
+	recordACPContextUsage(db, sess.ID, "prv_acp", "gemini-4-neon", 12345, 1_048_576)
+
+	deps := Deps{DB: db, Runs: newRunRegistry()}
+	if _, err := deps.sessionSwitchModel(&contract.SessionSwitchModelRequest{
+		SessionID: "ses_acp_switch",
+		Body: contract.SessionSwitchModelRequestBody{
+			Model: contract.ModelRef{ID: "gpt", ProviderID: "prv_openai"},
+		},
+	}); err != nil {
+		t.Fatalf("sessionSwitchModel: %v", err)
+	}
+
+	var updated model.SessionModel
+	if err := db.Where("id = ?", sess.ID).First(&updated).Error; err != nil {
+		t.Fatalf("reload session: %v", err)
+	}
+	var meta map[string]any
+	if err := json.Unmarshal([]byte(updated.Metadata), &meta); err != nil {
+		t.Fatalf("unmarshal metadata: %v", err)
+	}
+	if _, ok := meta["acpUsage"]; ok {
+		t.Fatalf("acpUsage remained after switching model: %+v", meta)
+	}
+}
+
 func TestModelCatalogHandlersSyncImportExportReset(t *testing.T) {
 	if err := models.ConfigureStore(filepath.Join(t.TempDir(), "models-catalog.json")); err != nil {
 		t.Fatalf("ConfigureStore: %v", err)

@@ -628,3 +628,53 @@ func mustJSON(t *testing.T, value any) string {
 
 	return string(encoded)
 }
+
+// An ACP turn's Usage.Input is the ACP agent's own internal context size, not
+// the PineCode transcript's. Replaying after switching back to a regular model
+// must estimate from the actual messages instead of trusting that anchor.
+func TestReplayIgnoresACPUsageAnchorAfterSwitchingModel(t *testing.T) {
+	db := newCompactionDB(t)
+
+	appendMessage(t, db, "ent_u1", piagent.UserMessage{Content: piagent.UserText("question")})
+	appendMessage(t, db, "ent_acp", piagent.AssistantMessage{
+		API:     "acp",
+		Content: piagent.ContentList{piagent.TextContent{Text: "short answer"}},
+		Usage:   piagent.Usage{Input: 990_000, Output: 300},
+	})
+
+	replayed, err := replayMessages(db, "ses_test")
+	if err != nil {
+		t.Fatalf("replayMessages: %v", err)
+	}
+	if got := agent.ContextTokens(replayed); got > 5_000 {
+		t.Fatalf("ContextTokens = %d, want transcript estimate (ACP internal usage anchor leaked)", got)
+	}
+
+	summarizer := &fakeSummarizer{summary: "should not be called"}
+	compactBeforePrompt(context.Background(), db, "ses_test", summarizer, "mock", "test-model",
+		200_000, agent.DefaultReserveTokens, agent.DefaultThresholdPercent, agent.DefaultKeepRecentTokens)
+	if summarizer.calls != 0 {
+		t.Fatalf("switching from ACP to a regular model triggered compaction (%d summarizer calls)", summarizer.calls)
+	}
+}
+
+// Only ACP usage is ignored during replay; a regular provider's usage anchor
+// still tells compaction the context size without re-estimating every message.
+func TestReplayKeepsRegularProviderUsageAnchor(t *testing.T) {
+	db := newCompactionDB(t)
+
+	appendMessage(t, db, "ent_u1", piagent.UserMessage{Content: piagent.UserText("question")})
+	appendMessage(t, db, "ent_a1", piagent.AssistantMessage{
+		API:     "openai",
+		Content: piagent.ContentList{piagent.TextContent{Text: "answer"}},
+		Usage:   piagent.Usage{Input: 150_000, Output: 500},
+	})
+
+	replayed, err := replayMessages(db, "ses_test")
+	if err != nil {
+		t.Fatalf("replayMessages: %v", err)
+	}
+	if got := agent.ContextTokens(replayed); got < 150_000 {
+		t.Fatalf("ContextTokens = %d, want regular provider Usage.Input anchor preserved", got)
+	}
+}
