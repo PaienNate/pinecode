@@ -1002,66 +1002,67 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
               </form>
             )}
           </Show>
-          <Menu.Context
-            modal={false}
-            onOpenChange={(open) => {
-              if (!open) clearContextHover()
-            }}
-          >
-            <Menu.Context.Trigger
-              as="div"
-              class="directory-picker-browser"
-              ref={container}
-              // The modal's scroll lock sees only the shadow host, not the tree's inner scroller. Stopping the event here
-              // keeps the lock from cancelling it, and the passive listener leaves the scroller to the compositor.
-              on:touchmove={(event: TouchEvent) => event.stopPropagation()}
-              on:wheel={{ handleEvent: (event: WheelEvent) => event.stopPropagation(), passive: true }}
-              on:contextmenu={{
-                capture: true,
-                handleEvent(event: MouseEvent) {
-                  clearContextHover()
-                  const root = treeView().root
-                  if (!root || treeView().loading || treeView().error) {
-                    event.preventDefault()
-                    event.stopPropagation()
-                    return
-                  }
-                  const button = findPickerTreeButton(event)
-                  if (button?.dataset.itemType === "folder" && button.dataset.itemPath) {
-                    contextHoveredRow = button
-                    button.dataset.itemContextHover = "true"
-                    setContextTarget({
-                      kind: "folder",
-                      path: absoluteTreePath(root, button.dataset.itemPath),
-                    })
-                  } else {
-                    setContextTarget({ kind: "root", path: root })
-                  }
-                },
+          <div class="directory-picker-browser">
+            <Show when={treeView().loading}>
+              <div class="directory-picker-state">{language.t("common.loading")}</div>
+            </Show>
+            <Show when={treeView().error}>
+              <div class="directory-picker-state">{language.t("dialog.directory.readError")}</div>
+            </Show>
+            <Menu.Context
+              modal={false}
+              onOpenChange={(open) => {
+                if (!open) clearContextHover()
               }}
             >
-              <Show when={treeView().loading}>
-                <div class="directory-picker-state">{language.t("common.loading")}</div>
-              </Show>
-              <Show when={treeView().error}>
-                <div class="directory-picker-state">{language.t("dialog.directory.readError")}</div>
-              </Show>
-            </Menu.Context.Trigger>
-            <Menu.Context.Portal>
-              <Menu.Context.Content>
-                <Menu.Item onSelect={() => startMkdir(contextTarget().path)}>
-                  <Icon name="plus" />
-                  {language.t("dialog.directory.newFolder")}
-                </Menu.Item>
-                <Show when={contextTarget().kind === "folder"}>
-                  <Menu.Item onSelect={() => startRename(contextTarget().path)}>
-                    <Icon name="edit" />
-                    {language.t("dialog.directory.rename")}
+              <Menu.Context.Trigger
+                as="div"
+                class="directory-picker-browser-trigger"
+                ref={container}
+                // The modal's scroll lock sees only the shadow host, not the tree's inner scroller. Stopping the event here
+                // keeps the lock from cancelling it, and the passive listener leaves the scroller to the compositor.
+                on:touchmove={(event: TouchEvent) => event.stopPropagation()}
+                on:wheel={{ handleEvent: (event: WheelEvent) => event.stopPropagation(), passive: true }}
+                on:contextmenu={{
+                  capture: true,
+                  handleEvent(event: MouseEvent) {
+                    clearContextHover()
+                    const root = treeView().root
+                    if (!root || treeView().loading || treeView().error) {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      return
+                    }
+                    const button = findPickerTreeButton(event)
+                    if (button?.dataset.itemType === "folder" && button.dataset.itemPath) {
+                      contextHoveredRow = button
+                      button.dataset.itemContextHover = "true"
+                      setContextTarget({
+                        kind: "folder",
+                        path: absoluteTreePath(root, button.dataset.itemPath),
+                      })
+                    } else {
+                      setContextTarget({ kind: "root", path: root })
+                    }
+                  },
+                }}
+              />
+              <Menu.Context.Portal>
+                <Menu.Context.Content>
+                  <Menu.Item onSelect={() => startMkdir(contextTarget().path)}>
+                    <Icon name="plus" />
+                    {language.t("dialog.directory.newFolder")}
                   </Menu.Item>
-                </Show>
-              </Menu.Context.Content>
-            </Menu.Context.Portal>
-          </Menu.Context>
+                  <Show when={contextTarget().kind === "folder"}>
+                    <Menu.Item onSelect={() => startRename(contextTarget().path)}>
+                      <Icon name="edit" />
+                      {language.t("dialog.directory.rename")}
+                    </Menu.Item>
+                  </Show>
+                </Menu.Context.Content>
+              </Menu.Context.Portal>
+            </Menu.Context>
+          </div>
         </div>
       </DialogBody>
       <DialogFooter>
