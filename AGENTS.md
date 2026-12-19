@@ -263,6 +263,15 @@ cd ui/packages/<pkg> && ./node_modules/.bin/tsc --noEmit
   - 保持 `ui/packages/app` 为单入口标准 Solid + Vite 应用，不叠加 PWA 或多余构建插件。
   - **Shiki 死分支裁剪（`ui/packages/app/vite.config.ts`）**：全站代码高亮（Diff、Markdown、SSH 编辑器）统一走 `@pierre/highlights` + `OpenCodeTheme`，不走 Shiki；`vite.config.ts` 的 `stubUnusedShiki` 插件在主构建与 Worker 子构建中将 `@pierre/diffs` 不可达的 `shiki/*` 与 `@pierre/theming/themes` 替换为轻量 stub，避免将两份 ~13 MB 的 Shiki 语言/主题包打入 `ui/dist` 及单二进制。若未来确需启用 `preferredHighlighter: "shiki-*"`，移除该插件即可（误触发时会直接抛错提示）。
 
+### 5.4 文件接口的目录边界约定（勿重新添加目录禁区）
+
+PineCode 是单用户自托管的本机工作台，语义与 `reference/opencode` 一致：工作台登录鉴权只负责拦住未认证的网络访问，**认证通过后的文件 API 代表宿主机主人操作本机文件系统**。因此 `/api/fs/*` 与 `/api/experimental/fs/*` 允许浏览、读取、写入宿主机上任意可读目录，**包括 PineCode 自己的运行时数据目录（`./data`，如 `/opt/pinecode/data`）和个人文件目录**。`/api/fs/list?path=/opt/pinecode/data` 返回 200 是预期行为，不是“越权漏洞/鉴权缺口”，不要以“安全加固”为由重新加回工作区 jail 或数据目录拦截。
+
+- **边界只保留一个显式开关**：`PINECODE_FILE_ROOT`。仅当运维显式设置它时，`fileRoot` 才限制文件 API 不能离开该根目录；留空则不限。`WorkspaceRoot` 只是未指定项目时的默认工作目录，不是边界。
+- **对齐参考实现**：`reference/opencode/packages/core/src/filesystem.ts` 的 `FileSystem.list` 明确允许列出 location 之外的目录（`Navigation can leave the cwd without activating another Location`）；不存在目录按 `NotFound`（404）处理，不会对合法目录返回 400。
+- **为什么老踩坑**：前端 Markdown 行内代码探测会把消息里出现的任意路径（例如 `/opt/pinecode/data`）发到 `/api/fs/list`；后端若对数据目录返回 400，浏览器控制台就会反复刷错。历史提交 `41cd9d0` 曾加过 `WorkspaceRoot` 与 `./data` 两道拦截，`1b844df` 拆掉了 `WorkspaceRoot` 却留下了依赖进程 cwd 的 `filepath.Abs("./data")` 特判，最终在 `/opt/pinecode` 部署下把 `/opt/pinecode/data` 拦成 `400 path overlaps server data directory`。
+- **验收基线**：`api/contractimpl/security_regression_test.go` 的 `TestFileRootAllowsProjectOutsideWorkspaceRoot` 断言 `fileRoot(./data)` 必须成功；不要再改回“期望报错”。
+
 ---
 
 ## 6. 调试与验证要求
