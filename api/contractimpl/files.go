@@ -19,23 +19,15 @@ import (
 )
 
 // fileRoot opens the directory the client named. A self-hosted server works on
-// the machine the user is sitting at, so projects and the folder picker may
-// open any directory on the host unless the operator explicitly confines file
-// APIs with PINECODE_FILE_ROOT. PineCode's own runtime data directory (./data)
-// is always blocked.
+// the machine the user is sitting at, so projects, the folder picker and chat
+// path links may open any directory on the host (including PineCode's own
+// runtime data directory), unless the operator explicitly confines file APIs
+// with PINECODE_FILE_ROOT.
 func (d Deps) fileRoot(directory string) (*os.Root, error) {
 	cleanDir := filepath.Clean(directory)
-	resolvedDir := canonicalPath(cleanDir)
 	if root := strings.TrimSpace(os.Getenv("PINECODE_FILE_ROOT")); root != "" {
-		if !pathWithinCanonical(resolvedDir, canonicalPath(root)) {
+		if !pathWithinCanonical(canonicalPath(cleanDir), canonicalPath(root)) {
 			return nil, humaBadRequest("path is outside configured PINECODE_FILE_ROOT")
-		}
-	}
-	if dataDir, err := filepath.Abs("./data"); err == nil {
-		if info, statErr := os.Stat(dataDir); statErr == nil && info.IsDir() {
-			if pathWithinCanonical(resolvedDir, canonicalPath(dataDir)) {
-				return nil, humaBadRequest("path overlaps server data directory")
-			}
 		}
 	}
 	return os.OpenRoot(cleanDir)

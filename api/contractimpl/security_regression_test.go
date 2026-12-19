@@ -73,10 +73,15 @@ func TestFileRootAllowsProjectOutsideWorkspaceRoot(t *testing.T) {
 	}
 	_ = root.Close()
 
-	if root, err := d.fileRoot(filepath.Join(serverDir, "data")); err == nil {
-		_ = root.Close()
-		t.Fatalf("fileRoot(./data) succeeded, want error")
+	root, err = d.fileRoot(filepath.Join(serverDir, "data"))
+	if err != nil {
+		t.Fatalf("fileRoot(./data) = %v, want nil", err)
 	}
+	if _, err := root.Open("."); err != nil {
+		_ = root.Close()
+		t.Fatalf("open ./data: %v", err)
+	}
+	_ = root.Close()
 }
 
 func TestFileRootEnforcesEnvBoundary(t *testing.T) {
