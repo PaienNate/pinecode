@@ -371,4 +371,7 @@ func TestModelProfile_PromptCatalogIntegration(t *testing.T) {
 	if err := validateTemplate("agent", prompts.Default("agent")); err != nil {
 		t.Fatalf("default agent.md failed validateTemplate: %v", err)
 	}
+	if err := validateTemplate("staff", prompts.Default(prompts.RoleStaff)); err != nil {
+		t.Fatalf("default worker.md failed validateTemplate: %v", err)
+	}
 }
