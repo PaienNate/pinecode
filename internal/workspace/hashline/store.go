@@ -12,9 +12,12 @@ package hashline
 
 import (
 	"fmt"
+	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/pierrec/xxHash/xxHash32"
 )
@@ -54,8 +57,13 @@ const (
 type Store struct {
 	writeMu sync.Mutex
 	mu      sync.Mutex
-	paths   map[string][]version
-	order   []string
+	// commitOwner is the goroutine inside ApplyWithCommit's commit callback, or
+	// 0 when no callback runs. It is what tells a callback that reaches back into
+	// the store (which can only ever wait for the lock it already holds) apart
+	// from another goroutine waiting for its turn.
+	commitOwner atomic.Uint64
+	paths       map[string][]version
+	order       []string
 	// issued remembers every tag ever issued per path so an evicted tag is still
 	// recognized as stale rather than unknown.
 	issued map[string]map[string]bool
@@ -134,7 +142,7 @@ func (s *Store) Record(path, text string, seen []Span) string {
 
 // RecordTag is Record for a caller that already computed the tag.
 func (s *Store) RecordTag(path, tag, text string, seen []Span) {
-	s.writeMu.Lock()
+	s.lockWrite()
 	defer s.writeMu.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -272,7 +280,7 @@ func linesToSpans(lines []int) []Span {
 
 // NoteSeen adds displayed lines to a recorded revision.
 func (s *Store) NoteSeen(path, tag string, seen []Span) {
-	s.writeMu.Lock()
+	s.lockWrite()
 	defer s.writeMu.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -424,4 +432,36 @@ func Window(total, offset, limit int) Span {
 		end = offset + limit - 1
 	}
 	return Span{Start: offset, End: end}
+}
+
+// lockWrite takes writeMu for a store mutation, and turns a commit callback
+// that reaches back into the store into an immediate failure instead of the
+// deadlock it would otherwise be: that call can only ever wait for the lock its
+// own goroutine already holds. callers of this store's mutators are ordinary
+// goroutines, so waiting is still the answer for them.
+func (s *Store) lockWrite() {
+	if s.writeMu.TryLock() {
+		return
+	}
+	if owner := s.commitOwner.Load(); owner != 0 && owner == goroutineID() {
+		panic("hashline: the commit callback mutated the store; return the final text from commit instead")
+	}
+	s.writeMu.Lock()
+}
+
+// goroutineID reads the calling goroutine's id from its stack header. It is
+// used only on the slow path above, to tell "the callback called itself" from
+// "another goroutine is waiting".
+func goroutineID() uint64 {
+	var buf [64]byte
+	n := runtime.Stack(buf[:], false)
+	fields := strings.Fields(string(buf[:n]))
+	if len(fields) < 2 {
+		return 0
+	}
+	id, err := strconv.ParseUint(fields[1], 10, 64)
+	if err != nil {
+		return 0
+	}
+	return id
 }

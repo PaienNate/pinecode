@@ -106,7 +106,7 @@ func executeHashline(ctx context.Context, args editArgs, env *tooling.Env) (stri
 	for _, w := range warnings {
 		seenWarnings[w] = struct{}{}
 	}
-	_, err = store.ApplyWithCommit(patch, readTextFile, func(result hashline.FileResult) error {
+	_, err = store.ApplyWithCommit(patch, readTextFile, func(result hashline.FileResult) (string, error) {
 		authoredPath := authored[result.Path]
 		for _, w := range result.Warnings {
 			if _, ok := seenWarnings[w]; !ok {
@@ -125,10 +125,10 @@ func executeHashline(ctx context.Context, args editArgs, env *tooling.Env) (stri
 				newText = restoreLineEndings(result.New, result.Old)
 			}
 			if err := writeTextWithMode(result.Moved, newText, mode); err != nil {
-				return err
+				return "", err
 			}
 			if err := os.Remove(result.Path); err != nil {
-				return fmt.Errorf("remove %s: %w", authoredPath, err)
+				return "", fmt.Errorf("remove %s: %w", authoredPath, err)
 			}
 			diffFiles = append(diffFiles,
 				buildFileDiff(displayDiffPath(result.Path, authoredPath, env), result.Old, "", "deleted"),
@@ -137,7 +137,7 @@ func executeHashline(ctx context.Context, args editArgs, env *tooling.Env) (stri
 			lines = append(lines, hashline.Header(moveDisplays[result.Path], result.NewTag))
 		case result.Deleted:
 			if err := os.Remove(result.Path); err != nil {
-				return fmt.Errorf("remove %s: %w", authoredPath, err)
+				return "", fmt.Errorf("remove %s: %w", authoredPath, err)
 			}
 			diffFiles = append(diffFiles, buildFileDiff(displayDiffPath(result.Path, authoredPath, env), result.Old, "", "deleted"))
 			lines = append(lines, fmt.Sprintf("deleted %s", authoredPath))
@@ -147,17 +147,22 @@ func executeHashline(ctx context.Context, args editArgs, env *tooling.Env) (stri
 				newText = restoreLineEndings(result.New, result.Old)
 			}
 			if err := writeText(result.Path, newText); err != nil {
-				return err
+				return "", err
 			}
 			finalText, formatNote := maybeAutoFormat(ctx, result.Path, newText, env)
 			tag := result.NewTag
+			committed := ""
 			if finalText != newText {
-				tag = store.Record(result.Path, finalText, nil)
+				// The store records the formatted text itself once this commit
+				// returns; recording it here would re-enter its write lock.
+				tag = hashline.Tag(finalText)
+				committed = finalText
 			}
 			diffFiles = append(diffFiles, buildFileDiff(displayDiffPath(result.Path, authoredPath, env), result.Old, finalText, "modified"))
 			lines = append(lines, hashline.Header(authoredPath, tag)+formatNote)
+			return committed, nil
 		}
-		return nil
+		return "", nil
 	})
 	if err != nil {
 		if len(diffFiles) > 0 {

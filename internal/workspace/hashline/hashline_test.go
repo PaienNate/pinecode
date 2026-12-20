@@ -2,6 +2,7 @@ package hashline
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -362,11 +363,11 @@ func TestApplyWithCommitRecordsOnlySuccessfulWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantErr := errors.New("write failed")
-	results, err := store.ApplyWithCommit(patch, func(string) (string, error) { return original, nil }, func(result FileResult) error {
+	results, err := store.ApplyWithCommit(patch, func(string) (string, error) { return original, nil }, func(result FileResult) (string, error) {
 		if result.Path == "second.txt" {
-			return wantErr
+			return "", wantErr
 		}
-		return nil
+		return "", nil
 	})
 	if !errors.Is(err, wantErr) || len(results) != 1 || results[0].Path != "first.txt" {
 		t.Fatalf("result = %+v, error = %v", results, err)
@@ -382,6 +383,66 @@ func TestApplyWithCommitRecordsOnlySuccessfulWrites(t *testing.T) {
 	if _, ok := store.Paste("unwritten"); ok {
 		t.Error("clipboard recorded the failed cut")
 	}
+}
+
+// A commit that rewrites the file it wrote (a formatter) hands the final text
+// back instead of calling the store, so the recorded revision matches what a
+// later read sees and the store's write lock is never taken twice.
+func TestApplyWithCommitRecordsFormattedText(t *testing.T) {
+	store := NewStore()
+	const original = "keep\ntail\n"
+	tag := store.Record("fmt.txt", original, nil)
+	patch, err := Parse("[fmt.txt#" + tag + "]\nCUT 1 @dropped\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const formatted = "tail\n\n"
+	results, err := store.ApplyWithCommit(patch, func(string) (string, error) { return original, nil }, func(FileResult) (string, error) {
+		return formatted, nil
+	})
+	if err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	if len(results) != 1 || results[0].New != formatted || results[0].NewTag != Tag(formatted) {
+		t.Fatalf("result = %+v, want the formatted revision %s", results, Tag(formatted))
+	}
+	snapshot, text, ok := store.Lookup("fmt.txt", Tag(formatted))
+	if !ok || text != formatted || snapshot.Tag != Tag(formatted) {
+		t.Fatalf("stored revision = %+v, %q", snapshot, text)
+	}
+	if _, _, ok := store.Lookup("fmt.txt", Tag("tail\n")); ok {
+		t.Error("stored the pre-format revision a read would never see")
+	}
+	if _, ok := store.Current("fmt.txt"); !ok {
+		t.Error("current revision missing")
+	}
+}
+
+// A commit callback that mutates the store can only wait for the write lock its
+// own goroutine already holds: that deadlock froze a turn for hours. It fails
+// loudly now, and the tool layer turns the panic into a tool error.
+func TestCommitCallbackCannotReenterStore(t *testing.T) {
+	store := NewStore()
+	const original = "keep\ntail\n"
+	tag := store.Record("reenter.txt", original, nil)
+	patch, err := Parse("[reenter.txt#" + tag + "]\nCUT 1 @dropped\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		recovered := recover()
+		if recovered == nil {
+			t.Fatal("commit callback recorded into the store without failing")
+		}
+		if !strings.Contains(fmt.Sprint(recovered), "commit callback mutated the store") {
+			t.Fatalf("panic = %v, want the commit contract violation", recovered)
+		}
+	}()
+	//nolint:errcheck // the panic under test aborts before the error is returned
+	_, _ = store.ApplyWithCommit(patch, func(string) (string, error) { return original, nil }, func(result FileResult) (string, error) {
+		store.Record(result.Path, result.New, nil)
+		return "", nil
+	})
 }
 
 func TestApplyFailureDoesNotCommitClipboard(t *testing.T) {

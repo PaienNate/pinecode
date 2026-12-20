@@ -58,13 +58,18 @@ type FileResult struct {
 // caller does the writing, which keeps this package free of the filesystem and
 // testable without one.
 func (s *Store) Apply(patch Patch, read func(path string) (string, error)) ([]FileResult, error) {
-	return s.ApplyWithCommit(patch, read, func(FileResult) error { return nil })
+	return s.ApplyWithCommit(patch, read, func(FileResult) (string, error) { return "", nil })
 }
 
 // ApplyWithCommit validates the entire patch, then commits and records each
 // file in order. On a write failure, only the successful prefix is recorded.
-// The commit callback must not call methods that mutate this store.
-func (s *Store) ApplyWithCommit(patch Patch, read func(path string) (string, error), commit func(FileResult) error) ([]FileResult, error) {
+//
+// commit performs the write and returns the text that actually reached the file
+// when it differs from FileResult.New (a formatter rewriting what was written),
+// so the store records the revision a later read will see. It runs with this
+// store's write lock held and must never call back into the store: returning
+// the final text is how a commit reports a rewritten file.
+func (s *Store) ApplyWithCommit(patch Patch, read func(path string) (string, error), commit func(FileResult) (string, error)) ([]FileResult, error) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 
@@ -98,9 +103,23 @@ func (s *Store) ApplyWithCommit(patch Patch, read func(path string) (string, err
 		}
 		return nil, fail(KindNoChange, "%s", noChangeDiagnostic(firstNoop.path))
 	}
+	// The callback runs with writeMu held; marking its goroutine lets a callback
+	// that reaches back into the store fail loudly instead of waiting for itself.
+	owner := goroutineID()
+	s.commitOwner.Store(owner)
+	defer s.commitOwner.Store(0)
+
 	for i, result := range results {
-		if err := commit(result); err != nil {
+		final, err := commit(result)
+		if err != nil {
 			return results[:i], err
+		}
+		// Record what actually landed on disk, not what the patch computed: the
+		// tag the reply carries has to resolve a follow-up read of the same file.
+		if final != "" && final != result.New {
+			result.New = final
+			result.NewTag = Tag(final)
+			results[i] = result
 		}
 		s.recordCommitted(result, clipboards[i])
 	}
