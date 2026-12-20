@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/thejerf/suture/v4"
 	"gorm.io/gorm"
 
 	"auth/api/contract"
@@ -102,6 +103,12 @@ type Deps struct {
 	MQTTMCP         *mqtttool.MCPServer
 	Plugins         *plugins.Manager
 	PrewalkStartup  prewalk.StartupOptions
+	// Supervisor is the root supervision tree. Each session's prompt drain is
+	// registered under it as a child supervisor, so a panic in the drain is
+	// recovered and logged instead of taking the process down, and a stopped
+	// turn's subtree can be torn down. Tests leave it nil and get a plain
+	// goroutine with its own recover.
+	Supervisor *suture.Supervisor
 }
 
 var (
@@ -120,6 +127,9 @@ func PrepareDeps(d Deps) Deps {
 	}
 	if d.Runs == nil {
 		d.Runs = newRunRegistry()
+	}
+	if d.Supervisor != nil {
+		d.Runs.sup = d.Supervisor
 	}
 	if d.ProviderAuth == nil {
 		d.ProviderAuth = newProviderAuthRegistry()

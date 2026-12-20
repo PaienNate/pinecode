@@ -192,6 +192,7 @@ func Init(ctx context.Context, config *utils.AppConfig, noAuth bool, prewalkStar
 		Directory:      workingDir,
 		PrewalkStartup: startup,
 		MsgCache:       msgCache,
+		Supervisor:     sup,
 		// The build's own version, not the OpenAPI document version (config.APIVersion).
 		Version: version.Short(),
 	})

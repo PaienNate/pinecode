@@ -23,6 +23,8 @@ import (
 	piagent "github.com/PaienNate/pineagent"
 	"github.com/PaienNate/pineagent/skills"
 
+	"github.com/thejerf/suture/v4"
+
 	"auth/api/contract"
 	"auth/internal/core/goal"
 	hookspkg "auth/internal/core/hooks"
@@ -476,24 +478,87 @@ func (d Deps) wakePrompts(ctx context.Context, db *gorm.DB, sid string) {
 	}
 	r.workers[sid] = false
 	r.mu.Unlock()
-	go func() {
-		for {
-			err := d.drivePrompts(ctx, db, sid)
-			if err != nil {
-				log.Printf("session %s execution: %v", sid, err)
-				contract.PublishTypedEvent("session.execution.failed", failureEvent(sid, err.Error()))
-			}
-			r.mu.Lock()
-			if !r.workers[sid] {
-				delete(r.workers, sid)
-				delete(r.afterStop, sid)
-				r.mu.Unlock()
-				return
-			}
-			r.workers[sid] = false
-			r.mu.Unlock()
+	d.startTurnWorker(ctx, db, sid)
+}
+
+// turnService runs one session's prompt drain inside the supervisor tree.
+// Serve returns ErrDoNotRestart once the queue is drained, so a finished worker
+// stops instead of being restarted; a panic in the drain is recovered by suture
+// and restarted, instead of taking the process down.
+type turnService struct {
+	name string
+	fn   func(context.Context) error
+}
+
+func (s turnService) String() string { return s.name }
+
+func (s turnService) Serve(ctx context.Context) error {
+	if err := s.fn(ctx); err != nil {
+		return err
+	}
+	return suture.ErrDoNotRestart
+}
+
+// startTurnWorker runs the session's prompt drain under its own child
+// supervisor, and falls back to a plain goroutine with its own recover when the
+// caller built Deps without a root supervisor (tests).
+func (d Deps) startTurnWorker(ctx context.Context, db *gorm.DB, sid string) {
+	worker := turnService{
+		name: "session-turn-" + sid,
+		fn: func(runCtx context.Context) error {
+			return d.runTurnWorker(runCtx, db, sid)
+		},
+	}
+	sup := d.Supervisor
+	if sup == nil {
+		go func() {
+			defer func() {
+				if recovered := recover(); recovered != nil {
+					log.Printf("session %s execution worker panicked: %v", sid, recovered)
+				}
+			}()
+			_ = worker.Serve(ctx)
+		}()
+		return
+	}
+	child := suture.NewSimple(worker.name)
+	child.Add(worker)
+	token := sup.Add(child)
+
+	r := d.Runs
+	r.mu.Lock()
+	if _, alive := r.workers[sid]; !alive {
+		// The session was settled or abandoned while the subtree was starting;
+		// nobody else will tear it down.
+		r.mu.Unlock()
+		_ = sup.Remove(token)
+		return
+	}
+	r.workerSups[sid] = token
+	r.mu.Unlock()
+}
+
+// runTurnWorker drains the session's queue until it is empty. A cancelled drain
+// is not a turn failure: Stop marks the turn and closes it itself.
+func (d Deps) runTurnWorker(ctx context.Context, db *gorm.DB, sid string) error {
+	r := d.Runs
+	for {
+		err := d.drivePrompts(ctx, db, sid)
+		if err != nil && !errors.Is(err, context.Canceled) {
+			log.Printf("session %s execution: %v", sid, err)
+			contract.PublishTypedEvent("session.execution.failed", failureEvent(sid, err.Error()))
 		}
-	}()
+		r.mu.Lock()
+		if !r.workers[sid] {
+			delete(r.workers, sid)
+			delete(r.afterStop, sid)
+			r.mu.Unlock()
+			r.detachTurnWorker(sid)
+			return nil
+		}
+		r.workers[sid] = false
+		r.mu.Unlock()
+	}
 }
 func (d Deps) drivePrompts(ctx context.Context, db *gorm.DB, sid string) error {
 	if err := d.Runs.acquire(ctx, sid); err != nil {

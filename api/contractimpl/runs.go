@@ -7,6 +7,7 @@ import (
 	"time"
 
 	piagent "github.com/PaienNate/pineagent"
+	"github.com/thejerf/suture/v4"
 
 	"auth/api/contract"
 	"auth/internal/core/prewalk"
@@ -30,6 +31,12 @@ type runRegistry struct {
 	workspace  sync.Mutex
 	admissions sync.Mutex
 	workers    map[string]bool
+	// workerSups holds the child supervisor of each session's prompt drain.
+	workerSups map[string]suture.ServiceToken
+	// sup is the root supervision tree the drain subtrees hang under; nil when
+	// the caller built Deps without one (tests), which falls back to a plain
+	// goroutine with its own recover.
+	sup *suture.Supervisor
 	// After Stop, a new admission can reopen the drain. Until then a queue stays parked.
 	afterStop       map[string]string
 	mu              sync.Mutex
@@ -150,7 +157,7 @@ func newRunRegistry() *runRegistry {
 	return &runRegistry{
 		shells:  make(map[string]*shellExecution),
 		watches: &fileWatches{leases: make(map[watchedPath]watchLease)},
-		workers: map[string]bool{}, afterStop: map[string]string{},
+		workers: map[string]bool{}, workerSups: map[string]suture.ServiceToken{}, afterStop: map[string]string{},
 		runs:            map[string]*sessionRun{},
 		gates:           map[string]chan struct{}{},
 		modelSelections: map[string]*modelSelection{},
@@ -178,11 +185,26 @@ func (r *runRegistry) forgetPrewalk(sessionID string) {
 // forgetSession removes all per-session runtime maps when a session is deleted.
 func (r *runRegistry) forgetSession(sessionID string) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	delete(r.prewalkSessions, sessionID)
 	delete(r.modelSelections, sessionID)
 	delete(r.afterStop, sessionID)
 	delete(r.gates, sessionID)
+	r.mu.Unlock()
+	r.detachTurnWorker(sessionID)
+}
+
+// detachTurnWorker removes a session's drain subtree from the root supervisor
+// and forgets its token. Removing cancels the subtree's context, which is what
+// wakes a drain still parked on the gate after its turn was abandoned.
+func (r *runRegistry) detachTurnWorker(sessionID string) {
+	r.mu.Lock()
+	token, ok := r.workerSups[sessionID]
+	delete(r.workerSups, sessionID)
+	sup := r.sup
+	r.mu.Unlock()
+	if ok && sup != nil {
+		_ = sup.Remove(token)
+	}
 }
 
 // claimStartupPrewalk returns true for the first session that claims startup
