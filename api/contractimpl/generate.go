@@ -106,11 +106,13 @@ func buildSideQuestionSystemPrompt(ctx context.Context, db *gorm.DB, row model.S
 	if err != nil {
 		return ""
 	}
+	shellName, shellGuidance := resolvedShellPrompt(agentConfig().Shell.Command)
 	templateData := prompts.TemplateData{
-		CWD:      row.Directory,
-		OS:       prompts.OSName(runtime.GOOS),
-		Shell:    prompts.ShellName(resolvedShellPromptName(agentConfig().Shell.Command)),
-		Language: prompts.LanguageLabel(preferredLanguage(ctx)),
+		CWD:           row.Directory,
+		OS:            prompts.OSName(runtime.GOOS),
+		Shell:         prompts.ShellName(shellName),
+		ShellGuidance: shellGuidance,
+		Language:      prompts.LanguageLabel(preferredLanguage(ctx)),
 	}
 	base, err := prompts.RenderSource("agent", prompts.Source("agent", templates.Overrides), templateData)
 	if err != nil {

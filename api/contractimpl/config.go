@@ -10,15 +10,16 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/PaienNate/pineagent/redact"
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/PaienNate/pineagent/redact"
-
 	"auth/api/contract"
+	"auth/internal/core/prompts"
 	"auth/internal/host/agentconfig"
 	"auth/internal/host/desktop"
 	"auth/internal/host/platform"
@@ -322,15 +323,16 @@ func agentConfig() agentconfig.Config {
 	return utils.Current().Agent
 }
 
-// resolvedShellPromptName returns the active shell description rendered into
-// the system prompt, reflecting portable shells (such as data/shell/busybox)
-// and host defaults instead of claiming a generic fallback.
-func resolvedShellPromptName(configured string) string {
+// resolvedShellPrompt returns the active shell name and syntax guidance
+// rendered into the system prompt, reflecting portable shells (such as
+// data/shell/busybox) and host defaults instead of claiming a generic fallback.
+func resolvedShellPrompt(configured string) (name, guidance string) {
 	resolved := platform.ResolveShell(configured)
-	if label := strings.TrimSpace(resolved.PromptLabel()); label != "" {
-		return label
+	name = strings.TrimSpace(resolved.PromptLabel())
+	if name == "" {
+		name = strings.TrimSpace(configured)
 	}
-	return strings.TrimSpace(configured)
+	return name, prompts.ShellGuidance(resolved, runtime.GOOS)
 }
 
 func (d Deps) locationReload() (any, error) {

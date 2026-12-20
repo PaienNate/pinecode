@@ -29,6 +29,9 @@ type TemplateData struct {
 	// Shell is the shell a command runs in, as the prompt states it: the name a
 	// reader sees, never empty (see ShellName).
 	Shell string
+	// ShellGuidance is the active shell's syntax and path rules; empty when
+	// the caller rendered a template without shell context.
+	ShellGuidance string
 	// Time used to live here. Antigravity states no clock, and a per-turn value at
 	// the top of the prompt invalidates the provider's cache prefix on every
 	// turn, so the prompt carries the date-sensitive facts it can keep stable

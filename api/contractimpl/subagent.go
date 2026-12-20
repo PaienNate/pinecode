@@ -358,14 +358,16 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 	if err != nil {
 		return subagent.Result{Status: "blocked", Blocked: err.Error(), TranscriptID: in.child.ID}
 	}
+	shellName, shellGuidance := resolvedShellPrompt(agentConfig().Shell.Command)
 	systemPrompt, err := agent.SystemPrompt(agent.SystemPromptRequest{
 		Role:      agent.RoleStaff,
 		Templates: templates,
 		Data: prompts.TemplateData{
-			CWD:      in.directory,
-			OS:       prompts.OSName(runtime.GOOS),
-			Shell:    prompts.ShellName(resolvedShellPromptName(agentConfig().Shell.Command)),
-			Language: prompts.LanguageLabel(preferredLanguage(ctx)),
+			CWD:           in.directory,
+			OS:            prompts.OSName(runtime.GOOS),
+			Shell:         prompts.ShellName(shellName),
+			ShellGuidance: shellGuidance,
+			Language:      prompts.LanguageLabel(preferredLanguage(ctx)),
 		},
 	})
 	if err != nil {

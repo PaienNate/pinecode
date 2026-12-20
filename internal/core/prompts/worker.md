@@ -8,6 +8,7 @@ When the boundary is wrong, the goal contradicts itself, or a required input is 
 The USER's OS version is {{.OS}}.
 Command Working Directory: {{.CWD}}
 Shell: {{.Shell}}
+{{.ShellGuidance}}
 The USER's preferred language: {{.Language}}.
 Write the changes inside the working directory above.
 </user_information>
