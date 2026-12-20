@@ -888,6 +888,8 @@ export const dict = {
   "settings.websearch.section.engines": "搜索引擎与优先级",
   "settings.websearch.reload": "重新加载设置",
   "settings.websearch.enabled": "在会话中启用网页搜索",
+  "settings.websearch.webfetchValidateIP": "校验 webfetch 目标 IP",
+  "settings.websearch.webfetchValidateIPDescription": "如果使用Tun模式，请关闭，否则webfetch会对任何解析不可用。",
   "settings.websearch.endpoint": "SearXNG 基础地址",
   "settings.websearch.engineTimeout": "单引擎超时（秒）",
   "settings.websearch.totalTimeout": "总超时（秒）",

@@ -47,6 +47,12 @@ var blockedIPPrefixes = []netip.Prefix{
 // ValidateFetchURL checks scheme, host, and that DNS resolution yields only
 // public IPs.
 func ValidateFetchURL(ctx context.Context, raw string) (*url.URL, error) {
+	return validateFetchURL(ctx, raw, true)
+}
+
+// validateFetchURL applies the request checks and, when validateIP is true,
+// the private/reserved-address guard (including host checks and DNS lookup).
+func validateFetchURL(ctx context.Context, raw string, validateIP bool) (*url.URL, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return nil, errors.New("empty url")
@@ -67,6 +73,9 @@ func ValidateFetchURL(ctx context.Context, raw string) (*url.URL, error) {
 	host := strings.TrimSpace(u.Hostname())
 	if host == "" {
 		return nil, fmt.Errorf("%w: empty host", ErrDisallowedURL)
+	}
+	if !validateIP {
+		return u, nil
 	}
 	if strings.EqualFold(host, "localhost") || strings.HasSuffix(strings.ToLower(host), ".localhost") {
 		return nil, fmt.Errorf("%w: localhost", ErrDisallowedURL)

@@ -46,11 +46,14 @@ func TestWebSearchSettingsProbeAndSessionTool(t *testing.T) {
 		router.ServeHTTP(w, req)
 		return w
 	}
-	patch := fmt.Sprintf(`{"enabled":true,"engines":["searxng"],"searxngURL":%q,"keys":{"brave":"configured-secret"}}`, engine.URL)
+	if w := request("GET", "/api/websearch/settings", "", "operator-token"); w.Code != 200 || !strings.Contains(w.Body.String(), `"webfetchValidateIP":false`) {
+		t.Fatalf("default settings: %d %s", w.Code, w.Body)
+	}
+	patch := fmt.Sprintf(`{"enabled":true,"engines":["searxng"],"searxngURL":%q,"keys":{"brave":"configured-secret"},"webfetchValidateIP":true}`, engine.URL)
 	if w := request("PATCH", "/api/websearch/settings", patch, "operator-token"); w.Code != 200 || strings.Contains(w.Body.String(), "configured-secret") || !strings.Contains(w.Body.String(), `"brave":true`) {
 		t.Fatalf("save: %d %s", w.Code, w.Body)
 	}
-	if w := request("GET", "/api/websearch/settings", "", "operator-token"); w.Code != 200 || strings.Contains(w.Body.String(), "configured-secret") {
+	if w := request("GET", "/api/websearch/settings", "", "operator-token"); w.Code != 200 || strings.Contains(w.Body.String(), "configured-secret") || !strings.Contains(w.Body.String(), `"webfetchValidateIP":true`) {
 		t.Fatalf("settings: %d %s", w.Code, w.Body)
 	}
 	if w := request("POST", "/api/websearch/test", `{"engine":"searxng"}`, "operator-token"); w.Code != 200 || !strings.Contains(w.Body.String(), `"status":"ok"`) || calls.Load() != 1 {
@@ -78,7 +81,10 @@ func TestWebSearchSettingsProbeAndSessionTool(t *testing.T) {
 		t.Fatalf("clear: %d %s", w.Code, w.Body)
 	}
 	saved, err := web.NewSearchStore(path).Read()
-	if err != nil || !saved.Enabled || saved.Settings.BraveAPIKey != "" || saved.Settings.SearXNGURL != engine.URL {
+	if err != nil || !saved.Enabled || saved.Settings.BraveAPIKey != "" || saved.Settings.SearXNGURL != engine.URL || !saved.Settings.WebFetchValidateIP {
 		t.Fatalf("persisted settings did not round trip: %v", err)
+	}
+	if !d.webFetchValidateIP() {
+		t.Fatal("web fetch IP guard toggle did not reach the tool environment")
 	}
 }

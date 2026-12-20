@@ -54,6 +54,10 @@ type Settings struct {
 	// localhost or a LAN address, which is why this is not held to the SSRF
 	// rules webfetch applies to a model-supplied URL.
 	SearXNGURL string
+	// WebFetchValidateIP enables the private/reserved-address guard for
+	// webfetch. It is off by default because a TUN-mode proxy resolves every
+	// public host to a fake address in 198.18.0.0/15, which the guard refuses.
+	WebFetchValidateIP bool
 	// BraveAPIKey routes the Brave backend to the official Search API instead
 	// of parsing the HTML page: a stable contract with no parser to break.
 	BraveAPIKey string

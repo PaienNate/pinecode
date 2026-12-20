@@ -223,6 +223,7 @@ func (d Deps) subagentTool(db *gorm.DB, row *model.SessionModel, team agentconfi
 			apiModel:              apiModel,
 			variant:               memberVariant,
 			contextWindowOverride: member.ContextWindowOverride,
+			webFetchValidateIP:    d.webFetchValidateIP(),
 
 			directory: directory,
 			projectID: projectID,
@@ -283,6 +284,7 @@ type memberRun struct {
 	apiModel              string
 	variant               string
 	contextWindowOverride int
+	webFetchValidateIP    bool
 	directory             string
 	projectID             string
 	req                   subagent.Request
@@ -331,16 +333,17 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 		return subagent.Result{Status: "blocked", Blocked: err.Error(), TranscriptID: in.child.ID}
 	}
 	toolEnv := &tooling.Env{
-		SessionID:        in.child.ID,
-		CWD:              in.directory,
-		SessionDir:       localRoot(in.child.ID),
-		LocalDir:         localRoot(in.parentID),
-		CanvasSession:    in.canvasSession,
-		Shell:            agentConfig().Shell.Command,
-		OutputLineLimits: tooling.DefaultOutputLineLimits(),
-		AttachImage:      func(_, _ string, _ []byte) error { return nil },
-		ImageRefusal:     resolver.imageRefusal,
-		Jobs:             in.jobs,
+		SessionID:          in.child.ID,
+		CWD:                in.directory,
+		SessionDir:         localRoot(in.child.ID),
+		LocalDir:           localRoot(in.parentID),
+		CanvasSession:      in.canvasSession,
+		Shell:              agentConfig().Shell.Command,
+		OutputLineLimits:   tooling.DefaultOutputLineLimits(),
+		AttachImage:        func(_, _ string, _ []byte) error { return nil },
+		ImageRefusal:       resolver.imageRefusal,
+		Jobs:               in.jobs,
+		WebFetchValidateIP: in.webFetchValidateIP,
 	}
 
 	// The member's clearance: its own tool face, its own skills, its own MCP

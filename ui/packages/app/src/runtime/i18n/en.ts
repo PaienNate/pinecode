@@ -2272,6 +2272,8 @@ export const dict = {
   "settings.websearch.section.engines": "Engines & priority",
   "settings.websearch.reload": "Reload settings",
   "settings.websearch.enabled": "Enable web search in sessions",
+  "settings.websearch.webfetchValidateIP": "Validate webfetch target IP",
+  "settings.websearch.webfetchValidateIPDescription": "If you use TUN mode, turn this off; otherwise webfetch will treat every DNS resolution as unavailable.",
   "settings.websearch.endpoint": "SearXNG base URL",
   "settings.websearch.engineTimeout": "Per-engine timeout (s)",
   "settings.websearch.totalTimeout": "Total timeout (s)",

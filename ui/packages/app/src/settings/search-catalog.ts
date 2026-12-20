@@ -346,7 +346,7 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
 export const serverSettings: Entry<SettingsServerTab | "servers">[] = [
   { tab: "projects", label: "settings.tab.projects" },
   { tab: "workspaces", label: "settings.tab.workspaces", keywords: "workspaces disk usage cleanup delete" },
-  { tab: "websearch", label: "settings.websearch.title", keywords: "web search engine provider test searxng" },
+  { tab: "websearch", label: "settings.websearch.title", keywords: "web search engine provider test searxng webfetch tun ip" },
   { tab: "gateway", label: "settings.gateway.title", keywords: "im gateway bot feishu lark dingtalk qq qqbot chat webhook" },
   { tab: "prewalk", label: "settings.prewalk.title", keywords: "prewalk handoff judge cheap model plan" },
   { tab: "migration", label: "settings.migration.title", keywords: "migration import coddy sessions history" },

@@ -35,9 +35,9 @@ func WebFetchTool() *tooling.Tool {
 	return &tooling.Tool{
 		Definition: tooling.Definition{
 			Name: "webfetch",
-			Description: "Download a public http(s) page and return its main article text as Markdown. " +
-				"Private networks and localhost are refused. Use it to read documentation or an article " +
-				"whose address you already have.",
+			Description: "Download an http(s) page and return its main article text as Markdown. " +
+				"Private networks and localhost are refused when the target IP guard is enabled. " +
+				"Use it to read documentation or an article whose address you already have.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -67,7 +67,7 @@ type webFetchArgs struct {
 	MaxChars       int    `json:"max_chars"`
 }
 
-func executeWebFetch(ctx context.Context, argsJSON string, _ *tooling.Env) (string, error) {
+func executeWebFetch(ctx context.Context, argsJSON string, env *tooling.Env) (string, error) {
 	var args webFetchArgs
 	if err := json.Unmarshal([]byte(argsJSON), &args); err != nil {
 		return "", fmt.Errorf("parse args: %w", err)
@@ -86,7 +86,8 @@ func executeWebFetch(ctx context.Context, argsJSON string, _ *tooling.Env) (stri
 		maxChars = fetchDefaultMaxChars
 	}
 
-	body, contentType, finalURL, err := fetchPage(ctx, args.URL, time.Duration(timeout)*time.Second)
+	validateIP := env != nil && env.WebFetchValidateIP
+	body, contentType, finalURL, err := fetchPage(ctx, args.URL, time.Duration(timeout)*time.Second, validateIP)
 	if err != nil {
 		return "", err
 	}
@@ -106,9 +107,9 @@ func executeWebFetch(ctx context.Context, argsJSON string, _ *tooling.Env) (stri
 	return text, nil
 }
 
-// fetchPage GETs a page, judging every hop against the SSRF guard.
-func fetchPage(ctx context.Context, raw string, timeout time.Duration) ([]byte, string, string, error) {
-	if _, err := ValidateFetchURL(ctx, raw); err != nil {
+// fetchPage GETs a page, judging every hop against the SSRF guard when validateIP is true.
+func fetchPage(ctx context.Context, raw string, timeout time.Duration, validateIP bool) ([]byte, string, string, error) {
+	if _, err := validateFetchURL(ctx, raw, validateIP); err != nil {
 		return nil, "", "", err
 	}
 
@@ -116,6 +117,9 @@ func fetchPage(ctx context.Context, raw string, timeout time.Duration) ([]byte, 
 		Timeout:   10 * time.Second,
 		KeepAlive: 30 * time.Second,
 		Control: func(_, address string, _ syscall.RawConn) error {
+			if !validateIP {
+				return nil
+			}
 			host, _, err := net.SplitHostPort(address)
 			if err != nil {
 				return fmt.Errorf("%w: invalid dial address", ErrDisallowedURL)
@@ -146,7 +150,7 @@ func fetchPage(ctx context.Context, raw string, timeout time.Duration) ([]byte, 
 			}
 			// A redirect is the simplest way around an initial check: the first
 			// address is public and the second is the metadata endpoint.
-			if _, err := ValidateFetchURL(req.Context(), req.URL.String()); err != nil {
+			if _, err := validateFetchURL(req.Context(), req.URL.String(), validateIP); err != nil {
 				return err
 			}
 			return nil

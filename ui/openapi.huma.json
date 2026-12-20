@@ -15619,6 +15619,9 @@
           "totalTimeout": {
             "format": "int64",
             "type": "integer"
+          },
+          "webfetchValidateIP": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -15629,7 +15632,8 @@
           "searxngURL",
           "engineTimeout",
           "totalTimeout",
-          "maxConcurrent"
+          "maxConcurrent",
+          "webfetchValidateIP"
         ],
         "type": "object"
       },
@@ -15716,6 +15720,9 @@
             "maximum": 120,
             "minimum": 1,
             "type": "integer"
+          },
+          "webfetchValidateIP": {
+            "type": "boolean"
           }
         },
         "type": "object"

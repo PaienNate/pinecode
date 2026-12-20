@@ -4107,6 +4107,7 @@ export type WebSearchSettings = {
     maxConcurrent: number;
     searxngURL: string;
     totalTimeout: number;
+    webfetchValidateIP: boolean;
 };
 
 export type WebSearchTestReport = {
@@ -4131,6 +4132,7 @@ export type WebSearchUpdateRequestBody = {
     maxConcurrent?: number;
     searxngURL?: string;
     totalTimeout?: number;
+    webfetchValidateIP?: boolean;
 };
 
 export type WebsearchProvidersResponseBody = {

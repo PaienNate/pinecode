@@ -3,8 +3,12 @@ package web
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The guard is what keeps a model from reading this machine's own services,
@@ -48,6 +52,38 @@ func TestValidateFetchURLRefusesEmptyAndMalformedInput(t *testing.T) {
 func TestValidateFetchURLAcceptsAPublicLiteral(t *testing.T) {
 	if _, err := ValidateFetchURL(context.Background(), "http://93.184.216.34/page"); err != nil {
 		t.Fatalf("ValidateFetchURL refused a public address: %v", err)
+	}
+}
+
+func TestValidateFetchURLSkipsIPGuardWhenDisabled(t *testing.T) {
+	for _, raw := range []string{"http://127.0.0.1/", "http://198.18.2.215/page", "http://localhost:4007/"} {
+		if _, err := validateFetchURL(context.Background(), raw, false); err != nil {
+			t.Errorf("validateFetchURL(%q, false) = %v, want nil", raw, err)
+		}
+		if _, err := validateFetchURL(context.Background(), raw, true); err == nil {
+			t.Errorf("validateFetchURL(%q, true) allowed a destination it must refuse", raw)
+		}
+	}
+	if _, err := validateFetchURL(context.Background(), "ftp://127.0.0.1/", false); err == nil {
+		t.Error("scheme check must stay enabled when the IP guard is off")
+	}
+}
+
+func TestFetchPageRespectsIPGuardToggle(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, "hello")
+	}))
+	defer server.Close()
+
+	if _, _, _, err := fetchPage(context.Background(), server.URL, 5*time.Second, true); err == nil {
+		t.Fatal("fetchPage with IP guard enabled should refuse a loopback server")
+	}
+	body, _, _, err := fetchPage(context.Background(), server.URL, 5*time.Second, false)
+	if err != nil {
+		t.Fatalf("fetchPage with IP guard disabled: %v", err)
+	}
+	if string(body) != "hello" {
+		t.Fatalf("fetchPage body = %q, want hello", body)
 	}
 }
 

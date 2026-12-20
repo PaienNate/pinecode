@@ -124,6 +124,10 @@ type Env struct {
 	AutoFormat         bool
 	BashInterceptor    bool
 
+	// WebFetchValidateIP enables webfetch's private/reserved-address guard.
+	// Off by default so TUN-mode fake-IP DNS resolutions stay fetchable.
+	WebFetchValidateIP bool
+
 	// ShellSnapshotPath points to a session-scoped login environment snapshot
 	// script on Unix hosts, sourced before running non-login shell commands.
 	ShellSnapshotPath string

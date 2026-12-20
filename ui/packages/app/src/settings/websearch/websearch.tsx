@@ -41,6 +41,7 @@ export function SettingsWebSearch(props: { headerAction?: JSX.Element }) {
       engineTimeout: s.engineTimeout,
       totalTimeout: s.totalTimeout,
       maxConcurrent: s.maxConcurrent,
+      webfetchValidateIP: s.webfetchValidateIP,
     })
 
   const dirty = createMemo(() => {
@@ -80,9 +81,9 @@ export function SettingsWebSearch(props: { headerAction?: JSX.Element }) {
     if (!current || busy()) return
     setBusy(true)
     try {
-      const { enabled, engines, searxngURL, engineTimeout, totalTimeout, maxConcurrent } = current
+      const { enabled, engines, searxngURL, engineTimeout, totalTimeout, maxConcurrent, webfetchValidateIP } = current
       const updated = await api.settings.update(
-        { enabled, engines, searxngURL, engineTimeout, totalTimeout, maxConcurrent, keys: keys() },
+        { enabled, engines, searxngURL, engineTimeout, totalTimeout, maxConcurrent, webfetchValidateIP, keys: keys() },
         options(),
       )
       setSettings(updated)
@@ -203,6 +204,21 @@ export function SettingsWebSearch(props: { headerAction?: JSX.Element }) {
                     >
                       {t("settings.websearch.enabled")}
                     </Switch>
+                  </SettingsRow>
+                  <SettingsRow
+                    title={t("settings.websearch.webfetchValidateIP")}
+                    description={t("settings.websearch.webfetchValidateIPDescription")}
+                  >
+                    <div data-action="settings-websearch-webfetch-validate-ip">
+                      <Switch
+                        hideLabel
+                        checked={current().webfetchValidateIP}
+                        disabled={busy()}
+                        onChange={(checked) => change({ webfetchValidateIP: checked })}
+                      >
+                        {t("settings.websearch.webfetchValidateIP")}
+                      </Switch>
+                    </div>
                   </SettingsRow>
                   <SettingsRow title={t("settings.websearch.endpoint")}>
                     <TextInput

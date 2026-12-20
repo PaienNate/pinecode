@@ -38,6 +38,16 @@ func (d Deps) searchFace(face tools.Face) tools.Face {
 	return face
 }
 
+func (d Deps) webFetchValidateIP() bool {
+	cfg, err := d.searchConfig()
+	if err != nil {
+		//nolint:sloglint // the process logger is slog's default, configured once in main
+		slog.Warn("could not read web fetch settings")
+		return false
+	}
+	return cfg.Settings.WebFetchValidateIP
+}
+
 func webSearchView(cfg web.SearchConfig) *contract.WebSearchSettingsResponse {
 	s := cfg.Settings
 	available := web.KnownEngines()
@@ -50,6 +60,7 @@ func webSearchView(cfg web.SearchConfig) *contract.WebSearchSettingsResponse {
 	return &contract.WebSearchSettingsResponse{Body: contract.WebSearchSettings{
 		Enabled: cfg.Enabled, Available: available, Engines: s.ResolvedEngines(), KeyConfigured: configured,
 		SearXNGURL: s.SearXNGURL, EngineTimeout: int(s.EngineTimeout() / time.Second), TotalTimeout: int(s.TotalTimeout() / time.Second), MaxConcurrent: s.MaxConcurrent(),
+		WebFetchValidateIP: s.WebFetchValidateIP,
 	}}
 }
 
@@ -109,6 +120,9 @@ func (d Deps) webSearchUpdate(req *contract.WebSearchUpdateRequest) (any, error)
 		}
 		if p.MaxConcurrent != nil {
 			s.MaxConcurrentEngines = *p.MaxConcurrent
+		}
+		if p.WebFetchValidateIP != nil {
+			s.WebFetchValidateIP = *p.WebFetchValidateIP
 		}
 		return nil
 	})

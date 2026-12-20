@@ -41,27 +41,29 @@ var WebsearchProvidersOp = huma.Operation{
 }
 
 type WebSearchSettings struct {
-	Enabled       bool            `json:"enabled"`
-	Engines       []string        `json:"engines"`
-	Available     []string        `json:"available"`
-	KeyConfigured map[string]bool `json:"keyConfigured"`
-	SearXNGURL    string          `json:"searxngURL"`
-	EngineTimeout int             `json:"engineTimeout"`
-	TotalTimeout  int             `json:"totalTimeout"`
-	MaxConcurrent int             `json:"maxConcurrent"`
+	Enabled            bool            `json:"enabled"`
+	Engines            []string        `json:"engines"`
+	Available          []string        `json:"available"`
+	KeyConfigured      map[string]bool `json:"keyConfigured"`
+	SearXNGURL         string          `json:"searxngURL"`
+	EngineTimeout      int             `json:"engineTimeout"`
+	TotalTimeout       int             `json:"totalTimeout"`
+	MaxConcurrent      int             `json:"maxConcurrent"`
+	WebFetchValidateIP bool            `json:"webfetchValidateIP"`
 }
 
 type WebSearchSettingsResponse struct{ Body WebSearchSettings }
 
 type WebSearchUpdateRequest struct {
 	Body struct {
-		Enabled       *bool             `json:"enabled,omitempty"`
-		Engines       *[]string         `json:"engines,omitempty"`
-		Keys          map[string]string `json:"keys,omitempty"`
-		SearXNGURL    *string           `json:"searxngURL,omitempty" maxLength:"2048"`
-		EngineTimeout *int              `json:"engineTimeout,omitempty" minimum:"1" maximum:"60"`
-		TotalTimeout  *int              `json:"totalTimeout,omitempty" minimum:"1" maximum:"120"`
-		MaxConcurrent *int              `json:"maxConcurrent,omitempty" minimum:"1" maximum:"11"`
+		Enabled            *bool             `json:"enabled,omitempty"`
+		Engines            *[]string         `json:"engines,omitempty"`
+		Keys               map[string]string `json:"keys,omitempty"`
+		SearXNGURL         *string           `json:"searxngURL,omitempty" maxLength:"2048"`
+		EngineTimeout      *int              `json:"engineTimeout,omitempty" minimum:"1" maximum:"60"`
+		TotalTimeout       *int              `json:"totalTimeout,omitempty" minimum:"1" maximum:"120"`
+		MaxConcurrent      *int              `json:"maxConcurrent,omitempty" minimum:"1" maximum:"11"`
+		WebFetchValidateIP *bool             `json:"webfetchValidateIP,omitempty"`
 	}
 }
 
