@@ -40,6 +40,10 @@ func (s *SearchStore) read() (SearchConfig, error) {
 	return cfg, err
 }
 
+// Update applies patch to the stored configuration under the file lock, so a
+// read-modify-write of the settings file cannot interleave with another.
+// patch must not call back into this store: it runs while the store's lock is
+// held, and a nested Update would wait for the lock it already holds.
 func (s *SearchStore) Update(patch func(*SearchConfig) error) (SearchConfig, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

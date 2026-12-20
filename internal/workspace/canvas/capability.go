@@ -60,7 +60,9 @@ func (l *Leases) Get(token string, now time.Time) (Claim, bool) {
 }
 
 // Report serializes close and report publication for this lease so a late
-// diagnostic cannot resurrect a closed view.
+// diagnostic cannot resurrect a closed view. publish runs while the lease lock
+// is held and must not call back into this type: a nested Report/Get would wait
+// for the lock it already holds.
 func (l *Leases) Report(token string, now time.Time, closed bool, publish func()) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()

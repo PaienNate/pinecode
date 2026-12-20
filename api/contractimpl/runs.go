@@ -122,6 +122,11 @@ func (run *sessionRun) steerSignal() <-chan struct{} {
 	return run.steerWait
 }
 
+// finishPrewalk hands a fired prewalk arm to persist, then to apply, under the
+// session's handoff lock so a manual model selection cannot interleave with the
+// turn's own handoff. Both callbacks run while that lock is held and must not
+// call back into the session run: a nested handoff would wait for the lock it
+// already holds.
 func (run *sessionRun) finishPrewalk(results []piagent.AgentMessage, persist func(prewalk.Arm) error, apply func(prewalk.Arm)) error {
 	run.handoffMu.Lock()
 	defer run.handoffMu.Unlock()
