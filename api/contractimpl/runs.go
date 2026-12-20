@@ -361,6 +361,29 @@ func (r *runRegistry) end(sessionID string) {
 	r.mu.Unlock()
 }
 
+// abandonTurn forgets a turn Stop marked but that never settled: its published
+// run, its admission worker, and the session's gate.
+//
+// A turn blocked in a wait cancellation cannot reach (a mutex, a pipe read) never
+// returns, so its deferred end and release never run; without this the session
+// stays busy for good and every later prompt queues behind a turn nobody can
+// stop. Only the caller that took the run out writes the closing record, so the
+// turn's own settle and this one never both close it.
+func (r *runRegistry) abandonTurn(sessionID string) *sessionRun {
+	r.mu.Lock()
+	run := r.runs[sessionID]
+	if run == nil || !run.wasAborted() {
+		r.mu.Unlock()
+		return nil
+	}
+	delete(r.runs, sessionID)
+	delete(r.workers, sessionID)
+	r.mu.Unlock()
+	r.release(sessionID)
+	r.detachTurnWorker(sessionID)
+	return run
+}
+
 // active reports the session's running turn, if any. The inbox uses it to hand
 // a prompt arriving mid-turn to pi's steer or follow-up queue instead of
 // starting a second turn.
