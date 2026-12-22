@@ -5,8 +5,9 @@ import { useDialog } from "@opencode/ui/context/dialog"
 import { Field } from "@opencode/ui/field"
 import { Loader } from "@opencode/ui/loader"
 import { TextInput } from "@opencode/ui/text-input"
-import { useLanguage } from "@/runtime/i18n/language"
+import { readStoredLocale, useLanguage } from "@/runtime/i18n/language"
 import { withBasePath } from "@/runtime/platform/base-path"
+import { hydrateRemote, resetRemoteSession } from "@/runtime/persistence/kv"
 
 function formField(fields: FormData, key: string): string {
   const value = fields.get(key)
@@ -54,6 +55,7 @@ export function WorkbenchAuth(props: ParentProps) {
   const clearSessionUI = () => {
     dialog?.close()
     queryClient?.clear()
+    resetRemoteSession()
   }
   const [state, setState] = createSignal<AuthState>({ phase: "checking" })
   const controller = new AbortController()
@@ -204,7 +206,7 @@ export function WorkbenchAuth(props: ParentProps) {
             {language.t("auth.localMode")}
           </div>
         </Show>
-        {props.children}
+        <HydrationGate>{props.children}</HydrationGate>
       </Match>
 
       <Match when={bootstrapForm()}>
@@ -366,5 +368,34 @@ export function WorkbenchAuth(props: ParentProps) {
         </main>
       </Match>
     </Switch>
+  )
+}
+
+function HydrationGate(props: ParentProps) {
+  const language = useLanguage()
+  const [ready, setReady] = createSignal(false)
+  let alive = true
+  onCleanup(() => {
+    alive = false
+  })
+  onMount(() => {
+    void hydrateRemote({ timeoutMs: 1500 }).then(() => {
+      const stored = readStoredLocale()
+      if (stored && stored !== language.locale()) language.setLocale(stored)
+      if (alive) setReady(true)
+    })
+  })
+
+  return (
+    <Show
+      when={ready()}
+      fallback={
+        <main class="grid min-h-[100dvh] place-items-center bg-v2-background-bg-layer-01">
+          <Loader />
+        </main>
+      }
+    >
+      {props.children}
+    </Show>
   )
 }

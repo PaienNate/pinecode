@@ -27,6 +27,7 @@ type Feature struct {
 var Features = []Feature{
 	{Name: "server", Enabled: true, Register: RegisterServer},     // 2 ops
 	{Name: "location", Enabled: true, Register: RegisterLocation}, // 2 ops
+	{Name: "kv", Enabled: true, Register: RegisterKV},             // 3 ops
 	{Name: "project", Enabled: true, Register: RegisterProject},   // 2 ops
 	{Name: "config", Enabled: true, Register: RegisterConfig},     // 3 ops
 	{Name: "model", Enabled: true, Register: RegisterModel},       // 1 ops

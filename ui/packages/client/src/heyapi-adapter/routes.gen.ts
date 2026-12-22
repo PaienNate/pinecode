@@ -57,6 +57,9 @@ export type RouteKey =
 	| "gateway.channel.update"
 	| "gateway.qq.qr.create"
 	| "gateway.qq.qr.poll"
+	| "kv.delete"
+	| "kv.list"
+	| "kv.set"
 	| "location.get"
 	| "location.open.editor"
 	| "location.open.path"
@@ -323,6 +326,9 @@ export const routes: Record<RouteKey, Route> = {
 	"gateway.channel.update": { op: "gatewayChannelUpdate", path: ["channelID"], query: [], body: true, unwrap: true },
 	"gateway.qq.qr.create": { op: "gatewayQqQrCreate", path: [], query: [], body: false, unwrap: true },
 	"gateway.qq.qr.poll": { op: "gatewayQqQrPoll", path: ["taskID"], query: [], body: false, unwrap: true },
+	"kv.delete": { op: "kvDelete", path: [], query: [], body: true, unwrap: true },
+	"kv.list": { op: "kvList", path: [], query: ["cursor", "limit", "prefix"], body: false, unwrap: false },
+	"kv.set": { op: "kvSet", path: [], query: [], body: true, unwrap: true },
 	"location.get": { op: "locationGet", path: [], query: ["location[directory]"], body: false, unwrap: false },
 	"location.open.editor": { op: "locationOpenEditor", path: [], query: [], body: true, unwrap: false },
 	"location.open.path": { op: "locationOpenPath", path: [], query: [], body: true, unwrap: false },
@@ -627,6 +633,11 @@ export type ContractApi = {
 				poll: Operation<HeyApi.GatewayQqQrPollData, HeyApi.GatewayQqQrPollResponse["data"]>;
 			};
 		};
+	};
+	kv: {
+		delete: Operation<HeyApi.KvDeleteData, HeyApi.KvDeleteResponseBody["data"]>;
+		list: Operation<HeyApi.KvListData, HeyApi.KvListResponse>;
+		set: Operation<HeyApi.KvSetData, HeyApi.KvSetResponseBody["data"]>;
 	};
 	location: {
 		get: Operation<HeyApi.LocationGetData, HeyApi.LocationGetResponse>;

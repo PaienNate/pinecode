@@ -1,6 +1,7 @@
 package kvstore
 
 import (
+	"sort"
 	"strconv"
 	"sync"
 	"time"
@@ -122,4 +123,112 @@ func (m *MemoryStore) Del(keys ...string) error {
 		delete(m.items, k)
 	}
 	return nil
+}
+
+func (m *MemoryStore) GetMany(keys ...string) (map[string][]byte, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := m.now()
+	out := make(map[string][]byte, len(keys))
+	for _, key := range keys {
+		item, ok := m.items[key]
+		if !ok {
+			continue
+		}
+		if m.isExpired(item, now) {
+			delete(m.items, key)
+			continue
+		}
+		out[key] = append([]byte(nil), item.data...)
+	}
+	return out, nil
+}
+
+func (m *MemoryStore) SetMany(items map[string][]byte, ttl time.Duration) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := m.now()
+	var exp time.Time
+	if ttl > 0 {
+		exp = now.Add(ttl)
+	}
+	for key, value := range items {
+		m.items[key] = memItem{
+			data:      append([]byte(nil), value...),
+			expiresAt: exp,
+		}
+	}
+	return nil
+}
+
+func (m *MemoryStore) Exists(key string) (bool, error) {
+	_, ok, err := m.Get(key)
+	return ok, err
+}
+
+func (m *MemoryStore) Expire(key string, ttl time.Duration) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := m.now()
+	item, ok := m.items[key]
+	if !ok || m.isExpired(item, now) {
+		delete(m.items, key)
+		return ErrNotFound
+	}
+	if ttl <= 0 {
+		delete(m.items, key)
+		return nil
+	}
+	item.expiresAt = now.Add(ttl)
+	m.items[key] = item
+	return nil
+}
+
+func (m *MemoryStore) TTL(key string) (time.Duration, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := m.now()
+	item, ok := m.items[key]
+	if !ok {
+		return 0, ErrNotFound
+	}
+	if m.isExpired(item, now) {
+		delete(m.items, key)
+		return 0, ErrNotFound
+	}
+	if item.expiresAt.IsZero() {
+		return 0, nil
+	}
+	return item.expiresAt.Sub(now), nil
+}
+
+func (m *MemoryStore) Scan(cursor uint64, match string, count int) ([]string, uint64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if count <= 0 {
+		count = 10
+	}
+	now := m.now()
+	keys := make([]string, 0, len(m.items))
+	for key, item := range m.items {
+		if m.isExpired(item, now) {
+			delete(m.items, key)
+			continue
+		}
+		if Match(match, key) {
+			keys = append(keys, key)
+		}
+	}
+	sort.Strings(keys)
+	if cursor >= uint64(len(keys)) {
+		return nil, 0, nil
+	}
+	end := int(cursor) + count
+	next := uint64(0)
+	if end < len(keys) {
+		next = uint64(end)
+	} else {
+		end = len(keys)
+	}
+	return keys[cursor:end], next, nil
 }

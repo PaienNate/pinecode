@@ -153,7 +153,7 @@ export const languageSchema = Persistence.struct({
   locale: StoredLocaleSchema.fields.locale,
 })
 
-function readStoredLocale() {
+export function readStoredLocale() {
   // oxlint-disable-next-line anti-slop/no-runtime-typeof -- probing for a browser global
   if (typeof localStorage !== "object") return
 
@@ -171,17 +171,20 @@ function readStoredLocale() {
   }
 }
 
-const warm = readStoredLocale() ?? detectLocale()
-
-const initialLocale =
-  warm === "en"
-    ? Promise.resolve(warm)
-    : loadDict(warm).then(
-        () => warm,
-        () => "en" as const,
-      )
+let initialLocale: Promise<Locale> | undefined
 
 export function loadInitialLocale() {
+  if (!initialLocale) {
+    const warm = readStoredLocale() ?? detectLocale()
+    initialLocale =
+      warm === "en"
+        ? Promise.resolve(warm)
+        : loadDict(warm).then(
+            () => warm,
+            () => "en" as const,
+          )
+  }
+
   return initialLocale
 }
 

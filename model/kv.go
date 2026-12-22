@@ -158,3 +158,101 @@ func (s *RedkaStore) Del(keys ...string) error {
 	_, err := s.db.Key().Delete(keys...)
 	return err
 }
+
+func (s *RedkaStore) GetMany(keys ...string) (map[string][]byte, error) {
+	if s == nil || s.db == nil || len(keys) == 0 {
+		return map[string][]byte{}, nil
+	}
+	values, err := s.db.Str().GetMany(keys...)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string][]byte, len(values))
+	for key, val := range values {
+		out[key] = val.Bytes()
+	}
+	return out, nil
+}
+
+func (s *RedkaStore) SetMany(items map[string][]byte, ttl time.Duration) error {
+	if s == nil || s.db == nil || len(items) == 0 {
+		return nil
+	}
+	return s.db.Update(func(tx *redka.Tx) error {
+		values := make(map[string]any, len(items))
+		for key, value := range items {
+			values[key] = value
+		}
+		if err := tx.Str().SetMany(values); err != nil {
+			return err
+		}
+		if ttl <= 0 {
+			return nil
+		}
+		for key := range items {
+			if err := tx.Key().Expire(key, ttl); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (s *RedkaStore) Exists(key string) (bool, error) {
+	if s == nil || s.db == nil {
+		return false, nil
+	}
+	return s.db.Key().Exists(key)
+}
+
+func (s *RedkaStore) Expire(key string, ttl time.Duration) error {
+	if s == nil || s.db == nil {
+		return nil
+	}
+	var err error
+	if ttl <= 0 {
+		err = s.db.Key().ExpireAt(key, time.Now())
+	} else {
+		err = s.db.Key().Expire(key, ttl)
+	}
+	if errors.Is(err, redka.ErrNotFound) {
+		return kvstore.ErrNotFound
+	}
+	return err
+}
+
+func (s *RedkaStore) TTL(key string) (time.Duration, error) {
+	if s == nil || s.db == nil {
+		return 0, kvstore.ErrNotFound
+	}
+	keyInfo, err := s.db.Key().Get(key)
+	if errors.Is(err, redka.ErrNotFound) {
+		return 0, kvstore.ErrNotFound
+	}
+	if err != nil {
+		return 0, err
+	}
+	if keyInfo.ETime == nil {
+		return 0, nil
+	}
+	remaining := time.Until(time.UnixMilli(*keyInfo.ETime))
+	if remaining < 0 {
+		return 0, kvstore.ErrNotFound
+	}
+	return remaining, nil
+}
+
+func (s *RedkaStore) Scan(cursor uint64, match string, count int) ([]string, uint64, error) {
+	if s == nil || s.db == nil {
+		return []string{}, 0, nil
+	}
+	result, err := s.db.Key().Scan(int(cursor), match, redka.TypeString, count)
+	if err != nil {
+		return nil, 0, err
+	}
+	keys := make([]string, 0, len(result.Keys))
+	for _, key := range result.Keys {
+		keys = append(keys, key.Key)
+	}
+	return keys, uint64(result.Cursor), nil
+}

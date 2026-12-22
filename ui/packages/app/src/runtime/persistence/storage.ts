@@ -8,6 +8,7 @@ import { pathKey } from "@/workspaces/path-key"
 import { ScopedKey, ServerScope } from "@/runtime/server/scope"
 import { persistStore } from "./persist"
 import { canWriteBackHydration } from "./persist-machine"
+import { remoteDelete, remoteSet } from "./kv"
 import { Persistence } from "./schema"
 import {
   canEvict,
@@ -161,6 +162,7 @@ function write(key: string, value: string) {
   try {
     localStorage.setItem(key, value)
     cacheSet(key, value)
+    remoteSet(key, value)
 
     return true
   } catch (error) {
@@ -173,6 +175,7 @@ function write(key: string, value: string) {
 
   if (evict(localStorage, key, value)) {
     dispatchLocalStorage({ type: "eviction.succeeded" })
+    remoteSet(key, value)
 
     return true
   }
@@ -411,16 +414,19 @@ function localStorageView(prefix?: string): LocalStorageView {
   return {
     getItem: (key) => {
       const name = item(key)
+      let unavailable = false
 
       const stored = (() => {
         try {
           return localStorage.getItem(name)
         } catch {
+          unavailable = true
+
           return null
         }
       })()
 
-      if (stored === null) return cacheGet(name) ?? null
+      if (stored === null) return unavailable ? (cacheGet(name) ?? null) : null
       cacheSet(name, stored)
 
       return stored
@@ -429,6 +435,7 @@ function localStorageView(prefix?: string): LocalStorageView {
     removeItem: (key) => {
       const name = item(key)
       cacheDelete(name)
+      remoteDelete(name)
 
       try {
         localStorage.removeItem(name)

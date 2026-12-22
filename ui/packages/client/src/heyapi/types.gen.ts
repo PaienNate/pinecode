@@ -1017,6 +1017,50 @@ export type JobVideo = {
     title?: string;
 };
 
+export type KvDeleteRequestBody = {
+    keys: Array<string>;
+};
+
+export type KvDeleteResponseBody = {
+    data: KvDeleteResult;
+};
+
+export type KvDeleteResult = {
+    deleted: number;
+};
+
+export type KvItem = {
+    key: string;
+    value: string;
+};
+
+export type KvListResponseBody = {
+    cursor: KvListResponseCursor;
+    data: Array<KvItem>;
+    scope: string;
+};
+
+export type KvListResponseCursor = {
+    next?: string;
+};
+
+export type KvSetItem = {
+    key: string;
+    value: string;
+};
+
+export type KvSetRequestBody = {
+    items: Array<KvSetItem>;
+};
+
+export type KvSetResponseBody = {
+    data: KvSetResult;
+};
+
+export type KvSetResult = {
+    written: number;
+};
+
 export type LocationOpenEditorRequestBody = {
     customCommand?: string;
     editor?: string;
@@ -5420,6 +5464,85 @@ export type ServerInfoResponses = {
 };
 
 export type ServerInfoResponse = ServerInfoResponses[keyof ServerInfoResponses];
+
+export type KvListData = {
+    body?: never;
+    path?: never;
+    query?: {
+        prefix?: string;
+        cursor?: string;
+        limit?: string;
+    };
+    url: '/api/kv/items';
+};
+
+export type KvListErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type KvListError = KvListErrors[keyof KvListErrors];
+
+export type KvListResponses = {
+    /**
+     * OK
+     */
+    200: KvListResponseBody;
+};
+
+export type KvListResponse = KvListResponses[keyof KvListResponses];
+
+export type KvSetData = {
+    body: KvSetRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/kv/items';
+};
+
+export type KvSetErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type KvSetError = KvSetErrors[keyof KvSetErrors];
+
+export type KvSetResponses = {
+    /**
+     * OK
+     */
+    200: KvSetResponseBody;
+};
+
+export type KvSetResponse = KvSetResponses[keyof KvSetResponses];
+
+export type KvDeleteData = {
+    body: KvDeleteRequestBody;
+    path?: never;
+    query?: never;
+    url: '/api/kv/items/delete';
+};
+
+export type KvDeleteErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type KvDeleteError = KvDeleteErrors[keyof KvDeleteErrors];
+
+export type KvDeleteResponses = {
+    /**
+     * OK
+     */
+    200: KvDeleteResponseBody;
+};
+
+export type KvDeleteResponse = KvDeleteResponses[keyof KvDeleteResponses];
 
 export type LocationGetData = {
     body?: never;

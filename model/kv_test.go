@@ -105,3 +105,66 @@ func TestRedkaKVPersistsAcrossRestartAndRespectsTTL(t *testing.T) {
 		t.Fatalf("after Del GetInt(k:count) = ok=%v err=%v", ok, err)
 	}
 }
+
+func TestRedkaKVScanBatchAndTTL(t *testing.T) {
+	dbFile := filepath.Join(t.TempDir(), "kv.db")
+	if err := DBInit(&utils.AppConfig{DSN: dbFile, DBLogLevel: 1, AutoMigrate: true}); err != nil {
+		t.Fatalf("DBInit: %v", err)
+	}
+	defer DBClose()
+	kv := GetKV()
+
+	if err := kv.SetMany(map[string][]byte{
+		"uikv:u1:a": []byte("1"),
+		"uikv:u1:b": []byte("2"),
+		"uikv:u1:c": []byte("3"),
+		"uikv:u2:a": []byte("4"),
+	}, 0); err != nil {
+		t.Fatalf("SetMany: %v", err)
+	}
+	// Counter keys are strings too, so they match the scan like any other value.
+	if _, err := kv.Incr("uikv:u1:counter", 1, 0); err != nil {
+		t.Fatalf("Incr: %v", err)
+	}
+
+	values, err := kv.GetMany("uikv:u1:a", "uikv:u1:b", "missing")
+	if err != nil || len(values) != 2 || string(values["uikv:u1:a"]) != "1" || string(values["uikv:u1:b"]) != "2" {
+		t.Fatalf("GetMany = (%v, %v)", values, err)
+	}
+
+	exists, err := kv.Exists("uikv:u1:a")
+	if err != nil || !exists {
+		t.Fatalf("Exists = (%v, %v)", exists, err)
+	}
+
+	var found []string
+	cursor := uint64(0)
+	for {
+		keys, next, err := kv.Scan(cursor, "uikv:u1:*", 2)
+		if err != nil {
+			t.Fatalf("Scan: %v", err)
+		}
+		found = append(found, keys...)
+		if next == 0 {
+			break
+		}
+		cursor = next
+	}
+	if len(found) != 4 {
+		t.Fatalf("Scan found %v, want four string keys", found)
+	}
+
+	if err := kv.Expire("uikv:u1:a", time.Minute); err != nil {
+		t.Fatalf("Expire: %v", err)
+	}
+	ttl, err := kv.TTL("uikv:u1:a")
+	if err != nil || ttl <= 0 || ttl > time.Minute {
+		t.Fatalf("TTL = (%v, %v)", ttl, err)
+	}
+	if _, err := kv.TTL("missing"); err == nil {
+		t.Fatalf("TTL(missing) = nil error, want ErrNotFound")
+	}
+	if err := kv.Expire("missing", time.Minute); err == nil {
+		t.Fatalf("Expire(missing) = nil error, want ErrNotFound")
+	}
+}

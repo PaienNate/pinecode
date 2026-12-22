@@ -14,6 +14,7 @@ import zh from "@/runtime/i18n/zh"
 import { WorkbenchAuth } from "@/runtime/server/workbench-auth"
 import { authFromToken } from "@/runtime/server/api"
 import { ServerConnection } from "@/runtime/server/registry"
+import { hydrateRemote } from "@/runtime/persistence/kv"
 
 const getLocale = () => {
   if (typeof navigator === "undefined") return "en" as const
@@ -56,42 +57,44 @@ const web = createWebPlatform(buildVersion)
 if (root instanceof HTMLElement && root.dataset.opencodeMounted === undefined) {
   // Lazy chunks can import the entry chunk back under a distinct URL, so claim the root before async startup.
   root.dataset.opencodeMounted = ""
-  void loadInitialLocale().then((locale) => {
-    const auth = authFromToken(new URLSearchParams(location.search).get("auth_token"))
-    clearAuthToken()
-    const standalone = isStandalone()
-    root.dataset.standalone = String(standalone)
+  void hydrateRemote({ timeoutMs: 1200 })
+    .then(() => loadInitialLocale())
+    .then((locale) => {
+      const auth = authFromToken(new URLSearchParams(location.search).get("auth_token"))
+      clearAuthToken()
+      const standalone = isStandalone()
+      root.dataset.standalone = String(standalone)
 
-    if (standalone) restorePwaRoute()
+      if (standalone) restorePwaRoute()
 
-    const server: ServerConnection.Http | undefined = web.currentServerUrl
-      ? {
-          type: "http",
-          authToken: !!auth,
-          http: {
-            url: web.currentServerUrl,
-            ...auth,
-          },
-        }
-      : undefined
+      const server: ServerConnection.Http | undefined = web.currentServerUrl
+        ? {
+            type: "http",
+            authToken: !!auth,
+            http: {
+              url: web.currentServerUrl,
+              ...auth,
+            },
+          }
+        : undefined
 
-    render(
-      () => (
-        <PlatformProvider value={web.platform}>
-          <AppBaseProviders locale={locale}>
-            <WorkbenchAuth>
-              <AppInterface
-                canonicalLocalServer={server ? ServerConnection.key(server) : undefined}
-                servers={server ? [server] : []}
-              >
-                <KeyboardInsets />
-                {standalone && <PwaRoutePersistence />}
-              </AppInterface>
-            </WorkbenchAuth>
-          </AppBaseProviders>
-        </PlatformProvider>
-      ),
-      root,
-    )
-  })
+      render(
+        () => (
+          <PlatformProvider value={web.platform}>
+            <AppBaseProviders locale={locale}>
+              <WorkbenchAuth>
+                <AppInterface
+                  canonicalLocalServer={server ? ServerConnection.key(server) : undefined}
+                  servers={server ? [server] : []}
+                >
+                  <KeyboardInsets />
+                  {standalone && <PwaRoutePersistence />}
+                </AppInterface>
+              </WorkbenchAuth>
+            </AppBaseProviders>
+          </PlatformProvider>
+        ),
+        root,
+      )
+    })
 }

@@ -9,6 +9,7 @@ import {
   type PersistStoreEffect,
   type PersistStoreEvent,
 } from "./persist-machine"
+import { flushRemote } from "./kv"
 
 const persistSaveDelay = 100
 
@@ -21,13 +22,18 @@ export function flushPersisted() {
   for (const save of [...pending]) save()
 }
 
+function flushAll() {
+  flushPersisted()
+  void flushRemote(true)
+}
+
 // Covers synchronous web storage. Desktop registers its own pagehide handling earlier than this
 // module loads, so its shutdown path calls flushPersisted() itself before flushing namespaces.
 if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") flushPersisted()
+    if (document.visibilityState === "hidden") flushAll()
   })
-  window.addEventListener("pagehide", flushPersisted)
+  window.addEventListener("pagehide", flushAll)
 }
 
 // A store whose serialized form is written to storage on a schedule instead of on every setter

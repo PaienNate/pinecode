@@ -481,6 +481,12 @@ func New(d Deps) contract.Handler {
 			return d.serverVersionCheck(ctx)
 		case "location.get":
 			return d.locationGet(in)
+		case "kv.list":
+			return d.kvList(ctx, in.(*contract.KVListRequest))
+		case "kv.set":
+			return d.kvSet(ctx, in.(*contract.KVSetRequest))
+		case "kv.delete":
+			return d.kvDelete(ctx, in.(*contract.KVDeleteRequest))
 		case "vcs.init":
 			return d.vcsInit(ctx, in.(*contract.VcsInitRequest))
 		case "vcs.status":
