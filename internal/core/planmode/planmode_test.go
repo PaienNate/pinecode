@@ -2,16 +2,24 @@ package planmode
 
 import "testing"
 
-// Plan mode is a phase, not a mode: it ends when a plan is approved, and a
-// resumed session that already approved one must not start planning again.
-func TestActiveEndsAtApproval(t *testing.T) {
-	if !Active(true, false) {
-		t.Error("plan mode was inactive before an approval")
+// Plan mode is selected by the Plan agent; Build is the execution agent.
+func TestActiveFollowsAgent(t *testing.T) {
+	if !Active(AgentID) {
+		t.Error("plan mode was inactive on the plan agent")
 	}
-	if Active(true, true) {
-		t.Error("plan mode stayed active after an approval")
+	if Active(BuildAgentID) {
+		t.Error("plan mode was active on the build agent")
 	}
-	if Active(false, false) {
-		t.Error("plan mode was active while switched off")
+	if Active("") {
+		t.Error("plan mode was active with no agent")
+	}
+}
+
+func TestDefaultAgent(t *testing.T) {
+	if got := DefaultAgent(true); got != AgentID {
+		t.Errorf("DefaultAgent(true) = %q, want %q", got, AgentID)
+	}
+	if got := DefaultAgent(false); got != BuildAgentID {
+		t.Errorf("DefaultAgent(false) = %q, want %q", got, BuildAgentID)
 	}
 }

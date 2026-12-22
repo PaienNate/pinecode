@@ -451,11 +451,15 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 		toolEnv.MQTT = d.MQTT
 	}
 
-	// Plan mode: a read-only phase that ends when a plan is approved. Its local
-	// root is per session, so two sessions planning at once cannot overwrite each
+	// Plan mode: the session runs it while its agent is Plan. Its local root is
+	// per session, so two sessions planning at once cannot overwrite each
 	// other's file, and the working tree stays clean either way.
+	turnAgent := contract.AgentID(row.AgentID)
+	if turnAgent == "" {
+		turnAgent = defaultAgent().ID
+	}
 	planModeConfig := agentConfig().PlanMode
-	planActive := planmode.Active(planModeConfig.Enabled, planApproved(db, sessionID))
+	planActive := planmode.Active(string(turnAgent))
 	toolEnv.LocalDir = localRoot(sessionID)
 	toolEnv.SessionDir = toolEnv.LocalDir
 	// Image attachments are delivered inline on the tool result by tools.Tool.
@@ -713,10 +717,6 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	// message, with the text, reasoning and tool blocks inside it, and one log
 	// entry at the end under the same id the stream used. A reload therefore
 	// reads the row the stream already built instead of a second copy of it.
-	turnAgent := contract.AgentID(row.AgentID)
-	if turnAgent == "" {
-		turnAgent = defaultAgent().ID
-	}
 	_, initialACPConvIDs := extractParentAgyConvIDs(parseMetadataMap(row.Metadata))
 	initialACPSessionID := ""
 	if len(initialACPConvIDs) > 0 {
@@ -1140,7 +1140,10 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 				if handoff != nil && activeRun != nil {
 					if err := activeRun.finishPrewalk(turn.ToolResults, func(arm prewalk.Arm) error {
 						if planActive && yolo && proposal.slug != "" {
-							return recordPrewalkHandoffArm(db, sessionID, arm, planApprovalEntry(proposal.slug))
+							return recordPrewalkHandoffArmWith(db, sessionID, arm, map[string]any{
+								"agent":          planmode.BuildAgentID,
+								"pre_plan_model": "",
+							}, planApprovalEntry(proposal.slug))
 						}
 						return recordPrewalkHandoffArm(db, sessionID, arm)
 					}, func(arm prewalk.Arm) {
@@ -1153,7 +1156,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 				}
 				if planActive && proposal.slug != "" {
 					if !yolo || pendingHandoff == nil {
-						if err := session.Append(db, sessionID, planApprovalEntry(proposal.slug)); err != nil {
+						if err := recordPlanApproval(db, sessionID, proposal.slug); err != nil {
 							return nil, fmt.Errorf("persist plan approval: %w", err)
 						}
 					}

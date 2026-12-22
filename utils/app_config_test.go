@@ -54,6 +54,7 @@ func TestReadConfigLoadsPlanModePrewalkHooksAndMCPSnakeCase(t *testing.T) {
 	cfg := readTestConfig(t, `agent:
   plan_mode:
     enabled: true
+    model: "p/opus#high"
     yolo: true
     autosave: true
     autosave_dir: ".custom/plans"
@@ -77,7 +78,7 @@ func TestReadConfigLoadsPlanModePrewalkHooksAndMCPSnakeCase(t *testing.T) {
     project_trust: "allow"
     idle_timeout_seconds: 42
 `)
-	if !cfg.Agent.PlanMode.Enabled || !cfg.Agent.PlanMode.Yolo || !cfg.Agent.PlanMode.Autosave || cfg.Agent.PlanMode.AutosaveDir != ".custom/plans" {
+	if !cfg.Agent.PlanMode.Enabled || cfg.Agent.PlanMode.Model != "p/opus#high" || !cfg.Agent.PlanMode.Yolo || !cfg.Agent.PlanMode.Autosave || cfg.Agent.PlanMode.AutosaveDir != ".custom/plans" {
 		t.Fatalf("plan_mode not loaded: %+v", cfg.Agent.PlanMode)
 	}
 	pw := cfg.Agent.Prewalk

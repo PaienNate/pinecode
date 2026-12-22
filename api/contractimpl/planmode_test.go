@@ -4,11 +4,15 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	piagent "github.com/PaienNate/pineagent"
 
+	"auth/api/contract"
 	"auth/internal/core/agent"
+	"auth/internal/core/planmode"
+	"auth/internal/core/prewalk"
 	"auth/internal/workspace/tooling"
 	"auth/internal/workspace/tools"
 	"auth/model"
@@ -82,27 +86,152 @@ func TestPlanYoloApprovalAndModelCommitTogether(t *testing.T) {
 	db := newCompactionDB(t)
 	const id = "ses_test"
 	target := piagent.ModelRef{ID: "implementation", Provider: "prv_target"}
+	if err := db.Model(&model.SessionModel{}).Where("id = ?", id).Updates(map[string]any{
+		"agent": planmode.AgentID, "pre_plan_model": `{"id":"prior","providerID":"prv"}`,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
 	if err := db.Exec(`CREATE TRIGGER reject_model_switch BEFORE UPDATE OF model ON session BEGIN SELECT RAISE(ABORT, 'test model update failure'); END`).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := recordPrewalkHandoff(db, id, target, planApprovalEntry("sample")); err == nil {
+	extra := map[string]any{"agent": planmode.BuildAgentID, "pre_plan_model": ""}
+	if err := recordPrewalkHandoffArmWith(db, id, prewalk.Arm{Target: target}, extra, planApprovalEntry("sample")); err == nil {
 		t.Fatal("expected model update to fail")
 	}
-	if planApproved(db, id) || prewalkSpent(db, id) {
-		t.Fatal("failed model update left a plan approval or handoff marker")
+	var row model.SessionModel
+	if err := db.First(&row, "id = ?", id).Error; err != nil {
+		t.Fatal(err)
+	}
+	if planApproved(db, id) || prewalkSpent(db, id) || row.AgentID != planmode.AgentID || row.PrePlanModel == "" {
+		t.Fatalf("failed model update left partial state: %+v", row)
 	}
 	if err := db.Exec(`DROP TRIGGER reject_model_switch`).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := recordPrewalkHandoff(db, id, target, planApprovalEntry("sample")); err != nil {
+	if err := recordPrewalkHandoffArmWith(db, id, prewalk.Arm{Target: target}, extra, planApprovalEntry("sample")); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.First(&row, "id = ?", id).Error; err != nil {
+		t.Fatal(err)
+	}
+	if !planApproved(db, id) || !prewalkSpent(db, id) || row.Model == "" || row.AgentID != planmode.BuildAgentID || row.PrePlanModel != "" {
+		t.Fatalf("incomplete approval and model commit: %+v", row)
+	}
+}
+
+func TestParseModelRefString(t *testing.T) {
+	ref := parseModelRefString("openai/gpt-5#high")
+	if ref == nil || ref.ProviderID != "openai" || ref.ID != "gpt-5" || ref.Variant == nil || *ref.Variant != "high" {
+		t.Fatalf("parseModelRefString = %+v", ref)
+	}
+	if parseModelRefString("bare-model") != nil {
+		t.Fatal("model selector without a provider should not produce a reference")
+	}
+}
+
+func TestAgentListExposesPlanAlongsideBuild(t *testing.T) {
+	d := Deps{Directory: t.TempDir()}
+	res, err := d.agentList(&contract.AgentListRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := res.(*contract.AgentListResponse)
+	ids := make([]string, 0, len(out.Body.Data))
+	var plan *contract.AgentInfo
+	for i := range out.Body.Data {
+		info := out.Body.Data[i]
+		ids = append(ids, string(info.ID))
+		if planmode.Active(string(info.ID)) {
+			plan = &out.Body.Data[i]
+		}
+	}
+	if !strings.Contains(strings.Join(ids, ","), string(defaultAgent().ID)) || plan == nil {
+		t.Fatalf("agent list = %v, want build and plan", ids)
+	}
+	if plan.Mode != "primary" || plan.Hidden {
+		t.Fatalf("plan agent = %+v, want visible primary agent", plan)
+	}
+}
+
+func TestSwitchSessionAgentSnapshotsAndRestoresModel(t *testing.T) {
+	db := newCompactionDB(t)
+	const id = "ses_test"
+	buildModel := `{"id":"build-model","providerID":"prv","variant":"high"}`
+	if err := db.Model(&model.SessionModel{}).Where("id = ?", id).Updates(map[string]any{
+		"agent": planmode.BuildAgentID, "model": buildModel,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	if err := switchSessionAgent(db, id, planmode.AgentID); err != nil {
 		t.Fatal(err)
 	}
 	var row model.SessionModel
 	if err := db.First(&row, "id = ?", id).Error; err != nil {
 		t.Fatal(err)
 	}
-	if !planApproved(db, id) || !prewalkSpent(db, id) || row.Model == "" {
-		t.Fatalf("incomplete approval and model commit: %q", row.Model)
+	if row.AgentID != planmode.AgentID || row.PrePlanModel != buildModel || row.Model != buildModel {
+		t.Fatalf("entering plan = %+v", row)
+	}
+
+	if err := switchSessionAgent(db, id, planmode.BuildAgentID); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.First(&row, "id = ?", id).Error; err != nil {
+		t.Fatal(err)
+	}
+	if row.AgentID != planmode.BuildAgentID || row.PrePlanModel != "" || row.Model != buildModel {
+		t.Fatalf("leaving plan = %+v", row)
+	}
+}
+
+func TestRecordPlanApprovalSwitchesBackToBuildAndRestoresModel(t *testing.T) {
+	db := newCompactionDB(t)
+	const id = "ses_test"
+	buildModel := `{"id":"build-model","providerID":"prv"}`
+	planModel := `{"id":"plan-model","providerID":"prv"}`
+	if err := db.Model(&model.SessionModel{}).Where("id = ?", id).Updates(map[string]any{
+		"agent": planmode.AgentID, "model": planModel, "pre_plan_model": buildModel,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := recordPlanApproval(db, id, "sample"); err != nil {
+		t.Fatal(err)
+	}
+	var row model.SessionModel
+	if err := db.First(&row, "id = ?", id).Error; err != nil {
+		t.Fatal(err)
+	}
+	if row.AgentID != planmode.BuildAgentID || row.PrePlanModel != "" || row.Model != buildModel || !planApproved(db, id) {
+		t.Fatalf("approved session = %+v", row)
+	}
+}
+
+func TestPlanCommandTogglesCurrentSessionAgent(t *testing.T) {
+	db := newCompactionDB(t)
+	const id = "ses_test"
+	d := Deps{Directory: t.TempDir()}
+	if text, err := d.planCommand(db, id, "on"); err != nil || !strings.Contains(text, "turned on") {
+		t.Fatalf("plan on = %q, %v", text, err)
+	}
+	var row model.SessionModel
+	if err := db.First(&row, "id = ?", id).Error; err != nil {
+		t.Fatal(err)
+	}
+	if row.AgentID != planmode.AgentID {
+		t.Fatalf("agent after /plan on = %q", row.AgentID)
+	}
+	if text, err := d.planCommand(db, id, "status"); err != nil || !strings.Contains(text, "on") {
+		t.Fatalf("plan status = %q, %v", text, err)
+	}
+	if text, err := d.planCommand(db, id, "off"); err != nil || !strings.Contains(text, "turned off") {
+		t.Fatalf("plan off = %q, %v", text, err)
+	}
+	if err := db.First(&row, "id = ?", id).Error; err != nil {
+		t.Fatal(err)
+	}
+	if row.AgentID != planmode.BuildAgentID {
+		t.Fatalf("agent after /plan off = %q", row.AgentID)
 	}
 }
 

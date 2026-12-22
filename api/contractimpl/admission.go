@@ -373,7 +373,7 @@ func (d Deps) sessionPrompt(ctx context.Context, in any) (any, error) {
 		return d.admitUserPrompt(ctx, db, row, body)
 	}
 	if args, ok := planPrefix(req.Body.Text); ok {
-		text, err := d.planCommand(args)
+		text, err := d.planCommand(db, sid, args)
 		if err != nil {
 			return nil, err
 		}

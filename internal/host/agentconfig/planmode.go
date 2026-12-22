@@ -2,8 +2,12 @@ package agentconfig
 
 // PlanMode is the YAML plan_mode section.
 type PlanMode struct {
-	// Enabled makes new sessions start read-only until a plan is approved.
+	// Enabled starts new sessions on the Plan agent. Existing sessions switch
+	// between Plan and Build through the agent picker or `/plan`.
 	Enabled bool `yaml:"enabled" json:"enabled" mapstructure:"enabled"`
+	// Model is the model the Plan agent uses, as "provider/model" with an
+	// optional "#variant" suffix. Empty keeps the session's current model.
+	Model string `yaml:"model" json:"model" mapstructure:"model"`
 	// Yolo arms a prewalk hand-off together with plan mode, so an approved plan
 	// is implemented by the cheaper model rather than the planner. It needs a
 	// prewalk target; without one it is plain plan mode.

@@ -24,6 +24,7 @@ import (
 
 	"auth/api/contract"
 	"auth/internal/core/memory"
+	"auth/internal/core/planmode"
 	"auth/internal/core/prewalk"
 	"auth/internal/gateway"
 	"auth/internal/gateway/platform/qqbot"
@@ -826,14 +827,21 @@ func (d Deps) flagGet(in any) (any, error) {
 	return out, nil
 }
 
-// agentList returns the default primary agent alongside configured agents in
-// config.yaml (coexisting with teams, prewalk, and plan mode).
+// agentList returns the primary agents — Build and Plan — alongside configured
+// agents in config.yaml (coexisting with teams, prewalk, and plan mode). Plan
+// is listed first when the deployment starts new sessions in Plan mode so the
+// composer's default draft picks it.
 func (d Deps) agentList(in any) (any, error) {
 	dir, err := d.resolve(requestedDirectory(in))
 	if err != nil {
 		return nil, err
 	}
-	agents := []contract.AgentInfo{defaultAgent()}
+	agents := make([]contract.AgentInfo, 0, 2+len(utils.Current().Agent.Agents))
+	if agentConfig().PlanMode.Enabled {
+		agents = append(agents, planAgent(), defaultAgent())
+	} else {
+		agents = append(agents, defaultAgent(), planAgent())
+	}
 	configured := utils.Current().Agent.Agents
 	if len(configured) > 0 {
 		names := make([]string, 0, len(configured))
@@ -843,7 +851,7 @@ func (d Deps) agentList(in any) (any, error) {
 		sort.Strings(names)
 		for _, name := range names {
 			trimmed := strings.TrimSpace(name)
-			if trimmed == "" || trimmed == string(defaultAgent().ID) {
+			if trimmed == "" || trimmed == string(defaultAgent().ID) || planmode.Active(trimmed) {
 				continue
 			}
 			entry := configured[name]
@@ -857,6 +865,7 @@ func (d Deps) agentList(in any) (any, error) {
 				Name:        trimmed,
 				Mode:        mode,
 				Hidden:      hidden,
+				Model:       parseModelRefString(entry.Model),
 				Permissions: contract.PermissionRuleset{},
 				Request: contract.ProviderRequest{
 					Body:     map[string]contract.JSONValue{},
@@ -878,16 +887,40 @@ func (d Deps) agentList(in any) (any, error) {
 	return out, nil
 }
 
-// defaultAgent is the one agent this server offers.
+// planAgent is the built-in read-only planning agent. Selecting it turns the
+// session's plan phase on; approving the plan records the plan and switches
+// back to Build. The Go-side plan surface enforces the read-only contract.
+func planAgent() contract.AgentInfo {
+	description := "Read-only agent for exploring the codebase and planning work before implementation."
+	return contract.AgentInfo{
+		ID:          contract.AgentID(planmode.AgentID),
+		Name:        "Plan",
+		Description: &description,
+		Mode:        "primary",
+		Hidden:      false,
+		Model:       planModelRef(),
+		Permissions: contract.PermissionRuleset{
+			{Action: "question", Resource: "*", Effect: contract.PermissionEffect("allow")},
+			{Action: "edit", Resource: "*", Effect: contract.PermissionEffect("deny")},
+		},
+		Request: contract.ProviderRequest{
+			Body:     map[string]contract.JSONValue{},
+			Headers:  map[string]string{},
+			Settings: map[string]contract.JSONValue{},
+		},
+	}
+}
+
+// defaultAgent is the one agent this server offers outside plan mode.
 //
 // pi has no agent modes — an agent is an LLM, tools and a loop — but the
 // composer refuses to send while no agent is selected, and a session records
-// the agent it runs as. One primary agent answers both without inventing modes
-// the loop does not have.
+// the agent it runs as. Build executes the normal session loop; Plan is the
+// read-only planning phase.
 func defaultAgent() contract.AgentInfo {
 	description := "Runs the agent loop in this workspace"
 	return contract.AgentInfo{
-		ID:          contract.AgentID("build"),
+		ID:          contract.AgentID(planmode.BuildAgentID),
 		Name:        "Build",
 		Description: &description,
 		Mode:        "primary",

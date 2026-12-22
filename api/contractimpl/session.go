@@ -13,6 +13,7 @@ import (
 
 	"auth/api/contract"
 	hookspkg "auth/internal/core/hooks"
+	"auth/internal/core/planmode"
 	"auth/internal/workspace/hashline"
 	"auth/model"
 	"auth/service/session"
@@ -113,16 +114,23 @@ func (d Deps) sessionCreate(in any) (any, error) {
 			return nil, humaBadRequest(err.Error())
 		}
 	}
+	agentID := derefString(req.Body.Agent)
+	if strings.TrimSpace(agentID) == "" {
+		agentID = planmode.DefaultAgent(agentConfig().PlanMode.Enabled)
+	}
 	input := session.CreateInput{
 		Team:        strings.TrimSpace(req.Body.Team),
 		ID:          customID,
 		ParentID:    derefString(req.Body.ParentID),
 		Title:       derefString(req.Body.Title),
-		AgentID:     derefString(req.Body.Agent),
+		AgentID:     agentID,
 		Directory:   directory,
 		Model:       marshalJSON(req.Body.Model),
 		Metadata:    marshalJSON(req.Body.Metadata),
 		Permissions: marshalJSON(req.Body.Permissions),
+	}
+	if planmode.Active(agentID) {
+		input.PrePlanModel = configuredDefaultModelJSON()
 	}
 
 	if input.Team != "" {
@@ -136,13 +144,20 @@ func (d Deps) sessionCreate(in any) (any, error) {
 	// A session created without a model runs on the one the settings page
 	// configured, so changing it there decides what new conversations start on.
 	if len(strings.TrimSpace(string(input.Model))) == 0 {
-		if configured := agentConfig().Model; strings.TrimSpace(configured.ID) != "" {
-			ref := contract.ModelRef{
-				ID:         configured.ID,
-				ProviderID: contract.ProviderID(configured.ProviderID),
-				Variant:    variantPtr(configured.Variant),
+		if planmode.Active(agentID) {
+			if ref := planModelRef(); ref != nil {
+				input.Model = marshalJSON(ref)
 			}
-			input.Model = marshalJSON(&ref)
+		}
+		if len(strings.TrimSpace(string(input.Model))) == 0 {
+			if configured := agentConfig().Model; strings.TrimSpace(configured.ID) != "" {
+				ref := contract.ModelRef{
+					ID:         configured.ID,
+					ProviderID: contract.ProviderID(configured.ProviderID),
+					Variant:    variantPtr(configured.Variant),
+				}
+				input.Model = marshalJSON(&ref)
+			}
 		}
 	}
 

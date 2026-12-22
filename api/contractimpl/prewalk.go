@@ -225,16 +225,6 @@ func prewalkTargetWarning(fromRow model.ProviderModel, fromModel string, provide
 	return ""
 }
 
-// recordPrewalkHandoff writes the hand-off down: the marker the next prompt
-// reads, the session's stored model, and the event the timeline renders.
-//
-// The stored model is what keeps a session on the target after the turn ends.
-// Without it the running loop would move and the next prompt would snap back to
-// the planning model, which is the one outcome a hand-off must not have.
-func recordPrewalkHandoff(db *gorm.DB, sessionID string, target piagent.ModelRef, entries ...session.Entry) error {
-	return recordPrewalkHandoffArm(db, sessionID, prewalk.Arm{Target: target}, entries...)
-}
-
 func prewalkCatalogModelID(ref piagent.ModelRef) string {
 	if ref.Provider != "" && !strings.HasPrefix(ref.ID, ref.Provider+"/") {
 		return ref.Provider + "/" + ref.ID
@@ -243,6 +233,13 @@ func prewalkCatalogModelID(ref piagent.ModelRef) string {
 }
 
 func recordPrewalkHandoffArm(db *gorm.DB, sessionID string, arm prewalk.Arm, entries ...session.Entry) error {
+	return recordPrewalkHandoffArmWith(db, sessionID, arm, nil, entries...)
+}
+
+// recordPrewalkHandoffArmWith is recordPrewalkHandoffArm with extra session
+// columns written in the same transaction (used by plan-yolo to also leave the
+// Plan agent).
+func recordPrewalkHandoffArmWith(db *gorm.DB, sessionID string, arm prewalk.Arm, extra map[string]any, entries ...session.Entry) error {
 	modelRef := contract.ModelRef{
 		ID:         prewalkCatalogModelID(arm.Target),
 		ProviderID: contract.ProviderID(arm.Target.Provider),
@@ -264,6 +261,10 @@ func recordPrewalkHandoffArm(db *gorm.DB, sessionID string, arm prewalk.Arm, ent
 	}
 	// The team is cleared for the same reason a manual switch clears it: the
 	// session's seat is no longer the one the team resolved.
+	updates := map[string]any{"model": string(encoded), "team": ""}
+	for key, value := range extra {
+		updates[key] = value
+	}
 	if err := db.Transaction(func(tx *gorm.DB) error {
 		if err := session.Append(tx, sessionID, append(entries, session.Entry{
 			ID:   newMessageID(),
@@ -273,11 +274,17 @@ func recordPrewalkHandoffArm(db *gorm.DB, sessionID string, arm prewalk.Arm, ent
 			return err
 		}
 		return tx.Model(&model.SessionModel{}).Where("id = ?", sessionID).
-			Updates(map[string]any{"model": string(encoded), "team": ""}).Error
+			Updates(updates).Error
 	}); err != nil {
 		return err
 	}
 
+	if agent, ok := extra["agent"].(string); ok && agent != "" {
+		contract.PublishTypedEvent("session.agent.selected", map[string]any{
+			"sessionID": sessionID,
+			"agent":     agent,
+		})
+	}
 	contract.PublishTypedEvent("session.model.selected", map[string]any{
 		"sessionID": sessionID,
 		"model":     modelRef,

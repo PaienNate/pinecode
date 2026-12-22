@@ -176,9 +176,12 @@ agent:
   #    resource: "rm -rf *"
   #    effect: "deny"
 
-  # 计划模式（只读分析阶段，批准计划后再切回写入工具）
+  # 计划模式：Plan 是内置的只读规划智能体，可在输入框智能体选择器切换，批准计划后自动回到 Build
   plan_mode:
+    # 新会话默认以 Plan 启动（等价于 opencode 的 Plan 默认选中）
     enabled: false
+    # Plan 智能体使用的模型（provider/model[#variant]），留空沿用会话当前模型
+    model: ""
     yolo: false
     autosave: false
     autosave_dir: ""

@@ -284,7 +284,7 @@ func (d Deps) sessionCommand(ctx context.Context, in any) (any, error) {
 		return &contract.SessionCommandResponse{}, nil
 	}
 	if name == "plan" {
-		text, err := d.planCommand(arguments)
+		text, err := d.planCommand(db, sessionID, arguments)
 		if err != nil {
 			return nil, err
 		}

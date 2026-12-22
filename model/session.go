@@ -34,6 +34,10 @@ type SessionModel struct {
 	AgentID string `gorm:"column:agent;type:text"`
 	Model   string `gorm:"column:model;type:text"`
 
+	// PrePlanModel is the JSON model reference to restore when a session leaves
+	// the Plan agent; empty when the session is not planning.
+	PrePlanModel string `gorm:"column:pre_plan_model;type:text"`
+
 	// Team names the cadre team this session runs on, empty for a session on a
 	// single model. The lead's model is also written into Model, so a turn reads
 	// the same reference a hand-over left behind instead of resolving the team

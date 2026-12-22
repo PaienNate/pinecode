@@ -80,16 +80,9 @@ func (d Deps) sessionSwitchAgent(in any) (any, error) {
 	if err := requireSession(db, sessionID); err != nil {
 		return nil, err
 	}
-
-	if err := db.Model(&model.SessionModel{}).Where("id = ?", sessionID).
-		Update("agent", string(req.Body.Agent)).Error; err != nil {
-		return nil, fmt.Errorf("store agent: %w", err)
+	if err := switchSessionAgent(db, sessionID, string(req.Body.Agent)); err != nil {
+		return nil, err
 	}
-
-	contract.PublishTypedEvent("session.agent.selected", map[string]any{
-		"sessionID": sessionID,
-		"agent":     string(req.Body.Agent),
-	})
 
 	return &contract.SessionSwitchAgentResponse{}, nil
 }

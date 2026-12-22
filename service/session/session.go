@@ -34,11 +34,12 @@ type CreateInput struct {
 
 	Title string
 
-	Team        string
-	AgentID     string
-	Model       json.RawMessage
-	Metadata    json.RawMessage
-	Permissions json.RawMessage
+	Team         string
+	AgentID      string
+	Model        json.RawMessage
+	PrePlanModel string
+	Metadata     json.RawMessage
+	Permissions  json.RawMessage
 
 	// Directory is where the session runs. It decides the project.
 	Directory string
@@ -89,19 +90,20 @@ func Create(db *gorm.DB, in CreateInput) (*model.SessionModel, error) {
 
 	now := model.CurrentTimeMillis()
 	row := model.SessionModel{
-		ID:          id,
-		ProjectID:   proj.ID,
-		ParentID:    in.ParentID,
-		Directory:   in.Directory,
-		Subpath:     in.Subpath,
-		Title:       in.Title,
-		Slug:        slugFor(id),
-		Version:     ContractVersion,
-		Team:        in.Team,
-		AgentID:     in.AgentID,
-		Model:       jsonText(in.Model),
-		Metadata:    jsonText(in.Metadata),
-		Permissions: jsonText(in.Permissions),
+		ID:           id,
+		ProjectID:    proj.ID,
+		ParentID:     in.ParentID,
+		Directory:    in.Directory,
+		Subpath:      in.Subpath,
+		Title:        in.Title,
+		Slug:         slugFor(id),
+		Version:      ContractVersion,
+		Team:         in.Team,
+		AgentID:      in.AgentID,
+		Model:        jsonText(in.Model),
+		PrePlanModel: in.PrePlanModel,
+		Metadata:     jsonText(in.Metadata),
+		Permissions:  jsonText(in.Permissions),
 		// TimeIdle stays 0 until a turn actually finishes, so brand-new sessions
 		// do not immediately appear unread in the sidebar.
 		TimeCreated: now,

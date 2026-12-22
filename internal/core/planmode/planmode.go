@@ -5,16 +5,35 @@
 // reference implementation's plan-yolo — plan on the strong model, approve, and
 // implement on the cheap one without the plan being a draft the model edited
 // into existence after already changing the tree.
+//
+// Plan mode is selected through the session's agent: the built-in Plan agent
+// turns the phase on, and approving a plan switches the session back to Build.
 package planmode
+
+import "strings"
+
+// AgentID is the built-in agent whose sessions run in plan mode.
+const AgentID = "plan"
+
+// BuildAgentID is the default agent that executes a normal session.
+const BuildAgentID = "build"
 
 // EntryType marks the log entry an approval leaves behind. It is not a
 // "message", so the replay ignores it.
 const EntryType = "plan"
 
-// Active reports whether a session is planning: the deployment turned it on and
-// no plan has been approved yet.
-func Active(enabled, approved bool) bool {
-	return enabled && !approved
+// Active reports whether the session's agent runs the read-only planning phase.
+func Active(agentID string) bool {
+	return strings.EqualFold(strings.TrimSpace(agentID), AgentID)
+}
+
+// DefaultAgent is the agent a new session starts on: Plan when the deployment
+// configured sessions to start planning, otherwise Build.
+func DefaultAgent(enabled bool) string {
+	if enabled {
+		return AgentID
+	}
+	return BuildAgentID
 }
 
 // Prompt is injected while plan mode is active.

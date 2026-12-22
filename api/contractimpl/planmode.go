@@ -3,6 +3,7 @@ package contractimpl
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -20,6 +21,7 @@ import (
 	"auth/internal/workspace/tools"
 	"auth/internal/workspace/tools/fs"
 	plantool "auth/internal/workspace/tools/plan"
+	"auth/model"
 	"auth/service/session"
 	"auth/utils"
 )
@@ -195,48 +197,219 @@ func planPrefix(text string) (string, bool) {
 	return "", false
 }
 
-// planCommand toggles or inspects plan mode (`/plan [on|off|yolo|status]`).
-func (d Deps) planCommand(rawArgs string) (string, error) {
+// parseModelRefString parses a "provider/model[#variant]" selector into the
+// contract's model reference shape. It returns nil for an incomplete selector.
+func parseModelRefString(raw string) *contract.ModelRef {
+	provider, modelID, variant := splitModelRefWithVariant(raw)
+	if provider == "" || modelID == "" {
+		return nil
+	}
+	ref := contract.ModelRef{ID: modelID, ProviderID: contract.ProviderID(provider)}
+	if variant != "" {
+		ref.Variant = &variant
+	}
+	return &ref
+}
+
+// planModelRef is the configured model the Plan agent runs on.
+func planModelRef() *contract.ModelRef {
+	return parseModelRefString(agentConfig().PlanMode.Model)
+}
+
+func encodeModelRef(ref contract.ModelRef) (string, error) {
+	encoded, err := json.Marshal(ref)
+	if err != nil {
+		return "", fmt.Errorf("encode model: %w", err)
+	}
+	return string(encoded), nil
+}
+
+// configuredDefaultModelJSON is the deployment's default chat model as the
+// JSON stored on a session, empty when none is configured.
+func configuredDefaultModelJSON() string {
+	configured := agentConfig().Model
+	if strings.TrimSpace(configured.ID) == "" || strings.TrimSpace(configured.ProviderID) == "" {
+		return ""
+	}
+	encoded, err := encodeModelRef(contract.ModelRef{
+		ID:         configured.ID,
+		ProviderID: contract.ProviderID(configured.ProviderID),
+		Variant:    variantPtr(configured.Variant),
+	})
+	if err != nil {
+		return ""
+	}
+	return encoded
+}
+
+// switchSessionAgent persists a session's agent, snapshots the model the
+// session used before entering Plan, applies the configured Plan model on
+// entry, and restores the pre-plan model when moving back to Build.
+func switchSessionAgent(db *gorm.DB, sessionID, agentID string) error {
+	agent := strings.TrimSpace(agentID)
+	if agent == "" {
+		return humaBadRequest("agent id is required")
+	}
+	row, err := session.Get(db, sessionID)
+	if err != nil {
+		if errors.Is(err, session.ErrNotFound) {
+			return sessionNotFound(sessionID)
+		}
+		return err
+	}
+
+	wasPlan := planmode.Active(row.AgentID)
+	nowPlan := planmode.Active(agent)
+	updates := map[string]any{"agent": agent}
+	var restored *contract.ModelRef
+	modelChanged := false
+
+	switch {
+	case nowPlan && !wasPlan:
+		if snapshot := strings.TrimSpace(row.Model); snapshot != "" {
+			updates["pre_plan_model"] = row.Model
+		} else if fallback := configuredDefaultModelJSON(); fallback != "" {
+			updates["pre_plan_model"] = fallback
+		}
+		if ref := planModelRef(); ref != nil {
+			encoded, encodeErr := encodeModelRef(*ref)
+			if encodeErr != nil {
+				return encodeErr
+			}
+			if encoded != strings.TrimSpace(row.Model) {
+				updates["model"] = encoded
+				updates["team"] = ""
+				modelChanged = true
+				restored = ref
+			}
+		}
+	case wasPlan && !nowPlan:
+		restore := strings.TrimSpace(row.PrePlanModel)
+		if restore == "" {
+			restore = configuredDefaultModelJSON()
+		}
+		updates["pre_plan_model"] = ""
+		if restore != "" && restore != strings.TrimSpace(row.Model) {
+			updates["model"] = restore
+			updates["team"] = ""
+			modelChanged = true
+			var ref contract.ModelRef
+			if json.Unmarshal([]byte(restore), &ref) == nil {
+				restored = &ref
+			}
+		}
+	}
+
+	if err := db.Model(&model.SessionModel{}).Where("id = ?", sessionID).Updates(updates).Error; err != nil {
+		return fmt.Errorf("store agent: %w", err)
+	}
+	contract.PublishTypedEvent("session.agent.selected", map[string]any{
+		"sessionID": sessionID,
+		"agent":     agent,
+	})
+	if modelChanged && restored != nil {
+		contract.PublishTypedEvent("session.model.selected", map[string]any{
+			"sessionID": sessionID,
+			"model":     *restored,
+		})
+	}
+	return nil
+}
+
+// recordPlanApproval closes the planning phase: the plan entry is written, the
+// session returns to the Build agent, and the pre-plan model is restored.
+func recordPlanApproval(db *gorm.DB, sessionID, slug string) error {
+	row, err := session.Get(db, sessionID)
+	if err != nil {
+		return err
+	}
+	updates := map[string]any{
+		"agent":          planmode.BuildAgentID,
+		"pre_plan_model": "",
+	}
+	restore := strings.TrimSpace(row.PrePlanModel)
+	if restore == "" {
+		restore = configuredDefaultModelJSON()
+	}
+	var restored *contract.ModelRef
+	if restore != "" && restore != strings.TrimSpace(row.Model) {
+		updates["model"] = restore
+		updates["team"] = ""
+		var ref contract.ModelRef
+		if json.Unmarshal([]byte(restore), &ref) == nil {
+			restored = &ref
+		}
+	}
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		if err := session.Append(tx, sessionID, planApprovalEntry(slug)); err != nil {
+			return err
+		}
+		return tx.Model(&model.SessionModel{}).Where("id = ?", sessionID).Updates(updates).Error
+	}); err != nil {
+		return err
+	}
+	contract.PublishTypedEvent("session.agent.selected", map[string]any{
+		"sessionID": sessionID,
+		"agent":     planmode.BuildAgentID,
+	})
+	if restored != nil {
+		contract.PublishTypedEvent("session.model.selected", map[string]any{
+			"sessionID": sessionID,
+			"model":     *restored,
+		})
+	}
+	return nil
+}
+
+// planCommand toggles or inspects the session's Plan agent
+// (`/plan [on|off|yolo|status]`).
+func (d Deps) planCommand(db *gorm.DB, sessionID, rawArgs string) (string, error) {
 	arg := strings.ToLower(strings.TrimSpace(rawArgs))
 	switch arg {
 	case "", "status":
+		row, err := session.Get(db, sessionID)
+		if err != nil {
+			return "", err
+		}
+		agent := row.AgentID
+		if agent == "" {
+			agent = string(defaultAgent().ID)
+		}
 		pm := utils.Current().Agent.PlanMode
-		if !pm.Enabled {
-			return "Plan mode is off. Run `/plan on` or `/plan yolo` to enable.", nil
+		if !planmode.Active(agent) {
+			return "Plan mode is off. Select the Plan agent or run `/plan on`.", nil
 		}
 		if pm.Yolo {
 			return "Plan mode is on (yolo: approved plan hands off to prewalk target).", nil
 		}
 		return "Plan mode is on (working tree read-only until a plan is proposed and approved).", nil
-	case "on", "off", "yolo":
+	case "on":
+		if err := switchSessionAgent(db, sessionID, planmode.AgentID); err != nil {
+			return "", err
+		}
+		return "Plan mode turned on for this session.", nil
+	case "off":
+		if err := switchSessionAgent(db, sessionID, string(defaultAgent().ID)); err != nil {
+			return "", err
+		}
+		return "Plan mode turned off for this session.", nil
+	case "yolo":
+		runtimeSettingsMu.Lock()
+		staged := *utils.Current()
+		pm := staged.Agent.PlanMode
+		pm.Yolo = true
+		staged.Agent.PlanMode = pm
+		err := utils.WriteConfig(&staged)
+		runtimeSettingsMu.Unlock()
+		if err != nil {
+			return "", err
+		}
+		contract.PublishTypedEvent("config.updated", map[string]any{})
+		if err := switchSessionAgent(db, sessionID, planmode.AgentID); err != nil {
+			return "", err
+		}
+		return "Plan mode (yolo) turned on for this session.", nil
 	default:
 		return "", humaBadRequest("Usage: /plan [on|off|yolo|status]")
 	}
-
-	runtimeSettingsMu.Lock()
-	defer runtimeSettingsMu.Unlock()
-	staged := *utils.Current()
-	pm := staged.Agent.PlanMode
-	switch arg {
-	case "on":
-		pm.Enabled = true
-		pm.Yolo = false
-	case "off":
-		pm.Enabled = false
-	case "yolo":
-		pm.Enabled = true
-		pm.Yolo = true
-	}
-	staged.Agent.PlanMode = pm
-	if err := utils.WriteConfig(&staged); err != nil {
-		return "", err
-	}
-	contract.PublishTypedEvent("config.updated", map[string]any{})
-	if !pm.Enabled {
-		return "Plan mode turned off for subsequent turns.", nil
-	}
-	if pm.Yolo {
-		return "Plan mode (yolo) turned on.", nil
-	}
-	return "Plan mode turned on.", nil
 }
