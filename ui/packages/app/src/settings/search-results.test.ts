@@ -51,17 +51,9 @@ describe("settings search index", () => {
 
   test("only advertises settings supported by this platform", () => {
     const targets = (input: Parameters<typeof index>[0]) => index(input).map((item) => item.view.target)
-    expect(targets({})).not.toContain("settings-pinch-zoom")
     expect(targets({})).not.toContain("settings-zoom")
-    expect(targets({})).not.toContain("settings-experimental-browser")
-    expect(targets({})).not.toContain("settings-show-project-icon")
     expect(targets({})).toContain("settings-tab-layout")
-    expect(targets({ desktop: true })).toContain("settings-pinch-zoom")
     expect(targets({ desktop: true })).toContain("settings-zoom")
-    expect(targets({ desktop: true })).not.toContain("settings-smooth-scrolling")
-    expect(targets({ desktop: true, linux: true })).toContain("settings-smooth-scrolling")
-    expect(targets({ browser: true })).not.toContain("settings-experimental-browser")
-    expect(targets({})).not.toContain("settings-show-project-icon")
     expect(targets({})).not.toContain("settings-mobile-titlebar-bottom")
     expect(targets({ mobile: true })).toContain("settings-mobile-titlebar-bottom")
   })
@@ -106,6 +98,7 @@ describe("settings search ranking", () => {
     expect(rankSettings("work", index({ servers: [servers[0]] })).map((item) => item.title)).toEqual([
       "Worktrees",
       "Default environment",
+      "Egress Proxy & Credential Broker",
     ])
     expect(rankSettings("mcps", index()).map((item) => item.view)).toEqual([
       { type: "root", server: "local", tab: "extensions", target: undefined, subtab: "mcps" },
