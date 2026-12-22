@@ -3,6 +3,7 @@ import {
   type EmbeddingPreset,
   type Item as MemoryItem,
   type Proposal as MemoryProposal,
+  type Run as MemoryRun,
 } from "@opencode/client/promise"
 import { Badge } from "@opencode/ui/badge"
 import { Button } from "@opencode/ui/button"
@@ -50,6 +51,36 @@ function formatTime(ms?: number): string {
   const d = new Date(ms)
   const pad = (n: number) => String(n).padStart(2, "0")
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+function sameField(a: unknown, b: unknown) {
+  if (Object.is(a, b)) return true
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
+  return a.every((item, index) => Object.is(item, b[index]))
+}
+
+function sameEntry(a: object, b: object) {
+  const left = a as Record<string, unknown>
+  const right = b as Record<string, unknown>
+  return (
+    Object.keys(right).every((key) => sameField(left[key], right[key])) &&
+    Object.keys(left).every((key) => key in right)
+  )
+}
+
+// Reuse the previous object for an unchanged entry so <For> keeps its DOM node. Refetches return fresh objects, and
+// replacing every row at once makes Chromium's scroll anchoring jump the settings scroller back to the top.
+function keepStable<T extends { id: string }>(previous: readonly T[] | undefined, next: readonly T[]): T[] {
+  if (!previous?.length || !next.length) return next as T[]
+  const known = new Map(previous.map((item) => [item.id, item]))
+  let reused = false
+  const merged = next.map((item) => {
+    const old = known.get(item.id)
+    if (!old || !sameEntry(old, item)) return item
+    reused = true
+    return old
+  })
+  return reused ? merged : (next as T[])
 }
 
 export const SettingsMemory: Component<{
@@ -130,9 +161,15 @@ export const SettingsMemory: Component<{
   const stats = () => overview()?.stats
   const remoteConfig = () => overview()?.config
   const presets = () => overview()?.presets ?? []
-  const items = () => (itemsQuery.isPending ? [] : (itemsQuery.data?.items ?? []))
-  const proposals = () => (proposalsQuery.isPending ? [] : (proposalsQuery.data?.proposals ?? []))
-  const runs = () => (runsQuery.isPending ? [] : (runsQuery.data?.runs ?? []))
+  const items = createMemo<MemoryItem[]>((previous) =>
+    keepStable(previous, itemsQuery.isPending ? [] : (itemsQuery.data?.items ?? [])),
+  )
+  const proposals = createMemo<MemoryProposal[]>((previous) =>
+    keepStable(previous, proposalsQuery.isPending ? [] : (proposalsQuery.data?.proposals ?? [])),
+  )
+  const runs = createMemo<MemoryRun[]>((previous) =>
+    keepStable(previous, runsQuery.isPending ? [] : (runsQuery.data?.runs ?? [])),
+  )
 
   const dreamRunMutation = useMutation(() => ({
     mutationFn: async () => {
