@@ -55,8 +55,6 @@ func TestLiveServerThroughThePool(t *testing.T) {
 		entries: make(map[string]*entry),
 		log:     slog.New(slog.DiscardHandler),
 		home:    home,
-		trust:   TrustAllow,
-		idle:    time.Minute,
 		dial:    dialStdio,
 	}
 	t.Cleanup(pool.Close)

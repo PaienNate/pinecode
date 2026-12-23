@@ -328,7 +328,7 @@ export const ProjectSettingsExtensions: Component<{
                 when={needsSignIn(name)}
                 fallback={
                   <Switch
-                    checked={mcpStatus(name) === "connected"}
+                    checked={(mcpStatus(name) ?? "pending") !== "disabled"}
                     disabled={mcpRowView(mcp.state(), name, undefined).busy}
                     description={mcpLabel(name)}
                     class="[&_[data-slot=switch-description]]:sr-only"

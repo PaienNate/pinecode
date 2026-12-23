@@ -9,22 +9,14 @@ import (
 	"strings"
 )
 
-// A workspace's own mcp.json travels with the checkout, so its rows are code that
-// arrived with a clone: "command" may be anything. Approval is therefore per
-// declaration and per workspace, and it is a receipt rather than a flag:
-// approving a row approves exactly that row, and editing the command, the
-// arguments, the environment or the URL invalidates the approval because the
-// fingerprint no longer matches.
-//
-// The receipts themselves live in the store (store.go), not in a file beside the
-// checkout, because the checkout is the thing that must not be able to change its
-// own answer.
+// A declaration's fingerprint identifies what would execute. It keys retained
+// catalog caches and detects when a live pool entry no longer matches disk.
 
 // WorkspaceKey is how one working directory is named in the stored state.
 //
 // It is the absolute, cleaned path. A worktree and its main checkout are
-// deliberately different keys: the same declaration approved in one is not the
-// same decision as approving it in the other.
+// deliberately different keys: per-tool switches in one are not the same
+// decision as in the other.
 func WorkspaceKey(cwd string) string {
 	trimmed := strings.TrimSpace(cwd)
 	if trimmed == "" {
@@ -67,7 +59,7 @@ func fingerprint(fields fingerprintFields) string {
 	encoded, err := json.Marshal(fields)
 	if err != nil {
 		// None of these fields can fail to encode. If one ever does, the empty hash
-		// matches no receipt, so the declaration stays unapproved.
+		// matches no cached listing, so the stale tools stay hidden.
 		return ""
 	}
 

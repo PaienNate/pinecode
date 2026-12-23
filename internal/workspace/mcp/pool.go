@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"auth/internal/host/agentconfig"
-	"auth/utils"
 )
 
 const (
@@ -32,9 +31,6 @@ const (
 	// deadline, so a hung remote or stdio server cannot stall an agent turn forever.
 	callTimeout = 120 * time.Second
 
-	// defaultIdle is how long a connection nobody touches stays open.
-	defaultIdle = 300 * time.Second
-
 	// stdioTerminateGrace is how long a server gets to exit after stdin closes,
 	// before its process group is killed.
 	stdioTerminateGrace = 2 * time.Second
@@ -50,11 +46,11 @@ type Pool struct {
 	entries map[string]*entry
 	log     *slog.Logger
 
-	home  string
-	trust string
-	idle  time.Duration
-	// store holds the switches and approvals that are not repository content.
+	home string
+	// store holds the per-tool switches that are not repository content.
 	store Store
+	// cache persists retained tool listings across restarts.
+	cache CatalogCache
 
 	// dial opens one connection. It is a field so a test can connect an
 	// in-memory server through the same code path the production one takes,
@@ -68,10 +64,24 @@ type Pool struct {
 	// extraDeclarations, when set, provides additional MCP declarations (such as
 	// from enabled Agent Plugins) merged with mcp.json.
 	extraDeclarations func(dir string) []Declaration
+
+	// shared holds remote connections shared across workspaces that configure the
+	// same declaration identically, mirroring the reference pool's default for
+	// remote servers.
+	shared   map[string]*sharedConn
+	connRefs map[*conn]int
+	connKeys map[*conn]string
+	watched  map[*conn]bool
+}
+
+// sharedConn is one pool-shared remote connection and the catalog it listed.
+type sharedConn struct {
+	conn    *conn
+	catalog *Catalog
 }
 
 // SetOnChange installs an optional callback invoked when a server's status or
-// catalog changes asynchronously (handshake finish, crash, idle close, tools changed).
+// catalog changes asynchronously (handshake finish, crash, tools changed).
 func (p *Pool) SetOnChange(fn func(dir, server string)) {
 	p.mu.Lock()
 	p.onChange = fn
@@ -86,6 +96,13 @@ func (p *Pool) SetExtraDeclarations(fn func(dir string) []Declaration) {
 	p.mu.Unlock()
 }
 
+// SetCache installs the retained-catalog cache.
+func (p *Pool) SetCache(cache CatalogCache) {
+	p.mu.Lock()
+	p.cache = cache
+	p.mu.Unlock()
+}
+
 func (p *Pool) notify(dir, server string) {
 	p.mu.Lock()
 	fn := p.onChange
@@ -93,6 +110,16 @@ func (p *Pool) notify(dir, server string) {
 	if fn != nil {
 		fn(dir, server)
 	}
+}
+
+// shareKey identifies a remote connection that identical workspaces can share.
+// Local stdio servers stay private unless explicitly configured otherwise,
+// matching the reference pool's defaults.
+func shareKey(declaration Declaration) string {
+	if declaration.Type == TransportHTTP || declaration.Type == TransportSSE {
+		return declaration.Fingerprint()
+	}
+	return ""
 }
 
 // entry is one server in one directory.
@@ -109,58 +136,40 @@ type entry struct {
 	// dialing marks an attempt in flight, so two turns cannot both start it.
 	dialing bool
 	// settled is the completion latch of the in-flight dial attempt, stored
-	// alongside dialing so a Disconnect transitioning phase to Idle never
-	// orphans a dialing=true entry with a nil channel.
+	// alongside dialing so a Disconnect transitioning phase never orphans a
+	// dialing=true entry with a nil channel.
 	settled chan struct{}
 	// dialCancel cancels the in-flight dial attempt on Disconnect/Close/Invalidate.
 	dialCancel context.CancelFunc
 	// stale marks a catalog a list_changed notification invalidated.
 	stale bool
-	// inFlight counts active Call invocations so idleTimer never closes a busy server.
-	inFlight int
-	// idleTimer stops the connection when nobody has used it for a while.
-	idleTimer *time.Timer
 }
 
 // New builds the pool from the operator's configuration.
 func New(log *slog.Logger) *Pool {
-	config := utils.Current().Agent
 	if log == nil {
 		log = slog.Default()
 	}
-
-	idle := defaultIdle
-	if config.MCP.IdleTimeoutSeconds != nil {
-		idle = time.Duration(*config.MCP.IdleTimeoutSeconds) * time.Second
-	}
-
 	return &Pool{
 		entries: make(map[string]*entry),
 		log:     log,
 		home:    agentconfig.Home(),
-		trust:   config.MCP.ProjectTrust,
-		idle:    idle,
 		dial:    dialServer,
 	}
 }
 
-// NewPool builds a pool over an explicit home and policy.
+// NewPool builds a pool over an explicit home and store.
 //
 // New is this over the operator's configuration; a caller that owns the state
 // itself — the server's boot code, or a test — uses this directly.
-func NewPool(log *slog.Logger, home, trust string, idle time.Duration, store Store) *Pool {
+func NewPool(log *slog.Logger, home string, store Store) *Pool {
 	if log == nil {
 		log = slog.Default()
-	}
-	if idle <= 0 {
-		idle = defaultIdle
 	}
 	return &Pool{
 		entries: make(map[string]*entry),
 		log:     log,
 		home:    home,
-		trust:   trust,
-		idle:    idle,
 		store:   store,
 		dial:    dialServer,
 	}
@@ -178,12 +187,107 @@ type ServerInfo struct {
 	Status Status
 }
 
+// effectiveDisabled reports whether the server is switched off either by its
+// declaration file or by a runtime disconnect in this directory.
+func effectiveDisabled(declaration Declaration, current *entry) bool {
+	if current != nil {
+		return IsDisabled(current.phase)
+	}
+	return declaration.Disabled
+}
+
+// readSaved loads a matching retained catalog from the cache, if any.
+func (p *Pool) readSaved(dir string, declaration Declaration) *Catalog {
+	p.mu.Lock()
+	cache := p.cache
+	p.mu.Unlock()
+	if cache == nil || declaration.Disabled {
+		return nil
+	}
+	raw, ok, err := cache.Get(savedCatalogKey(WorkspaceKey(dir), declaration.Name))
+	if err != nil || !ok {
+		return nil
+	}
+	return decodeSavedCatalog(raw, declaration)
+}
+
+// writeSaved persists a freshly listed catalog with the cache TTL.
+func (p *Pool) writeSaved(dir string, declaration Declaration, catalog *Catalog) {
+	if catalog == nil {
+		return
+	}
+	p.mu.Lock()
+	cache := p.cache
+	p.mu.Unlock()
+	if cache == nil {
+		return
+	}
+	encoded, err := encodeSavedCatalog(declaration, catalog)
+	if err != nil {
+		return
+	}
+	if err := cache.Set(savedCatalogKey(WorkspaceKey(dir), declaration.Name), encoded, savedCatalogTTL); err != nil {
+		p.log.Debug("mcp: could not save retained catalog", "server", declaration.Name, "error", err)
+	}
+}
+
+// forgetSaved drops a saved catalog for one workspace server.
+func (p *Pool) forgetSaved(dir, server string) {
+	p.mu.Lock()
+	cache := p.cache
+	p.mu.Unlock()
+	if cache == nil {
+		return
+	}
+	if err := cache.Del(savedCatalogKey(WorkspaceKey(dir), server)); err != nil {
+		p.log.Debug("mcp: could not delete retained catalog", "server", server, "error", err)
+	}
+}
+
+// hydrate loads a saved catalog into a fresh entry so tools are known before
+// the server connects, mirroring the reference implementation's boot load.
+func (p *Pool) hydrate(dir string, declaration Declaration) *entry {
+	p.mu.Lock()
+	current := p.entries[key(dir, declaration.Name)]
+	if current != nil {
+		current.declaration = declaration
+		p.mu.Unlock()
+		return current
+	}
+	p.mu.Unlock()
+
+	catalog := p.readSaved(dir, declaration)
+	if catalog == nil {
+		return nil
+	}
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	current = p.entries[key(dir, declaration.Name)]
+	if current != nil {
+		current.declaration = declaration
+		return current
+	}
+	current = &entry{
+		dir:         dir,
+		declaration: declaration,
+		phase:       Idle{Retained: catalog},
+	}
+	p.entries[key(dir, declaration.Name)] = current
+	return current
+}
+
 // Servers lists every declared server of a directory with its status.
 //
-// It never starts anything: a reader opening a settings page must not spawn a
-// JVM per row.
+// It never spawns a process: a reader opening a settings page must not spawn a
+// JVM per row. A retained catalog from the cache may still be loaded so tools
+// remain visible before the first connection.
 func (p *Pool) Servers(dir string) []ServerInfo {
 	loaded := p.load(dir)
+
+	for _, declaration := range loaded.Declarations {
+		p.hydrate(dir, declaration)
+	}
 
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -197,18 +301,20 @@ func (p *Pool) Servers(dir string) []ServerInfo {
 		current := p.entries[key(dir, declaration.Name)]
 
 		if current == nil {
-			// Untouched / cold servers report disabled so the UI toggle stays
-			// interactive; pending is reserved for an active Starting attempt.
+			status := Status{Status: StatusPending}
+			if declaration.Disabled {
+				status = Status{Status: StatusDisabled}
+			}
 			out = append(out, ServerInfo{
 				Name:   declaration.Name,
 				Scope:  scope,
-				Status: Status{Status: StatusDisabled},
+				Status: status,
 			})
 			continue
 		}
 
 		status := StatusOf(current.phase, current.conn != nil)
-		if declaration.Disabled && current.conn == nil {
+		if declaration.Disabled && IsDisabled(current.phase) {
 			status = Status{Status: StatusDisabled}
 		}
 		out = append(out, ServerInfo{
@@ -229,28 +335,26 @@ type HTTPServerSpec struct {
 	Headers map[string]string
 }
 
-// HTTPServers returns remote HTTP MCP declarations that are enabled and
-// approved (or currently connected) in dir, suitable for forwarding to ACP
-// agents that advertise mcpCapabilities.http.
+// HTTPServers returns remote HTTP MCP declarations that are enabled in dir,
+// suitable for forwarding to ACP agents that advertise mcpCapabilities.http.
 func (p *Pool) HTTPServers(dir string) []HTTPServerSpec {
 	loaded := p.load(dir)
+
+	for _, declaration := range loaded.Declarations {
+		p.hydrate(dir, declaration)
+	}
 
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
 	var out []HTTPServerSpec
 	for _, declaration := range loaded.Declarations {
-		if declaration.Disabled {
+		current := p.entries[key(dir, declaration.Name)]
+		if effectiveDisabled(declaration, current) {
 			continue
 		}
 		url := strings.TrimSpace(declaration.URL)
 		if !strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://") {
-			continue
-		}
-		// Only forward servers the user has enabled/connected or global servers
-		// that don't require workspace trust approval.
-		current := p.entries[key(dir, declaration.Name)]
-		if declaration.Project && (current == nil || current.conn == nil) {
 			continue
 		}
 		headers := make(map[string]string, len(declaration.Headers))
@@ -273,68 +377,41 @@ func (p *Pool) Problems(dir string) []Problem {
 
 // AllTools returns every tool the directory's servers listed, including the ones a
 // declaration switched off.
-//
-// The editor needs these: a tool that is switched off must still have a switch, or
-// there would be no way to switch it back on. The model's loadout wants Tools
-// instead, which is the same list minus the switched-off ones.
 func (p *Pool) AllTools(dir string) []ToolInfo {
-	loaded := p.load(dir)
-
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	out := make([]ToolInfo, 0, 32)
-	for _, declaration := range loaded.Declarations {
-		if declaration.Disabled {
-			continue
-		}
-
-		current := p.entries[key(dir, declaration.Name)]
-		if current == nil {
-			continue
-		}
-
-		catalog := RetainedOf(current.phase)
-		if catalog == nil {
-			continue
-		}
-
-		out = append(out, catalog.Tools...)
-	}
-
-	return out
+	return p.tools(dir, false)
 }
 
 // Tools returns every tool the directory's servers currently offer.
-//
-// A server that is starting, or one that failed but kept its tools, still
-// contributes: the model was told these tools exist and must keep being able to
-// call them, which is also what lets a dropped connection revive on use.
 func (p *Pool) Tools(dir string) []ToolInfo {
+	return p.tools(dir, true)
+}
+
+func (p *Pool) tools(dir string, filter bool) []ToolInfo {
 	loaded := p.load(dir)
+
+	for _, declaration := range loaded.Declarations {
+		p.hydrate(dir, declaration)
+	}
 
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
 	out := make([]ToolInfo, 0, 32)
 	for _, declaration := range loaded.Declarations {
-		if declaration.Disabled {
-			continue
-		}
-
 		current := p.entries[key(dir, declaration.Name)]
-		if current == nil {
+		if effectiveDisabled(declaration, current) || current == nil {
 			continue
 		}
-
 		catalog := RetainedOf(current.phase)
 		if catalog == nil {
 			continue
 		}
-
-		out = append(out, catalog.Filter(declaration.DisabledTools).Tools...)
+		if filter {
+			out = append(out, catalog.Filter(declaration.DisabledTools).Tools...)
+		} else {
+			out = append(out, catalog.Tools...)
+		}
 	}
-
 	return out
 }
 
@@ -342,13 +419,17 @@ func (p *Pool) Tools(dir string) []ToolInfo {
 func (p *Pool) Instructions(dir string) map[string]string {
 	loaded := p.load(dir)
 
+	for _, declaration := range loaded.Declarations {
+		p.hydrate(dir, declaration)
+	}
+
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
 	out := make(map[string]string, len(loaded.Declarations))
 	for _, declaration := range loaded.Declarations {
 		current := p.entries[key(dir, declaration.Name)]
-		if current == nil {
+		if effectiveDisabled(declaration, current) || current == nil {
 			continue
 		}
 		if catalog := RetainedOf(current.phase); catalog != nil && catalog.Instructions != "" {
@@ -358,25 +439,50 @@ func (p *Pool) Instructions(dir string) map[string]string {
 	return out
 }
 
+// Prime starts every enabled server of a directory asynchronously, like a
+// location booting its MCP layer. It never waits for handshakes.
+func (p *Pool) Prime(ctx context.Context, dir string) {
+	if dir == "" {
+		return
+	}
+	loaded := p.load(dir)
+	for _, declaration := range loaded.Declarations {
+		if declaration.Disabled {
+			continue
+		}
+		p.hydrate(dir, declaration)
+		p.mu.Lock()
+		current := p.entries[key(dir, declaration.Name)]
+		skip := current != nil && IsDisabled(current.phase)
+		p.mu.Unlock()
+		if skip {
+			continue
+		}
+		_, _ = p.ensure(ctx, dir, declaration)
+	}
+}
+
 // Flush starts the directory's servers and waits a bounded moment for the ones
 // that are handshaking.
-//
-// This is the one call a turn makes before it asks for its tools. The wait is
-// capped by startupGrace, measured from when each attempt began, so a server
-// that never answers costs the turn nothing after the first two seconds and
-// nothing at all on later turns.
 func (p *Pool) Flush(ctx context.Context, dir string) {
 	loaded := p.load(dir)
 
 	var waiting []chan struct{}
 	var stale []string
 	for _, declaration := range loaded.Declarations {
-		if declaration.Disabled || declaration.NeedsApproval {
-			continue
-		}
+		p.hydrate(dir, declaration)
 
 		p.mu.Lock()
-		if current := p.entries[key(dir, declaration.Name)]; current != nil && current.conn != nil && current.stale {
+		current := p.entries[key(dir, declaration.Name)]
+		if current != nil && IsDisabled(current.phase) {
+			p.mu.Unlock()
+			continue
+		}
+		if declaration.Disabled && current == nil {
+			p.mu.Unlock()
+			continue
+		}
+		if current != nil && current.conn != nil && current.stale {
 			stale = append(stale, declaration.Name)
 		}
 		p.mu.Unlock()
@@ -410,8 +516,9 @@ func (p *Pool) Flush(ctx context.Context, dir string) {
 	}
 }
 
-// Connect starts one server, approving the workspace's declaration first when
-// that is what stands between it and running.
+// Connect starts one server in this directory, restarting it when it was
+// previously connected. This is a runtime action: it does not edit any config
+// file, so a restart restores the declaration's own disabled state.
 func (p *Pool) Connect(ctx context.Context, dir, server string) error {
 	loaded := p.load(dir)
 
@@ -426,40 +533,48 @@ func (p *Pool) Connect(ctx context.Context, dir, server string) error {
 		return fmt.Errorf("mcp server %q is not declared", server)
 	}
 
-	// Connecting a server the workspace has not approved is that approval: the
-	// reader asked for this one by name. The receipt records exactly the
-	// declaration that starts, so a later edit asks again.
-	if found.NeedsApproval {
-		if p.store != nil {
-			if err := p.store.Approve(WorkspaceKey(dir), server, found.Fingerprint()); err != nil {
-				return err
-			}
-		}
-		found.NeedsApproval = false
-	}
-	if found.Disabled {
-		if p.store != nil {
-			if err := p.store.SetServerDisabled(WorkspaceKey(dir), server, false); err != nil {
-				return err
-			}
-		}
-		found.Disabled = false
-	}
-
 	p.mu.Lock()
 	current := p.entries[key(dir, server)]
+	var release *conn
+	var cancelDial context.CancelFunc
 	if current != nil {
+		release = p.releaseConnLocked(current.conn)
+		cancelDial = current.dialCancel
+		current.conn = nil
+		current.dialing = false
+		current.settled = nil
+		current.dialCancel = nil
+		current.phase = Idle{Retained: RetainedOf(current.phase)}
 		current.declaration = *found
+	} else {
+		current = &entry{dir: dir, declaration: *found, phase: Idle{}}
+		p.entries[key(dir, server)] = current
 	}
+	settled := make(chan struct{})
+	dialCtx, dialCancel := context.WithTimeout(ctx, dialTimeout)
+	current.dialing = true
+	current.settled = settled
+	current.dialCancel = dialCancel
+	current.stale = false
+	current.phase = Advance(current.phase, Connecting{Started: time.Now().UnixMilli(), Settled: settled})
 	p.mu.Unlock()
 
-	_, settle := p.ensure(ctx, dir, *found)
-	if settle == nil {
-		return nil
+	if cancelDial != nil {
+		cancelDial()
+	}
+	if release != nil {
+		_ = release.Close()
 	}
 
+	go func() {
+		defer dialCancel()
+		defer close(settled)
+		live, err := p.open(dialCtx, dir, *found)
+		p.finish(dir, *found, settled, live, err)
+	}()
+
 	select {
-	case <-settle:
+	case <-settled:
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-time.After(dialTimeout):
@@ -483,53 +598,48 @@ func (p *Pool) Connect(ctx context.Context, dir, server string) error {
 	return nil
 }
 
-// Disconnect stops one server and keeps the tools it had.
-//
-// Keeping them is what makes a disconnect recoverable: the tool names stay in
-// the model's list, and calling one reopens the connection.
+// Disconnect stops one server in this directory and marks it disabled in
+// memory for this workspace only. A restart restores the declaration's state.
 func (p *Pool) Disconnect(_ context.Context, dir, server string) error {
 	loaded := p.load(dir)
-	declared := false
+	var declared *Declaration
 	for i := range loaded.Declarations {
 		if loaded.Declarations[i].Name == server {
-			declared = true
+			declared = &loaded.Declarations[i]
 			break
 		}
 	}
 
 	p.mu.Lock()
 	current := p.entries[key(dir, server)]
+	if current == nil && declared != nil {
+		current = &entry{dir: dir, declaration: *declared, phase: Disabled{}}
+		p.entries[key(dir, server)] = current
+	}
 	var release *conn
 	var cancelDial context.CancelFunc
 	if current != nil {
-		release = current.conn
+		release = p.releaseConnLocked(current.conn)
 		cancelDial = current.dialCancel
 		current.conn = nil
 		current.dialing = false
 		current.settled = nil
 		current.dialCancel = nil
-		current.phase = Advance(current.phase, Retain{})
-		if _, ok := current.phase.(Starting); ok {
-			current.phase = Advance(current.phase, Settled{})
-		}
-		current.phase = Idle{Retained: RetainedOf(current.phase)}
-		current.stopIdle()
+		current.stale = false
+		current.phase = Disabled{}
 	}
 	p.mu.Unlock()
 
-	if current == nil && !declared {
+	if current == nil && declared == nil {
 		return fmt.Errorf("mcp server %q is not declared", server)
 	}
-	if p.store != nil && declared {
-		if err := p.store.SetServerDisabled(WorkspaceKey(dir), server, true); err != nil {
-			return err
-		}
-	}
-
 	if cancelDial != nil {
 		cancelDial()
 	}
-	_ = release.Close()
+	if release != nil {
+		_ = release.Close()
+	}
+	p.notify(dir, server)
 	return nil
 }
 
@@ -548,10 +658,13 @@ func (p *Pool) Call(ctx context.Context, dir, server, tool string, args json.Raw
 		return reply{}, fmt.Errorf("mcp server %q is not declared", server)
 	}
 	if declaration.Disabled {
-		return reply{}, fmt.Errorf("%s", Unavailable(server, Disabled{}))
-	}
-	if declaration.NeedsApproval {
-		return reply{}, fmt.Errorf("MCP server %q requires workspace approval before use", server)
+		p.mu.Lock()
+		current := p.entries[key(dir, server)]
+		active := current != nil && !IsDisabled(current.phase)
+		p.mu.Unlock()
+		if !active {
+			return reply{}, fmt.Errorf("%s", Unavailable(server, Disabled{}))
+		}
 	}
 	if !declaration.AllowsTool(tool) {
 		return reply{}, fmt.Errorf("MCP tool %q on server %q is disabled", tool, server)
@@ -562,8 +675,6 @@ func (p *Pool) Call(ctx context.Context, dir, server, tool string, args json.Raw
 		return reply{}, fmt.Errorf("%s", Unavailable(server, phase))
 	}
 
-	p.beginCall(dir, server)
-	defer p.endCall(dir, server)
 	p.touch(ctx, dir, server)
 	callCtx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
@@ -573,10 +684,9 @@ func (p *Pool) Call(ctx context.Context, dir, server, tool string, args json.Raw
 // Close stops every connection this pool holds.
 func (p *Pool) Close() {
 	p.mu.Lock()
-	conns := make([]*conn, 0, len(p.entries))
+	unique := map[*conn]bool{}
 	cancels := make([]context.CancelFunc, 0, len(p.entries))
 	for _, current := range p.entries {
-		current.stopIdle()
 		if current.dialCancel != nil {
 			cancels = append(cancels, current.dialCancel)
 			current.dialCancel = nil
@@ -584,11 +694,24 @@ func (p *Pool) Close() {
 		current.dialing = false
 		current.settled = nil
 		if current.conn != nil {
-			conns = append(conns, current.conn)
+			unique[current.conn] = true
 			current.conn = nil
 		}
 	}
+	for _, slot := range p.shared {
+		if slot != nil && slot.conn != nil {
+			unique[slot.conn] = true
+		}
+	}
+	conns := make([]*conn, 0, len(unique))
+	for c := range unique {
+		conns = append(conns, c)
+	}
 	p.entries = make(map[string]*entry)
+	p.shared = nil
+	p.connRefs = nil
+	p.connKeys = nil
+	p.watched = nil
 	p.mu.Unlock()
 
 	for _, cancel := range cancels {
@@ -600,21 +723,33 @@ func (p *Pool) Close() {
 }
 
 // connectionFor returns a live connection, dialing when there is none.
-//
-// A call is where a dropped server comes back: the tools stay listed, and using
-// one is the only signal that someone still wants it.
 func (p *Pool) connectionFor(ctx context.Context, dir string, declaration Declaration) (*conn, Phase) {
 	p.mu.Lock()
 	current := p.entries[key(dir, declaration.Name)]
 	if current == nil {
+		if declaration.Disabled {
+			p.mu.Unlock()
+			return nil, Disabled{}
+		}
 		current = &entry{dir: dir, declaration: declaration, phase: Idle{}}
 		p.entries[key(dir, declaration.Name)] = current
 	}
 	current.declaration = declaration
+	if IsDisabled(current.phase) {
+		phase := current.phase
+		p.mu.Unlock()
+		return nil, phase
+	}
 	if current.conn != nil {
 		live, phase := current.conn, current.phase
 		p.mu.Unlock()
 		return live, phase
+	}
+	if failed, ok := current.phase.(Failed); ok {
+		if failed.Retry == nil || time.Now().UnixMilli() < failed.Retry.RetryAt {
+			p.mu.Unlock()
+			return nil, failed
+		}
 	}
 	dialing := current.dialing && current.settled != nil
 	settled := current.settled
@@ -622,8 +757,6 @@ func (p *Pool) connectionFor(ctx context.Context, dir string, declaration Declar
 	var dialCtx context.Context
 	var dialCancel context.CancelFunc
 	if !dialing {
-		// Claim single-flight ownership before dropping p.mu so concurrent calls
-		// join this dial instead of spawning duplicate MCP servers.
 		settled = make(chan struct{})
 		dialCtx, dialCancel = context.WithTimeout(ctx, dialTimeout)
 		current.dialing = true
@@ -633,7 +766,6 @@ func (p *Pool) connectionFor(ctx context.Context, dir string, declaration Declar
 	}
 	p.mu.Unlock()
 
-	// An attempt is already running: join it rather than starting a second.
 	if dialing {
 		select {
 		case <-settled:
@@ -645,7 +777,6 @@ func (p *Pool) connectionFor(ctx context.Context, dir string, declaration Declar
 		return current.conn, current.phase
 	}
 
-	// Nobody was dialing, so this call owns the dial and must close settled.
 	defer close(settled)
 	defer dialCancel()
 
@@ -665,18 +796,23 @@ func (p *Pool) connectionFor(ctx context.Context, dir string, declaration Declar
 }
 
 // ensure starts a server when it is neither running nor starting.
-//
-// It reports whether this call began an attempt, and the channel that closes
-// when that attempt settles, so a turn can wait a bounded time on it.
 func (p *Pool) ensure(ctx context.Context, dir string, declaration Declaration) (bool, chan struct{}) {
 	p.mu.Lock()
 	current := p.entries[key(dir, declaration.Name)]
 	if current == nil {
+		if declaration.Disabled {
+			p.mu.Unlock()
+			return false, nil
+		}
 		current = &entry{dir: dir, declaration: declaration, phase: Idle{}}
 		p.entries[key(dir, declaration.Name)] = current
 	}
 	current.declaration = declaration
 
+	if IsDisabled(current.phase) {
+		p.mu.Unlock()
+		return false, nil
+	}
 	if current.conn != nil || (current.dialing && current.settled != nil) {
 		settle := current.settled
 		if settle == nil {
@@ -684,6 +820,12 @@ func (p *Pool) ensure(ctx context.Context, dir string, declaration Declaration) 
 		}
 		p.mu.Unlock()
 		return false, settle
+	}
+	if failed, ok := current.phase.(Failed); ok {
+		if failed.Retry == nil || time.Now().UnixMilli() < failed.Retry.RetryAt {
+			p.mu.Unlock()
+			return false, nil
+		}
 	}
 
 	settled := make(chan struct{})
@@ -694,9 +836,6 @@ func (p *Pool) ensure(ctx context.Context, dir string, declaration Declaration) 
 	current.phase = Advance(current.phase, Connecting{Started: time.Now().UnixMilli(), Settled: settled})
 	p.mu.Unlock()
 
-	// The attempt outlives the turn that started it: a server that takes four
-	// seconds must not be abandoned at two, or it would restart on every turn
-	// and never finish.
 	go func() {
 		defer dialCancel()
 		defer close(settled)
@@ -708,12 +847,55 @@ func (p *Pool) ensure(ctx context.Context, dir string, declaration Declaration) 
 	return true, settled
 }
 
+// releaseConnLocked drops one holder's reference to a connection and returns
+// the connection to close once its last holder lets go. Caller holds p.mu.
+func (p *Pool) releaseConnLocked(live *conn) *conn {
+	if live == nil {
+		return nil
+	}
+	refs := p.connRefs[live]
+	if refs > 1 {
+		p.connRefs[live] = refs - 1
+		return nil
+	}
+	delete(p.connRefs, live)
+	if key, ok := p.connKeys[live]; ok {
+		if slot := p.shared[key]; slot != nil && slot.conn == live {
+			delete(p.shared, key)
+		}
+		delete(p.connKeys, live)
+	}
+	if p.watched != nil {
+		delete(p.watched, live)
+	}
+	return live
+}
+
 // open dials and reads the catalog.
 func (p *Pool) open(ctx context.Context, dir string, declaration Declaration) (*conn, error) {
+	share := shareKey(declaration)
+	if share != "" {
+		p.mu.Lock()
+		slot := p.shared[share]
+		p.mu.Unlock()
+		if slot != nil && slot.conn != nil && slot.catalog != nil {
+			p.mu.Lock()
+			if current := p.entries[key(dir, declaration.Name)]; current != nil {
+				current.stale = false
+				current.phase = Advance(current.phase, Retain{Catalog: slot.catalog})
+			}
+			p.mu.Unlock()
+			p.writeSaved(dir, declaration, slot.catalog)
+			return slot.conn, nil
+		}
+	}
+
 	onToolsChanged := func() {
 		p.mu.Lock()
-		if current := p.entries[key(dir, declaration.Name)]; current != nil {
-			current.stale = true
+		for _, current := range p.entries {
+			if current.declaration.Name == declaration.Name {
+				current.stale = true
+			}
 		}
 		p.mu.Unlock()
 		p.notify(dir, declaration.Name)
@@ -733,6 +915,30 @@ func (p *Pool) open(ctx context.Context, dir string, declaration Declaration) (*
 		return nil, fmt.Errorf("list tools: %w", err)
 	}
 
+	if share != "" {
+		p.mu.Lock()
+		if p.shared == nil {
+			p.shared = map[string]*sharedConn{}
+			p.connKeys = map[*conn]string{}
+		}
+		if existing := p.shared[share]; existing != nil && existing.conn != nil && existing.conn != live {
+			cat := existing.catalog
+			p.mu.Unlock()
+			_ = live.Close()
+			p.mu.Lock()
+			if current := p.entries[key(dir, declaration.Name)]; current != nil {
+				current.stale = false
+				current.phase = Advance(current.phase, Retain{Catalog: cat})
+			}
+			p.mu.Unlock()
+			p.writeSaved(dir, declaration, cat)
+			return existing.conn, nil
+		}
+		p.shared[share] = &sharedConn{conn: live, catalog: catalog}
+		p.connKeys[live] = share
+		p.mu.Unlock()
+	}
+
 	p.mu.Lock()
 	if current := p.entries[key(dir, declaration.Name)]; current != nil {
 		current.stale = false
@@ -742,7 +948,30 @@ func (p *Pool) open(ctx context.Context, dir string, declaration Declaration) (*
 	}
 	p.mu.Unlock()
 
+	p.writeSaved(dir, declaration, catalog)
 	return live, nil
+}
+
+// discardOpenedLocked drops a connection whose attempt no longer owns its entry
+// and returns the connection to close when nothing else references it. Caller
+// holds p.mu.
+func (p *Pool) discardOpenedLocked(live *conn) *conn {
+	if live == nil {
+		return nil
+	}
+	if p.connRefs[live] > 0 {
+		return nil
+	}
+	if key, ok := p.connKeys[live]; ok {
+		if slot := p.shared[key]; slot != nil && slot.conn == live {
+			delete(p.shared, key)
+		}
+		delete(p.connKeys, live)
+	}
+	if p.watched != nil {
+		delete(p.watched, live)
+	}
+	return live
 }
 
 // finish records the outcome of one attempt.
@@ -750,9 +979,10 @@ func (p *Pool) finish(dir string, declaration Declaration, attemptSettled chan s
 	p.mu.Lock()
 	current := p.entries[key(dir, declaration.Name)]
 	if current == nil || current.settled != attemptSettled {
+		drop := p.discardOpenedLocked(live)
 		p.mu.Unlock()
-		if live != nil {
-			_ = live.Close()
+		if drop != nil {
+			_ = drop.Close()
 		}
 		return
 	}
@@ -762,9 +992,17 @@ func (p *Pool) finish(dir string, declaration Declaration, attemptSettled chan s
 	current.dialCancel = nil
 
 	if err != nil {
+		now := time.Now().UnixMilli()
+		previous := RetryOf(current.phase)
+		var retry *Retry
+		if RetainedOf(current.phase) != nil {
+			retry = nextRetry(previous, now)
+		} else {
+			retry = nextColdStartRetry(previous, now)
+		}
 		// A failed dial keeps whatever tools were already known: the model was
 		// told they exist, and the next call retries the connection.
-		current.phase = Advance(current.phase, Fail{Error: err.Error()})
+		current.phase = Advance(current.phase, Fail{Error: err.Error(), Retry: retry})
 		p.mu.Unlock()
 		p.notify(dir, declaration.Name)
 		return
@@ -772,60 +1010,91 @@ func (p *Pool) finish(dir string, declaration Declaration, attemptSettled chan s
 
 	var superseded *conn
 	if current.conn != nil && current.conn != live {
-		superseded = current.conn
+		superseded = p.releaseConnLocked(current.conn)
 	}
 	current.conn = live
-	if live != nil && live.info != nil && live.info.ServerInfo != nil {
-		// Title is what a screen shows, but a server need not send one: GoLand's
-		// MCP server sends only a name, so falling back to it keeps a row from
-		// rendering as a blank.
-		current.title = live.info.ServerInfo.Title
-		if current.title == "" {
-			current.title = live.info.ServerInfo.Name
+	if live != nil {
+		if p.connRefs == nil {
+			p.connRefs = map[*conn]int{}
+		}
+		p.connRefs[live]++
+		if live.info != nil && live.info.ServerInfo != nil {
+			// Title is what a screen shows, but a server need not send one: GoLand's
+			// MCP server sends only a name, so falling back to it keeps a row from
+			// rendering as a blank.
+			current.title = live.info.ServerInfo.Title
+			if current.title == "" {
+				current.title = live.info.ServerInfo.Name
+			}
 		}
 	}
 	current.phase = Advance(current.phase, Settled{})
-	p.armIdleLocked(current, dir, declaration.Name)
+	watch := false
+	if live != nil && live.session != nil {
+		if p.watched == nil {
+			p.watched = map[*conn]bool{}
+		}
+		if !p.watched[live] {
+			p.watched[live] = true
+			watch = true
+		}
+	}
 	p.mu.Unlock()
 
 	if superseded != nil {
 		_ = superseded.Close()
 	}
 
-	if live != nil && live.session != nil {
-		go p.watchSession(dir, declaration.Name, live)
+	if watch {
+		go p.watchSession(live)
 	}
 	p.notify(dir, declaration.Name)
 }
 
 // watchSession notices when an active MCP process or stream exits unexpectedly
-// so the pool transitions out of connected and notifies UI subscribers.
-func (p *Pool) watchSession(dir, server string, watched *conn) {
+// so every entry holding the connection transitions out of connected, keeps its
+// tools, and retries on use.
+func (p *Pool) watchSession(watched *conn) {
 	if watched == nil || watched.session == nil {
 		return
 	}
 	waitErr := watched.session.Wait()
 
-	p.mu.Lock()
-	current := p.entries[key(dir, server)]
-	if current == nil || current.conn != watched {
-		p.mu.Unlock()
-		return
+	type affectedEntry struct {
+		dir    string
+		server string
 	}
-	current.conn = nil
-	current.stopIdle()
+	var affected []affectedEntry
+	p.mu.Lock()
+	delete(p.watched, watched)
+	if key, ok := p.connKeys[watched]; ok {
+		if slot := p.shared[key]; slot != nil && slot.conn == watched {
+			delete(p.shared, key)
+		}
+		delete(p.connKeys, watched)
+	}
+	delete(p.connRefs, watched)
 	msg := "connection closed"
 	if waitErr != nil {
 		msg = waitErr.Error()
 	}
-	current.phase = Advance(current.phase, Fail{Error: msg})
+	for _, current := range p.entries {
+		if current.conn != watched {
+			continue
+		}
+		current.conn = nil
+		current.phase = Advance(current.phase, Fail{Error: msg, Retry: &Retry{Attempt: 0, RetryAt: time.Now().UnixMilli()}})
+		affected = append(affected, affectedEntry{dir: current.dir, server: current.declaration.Name})
+	}
 	p.mu.Unlock()
 
 	_ = watched.Close()
-	p.notify(dir, server)
+	for _, item := range affected {
+		p.notify(item.dir, item.server)
+	}
 }
 
-// touch records that the connection was just used, and revives a stale catalog.
+// touch revives a stale catalog after the server announced a change.
 func (p *Pool) touch(ctx context.Context, dir, server string) {
 	p.mu.Lock()
 	current := p.entries[key(dir, server)]
@@ -839,12 +1108,6 @@ func (p *Pool) touch(ctx context.Context, dir, server string) {
 	if stale {
 		p.refreshCatalog(ctx, dir, server)
 	}
-
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if current := p.entries[key(dir, server)]; current != nil {
-		p.armIdleLocked(current, dir, server)
-	}
 }
 
 // refreshCatalog re-reads one server's tools after it announced a change.
@@ -856,6 +1119,7 @@ func (p *Pool) refreshCatalog(ctx context.Context, dir, server string) {
 		return
 	}
 	live := current.conn
+	declaration := current.declaration
 	p.mu.Unlock()
 
 	catalogCtx, cancel := context.WithTimeout(ctx, catalogTimeout)
@@ -868,79 +1132,12 @@ func (p *Pool) refreshCatalog(ctx context.Context, dir, server string) {
 	}
 
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	if current := p.entries[key(dir, server)]; current != nil {
 		current.stale = false
 		current.phase = Advance(current.phase, Retain{Catalog: catalog})
 	}
-}
-
-func (p *Pool) beginCall(dir, server string) {
-	p.mu.Lock()
-	if current := p.entries[key(dir, server)]; current != nil {
-		current.inFlight++
-		current.stopIdle()
-	}
 	p.mu.Unlock()
-}
-
-func (p *Pool) endCall(dir, server string) {
-	p.mu.Lock()
-	if current := p.entries[key(dir, server)]; current != nil {
-		if current.inFlight > 0 {
-			current.inFlight--
-		}
-		if current.inFlight == 0 && current.conn != nil {
-			p.armIdleLocked(current, dir, server)
-		}
-	}
-	p.mu.Unlock()
-}
-
-// armIdleLocked arms the timer that stops a connection nobody uses.
-//
-// The caller holds p.mu. An idle stop is what keeps a workspace's editor from
-// being held open forever by a session that ran one turn an hour ago.
-func (p *Pool) armIdleLocked(current *entry, dir, server string) {
-	current.stopIdle()
-	if p.idle <= 0 || current.inFlight > 0 {
-		return
-	}
-	current.idleTimer = time.AfterFunc(p.idle, func() {
-		p.releaseIdle(dir, server)
-	})
-}
-
-// releaseIdle stops one connection and keeps the tools it had.
-//
-// Keeping them is deliberate: a session that comes back finds the names it was
-// told about, and calling one reopens the connection.
-func (p *Pool) releaseIdle(dir, server string) {
-	p.mu.Lock()
-	current := p.entries[key(dir, server)]
-	if current == nil || current.conn == nil || current.inFlight > 0 {
-		p.mu.Unlock()
-		return
-	}
-	release := current.conn
-	current.conn = nil
-	current.phase = Idle{Retained: RetainedOf(current.phase)}
-	current.idleTimer = nil
-	p.mu.Unlock()
-
-	p.log.Debug("mcp: closing an idle server", "server", server)
-	if err := release.Close(); err != nil {
-		p.log.Debug("mcp: closing an idle server failed", "server", server, "error", err)
-	}
-	p.notify(dir, server)
-}
-
-// stopIdle cancels a pending idle stop.
-func (e *entry) stopIdle() {
-	if e.idleTimer != nil {
-		e.idleTimer.Stop()
-		e.idleTimer = nil
-	}
+	p.writeSaved(dir, declaration, catalog)
 }
 
 // key names one server in one directory.
@@ -971,7 +1168,7 @@ func (p *Pool) options(dir string) LoadOptions {
 	if extraFn != nil {
 		extra = extraFn(dir)
 	}
-	return LoadOptions{Home: p.home, CWD: dir, Trust: p.trust, Store: p.store, ExtraDeclarations: extra}
+	return LoadOptions{Home: p.home, CWD: dir, Store: p.store, ExtraDeclarations: extra}
 }
 
 // Read returns one declaration as the editor sees it.
@@ -981,13 +1178,6 @@ func (p *Pool) Read(dir string, scope Scope, name string) (Detail, bool) {
 
 // Save writes one declaration and forgets what this pool knew about it, when what
 // it knew stopped being true.
-//
-// The cached entry holds the command that was started and the tools it listed. A
-// save that changed the command must drop it, or the old process keeps serving. A
-// save that only moved a tool switch must keep it: switching a tool off is not a
-// reason to restart a server, and dropping it would empty the editor's tool list
-// until the next turn reconnected. The fingerprint covers exactly what the process
-// is, so it is what decides.
 func (p *Pool) Save(dir string, scope Scope, name string, declaration Declaration, fingerprint string) error {
 	before, existed := p.Read(dir, scope, name)
 
@@ -996,37 +1186,90 @@ func (p *Pool) Save(dir string, scope Scope, name string, declaration Declaratio
 	}
 
 	after, _ := p.Read(dir, scope, name)
-	if !existed || before.Fingerprint != after.Fingerprint || after.Disabled {
-		p.Invalidate(dir, name)
-	} else {
-		p.mu.Lock()
-		if current := p.entries[key(dir, name)]; current != nil {
-			current.declaration.Disabled = after.Disabled
-			current.declaration.DisabledTools = after.DisabledTools
+	changed := !existed || before.Fingerprint != after.Fingerprint || before.Disabled != after.Disabled
+	if changed {
+		if scope == ScopeGlobal {
+			p.invalidateGlobal(name)
+		} else {
+			p.Invalidate(dir, name)
 		}
-		p.mu.Unlock()
+		return nil
 	}
+
+	p.mu.Lock()
+	for _, current := range p.entries {
+		if current.declaration.Name != name {
+			continue
+		}
+		if scope == ScopeProject && current.dir != dir {
+			continue
+		}
+		if scope == ScopeGlobal && current.declaration.Project {
+			continue
+		}
+		current.declaration = after.Declaration
+	}
+	p.mu.Unlock()
 	return nil
 }
 
-// EnsureStarted connects a declared server so that reading it can report the tools
-// it offers.
-//
-// A server that is switched off stays off, and one waiting for approval stays
-// waiting: connecting those would turn a look at the editor into a decision the
-// trust gate is there to ask for.
+func declarationProject(loaded Loaded, name string) bool {
+	for _, declaration := range loaded.Declarations {
+		if declaration.Name == name {
+			return declaration.Project
+		}
+	}
+	return false
+}
+
+// invalidateGlobal forgets a global declaration change in every directory that
+// does not shadow it with its own project declaration.
+func (p *Pool) invalidateGlobal(name string) {
+	p.mu.Lock()
+	dirs := map[string]bool{}
+	for _, current := range p.entries {
+		if current.declaration.Name == name {
+			dirs[current.dir] = true
+		}
+	}
+	p.mu.Unlock()
+
+	for dir := range dirs {
+		if declarationProject(p.load(dir), name) {
+			continue
+		}
+		p.Invalidate(dir, name)
+		p.notify(dir, name)
+	}
+}
+
+// EnsureStarted connects a declared server so that reading it can report the
+// tools it offers. A config-disabled or runtime-disconnected server stays off.
 func (p *Pool) EnsureStarted(ctx context.Context, dir, name string) {
 	for _, declaration := range p.load(dir).Declarations {
 		if declaration.Name != name {
 			continue
 		}
-		if declaration.Disabled || declaration.NeedsApproval {
+		p.hydrate(dir, declaration)
+		p.mu.Lock()
+		current := p.entries[key(dir, name)]
+		if current != nil && IsDisabled(current.phase) {
+			p.mu.Unlock()
 			return
 		}
-		if err := p.Connect(ctx, dir, name); err != nil {
-			// A server that will not start still has a declaration to show; the
-			// dialog reports the failure through the status it already reads.
-			p.log.DebugContext(ctx, "mcp: reading a declaration could not start its server", "server", name, "error", err)
+		if declaration.Disabled && current == nil {
+			p.mu.Unlock()
+			return
+		}
+		p.mu.Unlock()
+
+		started, settle := p.ensure(ctx, dir, declaration)
+		if started && settle != nil {
+			select {
+			case <-settle:
+			case <-ctx.Done():
+			case <-time.After(dialTimeout):
+			}
 		}
 		return
 	}
@@ -1037,7 +1280,12 @@ func (p *Pool) Delete(dir string, scope Scope, name string) error {
 	if err := Delete(p.options(dir), scope, name); err != nil {
 		return err
 	}
+	if scope == ScopeGlobal {
+		p.invalidateGlobal(name)
+		return nil
+	}
 	p.Invalidate(dir, name)
+	p.forgetSaved(dir, name)
 	return nil
 }
 
@@ -1050,12 +1298,11 @@ func (p *Pool) Invalidate(dir, name string) {
 	var release *conn
 	var cancelDial context.CancelFunc
 	if current != nil {
-		current.stopIdle()
 		cancelDial = current.dialCancel
 		current.dialCancel = nil
 		current.dialing = false
 		current.settled = nil
-		release = current.conn
+		release = p.releaseConnLocked(current.conn)
 		current.conn = nil
 	}
 	p.mu.Unlock()
@@ -1063,7 +1310,9 @@ func (p *Pool) Invalidate(dir, name string) {
 	if cancelDial != nil {
 		cancelDial()
 	}
-	if err := release.Close(); err != nil {
-		p.log.Debug("mcp: closing a replaced server failed", "server", name, "error", err)
+	if release != nil {
+		if err := release.Close(); err != nil {
+			p.log.Debug("mcp: closing a replaced server failed", "server", name, "error", err)
+		}
 	}
 }

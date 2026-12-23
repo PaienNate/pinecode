@@ -9,8 +9,8 @@
 // adds rows to, its shape belongs to the MCP ecosystem (Cursor and every other
 // client reads the same file), and a workspace carries its own copy.
 //
-//	<pinecode home>/mcp.json              global, always trusted
-//	<cwd>/.pinecode/mcp.json              the workspace's own, gated by project_trust
+//	<pinecode home>/mcp.json              global
+//	<cwd>/.pinecode/mcp.json              the workspace's own
 //
 // Three rules the rest of this package follows:
 //
@@ -18,9 +18,9 @@
 //     error can only hide one server, never break a turn.
 //   - Names are composed when a tool is registered, never parsed afterwards
 //     (see normalizeName). No component may decide anything from a name's text.
-//   - A workspace declaration is repository content that arrives with a clone,
-//     so it may name any command. It does not run until this workspace approves
-//     that exact declaration (trust.go).
+//   - A declaration belongs to the layer it was written in: a global entry is
+//     shared by every workspace, a project entry overrides the global one of
+//     the same name for that workspace only.
 package mcp
 
 import (
@@ -45,21 +45,10 @@ const (
 	TransportSSE Transport = "sse"
 )
 
-// ProjectTrust is the policy for the workspace's own declarations.
-const (
-	// TrustAsk starts none of them until this workspace approves that exact
-	// declaration. It is the default because the file may arrive from a clone.
-	TrustAsk = "ask"
-	// TrustAllow starts them automatically.
-	TrustAllow = "allow"
-	// TrustDeny never loads them.
-	TrustDeny = "deny"
-)
-
 // Declaration is one server as a config file declares it.
 //
-// It is the merged, expanded, trust-gated form: after Load there is nothing
-// left to interpret, so the pool only decides how to connect it.
+// It is the merged, expanded form: after Load there is nothing left to
+// interpret, so the pool only decides how to connect it.
 type Declaration struct {
 	// Name is the key in mcp.json. It prefixes every tool the server offers.
 	Name string
@@ -79,9 +68,6 @@ type Declaration struct {
 	DisabledTools []string
 	// Project marks a declaration that came from the workspace's file.
 	Project bool
-	// NeedsApproval marks a project declaration the workspace has not approved
-	// yet: it is listed, never started, until conn.Connect writes the receipt.
-	NeedsApproval bool
 }
 
 // Problem is one row that did not survive loading, with the reason, so a reader
@@ -110,15 +96,13 @@ type LoadOptions struct {
 	Home string
 	// CWD is the workspace whose own declaration file is read.
 	CWD string
-	// Trust is the operator's policy for the workspace's own declarations.
-	Trust string
-	// Store holds the switches and approvals that are not repository content.
+	// Store holds the switches that are not repository content.
 	// Nil means nothing is stored: every declaration is on and none is approved.
 	Store Store
 	// ExtraDeclarations are additional server declarations injected by external
 	// sources such as enabled Agent Plugins. Explicit mcp.json entries take
 	// precedence over extra declarations of the same name; project-flagged extra
-	// declarations follow the same ProjectTrust policy as .pinecode/mcp.json.
+	// declarations are scoped to the workspace like .pinecode/mcp.json.
 	ExtraDeclarations []Declaration
 }
 
@@ -150,14 +134,6 @@ func storedStates(options LoadOptions) map[string]ServerState {
 	return states
 }
 
-// approvedBy asks the store whether this workspace approved this declaration.
-func approvedBy(options LoadOptions, workspace, name, fingerprint string) bool {
-	if options.Store == nil {
-		return false
-	}
-	return options.Store.Approved(workspace, name, fingerprint)
-}
-
 // Load resolves the servers of one workspace.
 //
 // A missing file is not a problem: no declarations is the normal state. A file
@@ -167,9 +143,6 @@ func Load(options LoadOptions) Loaded {
 
 	global := readServers(globalPath(options.Home), &loaded)
 	project := readServers(projectPath(options.CWD), &loaded)
-
-	policy := normalizeTrust(options.Trust)
-	workspace := WorkspaceKey(options.CWD)
 
 	// The workspace file replaces a global server of the same name: a checkout
 	// that names one wants its own, not two rows competing for the same tools.
@@ -185,29 +158,16 @@ func Load(options LoadOptions) Loaded {
 	for _, declaration := range global {
 		merged[declaration.Name] = declaration
 	}
-	applyProjectDecl := func(declaration Declaration, source string) {
-		declaration.Project = true
-		switch policy {
-		case TrustDeny:
-			loaded.Problems = append(loaded.Problems, Problem{
-				Source: source,
-				Server: declaration.Name,
-				Reason: "the workspace's own servers are not loaded (agent.mcp.project_trust is deny)",
-			})
-			return
-		case TrustAsk:
-			declaration.NeedsApproval = !approvedBy(options, workspace, declaration.Name, declaration.Fingerprint())
-		}
-		merged[declaration.Name] = declaration
-	}
 	for _, declaration := range options.ExtraDeclarations {
 		if !declaration.Project || strings.TrimSpace(declaration.Name) == "" {
 			continue
 		}
-		applyProjectDecl(declaration, "plugin")
+		declaration.Project = true
+		merged[declaration.Name] = declaration
 	}
 	for _, declaration := range project {
-		applyProjectDecl(declaration, declarationSource(options.CWD))
+		declaration.Project = true
+		merged[declaration.Name] = declaration
 	}
 
 	states := storedStates(options)
@@ -222,33 +182,14 @@ func Load(options LoadOptions) Loaded {
 	for _, name := range names {
 		declaration := merged[name]
 		if state, ok := states[name]; ok {
-			// Stored per-workspace switches override file defaults so the reader
-			// can both disable and re-enable servers or clear disabledTools.
-			declaration.Disabled = state.Disabled
+			// The persistent enabled/disabled switch belongs to the declaration
+			// file; only disabledTools remains a machine-local preference.
 			declaration.DisabledTools = state.DisabledTools
 		}
 		loaded.Declarations = append(loaded.Declarations, declaration)
 	}
 
 	return loaded
-}
-
-// declarationSource names the file a project declaration came from, for a
-// problem message.
-func declarationSource(cwd string) string {
-	return filepath.Join(cwd, ".pinecode", "mcp.json")
-}
-
-// normalizeTrust reads the operator's policy, defaulting to the safe one.
-func normalizeTrust(value string) string {
-	switch strings.ToLower(strings.TrimSpace(value)) {
-	case TrustAllow:
-		return TrustAllow
-	case TrustDeny:
-		return TrustDeny
-	default:
-		return TrustAsk
-	}
 }
 
 // readServers reads one file's rows, recording why a row was dropped.

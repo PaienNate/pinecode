@@ -128,7 +128,6 @@ func autoMigrate() error {
 		&ProviderModel{},
 		&PermissionSavedModel{},
 		&MCPServerStateModel{},
-		&MCPTrustModel{},
 		&GatewayChannelModel{},
 		&GatewayBindingModel{},
 		&TerminalRestoreModel{},

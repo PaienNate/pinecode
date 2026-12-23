@@ -736,7 +736,7 @@ func New(d Deps) contract.Handler {
 		case "skill.disable":
 			return d.skillDisable(in)
 		case "mcp.list":
-			return d.mcpList(in)
+			return d.mcpList(ctx, in)
 		case "mcp.resource.catalog":
 			return d.mcpResourceCatalog(ctx, in)
 		case "experimental.mcp.connect":

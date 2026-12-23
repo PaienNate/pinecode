@@ -13,24 +13,22 @@ import (
 	"auth/internal/workspace/mcp"
 )
 
-// This file serves the four MCP operations the contract declares.
+// This file serves the MCP operations the contract declares.
 //
-// Every one of them is a read of the pool's state or a request to change it; none
-// of them spawns a process on the request path, so a settings page that lists
-// twelve servers opens none of them.
+// Listing starts enabled servers asynchronously for the location (like a
+// location booting its MCP layer); it never waits for a handshake and never
+// blocks the response on one.
 
 // mcpList answers GET /api/mcp.
-//
-// It reports a server the workspace has not approved as pending rather than
-// hiding it: a reader who put a row in mcp.json must be able to see that it is
-// waiting for an approval, and where to give it.
-func (d Deps) mcpList(in any) (any, error) {
+func (d Deps) mcpList(ctx context.Context, in any) (any, error) {
 	dir, err := d.resolve(requestedDirectory(in))
 	if err != nil {
 		return nil, err
 	}
 
-	servers := d.mcpPool().Servers(dir)
+	pool := d.mcpPool()
+	pool.Prime(ctx, dir)
+	servers := pool.Servers(dir)
 
 	data := make([]contract.McpServer, 0, len(servers))
 	for _, server := range servers {
@@ -99,9 +97,8 @@ func (d Deps) mcpResourceCatalog(ctx context.Context, in any) (any, error) {
 
 // mcpConnect answers POST /api/experimental/mcp/{server}/connect.
 //
-// For a workspace declaration that is still waiting, connecting it by name is the
-// approval: the reader asked for this server. The receipt it writes covers
-// exactly the declaration that starts.
+// Connecting is a runtime action for the named workspace: it starts the server
+// without editing its declaration, so a restart restores the config state.
 func (d Deps) mcpConnect(ctx context.Context, in any) (any, error) {
 	dir, err := d.resolve(requestedDirectory(in))
 	if err != nil {
@@ -128,8 +125,8 @@ func (d Deps) mcpConnect(ctx context.Context, in any) (any, error) {
 
 // mcpDisconnect answers POST /api/experimental/mcp/{server}/disconnect.
 //
-// The server stops and keeps its tools: the model was told they exist, and the
-// next call is what reopens the connection.
+// The server stops and is marked disabled in this workspace's memory only; a
+// restart restores the declaration's state.
 func (d Deps) mcpDisconnect(ctx context.Context, in any) (any, error) {
 	dir, err := d.resolve(requestedDirectory(in))
 	if err != nil {
@@ -193,9 +190,8 @@ func textPointer(value string) *string {
 
 // mcpServerGet answers GET /api/mcp/server/{server}.
 //
-// Reading a declaration also starts its server when nothing holds it yet, so the
-// editor can list the tools it offers. Without this the tool list would only appear
-// after a turn had run.
+// Reading a declaration also starts its enabled server when nothing holds it yet,
+// so the editor can list the tools it offers.
 func (d Deps) mcpServerGet(ctx context.Context, in any) (any, error) {
 	dir, err := d.resolve(requestedDirectory(in))
 	if err != nil {

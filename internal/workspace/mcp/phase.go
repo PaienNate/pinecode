@@ -140,7 +140,7 @@ func Advance(current Phase, transition Transition) Phase {
 		if _, ok := current.(Starting); ok {
 			return current
 		}
-		return Starting{Started: event.Started, Settled: event.Settled, Retained: RetainedOf(current)}
+		return Starting{Started: event.Started, Settled: event.Settled, Retained: RetainedOf(current), Retry: RetryOf(current)}
 
 	case Settled:
 		if _, ok := current.(Starting); !ok {
@@ -266,9 +266,9 @@ func StatusOf(phase Phase, connected bool) Status {
 		if connected {
 			return Status{Status: StatusConnected}
 		}
-		// Idle with no live connection reports disabled rather than pending so
-		// the UI toggle can connect it (pending is reserved for Starting).
-		return Status{Status: StatusDisabled}
+		// An enabled server waiting for its connection is pending, never
+		// disabled: only an explicit Disable (or config `disabled: true`) is off.
+		return Status{Status: StatusPending}
 	case Starting:
 		return Status{Status: StatusPending}
 	case Disabled:

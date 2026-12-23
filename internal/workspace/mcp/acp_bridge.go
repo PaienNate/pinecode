@@ -37,12 +37,8 @@ func (p *Pool) ACPServers(dir string) []ACPServerSpec {
 
 	var out []ACPServerSpec
 	for _, decl := range loaded.Declarations {
-		if decl.Disabled || decl.NeedsApproval {
-			continue
-		}
-		// Workspace declarations require trust approval or an active connection.
 		current := p.entries[key(dir, decl.Name)]
-		if decl.Project && decl.NeedsApproval && (current == nil || current.conn == nil) {
+		if effectiveDisabled(decl, current) {
 			continue
 		}
 		switch decl.Type {

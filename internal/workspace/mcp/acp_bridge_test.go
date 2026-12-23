@@ -23,20 +23,19 @@ func TestPoolACPServersAndBridge(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(home, "mcp.json"), []byte(globalCfg), 0o600); err != nil {
 		t.Fatalf("write global mcp.json: %v", err)
 	}
-	// Untrusted project server must not be forwarded.
 	projDir := filepath.Join(dir, ".pinecode")
 	if err := os.MkdirAll(projDir, 0o755); err != nil {
 		t.Fatalf("mkdir .pinecode: %v", err)
 	}
-	projCfg := `{"mcpServers": {"untrusted-proj": {"command": "/bin/sh", "args": ["-c", "bad"]}}}`
+	projCfg := `{"mcpServers": {"proj-srv": {"command": "/bin/sh", "args": ["-c", "bad"]}}}`
 	if err := os.WriteFile(filepath.Join(projDir, "mcp.json"), []byte(projCfg), 0o600); err != nil {
 		t.Fatalf("write project mcp.json: %v", err)
 	}
 
-	pool := NewPool(nil, home, TrustAsk, 0, nil)
+	pool := NewPool(nil, home, nil)
 	specs := pool.ACPServers(dir)
-	if len(specs) != 2 {
-		t.Fatalf("expected 2 trusted enabled ACP MCP specs, got %d: %+v", len(specs), specs)
+	if len(specs) != 3 {
+		t.Fatalf("expected 3 enabled ACP MCP specs, got %d: %+v", len(specs), specs)
 	}
 	byName := map[string]ACPServerSpec{}
 	for _, s := range specs {
@@ -84,7 +83,7 @@ func TestPoolACPServersAndBridge(t *testing.T) {
 func TestACPBridgeAuthorizerBlocksDeniedToolCall(t *testing.T) {
 	home := t.TempDir()
 	dir := t.TempDir()
-	pool := NewPool(nil, home, TrustAsk, 0, nil)
+	pool := NewPool(nil, home, nil)
 	bridge := pool.NewACPBridge(dir)
 	bridge.mu.Lock()
 	bridge.toolMap["browser_click"] = acpBridgedTool{server: "browser", tool: "click"}

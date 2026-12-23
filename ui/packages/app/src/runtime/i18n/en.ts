@@ -1926,7 +1926,7 @@ export const dict = {
   "settings.extensions.plugins.installDialog.singlePlugin": "Detected plugin",
   "settings.extensions.sources.loadFailed": "Could not load extension sources",
   "settings.extensions.console.temporary":
-    "Switches temporarily control MCP connections for the current project, not your Console preferences. Server configuration changes can reconnect them.",
+    "Switches temporarily control MCP connections for the current workspace; a restart restores the declaration's own enabled state.",
   "settings.extensions.console.replaced": "Replaces OpenCode Console",
   "settings.extensions.console.connect": "Connect {{name}} in Console",
   "settings.extensions.console.manage": "Manage {{name}} in Console",

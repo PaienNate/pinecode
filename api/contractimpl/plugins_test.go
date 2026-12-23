@@ -29,7 +29,7 @@ func TestAgentPluginLifecycleIntegratesSkillsCommandsAndMCP(t *testing.T) {
 	home := t.TempDir()
 	workspace := t.TempDir()
 	db := newDB(t)
-	mcpPool := mcp.NewPool(nil, home, mcp.TrustAsk, 30*time.Second, nil)
+	mcpPool := mcp.NewPool(nil, home, nil)
 	pluginMgr := plugins.NewManager(home, plugins.WithExternalGlobalDirs())
 
 	app := gin.New()

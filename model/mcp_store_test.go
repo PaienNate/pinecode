@@ -1,7 +1,9 @@
 package model
 
 import (
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"auth/utils"
@@ -22,13 +24,10 @@ func openTestDB(t *testing.T) {
 	t.Cleanup(DBClose)
 }
 
-func TestMCPStoreRoundTripsSwitches(t *testing.T) {
+func TestMCPStoreRoundTripsDisabledTools(t *testing.T) {
 	openTestDB(t)
 	store := NewMCPStore()
 
-	if err := store.SetServerDisabled("/work/a", "ide", true); err != nil {
-		t.Fatalf("set disabled: %v", err)
-	}
 	if err := store.SetDisabledTools("/work/a", "ide", []string{"write_file", "run"}); err != nil {
 		t.Fatalf("set tools: %v", err)
 	}
@@ -42,39 +41,8 @@ func TestMCPStoreRoundTripsSwitches(t *testing.T) {
 	if !ok {
 		t.Fatalf("state = %+v, want an entry for ide", states)
 	}
-	if !state.Disabled {
-		t.Fatal("disabled did not round trip")
-	}
 	if len(state.DisabledTools) != 2 || state.DisabledTools[0] != "write_file" {
 		t.Fatalf("tools = %v", state.DisabledTools)
-	}
-}
-
-func TestMCPStoreKeepsTheTwoColumnsApart(t *testing.T) {
-	openTestDB(t)
-	store := NewMCPStore()
-
-	// Setting one column must not clear the other: switching a server off is not a
-	// reason to forget the tools the reader had already trimmed, and vice versa.
-	if err := store.SetDisabledTools("/work/a", "ide", []string{"write_file"}); err != nil {
-		t.Fatalf("set tools: %v", err)
-	}
-	if err := store.SetServerDisabled("/work/a", "ide", true); err != nil {
-		t.Fatalf("set disabled: %v", err)
-	}
-
-	states, _ := store.ServerState("/work/a")
-	if len(states["ide"].DisabledTools) != 1 {
-		t.Fatalf("tools were cleared by the disabled write: %+v", states["ide"])
-	}
-
-	if err := store.SetDisabledTools("/work/a", "ide", nil); err != nil {
-		t.Fatalf("clear tools: %v", err)
-	}
-
-	states, _ = store.ServerState("/work/a")
-	if !states["ide"].Disabled {
-		t.Fatalf("disabled was cleared by the tools write: %+v", states["ide"])
 	}
 }
 
@@ -82,51 +50,60 @@ func TestMCPStoreIsolatesWorkspaces(t *testing.T) {
 	openTestDB(t)
 	store := NewMCPStore()
 
-	if err := store.SetServerDisabled("/work/a", "ide", true); err != nil {
+	if err := store.SetDisabledTools("/work/a", "ide", []string{"write_file"}); err != nil {
 		t.Fatalf("set: %v", err)
 	}
 
-	// Approving or switching off in one checkout says nothing about another.
 	other, _ := store.ServerState("/work/b")
 	if _, ok := other["ide"]; ok {
 		t.Fatalf("state leaked between workspaces: %+v", other)
 	}
 }
 
-func TestMCPStoreApprovesExactlyOneDeclaration(t *testing.T) {
+func TestMigrateMCPLegacyDisabledWritesBackToDeclarationFile(t *testing.T) {
 	openTestDB(t)
-	store := NewMCPStore()
-
-	if store.Approved("/work/a", "ide", "fingerprint-1") {
-		t.Fatal("approved before any approval was recorded")
+	home := t.TempDir()
+	workspace := t.TempDir()
+	projectDir := filepath.Join(workspace, ".pinecode")
+	if err := os.MkdirAll(projectDir, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	projectBody := `{"mcpServers": {"ide": {"command": "run"}}}`
+	if err := os.WriteFile(filepath.Join(projectDir, "mcp.json"), []byte(projectBody), 0o644); err != nil {
+		t.Fatalf("write project: %v", err)
+	}
+	globalBody := `{"mcpServers": {"shared": {"command": "run"}}}`
+	if err := os.WriteFile(filepath.Join(home, "mcp.json"), []byte(globalBody), 0o644); err != nil {
+		t.Fatalf("write global: %v", err)
 	}
 
-	if err := store.Approve("/work/a", "ide", "fingerprint-1"); err != nil {
-		t.Fatalf("approve: %v", err)
+	if err := GetDB().Create(&MCPServerStateModel{WorkspaceID: workspace, Server: "ide", Disabled: true}).Error; err != nil {
+		t.Fatalf("seed project: %v", err)
+	}
+	if err := GetDB().Create(&MCPServerStateModel{WorkspaceID: workspace, Server: "shared", Disabled: true}).Error; err != nil {
+		t.Fatalf("seed global: %v", err)
 	}
 
-	if !store.Approved("/work/a", "ide", "fingerprint-1") {
-		t.Fatal("the recorded approval is not reported")
+	migrated, err := MigrateMCPLegacyDisabled(home)
+	if err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if migrated != 2 {
+		t.Fatalf("migrated = %d, want 2", migrated)
+	}
+	projectRaw, _ := os.ReadFile(filepath.Join(projectDir, "mcp.json"))
+	if !strings.Contains(string(projectRaw), `"disabled"`) {
+		t.Fatalf("project file = %s, want disabled", projectRaw)
+	}
+	globalRaw, _ := os.ReadFile(filepath.Join(home, "mcp.json"))
+	if !strings.Contains(string(globalRaw), `"disabled"`) {
+		t.Fatalf("global file = %s, want disabled", globalRaw)
 	}
 
-	// A different declaration is a different decision.
-	if store.Approved("/work/a", "ide", "fingerprint-2") {
-		t.Fatal("an approval covered a declaration it never saw")
-	}
-	if store.Approved("/work/b", "ide", "fingerprint-1") {
-		t.Fatal("an approval leaked to another workspace")
-	}
-
-	// Re-approving replaces rather than accumulates, so an edit withdraws the old
-	// approval instead of leaving both valid.
-	if err := store.Approve("/work/a", "ide", "fingerprint-2"); err != nil {
-		t.Fatalf("re-approve: %v", err)
-	}
-	if store.Approved("/work/a", "ide", "fingerprint-1") {
-		t.Fatal("the superseded approval still covers the old declaration")
-	}
-	if !store.Approved("/work/a", "ide", "fingerprint-2") {
-		t.Fatal("the new approval is missing")
+	var remaining int64
+	GetDB().Model(&MCPServerStateModel{}).Where("disabled = ?", true).Count(&remaining)
+	if remaining != 0 {
+		t.Fatalf("legacy disabled rows remaining = %d", remaining)
 	}
 }
 

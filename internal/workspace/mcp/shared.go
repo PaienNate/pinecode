@@ -39,13 +39,34 @@ func Flush(ctx context.Context, dir string) {
 	Shared().Flush(ctx, dir)
 }
 
-// SetStore wires the machine-local state: the switches a workspace set and the
-// declarations it approved. It is called once at boot, before any turn runs.
+// Prime starts a directory's enabled servers asynchronously.
+func Prime(ctx context.Context, dir string) {
+	if dir == "" {
+		return
+	}
+	Shared().Prime(ctx, dir)
+}
+
+// SetStore wires the machine-local state: the per-tool switches a workspace set.
+// It is called once at boot, before any turn runs.
 //
 // The pool does not reach for a database itself, which is what keeps this package
 // free of one: the edge that owns both supplies the store.
 func SetStore(store Store) {
-	Shared().store = store
+	Shared().SetStore(store)
+}
+
+// SetStore installs the per-tool switch store on one pool.
+func (p *Pool) SetStore(store Store) {
+	p.mu.Lock()
+	p.store = store
+	p.mu.Unlock()
+}
+
+// SetCache wires the retained-catalog cache used to keep tool listings across
+// process restarts. It is called once at boot.
+func SetCache(cache CatalogCache) {
+	Shared().SetCache(cache)
 }
 
 // CloseShared stops every connection the process holds. It is for shutdown.

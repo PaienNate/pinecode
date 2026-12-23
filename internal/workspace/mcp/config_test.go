@@ -19,7 +19,7 @@ func writeJSON(t *testing.T, path, body string) {
 }
 
 // loadIn builds a workspace with the given global and project bodies and loads it.
-func loadIn(t *testing.T, global, project, trust string) (Loaded, string, string) {
+func loadIn(t *testing.T, global, project string) (Loaded, string, string) {
 	t.Helper()
 
 	home := t.TempDir()
@@ -31,7 +31,7 @@ func loadIn(t *testing.T, global, project, trust string) (Loaded, string, string
 		writeJSON(t, filepath.Join(cwd, ".pinecode", "mcp.json"), project)
 	}
 
-	return Load(LoadOptions{Home: home, CWD: cwd, Trust: trust}), home, cwd
+	return Load(LoadOptions{Home: home, CWD: cwd}), home, cwd
 }
 
 // find is the declaration under one name, or nil.
@@ -48,7 +48,6 @@ func TestLoadMergesBothFilesWithProjectWinning(t *testing.T) {
 	loaded, _, _ := loadIn(t,
 		`{"mcpServers": {"shared": {"command": "global-cmd"}, "only-global": {"command": "g"}}}`,
 		`{"mcpServers": {"shared": {"command": "project-cmd"}, "only-project": {"command": "p"}}}`,
-		TrustAllow,
 	)
 
 	if len(loaded.Declarations) != 3 {
@@ -78,7 +77,7 @@ func TestLoadMergesBothFilesWithProjectWinning(t *testing.T) {
 }
 
 func TestLoadAcceptsBareServerMap(t *testing.T) {
-	loaded, _, _ := loadIn(t, `{"solo": {"type": "stdio", "command": "run"}}`, "", TrustAsk)
+	loaded, _, _ := loadIn(t, `{"solo": {"type": "stdio", "command": "run"}}`, "")
 
 	if len(loaded.Declarations) != 1 {
 		t.Fatalf("declarations = %+v, want 1", loaded.Declarations)
@@ -93,7 +92,7 @@ func TestLoadInfersTransport(t *testing.T) {
 		"by-command": {"command": "cmd"},
 		"by-url": {"url": "https://example.test/mcp"},
 		"explicit": {"type": "local", "command": "cmd"}
-	}}`, "", TrustAsk)
+	}}`, "")
 
 	for name, want := range map[string]Transport{
 		"by-command": TransportStdio,
@@ -114,7 +113,7 @@ func TestLoadAcceptsBothCommandSpellings(t *testing.T) {
 	loaded, _, _ := loadIn(t, `{"mcpServers": {
 		"string": {"command": "run", "args": ["a", "b"]},
 		"array": {"command": ["run", "a", "b"]}
-	}}`, "", TrustAsk)
+	}}`, "")
 
 	for _, name := range []string{"string", "array"} {
 		declaration := find(loaded, name)
@@ -135,7 +134,7 @@ func TestLoadExpandsValues(t *testing.T) {
 		"command": "run",
 		"args": ["${MCP_TEST_TOKEN}", "${MCP_TEST_MISSING:-fallback}", "${MCP_TEST_MISSING}", "$${LITERAL}"],
 		"env": {"TOKEN": "${MCP_TEST_TOKEN}", "EMPTY": "${MCP_TEST_EMPTY:-used}"}
-	}}}`, "", TrustAsk)
+	}}}`, "")
 
 	declaration := find(loaded, "s")
 	if declaration == nil {
@@ -163,7 +162,7 @@ func TestLoadExpandsHomeInCommand(t *testing.T) {
 		t.Skip("no user home")
 	}
 
-	loaded, _, _ := loadIn(t, `{"mcpServers": {"s": {"command": "~/bin/server", "args": ["~"]}}}`, "", TrustAsk)
+	loaded, _, _ := loadIn(t, `{"mcpServers": {"s": {"command": "~/bin/server", "args": ["~"]}}}`, "")
 
 	declaration := find(loaded, "s")
 	if declaration.Command != filepath.Join(home, "bin", "server") {
@@ -175,7 +174,7 @@ func TestLoadExpandsHomeInCommand(t *testing.T) {
 }
 
 func TestLoadAcceptsEnvironmentSpelling(t *testing.T) {
-	loaded, _, _ := loadIn(t, `{"mcpServers": {"s": {"command": "run", "environment": {"A": "1"}}}}`, "", TrustAsk)
+	loaded, _, _ := loadIn(t, `{"mcpServers": {"s": {"command": "run", "environment": {"A": "1"}}}}`, "")
 
 	declaration := find(loaded, "s")
 	if declaration.Env["A"] != "1" {
@@ -191,7 +190,6 @@ func TestLoadIsolatesProblemsToOneRowOrFile(t *testing.T) {
 			"bad-type": {"type": "quantum", "command": "x"}
 		}}`,
 		`{ this is not json`,
-		TrustAsk,
 	)
 
 	if find(loaded, "good") == nil {
@@ -206,62 +204,34 @@ func TestLoadIsolatesProblemsToOneRowOrFile(t *testing.T) {
 }
 
 func TestLoadMissingFilesIsNormal(t *testing.T) {
-	loaded, _, _ := loadIn(t, "", "", TrustAsk)
+	loaded, _, _ := loadIn(t, "", "")
 
 	if len(loaded.Declarations) != 0 || len(loaded.Problems) != 0 {
 		t.Fatalf("loaded = %+v, want empty and quiet", loaded)
 	}
 }
 
-func TestProjectTrustGatesWorkspaceDeclarations(t *testing.T) {
-	const project = `{"mcpServers": {"from-checkout": {"command": "run-something"}}}`
+func TestLoadReadsDisabledFromDeclarationFile(t *testing.T) {
+	loaded, home, cwd := loadIn(t,
+		`{"mcpServers": {"shared": {"command": "g", "disabled": true}}}`,
+		`{"mcpServers": {"shared": {"command": "p"}, "own": {"command": "o", "disabled": true}}}`,
+	)
 
-	t.Run("deny never loads", func(t *testing.T) {
-		loaded, _, _ := loadIn(t, "", project, TrustDeny)
-		if find(loaded, "from-checkout") != nil {
-			t.Fatal("a denied declaration was loaded")
-		}
-		if len(loaded.Problems) != 1 {
-			t.Fatalf("problems = %+v, want the refusal recorded", loaded.Problems)
-		}
-	})
+	if shared := find(loaded, "shared"); shared == nil || shared.Disabled || !shared.Project {
+		t.Fatalf("shared = %+v, want enabled project declaration", shared)
+	}
+	if own := find(loaded, "own"); own == nil || !own.Disabled || !own.Project {
+		t.Fatalf("own = %+v, want disabled project declaration", own)
+	}
 
-	t.Run("ask without a receipt lists but does not start", func(t *testing.T) {
-		loaded, _, _ := loadIn(t, "", project, TrustAsk)
-		declaration := find(loaded, "from-checkout")
-		if declaration == nil {
-			t.Fatal("an unapproved declaration should still be listed")
-		}
-		if !declaration.NeedsApproval {
-			t.Fatal("NeedsApproval = false, want true")
-		}
-	})
-
-	t.Run("ask with a receipt starts", func(t *testing.T) {
-		loaded, home, cwd, store := loadInWithStore(t, "", project, TrustAsk)
-		declaration := find(loaded, "from-checkout")
-		if declaration == nil {
-			t.Fatal("missing declaration")
-		}
-
-		if err := store.Approve(WorkspaceKey(cwd), "from-checkout", declaration.Fingerprint()); err != nil {
-			t.Fatalf("approve: %v", err)
-		}
-
-		again := Load(LoadOptions{Home: home, CWD: cwd, Trust: TrustAsk, Store: store})
-		approved := find(again, "from-checkout")
-		if approved == nil || approved.NeedsApproval {
-			t.Fatalf("%+v, want an approved declaration", approved)
-		}
-	})
-
-	t.Run("allow skips the gate", func(t *testing.T) {
-		loaded, _, _ := loadIn(t, "", project, TrustAllow)
-		declaration := find(loaded, "from-checkout")
-		if declaration == nil || declaration.NeedsApproval {
-			t.Fatalf("%+v, want it started", declaration)
-		}
-	})
+	store := newMemoryStore()
+	if err := store.SetDisabledTools(WorkspaceKey(cwd), "shared", []string{"write_file"}); err != nil {
+		t.Fatalf("store: %v", err)
+	}
+	again := Load(LoadOptions{Home: home, CWD: cwd, Store: store})
+	if shared := find(again, "shared"); shared == nil || shared.Disabled || len(shared.DisabledTools) != 1 {
+		t.Fatalf("shared = %+v, want file disabled plus stored disabledTools", shared)
+	}
 }
 
 func TestFingerprintTracksWhatRunsAndNothingElse(t *testing.T) {
@@ -326,25 +296,7 @@ func TestAllowsTool(t *testing.T) {
 	}
 }
 
-// loadInWithStore is loadIn with a store the caller can inspect, for the
-// subtests that depend on an approval.
-func loadInWithStore(t *testing.T, global, project, trust string) (Loaded, string, string, *memoryStore) {
-	t.Helper()
-
-	home := t.TempDir()
-	cwd := t.TempDir()
-	if global != "" {
-		writeJSON(t, filepath.Join(home, "mcp.json"), global)
-	}
-	if project != "" {
-		writeJSON(t, filepath.Join(cwd, ".pinecode", "mcp.json"), project)
-	}
-
-	store := newMemoryStore()
-	return Load(LoadOptions{Home: home, CWD: cwd, Trust: trust, Store: store}), home, cwd, store
-}
-
-func TestLoadMergesExtraDeclarationsWithPrecedenceAndTrust(t *testing.T) {
+func TestLoadMergesExtraDeclarationsWithPrecedence(t *testing.T) {
 	t.Parallel()
 
 	home := t.TempDir()
@@ -357,9 +309,8 @@ func TestLoadMergesExtraDeclarationsWithPrecedenceAndTrust(t *testing.T) {
 	}`)
 
 	loaded := Load(LoadOptions{
-		Home:  home,
-		CWD:   cwd,
-		Trust: TrustAsk,
+		Home: home,
+		CWD:  cwd,
 		ExtraDeclarations: []Declaration{
 			{Name: "shared", Type: TransportStdio, Command: "plugin-global"},
 			{Name: "plugin-only", Type: TransportHTTP, URL: "https://example.com/mcp"},
@@ -378,7 +329,7 @@ func TestLoadMergesExtraDeclarationsWithPrecedenceAndTrust(t *testing.T) {
 	if byName["plugin-only"].URL != "https://example.com/mcp" {
 		t.Fatalf("plugin-only server missing: %+v", byName["plugin-only"])
 	}
-	if !byName["repo-plugin"].Project || !byName["repo-plugin"].NeedsApproval {
-		t.Fatalf("project plugin MCP must be gated by TrustAsk: %+v", byName["repo-plugin"])
+	if !byName["repo-plugin"].Project {
+		t.Fatalf("project plugin MCP must be marked project-scoped: %+v", byName["repo-plugin"])
 	}
 }

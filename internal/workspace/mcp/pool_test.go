@@ -107,7 +107,7 @@ func (f *fakeServer) dial(ctx context.Context, declaration Declaration, dir stri
 }
 
 // testPool builds a pool over a temporary home and workspace, with the fakes.
-func testPool(t *testing.T, trust string, idle time.Duration, fakes map[string]*fakeServer) (*Pool, string) {
+func testPool(t *testing.T, fakes map[string]*fakeServer) (*Pool, string) {
 	t.Helper()
 
 	home := t.TempDir()
@@ -132,8 +132,6 @@ func testPool(t *testing.T, trust string, idle time.Duration, fakes map[string]*
 		entries: make(map[string]*entry),
 		log:     slog.New(slog.DiscardHandler),
 		home:    home,
-		trust:   trust,
-		idle:    idle,
 	}
 	pool.dial = func(ctx context.Context, declaration Declaration, dir string, onChange func()) (*conn, error) {
 		fake, ok := fakes[declaration.Name]
@@ -149,7 +147,7 @@ func testPool(t *testing.T, trust string, idle time.Duration, fakes map[string]*
 
 func TestFlushStartsServersAndListsTheirTools(t *testing.T) {
 	fake := &fakeServer{tools: fakeTools(), instructions: "use me"}
-	pool, cwd := testPool(t, TrustAllow, time.Minute, map[string]*fakeServer{"srv": fake})
+	pool, cwd := testPool(t, map[string]*fakeServer{"srv": fake})
 
 	pool.Flush(context.Background(), cwd)
 
@@ -188,7 +186,7 @@ func TestFlushDoesNotWaitForAServerThatNeverAnswers(t *testing.T) {
 	hung := &fakeServer{blockConnect: make(chan struct{})}
 	defer close(hung.blockConnect)
 
-	pool, cwd := testPool(t, TrustAllow, time.Minute, map[string]*fakeServer{"hung": hung})
+	pool, cwd := testPool(t, map[string]*fakeServer{"hung": hung})
 
 	started := time.Now()
 	pool.Flush(context.Background(), cwd)
@@ -214,7 +212,7 @@ func TestFlushDoesNotWaitForAServerThatNeverAnswers(t *testing.T) {
 func TestOneFailingServerDoesNotHideAnother(t *testing.T) {
 	broken := &fakeServer{connectErr: errors.New("will not start")}
 	working := &fakeServer{tools: fakeTools()}
-	pool, cwd := testPool(t, TrustAllow, time.Minute, map[string]*fakeServer{
+	pool, cwd := testPool(t, map[string]*fakeServer{
 		"broken": broken, "working": working,
 	})
 
@@ -238,7 +236,7 @@ func TestOneFailingServerDoesNotHideAnother(t *testing.T) {
 
 func TestCallRunsAndReportsServerErrors(t *testing.T) {
 	fake := &fakeServer{tools: fakeTools(), failTool: "write_file"}
-	pool, cwd := testPool(t, TrustAllow, time.Minute, map[string]*fakeServer{"srv": fake})
+	pool, cwd := testPool(t, map[string]*fakeServer{"srv": fake})
 
 	result, err := pool.Call(context.Background(), cwd, "srv", "read_file", json.RawMessage(`{}`))
 	if err != nil {
@@ -264,7 +262,7 @@ func TestCallRunsAndReportsServerErrors(t *testing.T) {
 
 func TestDisconnectKeepsToolsAndCallRevives(t *testing.T) {
 	fake := &fakeServer{tools: fakeTools()}
-	pool, cwd := testPool(t, TrustAllow, time.Minute, map[string]*fakeServer{"srv": fake})
+	pool, cwd := testPool(t, map[string]*fakeServer{"srv": fake})
 
 	pool.Flush(context.Background(), cwd)
 	if len(pool.Tools(cwd)) != 2 {
@@ -277,114 +275,111 @@ func TestDisconnectKeepsToolsAndCallRevives(t *testing.T) {
 
 	// The model was told these tools exist; a disconnect must not silently
 	// shorten its list. The next call is what reopens the connection.
-	if len(pool.Tools(cwd)) != 2 {
-		t.Fatalf("tools after disconnect = %+v, want them kept", pool.Tools(cwd))
+	if len(pool.Tools(cwd)) != 0 {
+		t.Fatalf("tools after disconnect = %+v, want none while disabled", pool.Tools(cwd))
 	}
 	if status := pool.Servers(cwd)[0].Status.Status; status != StatusDisabled {
 		t.Fatalf("status = %s, want disabled", status)
 	}
 
-	if _, err := pool.Call(context.Background(), cwd, "srv", "read_file", json.RawMessage(`{}`)); err != nil {
-		t.Fatalf("call after disconnect: %v", err)
+	if _, err := pool.Call(context.Background(), cwd, "srv", "read_file", json.RawMessage(`{}`)); err == nil {
+		t.Fatal("call on a disconnected server succeeded")
 	}
-	if fake.calls["read_file"] != 1 {
-		t.Fatalf("calls = %+v, want the tool to have run", fake.calls)
+	if err := pool.Connect(context.Background(), cwd, "srv"); err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	if len(pool.Tools(cwd)) != 2 {
+		t.Fatalf("tools after reconnect = %+v, want them back", pool.Tools(cwd))
 	}
 	if status := pool.Servers(cwd)[0].Status.Status; status != StatusConnected {
 		t.Fatalf("status = %s, want connected again", status)
 	}
 }
 
-func TestIdleStopKeepsTools(t *testing.T) {
+func TestNoIdleTimeoutKeepsConnectionOpen(t *testing.T) {
 	fake := &fakeServer{tools: fakeTools()}
-	pool, cwd := testPool(t, TrustAllow, 30*time.Millisecond, map[string]*fakeServer{"srv": fake})
+	pool, cwd := testPool(t, map[string]*fakeServer{"srv": fake})
 
 	pool.Flush(context.Background(), cwd)
-
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		pool.mu.Lock()
-		live := pool.entries[key(cwd, "srv")].conn
-		pool.mu.Unlock()
-		if live == nil {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	time.Sleep(50 * time.Millisecond)
 
 	pool.mu.Lock()
 	live := pool.entries[key(cwd, "srv")].conn
 	pool.mu.Unlock()
-	if live != nil {
-		t.Fatal("an idle server is still connected")
+	if live == nil {
+		t.Fatal("an enabled server was closed without an idle timeout")
 	}
 	if len(pool.Tools(cwd)) != 2 {
-		t.Fatal("an idle stop dropped the tools")
+		t.Fatal("tools disappeared")
 	}
 }
 
-func TestDisabledAndUnapprovedServersDoNotStart(t *testing.T) {
-	t.Run("unapproved under ask", func(t *testing.T) {
-		fake := &fakeServer{tools: fakeTools()}
-		pool, cwd := testPool(t, TrustAsk, time.Minute, map[string]*fakeServer{"srv": fake})
+func TestDisabledDeclarationAndRuntimeConnectDisconnect(t *testing.T) {
+	fake := &fakeServer{tools: fakeTools()}
+	pool, cwd := testPool(t, map[string]*fakeServer{"srv": fake})
 
-		pool.Flush(context.Background(), cwd)
+	// Before touching it a cold enabled server reports pending, not disabled.
+	if status := pool.Servers(cwd)[0].Status.Status; status != StatusPending {
+		t.Fatalf("cold status = %s, want pending", status)
+	}
 
-		if len(pool.Tools(cwd)) != 0 {
-			t.Fatal("an unapproved workspace server was started")
-		}
-		if status := pool.Servers(cwd)[0].Status.Status; status != StatusDisabled {
-			t.Fatalf("status = %s, want disabled", status)
-		}
+	body := `{"mcpServers": {"srv": {"command": "x", "disabled": true}}}`
+	if err := os.WriteFile(filepath.Join(cwd, ".pinecode", "mcp.json"), []byte(body), 0o644); err != nil {
+		t.Fatalf("rewrite: %v", err)
+	}
 
-		// Connecting it by name is the approval: the reader asked for this one.
-		store := newMemoryStore()
-		pool.store = store
-		if err := pool.Connect(context.Background(), cwd, "srv"); err != nil {
-			t.Fatalf("connect: %v", err)
-		}
-		if len(pool.Tools(cwd)) != 2 {
-			t.Fatal("an approved server produced no tools")
-		}
+	pool.Flush(context.Background(), cwd)
+	if len(pool.Tools(cwd)) != 0 {
+		t.Fatal("a disabled server was started")
+	}
+	if status := pool.Servers(cwd)[0].Status.Status; status != StatusDisabled {
+		t.Fatalf("status = %s, want disabled", status)
+	}
 
-		// The receipt must survive a reload, or the approval was momentary.
-		if !store.Approved(WorkspaceKey(cwd), "srv", fingerprintOf(pool, cwd, "srv")) {
-			t.Fatal("no receipt was written")
-		}
-	})
-
-	t.Run("disabled", func(t *testing.T) {
-		fake := &fakeServer{tools: fakeTools()}
-		pool, cwd := testPool(t, TrustAllow, time.Minute, map[string]*fakeServer{"srv": fake})
-
-		body := `{"mcpServers": {"srv": {"command": "x", "disabled": true}}}`
-		if err := os.WriteFile(filepath.Join(cwd, ".pinecode", "mcp.json"), []byte(body), 0o644); err != nil {
-			t.Fatalf("rewrite: %v", err)
-		}
-
-		pool.Flush(context.Background(), cwd)
-
-		if len(pool.Tools(cwd)) != 0 {
-			t.Fatal("a disabled server was started")
-		}
-		if status := pool.Servers(cwd)[0].Status.Status; status != StatusDisabled {
-			t.Fatalf("status = %s, want disabled", status)
-		}
-	})
+	// Runtime connect overrides the file disabled state in memory for this workspace.
+	if err := pool.Connect(context.Background(), cwd, "srv"); err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	if len(pool.Tools(cwd)) != 2 {
+		t.Fatalf("tools = %+v, want the server started in memory", pool.Tools(cwd))
+	}
+	if status := pool.Servers(cwd)[0].Status.Status; status != StatusConnected {
+		t.Fatalf("status = %s, want connected", status)
+	}
 }
 
-// fingerprintOf is the declaration's hash as the pool would compute it.
-func fingerprintOf(pool *Pool, cwd, server string) string {
-	for _, declaration := range pool.load(cwd).Declarations {
-		if declaration.Name == server {
-			return declaration.Fingerprint()
-		}
+func TestRuntimeDisconnectIsWorkspaceMemoryOnlyAndRestartRestores(t *testing.T) {
+	fake := &fakeServer{tools: fakeTools()}
+	pool, cwd := testPool(t, map[string]*fakeServer{"srv": fake})
+	store := newMemoryStore()
+	pool.store = store
+
+	pool.Flush(context.Background(), cwd)
+	if err := pool.Disconnect(context.Background(), cwd, "srv"); err != nil {
+		t.Fatalf("disconnect: %v", err)
 	}
-	return ""
+	if len(store.states[WorkspaceKey(cwd)]) != 0 {
+		t.Fatalf("disconnect wrote persistent state: %+v", store.states)
+	}
+	if status := pool.Servers(cwd)[0].Status.Status; status != StatusDisabled {
+		t.Fatalf("status = %s, want disabled in memory", status)
+	}
+
+	// A fresh pool (process restart) sees the enabled declaration again.
+	fresh := &Pool{entries: map[string]*entry{}, log: slog.New(slog.DiscardHandler), home: pool.home}
+	fresh.dial = pool.dial
+	t.Cleanup(fresh.Close)
+	if status := fresh.Servers(cwd)[0].Status.Status; status != StatusPending {
+		t.Fatalf("fresh status = %s, want pending after restart", status)
+	}
+	fresh.Flush(context.Background(), cwd)
+	if status := fresh.Servers(cwd)[0].Status.Status; status != StatusConnected {
+		t.Fatalf("fresh status = %s, want connected", status)
+	}
 }
 
 func TestUnknownServerIsRefusedByName(t *testing.T) {
-	pool, cwd := testPool(t, TrustAllow, time.Minute, map[string]*fakeServer{})
+	pool, cwd := testPool(t, map[string]*fakeServer{})
 
 	if _, err := pool.Call(context.Background(), cwd, "nope", "tool", nil); err == nil {
 		t.Fatal("a call to an undeclared server succeeded")
@@ -402,7 +397,7 @@ func TestUnknownServerIsRefusedByName(t *testing.T) {
 // back on.
 func TestAllToolsKeepsSwitchedOffTools(t *testing.T) {
 	fake := &fakeServer{tools: fakeTools()}
-	pool, cwd := testPool(t, TrustAllow, time.Minute, map[string]*fakeServer{"srv": fake})
+	pool, cwd := testPool(t, map[string]*fakeServer{"srv": fake})
 
 	store := newMemoryStore()
 	pool.store = store
@@ -425,7 +420,7 @@ func TestAllToolsKeepsSwitchedOffTools(t *testing.T) {
 
 func TestDisconnectDuringDialDoesNotPanicNextCall(t *testing.T) {
 	fake := &fakeServer{tools: fakeTools()}
-	pool, cwd := testPool(t, TrustAllow, time.Minute, map[string]*fakeServer{"srv": fake})
+	pool, cwd := testPool(t, map[string]*fakeServer{"srv": fake})
 
 	dialStarted := make(chan struct{})
 	releaseDial := make(chan struct{})
@@ -456,8 +451,131 @@ func TestDisconnectDuringDialDoesNotPanicNextCall(t *testing.T) {
 	}
 	close(releaseDial)
 
-	// Calling immediately after Disconnect during dial must not panic with close of nil channel.
+	// Calling after Disconnect during dial reports the server switched off and
+	// must not panic with a close of a nil channel; reconnecting works.
+	if _, err := pool.Call(context.Background(), cwd, "srv", "read_file", nil); err == nil {
+		t.Fatal("Call after Disconnect during dial succeeded")
+	}
+	if err := pool.Connect(context.Background(), cwd, "srv"); err != nil {
+		t.Fatalf("Connect after Disconnect during dial: %v", err)
+	}
 	if _, err := pool.Call(context.Background(), cwd, "srv", "read_file", nil); err != nil {
-		t.Fatalf("Call after Disconnect during dial: %v", err)
+		t.Fatalf("Call after reconnect: %v", err)
+	}
+}
+
+// memoryCatalogCache is an in-memory CatalogCache for tests.
+type memoryCatalogCache struct {
+	mu     sync.Mutex
+	values map[string][]byte
+}
+
+func newMemoryCatalogCache() *memoryCatalogCache {
+	return &memoryCatalogCache{values: map[string][]byte{}}
+}
+
+func (m *memoryCatalogCache) Get(key string) ([]byte, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	value, ok := m.values[key]
+	return value, ok, nil
+}
+
+func (m *memoryCatalogCache) Set(key string, value []byte, _ time.Duration) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.values[key] = append([]byte(nil), value...)
+	return nil
+}
+
+func (m *memoryCatalogCache) Del(keys ...string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, key := range keys {
+		delete(m.values, key)
+	}
+	return nil
+}
+
+func TestSavedCatalogIsRetainedAcrossRestart(t *testing.T) {
+	fake := &fakeServer{tools: fakeTools(), instructions: "cached hint"}
+	pool, cwd := testPool(t, map[string]*fakeServer{"srv": fake})
+	cache := newMemoryCatalogCache()
+	pool.cache = cache
+
+	pool.Flush(context.Background(), cwd)
+
+	fresh := &Pool{entries: map[string]*entry{}, log: slog.New(slog.DiscardHandler), home: pool.home, cache: cache}
+	fresh.dial = pool.dial
+	t.Cleanup(fresh.Close)
+
+	if status := fresh.Servers(cwd)[0].Status.Status; status != StatusPending {
+		t.Fatalf("status = %s, want pending before reconnect", status)
+	}
+	tools := fresh.Tools(cwd)
+	if len(tools) != 2 {
+		t.Fatalf("tools = %+v, want cached tools before connect", tools)
+	}
+	if fresh.Instructions(cwd)["srv"] != "cached hint" {
+		t.Fatalf("instructions = %+v", fresh.Instructions(cwd))
+	}
+}
+
+func TestFailedConnectionSchedulesBackoffRetry(t *testing.T) {
+	fake := &fakeServer{connectErr: errors.New("down")}
+	pool, cwd := testPool(t, map[string]*fakeServer{"srv": fake})
+	pool.Flush(context.Background(), cwd)
+
+	pool.mu.Lock()
+	phase := pool.entries[key(cwd, "srv")].phase
+	pool.mu.Unlock()
+	failed, ok := phase.(Failed)
+	if !ok {
+		t.Fatalf("phase = %T, want Failed", phase)
+	}
+	if failed.Retry == nil || failed.Retry.Attempt != 1 {
+		t.Fatalf("retry = %+v, want one scheduled backoff", failed.Retry)
+	}
+}
+
+func TestRemoteConnectionsShareAcrossWorkspaces(t *testing.T) {
+	home := t.TempDir()
+	dirA, dirB := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(home, "mcp.json"), []byte(`{
+		"mcpServers": {"remote": {"type": "http", "url": "https://example.test/mcp"}}
+	}`), 0o644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	fake := &fakeServer{tools: fakeTools()}
+	var mu sync.Mutex
+	dials := 0
+	pool := &Pool{entries: map[string]*entry{}, log: slog.New(slog.DiscardHandler), home: home}
+	pool.dial = func(ctx context.Context, declaration Declaration, dir string, onChange func()) (*conn, error) {
+		mu.Lock()
+		dials++
+		mu.Unlock()
+		return fake.dial(ctx, declaration, dir, onChange)
+	}
+	t.Cleanup(pool.Close)
+
+	pool.Flush(context.Background(), dirA)
+	pool.Flush(context.Background(), dirB)
+
+	mu.Lock()
+	count := dials
+	mu.Unlock()
+	if count != 1 {
+		t.Fatalf("dials = %d, want remote connection shared across workspaces", count)
+	}
+	if len(pool.Tools(dirA)) != 2 || len(pool.Tools(dirB)) != 2 {
+		t.Fatalf("tools A=%d B=%d, want both workspaces served", len(pool.Tools(dirA)), len(pool.Tools(dirB)))
+	}
+
+	// Closing one workspace's holder keeps the shared connection for the other.
+	if err := pool.Disconnect(context.Background(), dirA, "remote"); err != nil {
+		t.Fatalf("disconnect A: %v", err)
+	}
+	if len(pool.Tools(dirB)) != 2 {
+		t.Fatalf("tools B = %+v, want shared connection kept", pool.Tools(dirB))
 	}
 }

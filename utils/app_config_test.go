@@ -74,9 +74,6 @@ func TestReadConfigLoadsPlanModePrewalkHooksAndMCPSnakeCase(t *testing.T) {
     - event: "PreToolUse"
       command: "/bin/true"
       timeout_seconds: 25
-  mcp:
-    project_trust: "allow"
-    idle_timeout_seconds: 42
 `)
 	if !cfg.Agent.PlanMode.Enabled || cfg.Agent.PlanMode.Model != "p/opus#high" || !cfg.Agent.PlanMode.Yolo || !cfg.Agent.PlanMode.Autosave || cfg.Agent.PlanMode.AutosaveDir != ".custom/plans" {
 		t.Fatalf("plan_mode not loaded: %+v", cfg.Agent.PlanMode)
@@ -89,9 +86,6 @@ func TestReadConfigLoadsPlanModePrewalkHooksAndMCPSnakeCase(t *testing.T) {
 	}
 	if len(cfg.Agent.Hooks) != 1 || cfg.Agent.Hooks[0].TimeoutSeconds != 25 {
 		t.Fatalf("hook timeout_seconds dropped: %+v", cfg.Agent.Hooks)
-	}
-	if cfg.Agent.MCP.ProjectTrust != "allow" || cfg.Agent.MCP.IdleTimeoutSeconds == nil || *cfg.Agent.MCP.IdleTimeoutSeconds != 42 {
-		t.Fatalf("mcp snake_case fields dropped: %+v", cfg.Agent.MCP)
 	}
 }
 

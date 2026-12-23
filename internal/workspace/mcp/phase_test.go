@@ -28,6 +28,13 @@ func TestAdvanceStartingKeepsItsOwnWindow(t *testing.T) {
 	if same, ok := again.(Starting); !ok || same.Started != 100 || same.Settled != settled {
 		t.Fatalf("again = %+v, want the original attempt", again)
 	}
+
+	// A retry carries the previous attempt count across the new attempt.
+	failed := Failed{Error: "boom", Retry: &Retry{Attempt: 3, RetryAt: 100}}
+	retrying := Advance(failed, Connecting{Started: 2, Settled: latch()})
+	if started, ok := retrying.(Starting); !ok || started.Retry == nil || started.Retry.Attempt != 3 {
+		t.Fatalf("retrying = %+v, want the previous retry carried into the attempt", retrying)
+	}
 }
 
 func TestAdvanceSettledOnlyLeavesStarting(t *testing.T) {
@@ -119,7 +126,7 @@ func TestStatusOf(t *testing.T) {
 		error     string
 	}{
 		{"idle open", Idle{}, true, StatusConnected, ""},
-		{"idle closed", Idle{}, false, StatusDisabled, ""},
+		{"idle closed", Idle{}, false, StatusPending, ""},
 		{"starting", Starting{Started: 1}, false, StatusPending, ""},
 		{"disabled", Disabled{}, false, StatusDisabled, ""},
 		{"needs auth", NeedsAuth{Error: "401"}, false, StatusNeedsAuth, "401"},

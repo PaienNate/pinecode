@@ -1,16 +1,19 @@
 package mcp
 
-import "errors"
+import (
+	"errors"
+	"time"
+)
 
 // This file is the boundary between what a repository carries and what a machine
 // remembers.
 //
 // A declaration — the command to run, the arguments, the environment — is
 // repository content: it belongs in mcp.json beside the checkout, where a reader
-// can review it in a diff. What a workspace switched off, and which declarations
-// it approved, is the opposite: a per-machine preference that must not be able to
-// change itself by editing a file in the repository. Those live in the database,
-// behind this interface, so the package never learns what a database is.
+// can review it in a diff. Which of a server's tools a workspace switched off is
+// the opposite: a per-machine preference that must not be able to change itself
+// by editing a file in the repository. That lives in the database, behind this
+// interface, so the package never learns what a database is.
 
 // Scope names which file a declaration lives in.
 type Scope string
@@ -42,10 +45,10 @@ var (
 	ErrInvalidDeclaration = errors.New("a server needs a command or a url")
 )
 
-// ServerState is the machine-local part of one server.
+// ServerState is the machine-local part of one server: which of its tools the
+// workspace's model may see. Whether the server itself is enabled is declared
+// by its config entry, not stored here.
 type ServerState struct {
-	// Disabled keeps the server cold without touching its declaration.
-	Disabled bool
 	// DisabledTools are the server's tools the model is not offered.
 	DisabledTools []string
 }
@@ -55,14 +58,16 @@ type ServerState struct {
 // Every method is keyed by workspace, so approving a command in one checkout does
 // not approve it in another; WorkspaceKey names them.
 type Store interface {
-	// ServerState returns every stored switch of one workspace, keyed by server.
+	// ServerState returns every stored per-tool preference of one workspace.
 	ServerState(workspace string) (map[string]ServerState, error)
-	// SetServerDisabled persists one server's switch.
-	SetServerDisabled(workspace, server string, disabled bool) error
 	// SetDisabledTools persists the tools of one server the model may not see.
 	SetDisabledTools(workspace, server string, tools []string) error
-	// Approved reports whether this workspace approved exactly this declaration.
-	Approved(workspace, server, fingerprint string) bool
-	// Approve records one declaration as approved in one workspace.
-	Approve(workspace, server, fingerprint string) error
+}
+
+// CatalogCache stores retained tool listings across process restarts. The
+// database-backed KV store satisfies it; nil simply means no persistence.
+type CatalogCache interface {
+	Get(key string) ([]byte, bool, error)
+	Set(key string, value []byte, ttl time.Duration) error
+	Del(keys ...string) error
 }

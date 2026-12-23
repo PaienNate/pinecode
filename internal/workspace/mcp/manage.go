@@ -178,7 +178,6 @@ func Read(options LoadOptions, scope Scope, name string) (Detail, bool) {
 			if buildErr == nil {
 				declaration.Project = scope == ScopeProject
 				if state, ok := storedState(options, name); ok {
-					declaration.Disabled = state.Disabled
 					declaration.DisabledTools = state.DisabledTools
 				}
 				return Detail{
@@ -197,7 +196,6 @@ func Read(options LoadOptions, scope Scope, name string) (Detail, bool) {
 			continue
 		}
 		if state, ok := storedState(options, name); ok {
-			declaration.Disabled = state.Disabled
 			declaration.DisabledTools = state.DisabledTools
 		}
 		return Detail{
@@ -298,36 +296,17 @@ func Save(options LoadOptions, scope Scope, name string, incoming Declaration, f
 		return err
 	}
 
-	return recordState(options, scope, name, resolved, fingerprintOfRaw(merged, name))
+	return recordState(options, name, resolved)
 }
 
-// recordState persists the switches and, for a project declaration, the approval.
-func recordState(options LoadOptions, scope Scope, name string, final Declaration, approvedFingerprint string) error {
+// recordState persists the per-tool switches that are not repository content.
+func recordState(options LoadOptions, name string, final Declaration) error {
 	if options.Store == nil {
 		return nil
 	}
 
 	workspace := WorkspaceKey(options.CWD)
-	if err := options.Store.SetServerDisabled(workspace, name, final.Disabled); err != nil {
-		return err
-	}
-	if err := options.Store.SetDisabledTools(workspace, name, final.DisabledTools); err != nil {
-		return err
-	}
-
-	// Typing a declaration into the editor is the decision the trust gate asks
-	// for, so a project declaration is approved as it is saved. The fingerprint is
-	// computed from the expanded declaration so Load recognizes the approval even
-	// when the saved file keeps ${ENV} placeholders intact.
-	if scope == ScopeProject {
-		if approvedFingerprint == "" {
-			approvedFingerprint = final.Fingerprint()
-		}
-		if err := options.Store.Approve(workspace, name, approvedFingerprint); err != nil {
-			return err
-		}
-	}
-	return nil
+	return options.Store.SetDisabledTools(workspace, name, final.DisabledTools)
 }
 
 // Delete removes one declaration from one scope.
@@ -346,13 +325,9 @@ func Delete(options LoadOptions, scope Scope, name string) error {
 		return err
 	}
 
-	// The switches described a declaration that no longer exists.
+	// The tool switches described a declaration that no longer exists.
 	if options.Store != nil {
-		workspace := WorkspaceKey(options.CWD)
-		if err := options.Store.SetServerDisabled(workspace, name, false); err != nil {
-			return err
-		}
-		if err := options.Store.SetDisabledTools(workspace, name, nil); err != nil {
+		if err := options.Store.SetDisabledTools(WorkspaceKey(options.CWD), name, nil); err != nil {
 			return err
 		}
 	}
@@ -485,8 +460,13 @@ func mergeEntry(existing json.RawMessage, hasExisting bool, declaration Declarat
 		}
 	}
 
-	// disabled and disabledTools are the store's to keep, so a file that has them
-	// keeps them and a file that does not never gains them.
+	// `disabled` is the declaration's persistent switch: write it when off and
+	// drop it when on, keeping a hand-written file's other keys untouched.
+	if declaration.Disabled {
+		fields["disabled"] = json.RawMessage("true")
+	} else {
+		delete(fields, "disabled")
+	}
 
 	encoded, err := json.Marshal(fields)
 	if err != nil {
@@ -506,6 +486,38 @@ func setField(fields map[string]json.RawMessage, key string, value any) error {
 }
 
 // validateName refuses names that could not be a key or a tool prefix.
+// MigrateLegacyDisabled writes a legacy, workspace-scoped disabled switch back
+// into the declaration file that owns it: the workspace's own file when it
+// declares the server, otherwise the global file.
+func MigrateLegacyDisabled(home, workspace, name string) (bool, error) {
+	options := LoadOptions{Home: home, CWD: workspace}
+	for _, scope := range []Scope{ScopeProject, ScopeGlobal} {
+		file, err := readRawFile(scopePath(options, scope))
+		if err != nil {
+			return false, err
+		}
+		raw, ok := file.entry(name)
+		if !ok {
+			continue
+		}
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &fields); err != nil {
+			return false, err
+		}
+		if string(fields["disabled"]) == "true" {
+			return true, nil
+		}
+		fields["disabled"] = json.RawMessage("true")
+		merged, err := json.Marshal(fields)
+		if err != nil {
+			return false, err
+		}
+		file.rows[name] = merged
+		return true, file.write()
+	}
+	return false, nil
+}
+
 func validateName(name string) error {
 	if name == "" {
 		return ErrInvalidName

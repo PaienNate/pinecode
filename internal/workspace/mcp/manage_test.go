@@ -31,7 +31,7 @@ func manageOptions(t *testing.T, store Store) (LoadOptions, string, string) {
 	home := t.TempDir()
 	cwd := t.TempDir()
 
-	return LoadOptions{Home: home, CWD: cwd, Trust: TrustAllow, Store: store}, home, cwd
+	return LoadOptions{Home: home, CWD: cwd, Store: store}, home, cwd
 }
 
 func stdioDeclaration(name string) Declaration {
@@ -309,76 +309,58 @@ func TestSaveRefusesADeclarationWithNoTransport(t *testing.T) {
 	}
 }
 
-func TestSaveApprovesAProjectDeclaration(t *testing.T) {
+func TestSaveWritesDeclarationDisabledAndStoresToolSwitches(t *testing.T) {
 	store := newMemoryStore()
 	options, _, cwd := manageOptions(t, store)
 
 	declaration := stdioDeclaration("s")
+	declaration.Disabled = true
+	declaration.DisabledTools = []string{"write_file"}
 	if err := Save(options, ScopeProject, "s", declaration, ""); err != nil {
 		t.Fatalf("save: %v", err)
 	}
 
-	// Typing the entry is the decision the trust gate asks for.
-	if !store.Approved(WorkspaceKey(cwd), "s", declaration.Fingerprint()) {
-		t.Fatal("saving a project declaration did not approve it")
+	raw, err := os.ReadFile(projectPath(cwd))
+	if err != nil {
+		t.Fatalf("read back: %v", err)
+	}
+	if !strings.Contains(string(raw), `"disabled": true`) && !strings.Contains(string(raw), `"disabled":true`) {
+		t.Fatalf("file = %s, want disabled persisted in declaration", raw)
+	}
+	read, ok := Read(options, ScopeProject, "s")
+	if !ok || !read.Disabled || len(read.DisabledTools) != 1 {
+		t.Fatalf("read = %+v, want disabled and tool switch", read)
 	}
 
-	// And an edit withdraws that approval, because the fingerprint moved.
-	next := declaration
-	next.Command = "run-something-else"
-	if err := Save(options, ScopeProject, "s", next, ""); err != nil {
-		t.Fatalf("save: %v", err)
+	// Turning it back on drops the disabled key from the declaration.
+	declaration.Disabled = false
+	if err := Save(options, ScopeProject, "s", declaration, read.Fingerprint); err != nil {
+		t.Fatalf("second save: %v", err)
 	}
-	if store.Approved(WorkspaceKey(cwd), "s", declaration.Fingerprint()) {
-		t.Fatal("the old approval still covers the edited declaration")
-	}
-	if !store.Approved(WorkspaceKey(cwd), "s", next.Fingerprint()) {
-		t.Fatal("the edit was not approved")
+	raw, _ = os.ReadFile(projectPath(cwd))
+	if strings.Contains(string(raw), `"disabled"`) {
+		t.Fatalf("file = %s, want disabled removed when on", raw)
 	}
 }
 
 // memoryStore is the Store a test can inspect. It is an implementation of the
 // interface, not a test-only hook in production code.
 type memoryStore struct {
-	states  map[string]map[string]ServerState
-	trusted map[string]map[string]string
+	states map[string]map[string]ServerState
 }
 
 func newMemoryStore() *memoryStore {
-	return &memoryStore{
-		states:  map[string]map[string]ServerState{},
-		trusted: map[string]map[string]string{},
-	}
+	return &memoryStore{states: map[string]map[string]ServerState{}}
 }
 
 func (m *memoryStore) ServerState(workspace string) (map[string]ServerState, error) {
 	return m.states[workspace], nil
 }
 
-func (m *memoryStore) SetServerDisabled(workspace, server string, disabled bool) error {
-	state := m.state(workspace, server)
-	state.Disabled = disabled
-	m.state(workspace, server)
-	m.states[workspace][server] = state
-	return nil
-}
-
 func (m *memoryStore) SetDisabledTools(workspace, server string, tools []string) error {
 	state := m.state(workspace, server)
 	state.DisabledTools = tools
 	m.states[workspace][server] = state
-	return nil
-}
-
-func (m *memoryStore) Approved(workspace, server, fingerprint string) bool {
-	return m.trusted[workspace][server] == fingerprint
-}
-
-func (m *memoryStore) Approve(workspace, server, fingerprint string) error {
-	if m.trusted[workspace] == nil {
-		m.trusted[workspace] = map[string]string{}
-	}
-	m.trusted[workspace][server] = fingerprint
 	return nil
 }
 

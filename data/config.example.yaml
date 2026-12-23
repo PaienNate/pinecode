@@ -224,12 +224,6 @@ agent:
   instructions: []
   #  - "~/.pinecode/global-rules.md"
 
-  # MCP 发现策略与空闲回收
-  mcp:
-    # ask（默认：工作区 .pinecode/mcp.json 需审批）/ allow / deny
-    project_trust: "ask"
-    idle_timeout_seconds: 300
-
   # 禁用的内置 LSP 语言服务器 ID（如 ["gopls", "typescript"]）
   lsp:
     disabled: []

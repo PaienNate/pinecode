@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -26,7 +25,7 @@ const aPNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDw
 func toolFor(t *testing.T, fake *fakeServer, env *tooling.Env) (*Tool, string) {
 	t.Helper()
 
-	pool, cwd := testPool(t, TrustAllow, time.Minute, map[string]*fakeServer{"srv": fake})
+	pool, cwd := testPool(t, map[string]*fakeServer{"srv": fake})
 	pool.Flush(context.Background(), cwd)
 
 	adapted := Tools(pool, cwd, env)
@@ -131,7 +130,7 @@ func TestExecuteReportsAServerErrorAsAResult(t *testing.T) {
 
 func TestExecuteSurvivesADeadServer(t *testing.T) {
 	fake := &fakeServer{tools: fakeTools(), connectErr: errors.New("it will not start")}
-	pool, cwd := testPool(t, TrustAllow, time.Minute, map[string]*fakeServer{"srv": fake})
+	pool, cwd := testPool(t, map[string]*fakeServer{"srv": fake})
 
 	// The tools are listed from a previous catalog; the connection is gone. The
 	// call is what discovers that, and it must come back as a result the model can

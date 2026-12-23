@@ -226,8 +226,6 @@ func ReloadRuntimeConfig() error {
 		return err
 	}
 	active := Current()
-	// The live MCP pool keeps its startup trust and idle policy.
-	incoming.Agent.MCP = active.Agent.MCP
 	active.Agent, active.Goal = incoming.Agent, incoming.Goal
 	currentConfig.Store(active)
 	return nil

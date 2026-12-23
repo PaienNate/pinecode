@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
-	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -50,7 +49,7 @@ func TestMcpStatusCoversEveryPhase(t *testing.T) {
 func TestMcpListAnswersAWellFormedBody(t *testing.T) {
 	deps := Deps{Directory: t.TempDir()}
 
-	out, err := deps.mcpList(&mcpRequestStub{})
+	out, err := deps.mcpList(context.Background(), &mcpRequestStub{})
 	if err != nil {
 		t.Fatalf("mcpList: %v", err)
 	}
@@ -106,7 +105,7 @@ func mcpTestDeps(t *testing.T, store mcp.Store) Deps {
 
 	home := t.TempDir()
 	cwd := t.TempDir()
-	pool := mcp.NewPool(nil, home, mcp.TrustAllow, time.Minute, store)
+	pool := mcp.NewPool(nil, home, store)
 	t.Cleanup(pool.Close)
 
 	return Deps{Directory: cwd, MCP: pool}
@@ -273,7 +272,7 @@ func TestMcpServerRemoveDropsTheDeclaration(t *testing.T) {
 	}
 }
 
-func TestMcpServerSetPersistsSwitchesThroughTheStore(t *testing.T) {
+func TestMcpServerSetPersistsDisabledInFileAndToolsInStore(t *testing.T) {
 	store := newStoreStub()
 	deps := mcpTestDeps(t, store)
 
@@ -292,33 +291,27 @@ func TestMcpServerSetPersistsSwitchesThroughTheStore(t *testing.T) {
 
 	read := out.(*contract.McpServerGetResponse).Body.Data
 	if !read.Disabled {
-		t.Fatal("the disabled switch was not persisted")
+		t.Fatal("the disabled switch was not persisted in the declaration")
 	}
 	if len(read.DisabledTools) != 1 || read.DisabledTools[0] != "write_file" {
 		t.Fatalf("disabledTools = %v", read.DisabledTools)
+	}
+	if store.states[mcp.WorkspaceKey(deps.Directory)]["ide"].DisabledTools[0] != "write_file" {
+		t.Fatalf("store = %+v, want the tool switch persisted", store.states)
 	}
 }
 
 // storeStub is an in-memory mcp.Store for the handler tests.
 type storeStub struct {
 	states map[string]map[string]mcp.ServerState
-	trust  map[string]map[string]string
 }
 
 func newStoreStub() *storeStub {
-	return &storeStub{states: map[string]map[string]mcp.ServerState{}, trust: map[string]map[string]string{}}
+	return &storeStub{states: map[string]map[string]mcp.ServerState{}}
 }
 
 func (s *storeStub) ServerState(workspace string) (map[string]mcp.ServerState, error) {
 	return s.states[workspace], nil
-}
-
-func (s *storeStub) SetServerDisabled(workspace, server string, disabled bool) error {
-	state := s.state(workspace, server)
-	state.Disabled = disabled
-	s.state(workspace, server)
-	s.states[workspace][server] = state
-	return nil
 }
 
 func (s *storeStub) SetDisabledTools(workspace, server string, tools []string) error {
@@ -328,54 +321,11 @@ func (s *storeStub) SetDisabledTools(workspace, server string, tools []string) e
 	return nil
 }
 
-func (s *storeStub) Approved(workspace, server, fingerprint string) bool {
-	return s.trust[workspace][server] == fingerprint
-}
-
-func (s *storeStub) Approve(workspace, server, fingerprint string) error {
-	if s.trust[workspace] == nil {
-		s.trust[workspace] = map[string]string{}
-	}
-	s.trust[workspace][server] = fingerprint
-	return nil
-}
-
 func (s *storeStub) state(workspace, server string) mcp.ServerState {
 	if s.states[workspace] == nil {
 		s.states[workspace] = map[string]mcp.ServerState{}
 	}
 	return s.states[workspace][server]
-}
-
-func TestMcpServerSetApprovesAProjectDeclaration(t *testing.T) {
-	store := newStoreStub()
-	deps := mcpTestDeps(t, store)
-
-	request := stdioRequest("ide", contract.McpScopeProject)
-	if _, err := setServer(t, deps, request); err != nil {
-		t.Fatalf("set: %v", err)
-	}
-
-	// Typing a workspace declaration into the editor is the decision the trust
-	// gate asks for, so the save records the approval itself.
-	workspace := mcp.WorkspaceKey(deps.Directory)
-	if len(store.trust[workspace]) != 1 {
-		t.Fatalf("trust = %+v, want one approval for %s", store.trust, workspace)
-	}
-
-	// And an edit withdraws it: the fingerprint moved, so the old receipt covers
-	// a declaration that no longer exists.
-	before := store.trust[workspace]["ide"]
-
-	next := stdioRequest("ide", contract.McpScopeProject)
-	next.Body.Command = "run-something-else"
-	if _, err := setServer(t, deps, next); err != nil {
-		t.Fatalf("second set: %v", err)
-	}
-
-	if store.trust[workspace]["ide"] == before {
-		t.Fatal("the approval still covers the edited declaration")
-	}
 }
 
 // TestMcpListNamesTheDirectoryItAnsweredFor guards the one field the client
@@ -392,7 +342,7 @@ func TestMcpListNamesTheDirectoryItAnsweredFor(t *testing.T) {
 		t.Fatalf("set: %v", err)
 	}
 
-	out, err := deps.mcpList(&contract.McpListRequest{LocationDirectory: deps.Directory})
+	out, err := deps.mcpList(context.Background(), &contract.McpListRequest{LocationDirectory: deps.Directory})
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}

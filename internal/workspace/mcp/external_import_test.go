@@ -47,7 +47,7 @@ TOKEN = "${CODEX_TOKEN}"
 		t.Fatalf("added = %d, want 4", added)
 	}
 
-	loaded := Load(LoadOptions{Home: pineHome, CWD: t.TempDir(), Trust: TrustAsk})
+	loaded := Load(LoadOptions{Home: pineHome, CWD: t.TempDir()})
 	byName := map[string]Declaration{}
 	for _, d := range loaded.Declarations {
 		byName[d.Name] = d

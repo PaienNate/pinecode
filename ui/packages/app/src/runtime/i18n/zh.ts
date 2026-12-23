@@ -2633,7 +2633,7 @@ export const dict = {
   "settings.extensions.plugins.loadFailed": "无法加载插件",
   "settings.extensions.sources.loadFailed": "无法加载扩展来源",
   "settings.extensions.console.temporary":
-    "开关只会临时控制当前项目的 MCP 连接，不会更改你的 Console 偏好设置。服务器配置变更可能会重新连接它们。",
+    "开关只会在当前工作区内临时控制 MCP 连接，重启后会恢复声明自身的启用状态。",
   "settings.extensions.console.replaced": "替代 OpenCode Console",
   "settings.extensions.console.connect": "在 Console 中连接 {{name}}",
   "settings.extensions.console.manage": "在 Console 中管理 {{name}}",

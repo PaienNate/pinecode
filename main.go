@@ -145,15 +145,20 @@ func run() error {
 	}
 	defer model.DBClose()
 
-	// MCP keeps the state that is not repository content — which servers and tools
-	// a workspace switched off, and which declarations it approved — in the
-	// database. Wiring it here is what keeps the MCP package free of a database
-	// dependency: this is the one place that owns both.
+	// MCP keeps the per-tool switches that are not repository content in the
+	// database, and retained tool catalogs in the shared KV store. Wiring both is
+	// what keeps the MCP package free of a database dependency.
 	mcp.SetStore(model.NewMCPStore())
 	if kv := model.GetKV(); kv != nil {
+		mcp.SetCache(kv)
 		web.SetCacheStore(kv)
 		userService.SetSigninThrottleStore(kv)
 		version.SetCacheStore(kv)
+	}
+	if migrated, err := model.MigrateMCPLegacyDisabled(agentconfig.Home()); err != nil {
+		slog.Default().Warn("迁移旧 MCP 开关失败", "error", err)
+	} else if migrated > 0 {
+		slog.Default().Info("已将旧 MCP 开关写回声明文件", "count", migrated)
 	}
 	if imported, err := mcp.ImportExternal(agentconfig.Home(), ""); err != nil {
 		slog.Default().Warn("导入外部 MCP 配置失败", "error", err)
