@@ -16,6 +16,7 @@ import (
 	"auth/internal/workspace/tooling"
 	"auth/internal/workspace/tools"
 	"auth/model"
+	"auth/utils"
 )
 
 func TestPlanProposalBindsReviewedContent(t *testing.T) {
@@ -270,5 +271,64 @@ func TestPlanToolSurfaceUnblocksTeamLeaderAndRestoresWriteFreeFace(t *testing.T)
 		if !has(restored, keep) {
 			t.Fatalf("restored leader surface lost %q", keep)
 		}
+	}
+}
+
+func TestPlanCommandOnClearsYoloAndSwitchRestoresTeam(t *testing.T) {
+	cfgDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(cfgDir, "data"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(cfgDir)
+	t.Cleanup(func() {
+		_ = setPlanModeYolo(false)
+	})
+
+	db := newCompactionDB(t)
+	const id = "ses_test"
+	buildModel := `{"id":"build-model","providerID":"prv"}`
+	if err := db.Model(&model.SessionModel{}).Where("id = ?", id).Updates(map[string]any{
+		"agent": planmode.BuildAgentID,
+		"model": buildModel,
+		"team":  "cadre-alpha",
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	d := Deps{Directory: t.TempDir()}
+	if text, err := d.planCommand(db, id, "yolo"); err != nil || !strings.Contains(text, "yolo") {
+		t.Fatalf("plan yolo = %q, %v", text, err)
+	}
+	if !utils.Current().Agent.PlanMode.Yolo {
+		t.Fatal("expected PlanMode.Yolo = true after /plan yolo")
+	}
+
+	if text, err := d.planCommand(db, id, "on"); err != nil || !strings.Contains(text, "turned on") {
+		t.Fatalf("plan on = %q, %v", text, err)
+	}
+	if utils.Current().Agent.PlanMode.Yolo {
+		t.Fatal("expected /plan on to clear PlanMode.Yolo")
+	}
+
+	// Simulate entering Plan with a configured plan model and returning to Build:
+	// pre_plan_team should be restored alongside pre_plan_model.
+	if err := db.Model(&model.SessionModel{}).Where("id = ?", id).Updates(map[string]any{
+		"agent":          planmode.AgentID,
+		"model":          `{"id":"plan-model","providerID":"prv"}`,
+		"team":           "",
+		"pre_plan_model": buildModel,
+		"pre_plan_team":  "cadre-alpha",
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := switchSessionAgent(db, id, planmode.BuildAgentID); err != nil {
+		t.Fatalf("switchSessionAgent back to build: %v", err)
+	}
+	var row model.SessionModel
+	if err := db.First(&row, "id = ?", id).Error; err != nil {
+		t.Fatal(err)
+	}
+	if row.Model != buildModel || row.Team != "cadre-alpha" || row.PrePlanTeam != "" {
+		t.Fatalf("restored session = %+v", row)
 	}
 }

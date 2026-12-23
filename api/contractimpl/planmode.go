@@ -279,6 +279,9 @@ func switchSessionAgent(db *gorm.DB, sessionID, agentID string) error {
 			if encoded != strings.TrimSpace(row.Model) {
 				updates["model"] = encoded
 				updates["team"] = ""
+				if team := strings.TrimSpace(row.Team); team != "" {
+					updates["pre_plan_team"] = team
+				}
 				modelChanged = true
 				restored = ref
 			}
@@ -289,9 +292,10 @@ func switchSessionAgent(db *gorm.DB, sessionID, agentID string) error {
 			restore = configuredDefaultModelJSON()
 		}
 		updates["pre_plan_model"] = ""
+		updates["pre_plan_team"] = ""
 		if restore != "" && restore != strings.TrimSpace(row.Model) {
 			updates["model"] = restore
-			updates["team"] = ""
+			updates["team"] = strings.TrimSpace(row.PrePlanTeam)
 			modelChanged = true
 			var ref contract.ModelRef
 			if json.Unmarshal([]byte(restore), &ref) == nil {
@@ -326,6 +330,7 @@ func recordPlanApproval(db *gorm.DB, sessionID, slug string) error {
 	updates := map[string]any{
 		"agent":          planmode.BuildAgentID,
 		"pre_plan_model": "",
+		"pre_plan_team":  "",
 	}
 	restore := strings.TrimSpace(row.PrePlanModel)
 	if restore == "" {
@@ -334,7 +339,7 @@ func recordPlanApproval(db *gorm.DB, sessionID, slug string) error {
 	var restored *contract.ModelRef
 	if restore != "" && restore != strings.TrimSpace(row.Model) {
 		updates["model"] = restore
-		updates["team"] = ""
+		updates["team"] = strings.TrimSpace(row.PrePlanTeam)
 		var ref contract.ModelRef
 		if json.Unmarshal([]byte(restore), &ref) == nil {
 			restored = &ref
@@ -384,6 +389,9 @@ func (d Deps) planCommand(db *gorm.DB, sessionID, rawArgs string) (string, error
 		}
 		return "Plan mode is on (working tree read-only until a plan is proposed and approved).", nil
 	case "on":
+		if err := setPlanModeYolo(false); err != nil {
+			return "", err
+		}
 		if err := switchSessionAgent(db, sessionID, planmode.AgentID); err != nil {
 			return "", err
 		}
@@ -394,17 +402,9 @@ func (d Deps) planCommand(db *gorm.DB, sessionID, rawArgs string) (string, error
 		}
 		return "Plan mode turned off for this session.", nil
 	case "yolo":
-		runtimeSettingsMu.Lock()
-		staged := *utils.Current()
-		pm := staged.Agent.PlanMode
-		pm.Yolo = true
-		staged.Agent.PlanMode = pm
-		err := utils.WriteConfig(&staged)
-		runtimeSettingsMu.Unlock()
-		if err != nil {
+		if err := setPlanModeYolo(true); err != nil {
 			return "", err
 		}
-		contract.PublishTypedEvent("config.updated", map[string]any{})
 		if err := switchSessionAgent(db, sessionID, planmode.AgentID); err != nil {
 			return "", err
 		}
@@ -412,4 +412,21 @@ func (d Deps) planCommand(db *gorm.DB, sessionID, rawArgs string) (string, error
 	default:
 		return "", humaBadRequest("Usage: /plan [on|off|yolo|status]")
 	}
+}
+
+func setPlanModeYolo(yolo bool) error {
+	runtimeSettingsMu.Lock()
+	staged := *utils.Current()
+	if staged.Agent.PlanMode.Yolo == yolo {
+		runtimeSettingsMu.Unlock()
+		return nil
+	}
+	staged.Agent.PlanMode.Yolo = yolo
+	err := utils.WriteConfig(&staged)
+	runtimeSettingsMu.Unlock()
+	if err != nil {
+		return err
+	}
+	contract.PublishTypedEvent("config.updated", map[string]any{})
+	return nil
 }
