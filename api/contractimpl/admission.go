@@ -561,10 +561,11 @@ func (d Deps) runTurnWorker(ctx context.Context, db *gorm.DB, sid string) error 
 	}
 }
 func (d Deps) drivePrompts(ctx context.Context, db *gorm.DB, sid string) error {
-	if err := d.Runs.acquire(ctx, sid); err != nil {
+	releaseGate, err := d.Runs.acquireGate(ctx, sid)
+	if err != nil {
 		return err
 	}
-	defer d.Runs.release(sid)
+	defer releaseGate()
 	for {
 		pending, err := inboxPending(db, sid)
 		if err != nil {

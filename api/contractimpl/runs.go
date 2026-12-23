@@ -219,18 +219,35 @@ func (r *runRegistry) claimStartupPrewalk() bool {
 	return true
 }
 
+// acquireGate takes the session's turn slot and returns a release function
+// bound to that specific gate instance, so abandoning a stuck turn and
+// replacing the session's gate never lets the late-settling goroutine release a
+// newer turn's slot.
+func (r *runRegistry) acquireGate(ctx context.Context, sessionID string) (func(), error) {
+	gate := r.gateFor(sessionID)
+	select {
+	case gate <- struct{}{}:
+		var once sync.Once
+		return func() {
+			once.Do(func() {
+				select {
+				case <-gate:
+				default:
+				}
+			})
+		}, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
 // acquire takes the session's turn slot, waiting for a running turn to settle.
 //
 // The wait honours the caller's context so a request the reader already
 // abandoned does not start a turn minutes later.
 func (r *runRegistry) acquire(ctx context.Context, sessionID string) error {
-	gate := r.gateFor(sessionID)
-	select {
-	case gate <- struct{}{}:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
+	_, err := r.acquireGate(ctx, sessionID)
+	return err
 }
 
 // tryAcquire attempts to take the session's turn slot without blocking.
@@ -356,8 +373,16 @@ func (r *runRegistry) attach(sessionID string, run *sessionRun, agent *piagent.A
 
 // end removes the turn once it has settled.
 func (r *runRegistry) end(sessionID string) {
+	r.endRun(sessionID, nil)
+}
+
+// endRun removes the turn only if it is still the published run for sessionID,
+// so a stuck turn that unblocks after abandonTurn never clears a newer turn.
+func (r *runRegistry) endRun(sessionID string, run *sessionRun) {
 	r.mu.Lock()
-	delete(r.runs, sessionID)
+	if run == nil || r.runs[sessionID] == run {
+		delete(r.runs, sessionID)
+	}
 	r.mu.Unlock()
 }
 
@@ -378,8 +403,11 @@ func (r *runRegistry) abandonTurn(sessionID string) *sessionRun {
 	}
 	delete(r.runs, sessionID)
 	delete(r.workers, sessionID)
+	// Replace the gate with a fresh channel instead of draining the stuck
+	// turn's gate in place, so if the stuck goroutine unblocks later its
+	// deferred release only drains its own orphaned channel.
+	r.gates[sessionID] = make(chan struct{}, 1)
 	r.mu.Unlock()
-	r.release(sessionID)
 	r.detachTurnWorker(sessionID)
 	return run
 }

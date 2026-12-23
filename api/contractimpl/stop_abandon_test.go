@@ -116,3 +116,40 @@ func TestAbandonTurnDetachesWorkerSubtree(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 }
+
+// A late-unblocking abandoned turn must not delete a newer turn's published run
+// or release the newer turn's session gate.
+func TestAbandonedTurnLateExitDoesNotTouchNewTurn(t *testing.T) {
+	runs := newRunRegistry()
+	const id = "ses_late"
+
+	oldRelease, err := runs.acquireGate(context.Background(), id)
+	if err != nil {
+		t.Fatalf("acquire old gate: %v", err)
+	}
+	oldRun := runs.begin(id, nil, func() {}, nil, 0)
+	if !runs.interrupt(id, false) {
+		t.Fatal("interrupt found no running turn")
+	}
+	if got := runs.abandonTurn(id); got != oldRun {
+		t.Fatalf("abandonTurn = %v, want oldRun", got)
+	}
+
+	newRelease, err := runs.acquireGate(context.Background(), id)
+	if err != nil {
+		t.Fatalf("acquire new gate: %v", err)
+	}
+	defer newRelease()
+	newRun := runs.begin(id, nil, func() {}, nil, 0)
+
+	// Simulate the stuck old turn finally returning and running its defers.
+	runs.endRun(id, oldRun)
+	oldRelease()
+
+	if got := runs.active(id); got != newRun {
+		t.Fatalf("active run after old endRun = %v, want newRun", got)
+	}
+	if runs.tryAcquire(id) {
+		t.Fatal("new turn's gate was released by old turn's deferred release")
+	}
+}

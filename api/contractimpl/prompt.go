@@ -321,7 +321,7 @@ func (d Deps) executePrompts(ctx context.Context, db *gorm.DB, sessionID string,
 	runCtx = llm.WithResponsesTurnState(runCtx, llm.NewResponsesTurnState())
 	run := d.Runs.begin(sessionID, nil, cancel, nil, modelEpoch)
 	activeRun := run
-	defer d.Runs.end(sessionID)
+	defer d.Runs.endRun(sessionID, run)
 	executionStarted := false
 	finishEarly := func(outcome string) {
 		if !executionStarted {

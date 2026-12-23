@@ -605,12 +605,13 @@ func runMember(ctx context.Context, in memberRun) subagent.Result {
 
 	var childRun *sessionRun
 	if in.runs != nil {
-		if err := in.runs.acquire(runCtx, in.child.ID); err != nil {
+		releaseGate, err := in.runs.acquireGate(runCtx, in.child.ID)
+		if err != nil {
 			return subagent.Result{TranscriptID: in.child.ID, Status: "failed", Blocked: err.Error()}
 		}
-		defer in.runs.release(in.child.ID)
+		defer releaseGate()
 		childRun = in.runs.begin(in.child.ID, child, cancelRun, nil, 0)
-		defer in.runs.end(in.child.ID)
+		defer in.runs.endRun(in.child.ID, childRun)
 	}
 	busyAt := time.Now().UnixMilli()
 	_ = in.db.Model(&model.SessionModel{}).Where("id = ?", in.child.ID).Update("time_busy", busyAt).Error
