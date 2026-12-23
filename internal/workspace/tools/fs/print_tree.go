@@ -111,26 +111,30 @@ func walkTree(b *strings.Builder, dir, prefix string, depthLeft int, store strin
 	}
 
 	// Hide the Coddy session store and skip noise directories.
-	var kept []os.DirEntry
+	type treeEntry struct {
+		entry os.DirEntry
+		isDir bool
+	}
+	var kept []treeEntry
 	for _, e := range entries {
 		full := filepath.Join(dir, e.Name())
 		if store != "" && isWithinDir(full, store) {
 			continue
 		}
-		if e.IsDir() {
+		isDir := dirEntryIsDir(dir, e)
+		if isDir {
 			if _, skip := printTreeSkipDirs[e.Name()]; skip {
 				continue
 			}
 		}
-		kept = append(kept, e)
+		kept = append(kept, treeEntry{entry: e, isDir: isDir})
 	}
 	// Directories first, then files; each group alphabetical.
 	sort.Slice(kept, func(i, j int) bool {
-		di, dj := kept[i].IsDir(), kept[j].IsDir()
-		if di != dj {
-			return di
+		if kept[i].isDir != kept[j].isDir {
+			return kept[i].isDir
 		}
-		return kept[i].Name() < kept[j].Name()
+		return kept[i].entry.Name() < kept[j].entry.Name()
 	})
 
 	for i, e := range kept {
@@ -143,19 +147,34 @@ func walkTree(b *strings.Builder, dir, prefix string, depthLeft int, store strin
 		if last {
 			branch, childPrefix = "└── ", prefix+"    "
 		}
-		name := e.Name()
-		if e.IsDir() {
+		name := e.entry.Name()
+		if e.isDir {
 			name += "/"
 		}
 		b.WriteString(prefix)
 		b.WriteString(branch)
 		b.WriteString(name)
 		b.WriteByte('\n')
-		if e.IsDir() {
-			if walkTree(b, filepath.Join(dir, e.Name()), childPrefix, depthLeft-1, store, count) {
+		if e.isDir {
+			if walkTree(b, filepath.Join(dir, e.entry.Name()), childPrefix, depthLeft-1, store, count) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// dirEntryIsDir treats symlinks and junctions that point at a directory as
+// directories. os.ReadDir reports them as symlinks rather than directories
+// (notably on Windows, where directory junctions are reparse points), so
+// e.IsDir alone would omit their entire subtree from the tree.
+func dirEntryIsDir(dir string, e os.DirEntry) bool {
+	if e.IsDir() {
+		return true
+	}
+	if e.Type()&os.ModeSymlink == 0 {
+		return false
+	}
+	info, err := os.Stat(filepath.Join(dir, e.Name()))
+	return err == nil && info.IsDir()
 }
